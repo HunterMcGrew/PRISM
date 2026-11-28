@@ -10,7 +10,21 @@ export interface Task {
 	newDependency: string | null;
 }
 
+export interface Part {
+	k: number;
+	m: number;
+	ids: string[];
+}
+
 export function parseTasks(text: string): Task[];
+
+export function parseParts(text: string, tasks?: Task[]): Part[];
+
+export function mergedParts(
+	subjects: string[],
+	ticket: string,
+	parts: Part[]
+): Set<number>;
 
 export function parseSubject(
 	subject: string,
@@ -32,7 +46,14 @@ export function parseCliArgs(
 export function loadPlanState(
 	planPath: string,
 	base: string | null
-): { tasks: Task[]; done: Set<string> };
+): {
+	tasks: Task[];
+	done: Set<string>;
+	parts: Part[];
+	merged: Set<number>;
+	defaultBranch: string;
+	ticket: string;
+};
 
 export class PlanConfigError extends Error {}
 

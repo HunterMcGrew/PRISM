@@ -16,6 +16,7 @@ Leave status at draft. Only the auto-approval script, or the approval script aft
 <!--
 One task per heading. Task IDs are appended and never renumbered, so a citation to T3 stays true.
 Above the first task, record the parallel groups the bundle check (plan/bundles.mjs in the hook runtime) prints, one line per group, such as "Group 1: T1, T2". Rerun it after any task change.
+On a ticket shipped as a stack of PRs, put one line per part above the groups, such as "Part 1 of 2: T1-T4", listing every task in exactly one part, so the build offers one part at a time.
 
 ### T1: <summary>
 

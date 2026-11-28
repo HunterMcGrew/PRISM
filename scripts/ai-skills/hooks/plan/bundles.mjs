@@ -27,6 +27,12 @@
  * specifier is an import edge when it is relative, or when it starts with a
  * key of `importAliases` in `.ai-skills/config.json`; any other specifier is
  * a package and adds nothing.
+ *
+ * On a plan cut into parts, only the current part is bundled: the lowest part
+ * whose PR has not merged. Later parts never run beside it, so their tasks are
+ * left out of every check. When the current part has no open task and a later
+ * part has one, it prints that the next part waits for this one to merge in
+ * place of the groups, and exits 0.
  */
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
@@ -44,6 +50,7 @@ import {
 
 /**
  * @typedef {import("./tasks.mjs").Task} Task
+ * @typedef {import("./tasks.mjs").Part} Part
  * @typedef {Record<string, string | string[]>} Manifest
  * @typedef {{ file: string, ids: [string, string] }} Duplicate
  * @typedef {{ from: string, to: string, file: string, imports: string }} Edge
@@ -54,6 +61,8 @@ import {
  *   notScanned: { file: string, id: string }[],
  *   cycle: string[] | null,
  *   groups: Group[],
+ *   part: { k: number, m: number } | null,
+ *   waiting: { part: number, after: number } | null,
  * }} BundleResult
  */
 
@@ -68,22 +77,54 @@ const MANIFEST_RELATIVE = ".prism/architect/manifest.json";
  * name every problem it found. `groups` is empty whenever either is present,
  * because neither leaves a dependency graph worth bundling.
  *
+ * With `parts`, every check runs on the current part's tasks alone, and
+ * `waiting` names the next part when the current one has nothing open.
+ *
  * @param {{
  *   tasks: Task[],
  *   done: Set<string>,
  *   repoRoot: string,
  *   manifest: Manifest,
  *   aliases?: Record<string, string>,
+ *   parts?: Part[],
+ *   merged?: Set<number>,
  * }} input
  * @returns {BundleResult}
  */
 export function analyzeBundles({
-	tasks,
+	tasks: allTasks,
 	done,
 	repoRoot,
 	manifest,
 	aliases = {},
+	parts = [],
+	merged = new Set(),
 }) {
+	const current = parts.find((candidate) => !merged.has(candidate.k)) ?? null;
+	const part = current ? { k: current.k, m: current.m } : null;
+	const currentIds = new Set(current?.ids ?? []);
+	const tasks = current
+		? allTasks.filter((task) => currentIds.has(task.id) || done.has(task.id))
+		: allTasks;
+	const laterOpen =
+		current !== null &&
+		parts.some(
+			(candidate) =>
+				candidate.k > current.k && candidate.ids.some((id) => !done.has(id))
+		);
+
+	if (current && laterOpen && current.ids.every((id) => done.has(id))) {
+		return {
+			duplicates: [],
+			edges: [],
+			notScanned: [],
+			cycle: null,
+			groups: [],
+			part,
+			waiting: { part: current.k + 1, after: current.k },
+		};
+	}
+
 	const openTasks = tasks.filter((task) => !done.has(task.id));
 	/** @type {Map<string, string[]>} */
 	const claimants = new Map();
@@ -124,7 +165,15 @@ export function analyzeBundles({
 	}
 
 	if (duplicates.length > 0) {
-		return { duplicates, edges: [], notScanned: [], cycle: null, groups: [] };
+		return {
+			duplicates,
+			edges: [],
+			notScanned: [],
+			cycle: null,
+			groups: [],
+			part,
+			waiting: null,
+		};
 	}
 
 	/** @type {Map<string, Set<string>>} */
@@ -175,7 +224,9 @@ export function analyzeBundles({
 
 	const cycle = findCycle(dependencies);
 
-	if (cycle) return { duplicates, edges, notScanned, cycle, groups: [] };
+	if (cycle) {
+		return { duplicates, edges, notScanned, cycle, groups: [], part, waiting: null };
+	}
 
 	return {
 		duplicates,
@@ -183,6 +234,8 @@ export function analyzeBundles({
 		notScanned,
 		cycle,
 		groups: groupUnblocked(tasks, done, dependencies, manifest),
+		part,
+		waiting: null,
 	};
 }
 
@@ -398,11 +451,33 @@ function groupUnblocked(tasks, done, dependencies, manifest) {
 }
 
 /**
+ * Renders the bundle result as the plain-text report.
+ *
+ * The waiting line names the subject `tasks.mjs` looks for on the default
+ * branch, so a reader can tell a part that never merged from one whose squash
+ * subject lost its `(part <k> of <m>)` ending.
+ *
  * @param {BundleResult} result
+ * @param {{ ticket: string, defaultBranch: string }} stack
  * @returns {string}
  */
-function formatReport(result) {
-	const lines = ["Added edges:"];
+function formatReport(result, stack) {
+	/** @type {string[]} */
+	const lines = [];
+
+	if (result.part) lines.push(`Part ${result.part.k} of ${result.part.m}`);
+
+	if (result.waiting && result.part) {
+		const { part, after } = result.waiting;
+		lines.push(`Part ${part} waits for part ${after} to merge.`);
+		lines.push(
+			`  It counts as merged when origin/${stack.defaultBranch} holds a subject opening "${stack.ticket}:" that ends "(part ${after} of ${result.part.m})".`
+		);
+
+		return `${lines.join("\n")}\n`;
+	}
+
+	lines.push("Added edges:");
 
 	for (const edge of result.edges) {
 		lines.push(
@@ -478,6 +553,8 @@ async function runCli(argv) {
 
 	/** @type {BundleResult} */
 	let result;
+	/** @type {{ ticket: string, defaultBranch: string }} */
+	let stack;
 
 	try {
 		const { status } = approvalLines(readFileSync(args.planPath, "utf8"));
@@ -496,7 +573,8 @@ async function runCli(argv) {
 
 		if (!repoRoot) throw new Error(`no ${MANIFEST_RELATIVE} above the plan`);
 
-		const { tasks, done } = loadPlanState(args.planPath, args.base);
+		const { tasks, done, parts, merged, defaultBranch, ticket } =
+			loadPlanState(args.planPath, args.base);
 
 		result = analyzeBundles({
 			tasks,
@@ -504,7 +582,10 @@ async function runCli(argv) {
 			repoRoot,
 			manifest: readManifest(repoRoot),
 			aliases: readAliases(repoRoot),
+			parts,
+			merged,
 		});
+		stack = { ticket, defaultBranch };
 	} catch (error) {
 		process.stderr.write(
 			`bundles.mjs: ${(error instanceof Error ? error.message : String(error)).trim()}\n`
@@ -535,11 +616,13 @@ async function runCli(argv) {
 						edges: result.edges,
 						notScanned: result.notScanned,
 						groups: result.groups,
+						part: result.part,
+						waiting: result.waiting,
 					},
 					null,
 					2
 				)}\n`
-			: formatReport(result)
+			: formatReport(result, stack)
 	);
 }
 

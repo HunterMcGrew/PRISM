@@ -595,3 +595,169 @@ describe("bundles.mjs", () => {
 		assert.match(result.stderr, /Unparseable task heading/);
 	});
 });
+
+describe("analyzeBundles parts", () => {
+	const PARTS = [
+		{ k: 1, m: 2, ids: ["T1", "T2"] },
+		{ k: 2, m: 2, ids: ["T3", "T4"] },
+	];
+
+	test("groups only the current part's open tasks and names the part", () => {
+		const result = analyzeBundles({
+			tasks: [
+				task("T1", ["scripts/a.mjs"]),
+				task("T2", ["frontend/b.ts"]),
+				task("T3", ["scripts/c.mjs"]),
+				task("T4", ["scripts/d.mjs"]),
+			],
+			done: new Set(),
+			repoRoot: os.tmpdir(),
+			manifest: MANIFEST,
+			parts: PARTS,
+			merged: new Set(),
+		});
+
+		assert.deepEqual(result.part, { k: 1, m: 2 });
+		assert.equal(result.waiting, null);
+		assert.deepEqual(result.groups, [
+			{ docs: ["docs/source.md"], tasks: ["T1"] },
+			{ docs: ["docs/frontend.md", "docs/source.md"], tasks: ["T2"] },
+		]);
+	});
+
+	test("leaves later parts out of the duplicate-claim and cycle checks", () => {
+		const result = analyzeBundles({
+			tasks: [
+				task("T1", ["scripts/a.mjs"]),
+				task("T2", ["scripts/b.mjs"]),
+				task("T3", ["scripts/a.mjs"], ["T4"]),
+				task("T4", ["scripts/d.mjs"], ["T3"]),
+			],
+			done: new Set(),
+			repoRoot: os.tmpdir(),
+			manifest: MANIFEST,
+			parts: PARTS,
+			merged: new Set(),
+		});
+
+		assert.deepEqual(result.duplicates, []);
+		assert.equal(result.cycle, null);
+		assert.deepEqual(result.groups, [
+			{ docs: ["docs/source.md"], tasks: ["T1", "T2"] },
+		]);
+	});
+
+	test("moves to the next part once the earlier part merged", () => {
+		const result = analyzeBundles({
+			tasks: [
+				task("T1", ["scripts/a.mjs"]),
+				task("T2", ["scripts/b.mjs"]),
+				task("T3", ["scripts/c.mjs"]),
+				task("T4", ["frontend/d.ts"], ["T3"]),
+			],
+			done: new Set(["T1", "T2"]),
+			repoRoot: os.tmpdir(),
+			manifest: MANIFEST,
+			parts: PARTS,
+			merged: new Set([1]),
+		});
+
+		assert.deepEqual(result.part, { k: 2, m: 2 });
+		assert.deepEqual(result.groups, [
+			{ docs: ["docs/source.md"], tasks: ["T3"] },
+		]);
+	});
+
+	test("waits with no groups while the current part is built but not merged", () => {
+		const result = analyzeBundles({
+			tasks: [
+				task("T1", ["scripts/a.mjs"]),
+				task("T2", ["scripts/b.mjs"]),
+				task("T3", ["scripts/c.mjs"]),
+				task("T4", ["scripts/d.mjs"]),
+			],
+			done: new Set(["T1", "T2"]),
+			repoRoot: os.tmpdir(),
+			manifest: MANIFEST,
+			parts: PARTS,
+			merged: new Set(),
+		});
+
+		assert.deepEqual(result.part, { k: 1, m: 2 });
+		assert.deepEqual(result.waiting, { part: 2, after: 1 });
+		assert.deepEqual(result.groups, []);
+	});
+
+	test("names no part and no wait for a plan with no Part line", () => {
+		const result = analyzeBundles({
+			tasks: [task("T1", ["scripts/a.mjs"])],
+			done: new Set(),
+			repoRoot: os.tmpdir(),
+			manifest: MANIFEST,
+		});
+
+		assert.equal(result.part, null);
+		assert.equal(result.waiting, null);
+	});
+});
+
+describe("bundles.mjs parts", () => {
+	const PARTED_TASKS = [
+		"Part 1 of 2: T1-T2",
+		"Part 2 of 2: T3",
+		"",
+		"### T1: a\n- files: scripts/a.mjs\n",
+		"### T2: b\n- files: scripts/b.mjs\n",
+		"### T3: c\n- files: scripts/a.mjs\n",
+	].join("\n");
+
+	test("prints the current part first and exits 0 on a claim shared with a later part", () => {
+		const result = runBundles({ tasks: PARTED_TASKS, json: false });
+
+		assert.equal(result.status, 0, result.stderr);
+		assert.equal(result.stdout.split("\n")[0], "Part 1 of 2");
+		assert.match(result.stdout, /1\. T1, T2\n/);
+		assert.doesNotMatch(result.stdout, /T3/);
+	});
+
+	test("says the next part waits, in place of the groups, once the current part is built", () => {
+		const result = runBundles({
+			tasks: PARTED_TASKS,
+			json: false,
+			subjectsAfterBase: ["T1-T2: Build part 1"],
+		});
+
+		assert.equal(result.status, 0, result.stderr);
+		assert.match(result.stdout, /^Part 1 of 2\n/);
+		assert.match(result.stdout, /Part 2 waits for part 1 to merge\.\n/);
+		assert.match(result.stdout, /\(part 1 of 2\)/);
+		assert.doesNotMatch(result.stdout, /Groups:/);
+	});
+
+	test("reports the part and the wait in --json", () => {
+		const result = runBundles({
+			tasks: PARTED_TASKS,
+			subjectsAfterBase: ["T1-T2: Build part 1"],
+		});
+
+		assert.equal(result.status, 0, result.stderr);
+		const report = JSON.parse(result.stdout);
+		assert.deepEqual(report.part, { k: 1, m: 2 });
+		assert.deepEqual(report.waiting, { part: 2, after: 1 });
+		assert.deepEqual(report.groups, []);
+	});
+
+	test("a plan with no Part line prints the report it always has", () => {
+		const result = runBundles({
+			tasks: "### T1: a\n- files: scripts/a.mjs\n",
+			files: { "scripts/a.mjs": "" },
+			json: false,
+		});
+
+		assert.equal(result.status, 0, result.stderr);
+		assert.equal(
+			result.stdout,
+			"Added edges:\n  none\nGroups:\n  1. T1\n     docs: docs/source.md\n"
+		);
+	});
+});

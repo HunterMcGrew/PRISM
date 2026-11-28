@@ -25,7 +25,7 @@ This flow runs on every `git push`, not once per session. A fix-up commit after 
    git push -q -u origin HEAD
    ```
 
-6. **Open the PR as a draft** when step 3 returned nothing. The title is `${TICKET_PREFIX}-NNNN: <imperative subject>`, and the body follows `.prism/rules/pr-description.md` on the `.github/pull_request_template.md` scaffold. The body lists every `OPEN` Decision and every scope change since the intent, so the person can still veto one.
+6. **Open the PR as a draft** when step 3 returned nothing. The title is `${TICKET_PREFIX}-NNNN: <imperative subject>`, and on a stacked ticket it ends `(part <k> of <m>)` for the current part `bundles.mjs` names, because `tasks.mjs` reads that ending on the squash-merge subject to count the part merged. The body follows `.prism/rules/pr-description.md` on the `.github/pull_request_template.md` scaffold. The body lists every `OPEN` Decision and every scope change since the intent, so the person can still veto one.
 
    ```bash
    gh pr create --draft --title "<title>" --body-file <body file>
