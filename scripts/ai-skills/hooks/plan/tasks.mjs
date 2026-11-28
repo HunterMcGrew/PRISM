@@ -229,7 +229,7 @@ export function parseParts(text, tasks = parseTasks(text)) {
 
 		if (/^### /.test(line)) break;
 
-		const trimmed = line.trim().replace(/^- /, "");
+		const trimmed = line.trim().replace(/^-\s+/, "");
 
 		if (DECORATED_PART.test(trimmed)) {
 			throw new Error(

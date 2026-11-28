@@ -340,6 +340,16 @@ describe("parseParts", () => {
 		);
 	});
 
+	test("reads a list-item Part line with more than one space after the dash", () => {
+		assert.deepEqual(
+			parseParts(stackedPlan("-  Part 1 of 2: T1-T2\n-\tPart 2 of 2: T3")),
+			[
+				{ k: 1, m: 2, ids: ["T1", "T2"] },
+				{ k: 2, m: 2, ids: ["T3"] },
+			]
+		);
+	});
+
 	for (const line of [
 		"**Part 1 of 1**: T1-T3",
 		"- **Part 1 of 1:** T1-T3",

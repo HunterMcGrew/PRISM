@@ -731,6 +731,7 @@ describe("bundles.mjs parts", () => {
 		assert.match(result.stdout, /^Part 1 of 2\n/);
 		assert.match(result.stdout, /Part 2 waits for part 1 to merge\.\n/);
 		assert.match(result.stdout, /\(part 1 of 2\)/);
+		assert.match(result.stdout, /\(any case\)/);
 		assert.doesNotMatch(result.stdout, /Groups:/);
 	});
 

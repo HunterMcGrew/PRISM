@@ -471,7 +471,7 @@ function formatReport(result, stack) {
 		const { part, after } = result.waiting;
 		lines.push(`Part ${part} waits for part ${after} to merge.`);
 		lines.push(
-			`  It counts as merged when origin/${stack.defaultBranch} holds a subject opening "${stack.ticket}:" that ends "(part ${after} of ${result.part.m})".`
+			`  It counts as merged when origin/${stack.defaultBranch} holds a subject opening "${stack.ticket}:" (any case) that ends "(part ${after} of ${result.part.m})".`
 		);
 
 		return `${lines.join("\n")}\n`;
