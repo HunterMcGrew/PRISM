@@ -2,7 +2,9 @@
 title: Route post-intent questions to the architect; ask the person only for blocking intent changes
 ticket: PRISM-575
 stage: plan
-status: draft
+status: approved
+approved_by: auto
+approved_at: 2026-11-28
 ---
 
 ## Tasks
