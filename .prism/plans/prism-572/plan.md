@@ -260,7 +260,7 @@ round 1: blocking 3
   - plan (non-blocking): `.prism/architect/_toolkit/spec-editing.md` says writing-voice reaches an agent through CLAUDE.md and AGENTS.md preload, which stops being true after the tier move, and it sits outside Affected systems.
 
 round 2: blocking 2
-  - T12 (blocking): `.prism/review/architecture.md` cites `code-standards.md` § `Naming` (line 12) and `code-comments.md` § `Review Rules` (line 17), but T12's keep list and AC-13's grep name neither heading, so the 715 and 770 caps can drop them and leave the review pass pointing at nothing.
+  - T12 (blocking): `.prism/review/architecture.md` cites the `Naming` heading of `code-standards.md` (line 12) and the `Review Rules` heading of `code-comments.md` (line 17), but T12's keep list and AC-13's grep name neither heading, so the 715 and 770 caps can drop them and leave the review pass pointing at nothing.
   - T1 (blocking): T4 puts a Part line inside the template's `## Tasks` comment "so it parses as nothing", but T1 never says `parseParts` strips HTML comments the way `parseTasks` does, so a plan that keeps the comment gets a phantom part and `parseParts` throws on its unassigned tasks; state it and test it.
   - T14 (non-blocking): by hand count the kept text (sizes, Limits whole, the resume table, the build report, the stack sentence) is already about 770 to 870 words, so the 950 cap leaves little for the Approval, Advancing, and Scope paragraphs plus the four sentences T14 mandates; run the awk counter on those sections before dispatch.
   - T16 (non-blocking): the 600 cap looks tight for the kept sections, with Who merges carrying the merge-bar command and the main-session flag; measure the kept sections first, and if the caps move, recompute the 140-word headroom.
