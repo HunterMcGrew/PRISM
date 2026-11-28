@@ -7,6 +7,8 @@ approved_by: auto
 approved_at: 2026-11-28
 ---
 
+> Closed: 2026-11-28
+
 ## Tasks
 
 Group 1: T1
@@ -142,7 +144,9 @@ round 3: resolved 1
 ## Decisions
 
 - **workflow.md states the ask criterion in Advancing and leaves Scope changes unchanged.** Spec Requirement 13 names both paragraphs, but a draft with a local-reach sentence on Scope changes measured 1013 words against the intent's 975 cap, while the three swaps in T7 measure 972. The local-default and AC-adjustment branches live in `prism-implement`, which the Scope changes line already points to, and Requirement 13 already keeps that detail there. Raising the cap lost because the intent sets it.
+  - → no promotion needed (a word-budget tactic for this ticket; the resulting stop list lives in `.prism/rules/workflow.md` Advancing, and the branches in `prism-implement`)
 - **An AC-changing default is built in the open and held at the merge bar.** The intent says a local question "is built on the architect's default" and an AC-changing one is "never built silently". So the session records it in `plan.md` `## Decisions` as an open-question entry marked as a proposed AC adjustment, with the criterion's Original, Proposed, and Reason. It is listed in the PR body and posted inline as a decision item. The review grades it as a decision item, so the round reads `clean, 1 decision`, which fails the merge bar until the person rules. A builder with no architect default in its brief returns `blocked`, not `needs-replan`, so a missing verdict never trips the second-re-plan stop. Holding the behavior unbuilt lost, because it leaves the PR incomplete and adds waiting. prism-architect verdict: proceed with changes; not intent-level, local to T6 and T9 (the REVIEW.md example line follows from the approved outcome).
+  - → promoted to `.ai-skills/skills/prism-implement/shared.md` (the "Scope the intent didn't name" bullet) and `REVIEW.md` (the decision-item definition)
 
 ## Verification
 
@@ -171,4 +175,4 @@ head: 4c10fc99
 
 ## PR Readiness
 
-Retro:
+Retro: .prism/retros/prism-499/prism-575.md
