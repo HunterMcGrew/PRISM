@@ -69,8 +69,8 @@ Rewrite the Dispatched bullet in place as one physical line: for a scope idea an
 - proof fails on main: yes
 - depends on: none
 
-Rewrite, not extend, the clause in the "Scope the intent didn't name" bullet saying a change against an acceptance criterion "reaches the person through the architect": the person is asked only on an intent-level verdict that blocks the build or reaches a later part or PR; a local one is built on the architect's default; an AC-changing default is built too and goes in the report paragraph with the criterion's Original and Proposed. Leave the flat-plan AC Adjustment bullet as it is.
-A dispatched builder can't reach the architect, so with no architect default in its brief it returns `needs-replan` naming the question, and the session dispatches again with the verdict.
+Rewrite, not extend, the clause in the "Scope the intent didn't name" bullet saying a change against an acceptance criterion "reaches the person through the architect": the person is asked only on an intent-level verdict that blocks the build or reaches a later part or PR; a local one is built on the architect's default; an AC-changing default is built too and goes in the report paragraph as a proposed AC adjustment with the criterion's Original and Proposed, which the session records as that Decision (the phrase T9's REVIEW.md example uses). Leave the flat-plan AC Adjustment bullet as it is.
+A dispatched builder can't reach the architect, so with no architect default in its brief it returns `blocked` naming the question, and the session re-dispatches with the verdict; `needs-replan` is wrong here, because a second one on a task stops for the person.
 
 ### T7: Narrow workflow.md's stops and Approval clause within its word cap
 
@@ -133,10 +133,14 @@ round 2: blocking 1
   - T3 (non-blocking): a blocking `challenge` that repeats a round number or carries before round 4 can't be fixed by the planner, who never edits `## Challenge`, so those two take the major-finding route too.
   - plan (non-blocking): the architect's "intent-level" definition names Affected systems, so every glob amendment is a veto-point item in the PR body; accepted as written, no change.
 
+round 3: resolved 1
+  - T6 (non-blocking): the gotcha sends a question with no architect default to `needs-replan`, but the workflow table reads that verdict as the plan stage's re-plan (append tasks, a challenge round, and a second one asks the person), not as a call to the architect. Say the session routes it through Scope changes and re-dispatches with the verdict, and that this doesn't count toward the second-`needs-replan` stop.
+  - T6, T9 (non-blocking): T9 names "a Decision marked as a proposed AC adjustment", but T6 never tells the session to record the default as that open-question Decision, so the review has no shared marker to recognize. Use one phrase in both.
+
 ## Decisions
 
 - **workflow.md states the ask criterion in Advancing and leaves Scope changes unchanged.** Spec Requirement 13 names both paragraphs, but a draft with a local-reach sentence on Scope changes measured 1013 words against the intent's 975 cap, while the three swaps in T7 measure 972. The local-default and AC-adjustment branches live in `prism-implement`, which the Scope changes line already points to, and Requirement 13 already keeps that detail there. Raising the cap lost because the intent sets it.
-- **An AC-changing default is built in the open and held at the merge bar.** The intent says a local question "is built on the architect's default" and an AC-changing one is "never built silently". So the session records it in `plan.md` `## Decisions` as an open-question entry marked as a proposed AC adjustment, with the criterion's Original, Proposed, and Reason. It is listed in the PR body and posted inline as a decision item. The review grades it as a decision item, so the round reads `clean, 1 decision`, which fails the merge bar until the person rules. Holding the behavior unbuilt lost, because it leaves the PR incomplete and adds waiting. prism-architect verdict: proceed with changes; not intent-level, local to T6 and T9 (the REVIEW.md example line follows from the approved outcome).
+- **An AC-changing default is built in the open and held at the merge bar.** The intent says a local question "is built on the architect's default" and an AC-changing one is "never built silently". So the session records it in `plan.md` `## Decisions` as an open-question entry marked as a proposed AC adjustment, with the criterion's Original, Proposed, and Reason. It is listed in the PR body and posted inline as a decision item. The review grades it as a decision item, so the round reads `clean, 1 decision`, which fails the merge bar until the person rules. A builder with no architect default in its brief returns `blocked`, not `needs-replan`, so a missing verdict never trips the second-re-plan stop. Holding the behavior unbuilt lost, because it leaves the PR incomplete and adds waiting. prism-architect verdict: proceed with changes; not intent-level, local to T6 and T9 (the REVIEW.md example line follows from the approved outcome).
 
 ## Verification
 
