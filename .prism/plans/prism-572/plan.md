@@ -2,7 +2,9 @@
 title: Always-on budget
 ticket: https://github.com/HunterMcGrew/PRISM/issues/572
 stage: plan
-status: draft
+status: approved
+approved_by: auto
+approved_at: 2026-11-28
 ---
 
 ## Acceptance Criteria
