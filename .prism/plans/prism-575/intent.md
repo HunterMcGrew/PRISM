@@ -2,7 +2,10 @@
 title: Route post-intent questions to the architect; ask the person only for blocking intent changes
 ticket: PRISM-575
 stage: intent
-status: draft
+status: approved
+approved_by: Hunter McGrew
+approved_at: 2026-11-28
+approved_via: chat
 size: standard
 ---
 
