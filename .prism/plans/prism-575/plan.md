@@ -23,7 +23,7 @@ Group 6: T10
 - behavior change: the dependency-file fixture's spec covers package.json by the glob `*.json` instead of an exact line, because an exact line now clears the stop path; its expected `stop paths failed` message stays word for word.
 
 Read the fence once in `autoApprove` and pass the lines to both checks; leave `matchStopPath`, `stop-paths.mjs`, `size.mjs`, and `auto-approve.d.mts` untouched, and compare `path.posix.normalize(file)` to the trimmed fence line case-sensitively.
-Add the three cases from spec Requirement 10 (exact path exits 0; glob-only and case-mismatch controls exit 1 with `stop paths failed`), and update the JSDoc header to state the exemption.
+Add the three cases from spec Requirement 10 (exact path exits 0; glob-only and case-mismatch controls exit 1 with `stop paths failed` as the only line, so the case control's fence also needs a covering glob), and update the JSDoc header to state the exemption.
 
 ### T2: Describe the exact-path exemption in plan-chain-scripts.md
 
@@ -40,7 +40,7 @@ Edit both the Auto-approval bullet ("no listed file is on a stop path") and the 
 - proof fails on main: yes
 - depends on: none
 
-Spec Requirements 1 to 6, keyed on the printed names (`frontmatter`, `tasks`, `task count`, `files`, `challenge`, `affected systems`, `stop paths`, `intent`); `challenge` on a blocking confirm round (round 4 or later) can't be rerun, so it and any finding that needs a file outside Affected systems take the major-finding route, and an architect ruling reruns the confirm round with it.
+Spec Requirements 1 to 6, keyed on the printed names (`frontmatter`, `tasks`, `task count`, `files`, `challenge`, `affected systems`, `stop paths`, `intent`); a `challenge` failure no rerun can clear (a blocking confirm round, a repeated round number, an early `carried`) and any finding that needs a file outside Affected systems take the major-finding route, and an architect ruling reruns the confirm round with it.
 At 111 of 120 loaded lines the skill may cite no file it doesn't already cite; the planner never edits `spec.md` or writes a waiver into `plan.md`, and the re-plan `--check` run uses the same mapping.
 
 ### T4: Rewrite prism-spec's Affected systems bullet and open-question line
@@ -69,7 +69,8 @@ Rewrite the Dispatched bullet in place as one physical line: for a scope idea an
 - proof fails on main: yes
 - depends on: none
 
-Extend the "Scope the intent didn't name" bullet with spec Requirement 13: the person is asked only on an intent-level verdict that blocks the build or reaches a later part or PR; a local one builds on the architect's default, listed in the PR body and posted inline; a default that would change an acceptance criterion becomes a `proposed` AC adjustment and a decision item.
+Rewrite, not extend, the clause in the "Scope the intent didn't name" bullet saying a change against an acceptance criterion "reaches the person through the architect": the person is asked only on an intent-level verdict that blocks the build or reaches a later part or PR; a local one is built on the architect's default; an AC-changing default is built too and goes in the report paragraph with the criterion's Original and Proposed. Leave the flat-plan AC Adjustment bullet as it is.
+A dispatched builder can't reach the architect, so with no architect default in its brief it returns `needs-replan` naming the question, and the session dispatches again with the verdict.
 
 ### T7: Narrow workflow.md's stops and Approval clause within its word cap
 
@@ -96,6 +97,7 @@ Insert the step after steps 6 and 7 per spec Requirement 15, posting once on the
 - depends on: none
 
 Keep the dependency, shared type or public API, and destructive git pauses unchanged in meaning; a dispatched review returns an outside-the-plan file in its report for the session to route, and prism-review stops saying "four triggers".
+In the decision-item definition, name a Decision marked as a proposed AC adjustment as one more example, so the review grades that criterion as a decision item rather than UNMET and the round records `clean, 1 decision`.
 
 ### T10: Update docs/workflow.md to the new stops
 
@@ -124,9 +126,17 @@ round 1: blocking 4
   - T4 (non-blocking): line 24 of `prism-spec/shared.md` says a spec that names a shared contract "tells the plan stage to ask a person before building". That is stale against the exact-path rule, and the task only covers lines 18 and 32.
   - plan (non-blocking): the exemption's only source is `spec.md`, which no person signs. The spec's watch-item Decision already covers this, so no change.
 
+round 2: blocking 1
+  - T6 (blocking): the third branch has no home or build rule on a folder plan. `prism-implement` line 22 excludes the AC Adjustment bullet on a folder plan, the template has no `AC Adjustments` section there, and the existing line-41 clause still says a change that contradicts an acceptance criterion "reaches the person through the architect". Spec Requirement 13 says "never built silently" without saying whether the default is built or held. Two builders would diverge. Name where the session records the `proposed` adjustment and the decision item, say whether the affected behavior is held or built, and rewrite the line-41 clause instead of extending it.
+  - T1 (non-blocking): the case-mismatch control also fails `affected systems`, because `compileMatcher` is case-sensitive, so the control needs a covering glob in the fence to keep `stop paths failed` as the only line.
+  - T6 (non-blocking): a dispatched `prism-implement` has no way to dispatch the architect, so the default it builds on has to arrive in the brief; say so in a gotcha line.
+  - T3 (non-blocking): a blocking `challenge` that repeats a round number or carries before round 4 can't be fixed by the planner, who never edits `## Challenge`, so those two take the major-finding route too.
+  - plan (non-blocking): the architect's "intent-level" definition names Affected systems, so every glob amendment is a veto-point item in the PR body; accepted as written, no change.
+
 ## Decisions
 
 - **workflow.md states the ask criterion in Advancing and leaves Scope changes unchanged.** Spec Requirement 13 names both paragraphs, but a draft with a local-reach sentence on Scope changes measured 1013 words against the intent's 975 cap, while the three swaps in T7 measure 972. The local-default and AC-adjustment branches live in `prism-implement`, which the Scope changes line already points to, and Requirement 13 already keeps that detail there. Raising the cap lost because the intent sets it.
+- **An AC-changing default is built in the open and held at the merge bar.** The intent says a local question "is built on the architect's default" and an AC-changing one is "never built silently". So the session records it in `plan.md` `## Decisions` as an open-question entry marked as a proposed AC adjustment, with the criterion's Original, Proposed, and Reason. It is listed in the PR body and posted inline as a decision item. The review grades it as a decision item, so the round reads `clean, 1 decision`, which fails the merge bar until the person rules. Holding the behavior unbuilt lost, because it leaves the PR incomplete and adds waiting. prism-architect verdict: proceed with changes; not intent-level, local to T6 and T9 (the REVIEW.md example line follows from the approved outcome).
 
 ## Verification
 
