@@ -9,7 +9,7 @@ status: draft
 
 Child 15 of the Kitchen Line epic (#499), from its `## Children` row 15 and `spec.md`. Each criterion names the part that builds it and cites the spec requirement it grades as `(REQ-n)`. Part 1's review grades only part 1's criteria.
 
-- [ ] **AC-1** (part 1) Given a plan whose `## Tasks` holds `Part <k> of <m>: <task IDs>` lines above its first task, When `parseParts` reads it, Then it returns each part's number, the stack size, and its task IDs with `T<a>-T<b>` ranges expanded; it throws on a malformed Part line, a task listed in two parts, and a task in no part once any Part line exists; and a plan with no Part line returns no parts. (REQ-10)
+- [ ] **AC-1** (part 1) Given a plan whose `## Tasks` holds `Part <k> of <m>: <task IDs>` lines above its first task, When `parseParts` reads it, Then it returns each part's number, the stack size, and its task IDs with `T<a>-T<b>` ranges expanded; it throws on a line that opens `Part <n> of <n>` in any other shape (a missing colon included), a task listed in two parts, and a task in no part once any Part line exists; a Part line inside an HTML comment and a prose line opening `Part` parse as nothing; and a plan with no Part line returns no parts. (REQ-10)
   - Evidence (machine): `npx tsx --test scripts/ai-skills/plan-tasks.test.ts` passes with one case per outcome above, and `grep -n 'export function parseParts' scripts/ai-skills/hooks/plan/tasks.mjs` prints a line (absent on `main` at `23393b10`).
 - [ ] **AC-2** (part 1) Given `origin/<defaultBranch>` holds a commit whose subject names the plan folder's ticket and ends `(part 1 of 2)`, with or without GitHub's trailing ` (#<n>)`, When `loadPlanState` runs, Then part 1 is in the merged set and its tasks are in `done`; a subject naming a ticket whose number only starts with this one (`prism-57` against `PRISM-572`), or naming another part, counts for nothing; and a repo with no `origin/<defaultBranch>` ref reads as no part merged, not an error. (REQ-11)
   - Evidence (machine): `npx tsx --test scripts/ai-skills/plan-tasks.test.ts` passes with a case for each condition above, the fixture repos setting the default-branch ref with `git update-ref`.
@@ -82,7 +82,7 @@ A missing `origin/<defaultBranch>` reads as no part merged, and the default-bran
 - depends on: T1
 
 `analyzeBundles` takes optional `parts` and `merged` inputs and filters to the current part before every check, so the tests reach it without git; `--json` gains `part` and `waiting`.
-Print `Part <k> of <m>` as the first output line when the plan has Part lines, because the resume sentence (T4) and `prism-review` (T5) read the current part from it.
+Print `Part <k> of <m>` as the first output line when the plan has Part lines, because T4 and T5 read the current part from it; the waiting line also names the subject shape it looks for on the default branch.
 
 ### T3: Part 1 — document Part lines in plan-chain-scripts.md
 
@@ -267,6 +267,13 @@ round 2: blocking 2
   - T7 (non-blocking): the proof prints `Part 2 of 2` but never checks `## Verification` is empty, so the task can pass without doing its stated work.
   - T4 (non-blocking): part 1's marked review lines stay under `## Review` on part 2, so the stack sentence should say a line marked with another part does not satisfy the review row, nor count toward the two-round cap.
   - T1 (non-blocking): a Part line missing its colon reads as prose, so a typo silently leaves a one-part plan; consider throwing on a line that starts `Part <k> of <m>` without the grammar.
+
+round 3: resolved 2
+  - T21 (non-blocking): `install-layout.md` contradicts itself on a new unclassified canonical file, since one paragraph says the build only warns and the next says `prism:check` fails; verify against `build.ts` before dispatch, and list `.ai-skills/definitions/seed-curation.json` in T21 if the check fails, because a changed path the task does not list reports as `unlisted:`.
+  - T2 (non-blocking): a part reads as merged only when the squash subject on `origin/<defaultBranch>` ends `(part <k> of <m>)`, so an edited merge subject leaves part 2 waiting with no hint; have the waiting line name the subject it looks for.
+  - T4 (non-blocking): nothing says who cuts part 2's branch from `origin/<defaultBranch>` after part 1 merges, and a fresh session on the default branch reads "current part 2" with no row for the cut; add it to the stack sentence.
+  - T1 (non-blocking): AC-1's evidence lists no case for the HTML-comment strip or the missing-colon Part line; name both in the test list.
+  - T14 (non-blocking): the 950 and 600 caps for `workflow.md` and `git-conventions.md` are still unmeasured against the kept sections, carried from round 2.
 
 ## Decisions
 
