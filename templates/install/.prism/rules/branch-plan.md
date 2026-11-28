@@ -10,7 +10,7 @@ paths:
 
 Keep a **living plan** per ticket or epic holding its context, decisions, and constraints, so needed code isn't undone because its reason was forgotten.
 
-Plans are scoped to **tickets or epics**, not branches. Several branches and PRs can share one plan. Plans live on `main` and stay after close as the durable record, because plans are never deleted.
+Plans are scoped to **tickets or epics**, not branches, so several branches and PRs can share one. Plans live on `main` and stay after close as the durable record, because plans are never deleted.
 
 ---
 
@@ -33,7 +33,7 @@ When looking for an existing plan:
 3. If not found, look for `.prism/plans/epic-<ticket-id>/` the same way, then `.prism/plans/epic-<ticket-id>.md`.
 4. If not found, scan all plan files for a matching `## Ticket` field, and each plan folder's chain files for a matching `ticket:` frontmatter line.
 5. If still not found:
-   - **implement / architect / self-review**: ask the user which ticket this work is for, then create a new plan. These skills write into the plan and need somewhere to persist findings.
+   - **implement / architect / self-review**: ask the user which ticket this work is for, then create a new plan, because these skills write findings into it.
    - **Review of a PR by number** (`prism-review <pr>`): note "no plan found" and proceed without one, because the PR may be someone else's branch, and write nothing.
 
 A folder resolves to its latest-stage file (`plan.md`, else `spec.md`, `design.md`, `intent.md`), and `.prism/archived/` never resolves as a live plan. `.prism/references/plan-lookup.md` holds the same steps as a checklist.
@@ -70,33 +70,31 @@ Plan entries are short, factual bullets, so the plan stays easy to scan.
 
 ### Depth on Verified Fixes and Non-Trivial Decisions
 
-Verified fixes and non-trivial decisions are the exception to brevity. They use sub-bullets covering root cause, alternatives considered, chosen approach, and implementation guidance.
+Verified fixes and non-trivial decisions are the exception: they use sub-bullets for root cause, alternatives considered, chosen approach, and implementation guidance.
 
 **Why:** a bare conclusion scans well, but the persona acting on it loses the reasoning, so it picks between plausible readings, and the reviewer checks against the same gap.
 
-**How to apply:** when the plan stage records a verified fix or a non-trivial decision, write one tight sub-bullet each for the four parts, not a paragraph. Routine tactics keep the one-line shape.
+**How to apply:** write one tight sub-bullet per part, not a paragraph. Routine tactics keep the one-line shape.
 
 ---
 
 ## 6. One Plan Per Ticket
 
-Keep one plan file per ticket or epic, shared by every branch, and never a duplicate or versioned copy, because a split record leaves neither half trustworthy.
+Never keep a duplicate or versioned copy of a plan, because a split record leaves neither half trustworthy.
 
 ---
 
 # Before Closing
 
-Run the close on the ticket's **final PR branch**, before it merges, so the close rides the final PR instead of needing a PR of its own. AC items conditioned on merge are verified as holding-at-merge.
+Run the close on the ticket's **final PR branch**, before it merges, so the close rides the final PR rather than a PR of its own. AC items conditioned on merge are verified as holding-at-merge.
 
 The close runs in two phases, **reflect** then **close**:
 
-0. **Reflect.** At ticket grain, check the plan's AC against the merged diff, its CI, and its review; on a flat plan at epic grain, run the Iris charter retro or record the decline as `> Retro: declined — <reason>`. Its findings include any `## Promotion cautions`, a Decision the execution record refuted.
+0. **Reflect.** At ticket grain, check the plan's AC against the merged diff, its CI, and its review; on a flat plan at epic grain, run the Iris charter retro and record `> Retro: <path>` or `> Retro: declined — <reason>`. Its findings include any `## Promotion cautions`, a Decision the execution record refuted.
 1. **Promote lasting decisions.** Add each `## Decisions` entry that describes how the system works going forward to the doc that owns its subject. Apply `.prism/references/triple-gated-adr-criterion.md` before writing `→ promoted to ADR-NNNN`, and read `.prism/architect/guides/writing-an-architect-doc.md` § Where new content goes before any `→ promoted to` verdict, because a plan edit does not load that guide. A Decision a retro refuted is promoted as corrected or demoted to a lesson, never unchanged.
 2. **Mark the plan closed.** Add `> Closed: YYYY-MM-DD` under the plan's title, and on a flat plan the `> Retro:` line and a close entry in `## History`. A folder plan's `plan.md` has no title, so `prism-retro` writes `> Closed:` directly after the frontmatter, or after an epic's `spec.md` frontmatter at full grain. The file stays in `.prism/plans/`, and only Zoe may later move it out as an archive action, because audits and retros walk the live tree, not git history.
 
 **Every plan records a retro verdict line.** On a flat plan it is declinable but never silent, because PRISM cannot force a retro but can make a skip visible. A folder plan's close step always runs, because a run without the person has nobody to decline it: `prism-retro` runs `retro-trigger.mjs`, then writes and commits the Decision verdicts, the `Retro:` line under `## PR Readiness`, and `> Closed:`. The report runs only on a trigger (a review line that is not a bare `clean`, a challenge round of 3 or more, or an amended task), and otherwise `Retro:` reads `Retro: none — no trigger`. An epic folder always gets the full report.
-
-Promote patterns, constraints, and design choices others need; ticket tactics stay in the closed plan.
 
 ---
 
@@ -116,7 +114,7 @@ Before the close, every `## Decisions` entry carries a verdict as its last sub-b
 
 # Plan File Template
 
-A flat plan uses this structure. A folder plan uses the templates in `.prism/templates/`, and this flat template stays for legacy plans.
+A legacy flat plan uses this structure; a folder plan uses the templates in `.prism/templates/`.
 
 ---
 
@@ -156,11 +154,13 @@ A decision awaiting input is recorded so work continues on a default path while 
 - **OPEN — TBD, needs <name> input.** <Description of the open question>. **Default path (used until resolved):** <Description of the path work follows in the meantime>.
 ```
 
-Name the decider and always give a default path. When it resolves, replace the entry with a normal Decision.
+When it resolves, replace the entry with a normal Decision.
 
 ## Sessions
 
-Flat plans only. Append-only, one line per skill session, per `session-orientation.md`.
+Flat plans only. Append-only, one line per skill session, per `session-orientation.md`:
+
+- YYYY-MM-DD [<branch>] open: Intent — <one line>; Bounds — <one line>; Approach — <one line> · close: <scope held | drifted — why>
 
 ## History
 
@@ -206,4 +206,4 @@ Added by the plan stage, in the format of `.prism/templates/acceptance-criteria.
 
 ## PR Readiness
 
-A checklist `prism-review` rewrites on every run, ending **Last updated:** YYYY-MM-DD.
+A checklist `prism-review` rewrites on every run: no critical or major issues; types correct, with no `any` or unsafe `as`; no debug artifacts; tests for new logic and edge cases; no `open` debugged issue; build passing, with its last run date; PR description current; lasting decisions promoted. It ends **Last updated:** YYYY-MM-DD.
