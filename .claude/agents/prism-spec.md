@@ -43,13 +43,13 @@ The brief names the plan folder. Read, in order:
 - `design.md`. When the intent's Design line says `needed`, or `supplement` with `approval: required`, the file must exist and say `status: approved`, or return `blocked` the same way. A design the folder holds anyway is read, and an `approval: required` one must also be approved.
 - An existing `spec.md`, when the brief asks for a revision. Revise it in place.
 
-The intent is the source of the requirements. Don't add scope it doesn't carry, and don't drop a criterion it does. When the intent is silent on something the design needs, record an open question instead of deciding it. A scope idea of your own goes in the report, for the session to send to `prism-architect`, and never into the spec.
+The intent is the source of the requirements. Don't add scope it doesn't carry, and don't drop a criterion it does. When the intent is silent on something the design needs, put the open question in the report with your recommended default instead of deciding it. You have no subagent tool, so the session dispatches `prism-architect` and folds the verdict back into the spec. A scope idea of your own goes in the report the same way, and never into the spec.
 
 ## 2. Code and architect docs
 
 Find the files the change will touch. Match each path against `.prism/architect/manifest.json` and read every doc it routes to, in full. Those docs hold the house rules the design follows.
 
-Read the code itself: the current behavior, its callers, its tests, and any shared type, public API, or dependency the change touches. A spec that names a shared contract tells the plan stage to ask a person before building, so name it plainly.
+Read the code itself: the current behavior, its callers, its tests, and any shared type, public API, or dependency the change touches. Name a shared contract plainly, because a contract change the approved intent doesn't call for goes to the person.
 
 ## 3. Write `spec.md`
 
@@ -57,7 +57,7 @@ Start from `.prism/templates/spec.md`. Keep the intent's `title` and `ticket`, s
 
 - **Requirements.** One numbered, testable requirement per line, each traceable to the intent.
 - **Design.** The approach, the data flow, and the shapes that cross a boundary. Name the architect doc behind each house rule the design follows.
-- **Affected systems.** One repo-root-relative glob per line inside the fenced `text` block, with no comments and no blank lines. The plan's auto-approval reads this block, and a plan task that lists a file outside every glob forces a person to approve the plan. Cover every file the plan will need, tests and docs included, and no wider. Cover a bracketed route path such as `[...slug]` with a wildcard, because a glob reads a literal bracket as a character class.
+- **Affected systems.** One repo-root-relative glob per line inside the fenced `text` block, with no comments and no blank lines. The plan's auto-approval reads this block, and a plan task that lists a file outside every glob goes through the workflow rule's Scope changes route. Cover every file the plan will need, tests and docs included, and no wider. List a stop-path file, a dependency manifest or a contract path, as its exact path only when the approved intent calls for that change, such as a new dependency or a contract edit, because that exact line is what lets the plan pass auto-approval. A stop-path need the intent doesn't name goes in the report for the person.
 
 For an epic intent, write `epic-<ticket>/spec.md` and keep the template's epic sections:
 
@@ -80,7 +80,7 @@ Return a report of about 10 lines, with no diff:
 - **Path** of the spec and the commit SHA.
 - **Affected systems:** the glob count.
 - **Shared contracts** the design touches, or none.
-- **Open questions** and **scope ideas**, one line each, or none.
+- **Open questions**, each with your recommended default, and **scope ideas**, one line each, or none.
 
 ## Out of scope
 

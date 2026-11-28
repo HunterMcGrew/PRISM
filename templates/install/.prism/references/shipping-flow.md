@@ -32,7 +32,8 @@ This flow runs on every `git push`, not once per session. A fix-up commit after 
    ```
 
 7. **Update the PR** when step 3 returned a number: skip `gh pr create`, because the push updates it. This is the common path after a review finding is fixed.
-8. **Watch CI.** Start `node ${HOOK_RUNTIME_DIR}/plan/watch-ci.mjs <pr>` in the background, and read a failed job with `gh run view <run-id> --log-failed`.
+8. **Post veto points inline.** For each Decision entry the push carries for the first time, the same trigger step 4 uses, that records a local intent-level question built on `prism-architect`'s default, post it once with `node ${HOOK_RUNTIME_DIR}/review/post.mjs <pr> <file> <line> <body-file>`. Pin it to a changed line in a file the default touched, because `post.mjs` refuses a never-reviewed path such as the plan folder. On any exit 1, or with no such line, the PR body's listing carries it alone. A later push never posts it again.
+9. **Watch CI.** Start `node ${HOOK_RUNTIME_DIR}/plan/watch-ci.mjs <pr>` in the background, and read a failed job with `gh run view <run-id> --log-failed`.
 
 Detecting the PR first matters, because `gh pr create` on a branch with an open PR is an error. Branching on presence keeps the first ship and the later pushes clean.
 
