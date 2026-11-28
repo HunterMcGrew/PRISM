@@ -14,6 +14,8 @@ import { fileURLToPath } from "node:url";
 
 import {
 	doneTasks,
+	loadPlanState,
+	parseParts,
 	parseSubject,
 	parseTasks,
 	type Task,
@@ -254,6 +256,110 @@ describe("parseTasks", () => {
 
 	test("returns no tasks when the plan has no Tasks section", () => {
 		assert.deepEqual(parseTasks("## History\n\n### T1: a\n"), []);
+	});
+});
+
+const STACKED_TASKS = `### T1: one
+- files: a.ts
+
+### T2: two
+- files: b.ts
+
+### T3: three
+- files: c.ts
+`;
+
+const stackedPlan = (partLines: string): string =>
+	`## Tasks\n\n${partLines}\n\n${STACKED_TASKS}`;
+
+describe("parseParts", () => {
+	test("reads each part's number, the stack size, and its tasks with ranges expanded", () => {
+		assert.deepEqual(
+			parseParts(stackedPlan("Part 1 of 2: T1-T2\nPart 2 of 2: T3")),
+			[
+				{ k: 1, m: 2, ids: ["T1", "T2"] },
+				{ k: 2, m: 2, ids: ["T3"] },
+			]
+		);
+	});
+
+	test("reads a comma-separated list mixing ranges and single IDs", () => {
+		assert.deepEqual(
+			parseParts(stackedPlan("Part 1 of 2: T1, T3\nPart 2 of 2: T2-T2")),
+			[
+				{ k: 1, m: 2, ids: ["T1", "T3"] },
+				{ k: 2, m: 2, ids: ["T2"] },
+			]
+		);
+	});
+
+	test("returns no parts when the plan has no Part line", () => {
+		assert.deepEqual(parseParts(PLAN), []);
+	});
+
+	test("skips a Part line inside an HTML comment", () => {
+		assert.deepEqual(
+			parseParts(stackedPlan("<!--\nPart 1 of 2: T1\n-->")),
+			[]
+		);
+	});
+
+	test("skips a prose line that opens with Part", () => {
+		assert.deepEqual(
+			parseParts(
+				stackedPlan(
+					"Part 1 of 1: T1-T3\n\nPart 1 (stack support) teaches the scripts to read the line above."
+				)
+			),
+			[{ k: 1, m: 1, ids: ["T1", "T2", "T3"] }]
+		);
+	});
+
+	for (const line of [
+		"Part 1 of 2 T1-T2",
+		"Part 1 of 2:",
+		"Part 1 of 2: T1-",
+		"Part 1 of 2: 1, 2",
+		"Part 1 of 2 - T1",
+	]) {
+		test(`throws on the malformed Part line ${JSON.stringify(line)}`, () => {
+			assert.throws(
+				() => parseParts(stackedPlan(`${line}\nPart 2 of 2: T3`)),
+				/Part line/
+			);
+		});
+	}
+
+	test("throws on a task listed in two parts", () => {
+		assert.throws(
+			() => parseParts(stackedPlan("Part 1 of 2: T1-T2\nPart 2 of 2: T2-T3")),
+			/T2 is listed in part 1 and part 2/
+		);
+	});
+
+	test("throws on a task in no part once a Part line exists", () => {
+		assert.throws(
+			() => parseParts(stackedPlan("Part 1 of 2: T1\nPart 2 of 2: T2")),
+			/T3 is in no part/
+		);
+	});
+
+	test("throws on a Part line naming a task the plan doesn't have", () => {
+		assert.throws(
+			() => parseParts(stackedPlan("Part 1 of 2: T1-T3\nPart 2 of 2: T4")),
+			/T4.*names no task/
+		);
+	});
+
+	test("throws when the Part lines disagree on the stack size or skip a part", () => {
+		assert.throws(
+			() => parseParts(stackedPlan("Part 1 of 2: T1-T2\nPart 2 of 3: T3")),
+			/Part line/
+		);
+		assert.throws(
+			() => parseParts(stackedPlan("Part 1 of 3: T1-T2\nPart 3 of 3: T3")),
+			/Part line/
+		);
 	});
 });
 
@@ -604,5 +710,92 @@ describe("tasks.mjs CLI", () => {
 
 		assert.equal(result.status, 2);
 		assert.match(result.stderr, /Usage/);
+	});
+});
+
+describe("merged parts", () => {
+	const PARTED_PLAN = stackedPlan("Part 1 of 2: T1-T2\nPart 2 of 2: T3");
+
+	const partedRepo = (mainSubjects: string[] | null): string => {
+		const repo = mkdtempSync(path.join(os.tmpdir(), "plan-tasks-parts-"));
+		tempDirs.push(repo);
+		git(repo, "init", "-q");
+		git(repo, "commit", "-q", "--allow-empty", "-m", "ACME-1: Base");
+
+		for (const subject of mainSubjects ?? []) {
+			git(repo, "commit", "-q", "--allow-empty", "-m", subject);
+		}
+
+		if (mainSubjects) git(repo, "update-ref", "refs/remotes/origin/main", "HEAD");
+
+		mkdirSync(path.join(repo, "prism-572"));
+		writeFileSync(path.join(repo, "prism-572", "plan.md"), PARTED_PLAN);
+		git(repo, "add", "prism-572");
+		git(repo, "commit", "-q", "-m", "plan: Add the plan");
+
+		return repo;
+	};
+
+	const stateOf = (repo: string) => {
+		const planPath = path.join(repo, "prism-572", "plan.md");
+
+		return loadPlanState(planPath, git(repo, "rev-parse", "HEAD").trim());
+	};
+
+	test("returns the plan's parts", () => {
+		assert.deepEqual(stateOf(partedRepo([])).parts, [
+			{ k: 1, m: 2, ids: ["T1", "T2"] },
+			{ k: 2, m: 2, ids: ["T3"] },
+		]);
+	});
+
+	for (const subject of [
+		"PRISM-572: Teach the scripts to read parts (part 1 of 2) (#600)",
+		"prism-572: Teach the scripts to read parts (part 1 of 2)",
+	]) {
+		test(`counts part 1 merged and its tasks done from ${JSON.stringify(subject)}`, () => {
+			const state = stateOf(partedRepo([subject]));
+
+			assert.deepEqual([...state.merged], [1]);
+			assert.deepEqual([...state.done].sort(), ["T1", "T2"]);
+		});
+	}
+
+	for (const subject of [
+		"PRISM-57: Something else (part 1 of 2) (#600)",
+		"PRISM-5720: Something else (part 1 of 2) (#600)",
+		"PRISM-572: Teach the scripts to read parts (part 2 of 3) (#600)",
+		"PRISM-572: Teach the scripts to read parts (part 1 of 2) and more",
+		"PRISM-572: Teach the scripts to read parts (#600)",
+	]) {
+		test(`counts nothing merged from ${JSON.stringify(subject)}`, () => {
+			const state = stateOf(partedRepo([subject]));
+
+			assert.deepEqual([...state.merged], []);
+			assert.deepEqual([...state.done], []);
+		});
+	}
+
+	test("reads no part merged when the repo has no origin/<defaultBranch> ref", () => {
+		const state = stateOf(partedRepo(null));
+
+		assert.deepEqual([...state.merged], []);
+		assert.deepEqual([...state.done], []);
+	});
+
+	test("returns no parts and none merged for a plan with no Part line", () => {
+		const repo = mkdtempSync(path.join(os.tmpdir(), "plan-tasks-parts-"));
+		tempDirs.push(repo);
+		git(repo, "init", "-q");
+		writeFileSync(path.join(repo, "plan.md"), PLAN);
+		git(repo, "add", "plan.md");
+		git(repo, "commit", "-q", "-m", "plan: Add the plan");
+		const state = loadPlanState(
+			path.join(repo, "plan.md"),
+			git(repo, "rev-parse", "HEAD").trim()
+		);
+
+		assert.deepEqual(state.parts, []);
+		assert.deepEqual([...state.merged], []);
 	});
 });

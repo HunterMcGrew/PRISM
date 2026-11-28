@@ -24,6 +24,11 @@
  * A task is done when a `T<n>:`, `T<a>-T<b>:`, or `T<a>,T<b>:` subject names
  * it. A `T<n> fix:` subject names a task without completing it, so a fix on a
  * finished task can't mark an unfinished one done by accident.
+ *
+ * A plan cut into a stack of PRs lists its parts as `Part <k> of <m>: <ids>`
+ * lines above its first task. A part's tasks are also done once
+ * `origin/<defaultBranch>` holds a subject naming the plan folder and ending
+ * `(part <k> of <m>)`, because a squash-merge leaves no `T<n>:` subject behind.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
@@ -31,6 +36,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { readRepoConfig } from "../lib/command.mjs";
+
+/**
+ * @typedef {object} Part
+ * @property {number} k
+ * @property {number} m
+ * @property {string[]} ids
+ */
 
 /**
  * @typedef {object} Task
@@ -75,6 +87,9 @@ const FIELD_SETTERS = {
 const REPEATABLE_KEYS = new Set(["amended"]);
 const GLOB_CHARS = /[*?{]/;
 const FALLBACK_BRANCH = "main";
+const PART_OPENING = /^Part \d+ of \d+/;
+const PART_LINE = /^Part (\d+) of (\d+): (\S.*)$/;
+const PART_ENTRY = /^T(\d+)(?:-T(\d+))?$/;
 
 /**
  * Parses every `### T<n>: <summary>` task under `## Tasks`.
@@ -175,6 +190,137 @@ export function parseTasks(text) {
 	}
 
 	return tasks;
+}
+
+/**
+ * Parses the `Part <k> of <m>: <ids>` lines that sit under `## Tasks` above
+ * the first task, and returns them in part order. A plan with none returns
+ * an empty list and reads as one part.
+ *
+ * HTML comments are stripped first, so the template's commented example is
+ * no part. A line opening `Part <n> of <n>` in any other shape throws, while
+ * prose that opens `Part` some other way is skipped. Also throws when the
+ * lines disagree on the stack size or skip a part, on a task in two parts, on
+ * an ID that names no task, and on a task in no part.
+ *
+ * @param {string} text
+ * @returns {Part[]}
+ */
+export function parseParts(text) {
+	const tasks = parseTasks(text);
+	const lines = text.replace(/<!--[\s\S]*?-->/g, "").split("\n");
+	/** @type {Part[]} */
+	const parts = [];
+	let inTasks = false;
+
+	for (const line of lines) {
+		if (/^## /.test(line)) {
+			inTasks = line.trim() === "## Tasks";
+			continue;
+		}
+
+		if (!inTasks) continue;
+
+		if (/^### /.test(line)) break;
+
+		const trimmed = line.trim();
+
+		if (!PART_OPENING.test(trimmed)) continue;
+
+		const match = PART_LINE.exec(trimmed);
+
+		if (!match) {
+			throw new Error(
+				`Malformed Part line "${trimmed}"; write "Part <k> of <m>: <task IDs>"`
+			);
+		}
+
+		parts.push({
+			k: Number(match[1]),
+			m: Number(match[2]),
+			ids: parsePartIds(trimmed, match[3] ?? ""),
+		});
+	}
+
+	if (parts.length === 0) return parts;
+
+	parts.sort((a, b) => a.k - b.k);
+	const m = parts[0]?.m ?? 0;
+
+	parts.forEach((part, index) => {
+		if (part.m !== m || part.k !== index + 1) {
+			throw new Error(
+				`Part line "Part ${part.k} of ${part.m}" doesn't fit a stack of ${m}; list parts 1 to ${m} once each`
+			);
+		}
+	});
+
+	if (parts.length !== m) {
+		throw new Error(
+			`Part lines list ${parts.length} parts of a stack of ${m}; list parts 1 to ${m} once each`
+		);
+	}
+
+	const taskIds = new Set(tasks.map((task) => task.id));
+	/** @type {Map<string, number>} */
+	const owner = new Map();
+
+	for (const part of parts) {
+		for (const id of part.ids) {
+			if (!taskIds.has(id)) {
+				throw new Error(`Part ${part.k} lists ${id}, which names no task`);
+			}
+
+			const earlier = owner.get(id);
+
+			if (earlier !== undefined) {
+				throw new Error(`${id} is listed in part ${earlier} and part ${part.k}`);
+			}
+
+			owner.set(id, part.k);
+		}
+	}
+
+	for (const task of tasks) {
+		if (!owner.has(task.id)) {
+			throw new Error(`${task.id} is in no part; add it to a Part line`);
+		}
+	}
+
+	return parts;
+}
+
+/**
+ * Returns the parts whose squash-merge subject is on the default branch: one
+ * that names `ticket` as a whole word, without regard to case, and ends
+ * `(part <k> of <m>)`, optionally followed by GitHub's ` (#<n>)`.
+ *
+ * @param {string[]} subjects
+ * @param {string} ticket
+ * @param {Part[]} parts
+ * @returns {Set<number>}
+ */
+export function mergedParts(subjects, ticket, parts) {
+	const escaped = ticket.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+	const pattern = new RegExp(
+		`(?:^|[^a-z0-9])${escaped}(?![a-z0-9]).*\\(part (\\d+) of (\\d+)\\)(?: \\(#\\d+\\))?$`,
+		"i"
+	);
+	/** @type {Set<number>} */
+	const merged = new Set();
+
+	for (const subject of subjects) {
+		const match = pattern.exec(subject);
+
+		if (!match) continue;
+
+		const k = Number(match[1]);
+		const m = Number(match[2]);
+
+		if (parts.some((part) => part.k === k && part.m === m)) merged.add(k);
+	}
+
+	return merged;
 }
 
 /**
@@ -330,9 +476,13 @@ export function readPlanConfig(repoRoot) {
  * once, supplies the default branch for that range and the ticket prefix for
  * the subject grammar.
  *
+ * On a plan with Part lines, the default branch is read in its own `git log`
+ * for merged parts, because a squash-merged part sits outside the task range.
+ * A repo with no `origin/<defaultBranch>` ref reads as no part merged.
+ *
  * @param {string} planPath
  * @param {string | null} base
- * @returns {{ tasks: Task[], done: Set<string> }}
+ * @returns {{ tasks: Task[], done: Set<string>, parts: Part[], merged: Set<number> }}
  */
 export function loadPlanState(planPath, base) {
 	const text = readFileSync(planPath, "utf8");
@@ -384,8 +534,37 @@ export function loadPlanState(planPath, base) {
 	}
 
 	const subjects = log.split("\n").filter(Boolean);
+	const done = doneTasks(subjects, ticketPrefix);
+	const parts = parseParts(text);
+	/** @type {Set<number>} */
+	let merged = new Set();
 
-	return { tasks: parseTasks(text), done: doneTasks(subjects, ticketPrefix) };
+	if (parts.length > 0 && hasRef(git, `refs/remotes/origin/${defaultBranch}`)) {
+		const mainSubjects = git(["log", "--format=%s", `origin/${defaultBranch}`])
+			.split("\n")
+			.filter(Boolean);
+		merged = mergedParts(mainSubjects, path.basename(dir), parts);
+
+		for (const part of parts) {
+			if (merged.has(part.k)) for (const id of part.ids) done.add(id);
+		}
+	}
+
+	return { tasks: parseTasks(text), done, parts, merged };
+}
+
+/**
+ * @param {(args: string[]) => string} git
+ * @param {string} ref
+ * @returns {boolean}
+ */
+function hasRef(git, ref) {
+	try {
+		git(["rev-parse", "--verify", "--quiet", ref]);
+		return true;
+	} catch {
+		return false;
+	}
 }
 
 /**
@@ -433,6 +612,32 @@ function parseFiles(taskId, value) {
 
 			return file;
 		});
+}
+
+/**
+ * @param {string} line
+ * @param {string} value
+ * @returns {string[]}
+ */
+function parsePartIds(line, value) {
+	/** @type {string[]} */
+	const ids = [];
+
+	for (const entry of value.split(",").map((item) => item.trim())) {
+		const match = PART_ENTRY.exec(entry);
+		const low = Number(match?.[1]);
+		const high = match?.[2] === undefined ? low : Number(match[2]);
+
+		if (!match || low > high) {
+			throw new Error(
+				`Malformed Part line "${line}": "${entry}" is not a task ID or T<a>-T<b> range`
+			);
+		}
+
+		for (let n = low; n <= high; n += 1) ids.push(`T${n}`);
+	}
+
+	return ids;
 }
 
 /**
