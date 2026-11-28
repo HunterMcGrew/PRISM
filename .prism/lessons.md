@@ -209,3 +209,9 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 **Why:** 2026-11-28 (PRISM-572 part 2): a `python3 - <<'EOF'` edit holding rule text with "approved intent" or "approving" was denied as an approval attempt, and a `git grep | grep -vE` filter naming `docs/changelog` and `.prism/lessons` tripped the write gate for those paths.
 
 **How to apply:** Put prose that contains an approval word into a file with Write or Edit, or into a scratch script run by path, and keep path strings out of grep exclusion patterns.
+
+## Cutting a rule drops its "only when" and "any other" sentences without anything failing
+
+**Why:** 2026-11-28 (PRISM-572 part 2): the always-on cut kept every cited heading and pinned string green, yet review round 1 found `workflow.md` had lost the sentence that re-asks for any other edit to an accepted file and the scope-change stop, which nothing cited by heading.
+
+**How to apply:** When cutting a rule, list each "only when" or "any other" sentence the cut removes and name where it lives afterward; heading and pinned-string checks miss rules nothing cites.
