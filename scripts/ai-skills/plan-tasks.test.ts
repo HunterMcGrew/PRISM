@@ -330,6 +330,48 @@ describe("parseParts", () => {
 		});
 	}
 
+	test("reads a Part line written as a list item", () => {
+		assert.deepEqual(
+			parseParts(stackedPlan("- Part 1 of 2: T1-T2\n- Part 2 of 2: T3")),
+			[
+				{ k: 1, m: 2, ids: ["T1", "T2"] },
+				{ k: 2, m: 2, ids: ["T3"] },
+			]
+		);
+	});
+
+	for (const line of [
+		"**Part 1 of 1**: T1-T3",
+		"- **Part 1 of 1:** T1-T3",
+		"* Part 1 of 1: T1-T3",
+		"1. Part 1 of 1: T1-T3",
+	]) {
+		test(`throws on the decorated Part line ${JSON.stringify(line)}`, () => {
+			assert.throws(
+				() => parseParts(stackedPlan(line)),
+				/Malformed Part line/
+			);
+		});
+	}
+
+	test("accepts a task depending on a task in an earlier part", () => {
+		const plan = stackedPlan("Part 1 of 2: T1-T2\nPart 2 of 2: T3").replace(
+			"- files: c.ts",
+			"- files: c.ts\n- depends on: T1"
+		);
+
+		assert.equal(parseParts(plan).length, 2);
+	});
+
+	test("throws on a task depending on a task in a later part", () => {
+		const plan = stackedPlan("Part 1 of 2: T1-T2\nPart 2 of 2: T3").replace(
+			"- files: a.ts",
+			"- files: a.ts\n- depends on: T3"
+		);
+
+		assert.throws(() => parseParts(plan), /T1 in part 1 depends on T3 in part 2/);
+	});
+
 	test("throws on a task listed in two parts", () => {
 		assert.throws(
 			() => parseParts(stackedPlan("Part 1 of 2: T1-T2\nPart 2 of 2: T2-T3")),
@@ -767,6 +809,7 @@ describe("merged parts", () => {
 		"PRISM-572: Teach the scripts to read parts (part 2 of 3) (#600)",
 		"PRISM-572: Teach the scripts to read parts (part 1 of 2) and more",
 		"PRISM-572: Teach the scripts to read parts (#600)",
+		"PRISM-15: Follow up on PRISM-572 notes (part 1 of 2) (#41)",
 	]) {
 		test(`counts nothing merged from ${JSON.stringify(subject)}`, () => {
 			const state = stateOf(partedRepo([subject]));
@@ -775,6 +818,13 @@ describe("merged parts", () => {
 			assert.deepEqual([...state.done], []);
 		});
 	}
+
+	test("returns the default branch and the plan folder's name as the ticket", () => {
+		const state = stateOf(partedRepo([]));
+
+		assert.equal(state.defaultBranch, "main");
+		assert.equal(state.ticket, "prism-572");
+	});
 
 	test("reads no part merged when the repo has no origin/<defaultBranch> ref", () => {
 		const state = stateOf(partedRepo(null));

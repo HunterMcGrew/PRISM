@@ -27,8 +27,9 @@
  *
  * A plan cut into a stack of PRs lists its parts as `Part <k> of <m>: <ids>`
  * lines above its first task. A part's tasks are also done once
- * `origin/<defaultBranch>` holds a subject naming the plan folder and ending
- * `(part <k> of <m>)`, because a squash-merge leaves no `T<n>:` subject behind.
+ * `origin/<defaultBranch>` holds a subject opening with the plan folder's name
+ * and a colon and ending `(part <k> of <m>)`, because a squash-merge leaves no
+ * `T<n>:` subject behind.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
@@ -88,6 +89,7 @@ const REPEATABLE_KEYS = new Set(["amended"]);
 const GLOB_CHARS = /[*?{]/;
 const FALLBACK_BRANCH = "main";
 const PART_OPENING = /^Part \d+ of \d+/;
+const DECORATED_PART = /^(?:[^A-Za-z0-9\s]+|\d+[.)])\s*Part \d+ of \d+/;
 const PART_LINE = /^Part (\d+) of (\d+): (\S.*)$/;
 const PART_ENTRY = /^T(\d+)(?:-T(\d+))?$/;
 
@@ -198,16 +200,20 @@ export function parseTasks(text) {
  * an empty list and reads as one part.
  *
  * HTML comments are stripped first, so the template's commented example is
- * no part. A line opening `Part <n> of <n>` in any other shape throws, while
- * prose that opens `Part` some other way is skipped. Also throws when the
- * lines disagree on the stack size or skip a part, on a task in two parts, on
- * an ID that names no task, and on a task in no part.
+ * no part. A leading `- ` is dropped, as `readChallengeRounds` does, because a
+ * planner reaches for the list bullet by habit. A line opening `Part <n> of
+ * <n>` in any other shape throws, and so does one behind other decoration such
+ * as bold or a number, because a skipped Part line turns the stack off. Prose
+ * that opens `Part` some other way is skipped. Also throws when the lines
+ * disagree on the stack size or skip a part, on a task in two parts, on an ID
+ * that names no task, on a task in no part, and on a task that depends on a
+ * task in a later part, which could never be offered.
  *
  * @param {string} text
+ * @param {Task[]} [tasks] the plan's parsed tasks, when the caller has them
  * @returns {Part[]}
  */
-export function parseParts(text) {
-	const tasks = parseTasks(text);
+export function parseParts(text, tasks = parseTasks(text)) {
 	const lines = text.replace(/<!--[\s\S]*?-->/g, "").split("\n");
 	/** @type {Part[]} */
 	const parts = [];
@@ -223,7 +229,13 @@ export function parseParts(text) {
 
 		if (/^### /.test(line)) break;
 
-		const trimmed = line.trim();
+		const trimmed = line.trim().replace(/^- /, "");
+
+		if (DECORATED_PART.test(trimmed)) {
+			throw new Error(
+				`Malformed Part line "${trimmed}"; write "Part <k> of <m>: <task IDs>", optionally after "- "`
+			);
+		}
 
 		if (!PART_OPENING.test(trimmed)) continue;
 
@@ -285,6 +297,18 @@ export function parseParts(text) {
 		if (!owner.has(task.id)) {
 			throw new Error(`${task.id} is in no part; add it to a Part line`);
 		}
+
+		const part = owner.get(task.id) ?? 0;
+
+		for (const id of task.dependsOn) {
+			const later = owner.get(id) ?? 0;
+
+			if (later > part) {
+				throw new Error(
+					`${task.id} in part ${part} depends on ${id} in part ${later}; move one so no part waits on a later one`
+				);
+			}
+		}
 	}
 
 	return parts;
@@ -292,8 +316,10 @@ export function parseParts(text) {
 
 /**
  * Returns the parts whose squash-merge subject is on the default branch: one
- * that names `ticket` as a whole word, without regard to case, and ends
- * `(part <k> of <m>)`, optionally followed by GitHub's ` (#<n>)`.
+ * that opens with `ticket` and a colon, without regard to case, and ends
+ * `(part <k> of <m>)`, optionally followed by GitHub's ` (#<n>)`. Anchoring
+ * the ticket at the start keeps another ticket's subject that mentions this
+ * one from counting.
  *
  * @param {string[]} subjects
  * @param {string} ticket
@@ -303,7 +329,7 @@ export function parseParts(text) {
 export function mergedParts(subjects, ticket, parts) {
 	const escaped = ticket.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 	const pattern = new RegExp(
-		`(?:^|[^a-z0-9])${escaped}(?![a-z0-9]).*\\(part (\\d+) of (\\d+)\\)(?: \\(#\\d+\\))?$`,
+		`^${escaped}(?![a-z0-9]):.*\\(part (\\d+) of (\\d+)\\)(?: \\(#\\d+\\))?$`,
 		"i"
 	);
 	/** @type {Set<number>} */
@@ -474,7 +500,8 @@ export function readPlanConfig(repoRoot) {
  * the plan's directory so the CLI works from any working directory. With no
  * `base`, the range is the one the header describes. The repo's config, read
  * once, supplies the default branch for that range and the ticket prefix for
- * the subject grammar.
+ * the subject grammar. The default branch and the ticket, the plan folder's
+ * name, are returned so a caller reports the merged-part rule as it was read.
  *
  * On a plan with Part lines, the default branch is read in its own `git log`
  * for merged parts, because a squash-merged part sits outside the task range.
@@ -482,7 +509,7 @@ export function readPlanConfig(repoRoot) {
  *
  * @param {string} planPath
  * @param {string | null} base
- * @returns {{ tasks: Task[], done: Set<string>, parts: Part[], merged: Set<number> }}
+ * @returns {{ tasks: Task[], done: Set<string>, parts: Part[], merged: Set<number>, defaultBranch: string, ticket: string }}
  */
 export function loadPlanState(planPath, base) {
 	const text = readFileSync(planPath, "utf8");
@@ -535,7 +562,9 @@ export function loadPlanState(planPath, base) {
 
 	const subjects = log.split("\n").filter(Boolean);
 	const done = doneTasks(subjects, ticketPrefix);
-	const parts = parseParts(text);
+	const tasks = parseTasks(text);
+	const parts = parseParts(text, tasks);
+	const ticket = path.basename(dir);
 	/** @type {Set<number>} */
 	let merged = new Set();
 
@@ -543,14 +572,14 @@ export function loadPlanState(planPath, base) {
 		const mainSubjects = git(["log", "--format=%s", `origin/${defaultBranch}`])
 			.split("\n")
 			.filter(Boolean);
-		merged = mergedParts(mainSubjects, path.basename(dir), parts);
+		merged = mergedParts(mainSubjects, ticket, parts);
 
 		for (const part of parts) {
 			if (merged.has(part.k)) for (const id of part.ids) done.add(id);
 		}
 	}
 
-	return { tasks: parseTasks(text), done, parts, merged };
+	return { tasks, done, parts, merged, defaultBranch, ticket };
 }
 
 /**

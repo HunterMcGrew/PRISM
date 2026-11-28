@@ -18,7 +18,7 @@ export interface Part {
 
 export function parseTasks(text: string): Task[];
 
-export function parseParts(text: string): Part[];
+export function parseParts(text: string, tasks?: Task[]): Part[];
 
 export function mergedParts(
 	subjects: string[],
@@ -46,7 +46,14 @@ export function parseCliArgs(
 export function loadPlanState(
 	planPath: string,
 	base: string | null
-): { tasks: Task[]; done: Set<string>; parts: Part[]; merged: Set<number> };
+): {
+	tasks: Task[];
+	done: Set<string>;
+	parts: Part[];
+	merged: Set<number>;
+	defaultBranch: string;
+	ticket: string;
+};
 
 export class PlanConfigError extends Error {}
 
