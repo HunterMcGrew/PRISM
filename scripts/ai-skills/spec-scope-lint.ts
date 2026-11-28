@@ -7,8 +7,8 @@
  * `.prism/rules/followup-scope.md` already forbade unrelated work riding a
  * ticket, and it was ignored because each edit looked like a one-liner — size
  * is what already failed, so this check cannot key on size either. It keys on
- * two computable conditions instead: whether the changed path *is* always-on
- * spec content, and whether that content is unrelated to the ticket. See
+ * two computable conditions instead: whether the changed path *is* spec
+ * content, and whether that content is unrelated to the ticket. See
  * `.prism/rules/followup-scope.md` § Spec content never rides an unrelated
  * ticket and the plan's spec-content-trip-wire Decision.
  *
@@ -51,7 +51,7 @@ export interface SpecScopeLintResult {
 }
 
 // ---------------------------------------------------------------------------
-// Condition A — is this always-on process/spec content?
+// Condition A — is this process/spec content?
 // ---------------------------------------------------------------------------
 
 /**
@@ -221,12 +221,12 @@ async function declaresLoadAlways(
  * lint exists to catch. `.prism/rules/writing-voice.md` already carves it
  * out of the durable-artifact standard as working notes, not spec.
  *
- * `patternPath` defaults to `changedPath` and drives the two path-pattern
+ * `patternPath` defaults to `changedPath` and drives the path-pattern
  * checks; a curated seed twin passes its canonical-equivalent path here (see
  * `patternPathFor`) so the patterns match the shape they describe. Frontmatter
  * is always read from `changedPath` — the file whose bytes actually changed.
  */
-export async function isAlwaysOnSpecContent(
+export async function isSpecContent(
 	repoRootPath: string,
 	changedPath: string,
 	patternPath: string = changedPath
@@ -322,7 +322,7 @@ function stripLedgerSections(planText: string): string {
 
 /**
  * The substring Condition B searches for in the plan text. Plain basename
- * works for every always-on-spec-content path except one class: a skill
+ * works for every spec-content path except one class: a skill
  * body under `.ai-skills/skills/**` shares its basenames (`shared.md`,
  * `claude.md`, `codex.md`, `cursor.md`) with every other skill's same-named
  * files, so basename alone can't tell one skill's body from another's — the
@@ -399,7 +399,7 @@ export async function evaluateSpecScopeLint(
 		}
 
 		const patternPath = patternPathFor(changedPath, curatedTwin);
-		if (!(await isAlwaysOnSpecContent(repoRootPath, changedPath, patternPath))) {
+		if (!(await isSpecContent(repoRootPath, changedPath, patternPath))) {
 			continue;
 		}
 
