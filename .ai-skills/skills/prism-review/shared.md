@@ -51,7 +51,7 @@ Open with the verdict: `Ready for PR`, or `N Critical, M Major, K Minor to fix`.
 
 - **A round fixes nothing in source.** The author fixes each round's findings, which on a folder plan is the implement stage the session dispatches. The review then runs again on the new head, up to the two-round cap per `REVIEW.md`. On a folder plan its only write is the record line, through `record.mjs`. On a flat plan, when dispatched without Edit and Write, it writes nothing and hands the session what the report's `Plan record` heading holds. Run in the session with those tools, it writes the same record itself.
 - **Never post, approve, or flip a PR ready.** The chat and the plan are the whole output. After verify and before the PR opens, the session dispatches this skill as a fresh subagent with a path brief of at most 15 lines (the plan folder, the round, the base ref, the report shape), so it reads the diff without the session's reasoning. A host that cannot dispatch runs it in the session.
-- **Pause only on the four triggers** in `REVIEW.md`, and never on a finding.
+- **Pause only on the triggers** in `REVIEW.md`, and never on a finding. A file outside the plan goes in the report for the session to route.
 - **A check fails or a severity is unclear.** Read the first error and test one hypothesis at a time. After three, report it blocking with the real output. When a Decision does not settle a severity, make it a decision item rather than guess Critical.
 - **The diff is too large to hold.** Report the passes reached and mark the rest `not reached` with the reason.
 

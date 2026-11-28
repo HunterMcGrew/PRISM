@@ -88,7 +88,7 @@ Filtering by severity is a separate, later pass over what the sweep collected, n
 
 The exit rule is zero Critical and zero Major findings apart from decision items, with every pass reading `swept` or `n/a`.
 
-**A decision item is a finding only the person can settle,** such as a design tradeoff or a change to one of their rulings. Record it with its options and a recommendation, and let the run continue to the PR, where the session posts it as an inline comment through `review/post.mjs`. It goes under "Still open". Stopping mid-run for it stalls the whole workflow on a call the person can make just as well on the draft PR.
+**A decision item is a finding only the person can settle,** such as a design tradeoff, a change to one of their rulings, or a Decision marked as a proposed AC adjustment, whose criterion is graded as a decision item rather than unmet. Record it with its options and a recommendation, and let the run continue to the PR, where the session posts it as an inline comment through `review/post.mjs`. It goes under "Still open". Stopping mid-run for it stalls the whole workflow on a call the person can make just as well on the draft PR.
 
 **An observation outside the ticket is not a finding.** It goes on one line under "Out of scope", with no severity and no ask, because nothing in this PR acts on it.
 
@@ -124,14 +124,15 @@ Fixes are new code, so every fix commit is verified and reviewed before the run 
 
 ## When a review pauses
 
-A review pauses to ask the person only when the diff, or the fix a finding needs, does one of four things:
+A review pauses to ask the person only when the diff, or the fix a finding needs, does one of three things:
 
-- touches a file outside the plan
 - adds a dependency
 - changes a shared type or a public API
 - needs destructive git, as `.prism/rules/worktree-git.md` defines it
 
-A file outside the plan is a scope change the person can veto, per the workflow rule. A dependency, a shared type, and a public API need a heads-up before they change, per `.prism/rules/code-standards.md` § General. Destructive git can discard work nobody can get back. A dispatched review with no route to the person returns the question in its report, and the session asks.
+A dependency, a shared type, and a public API need a heads-up before they change, per `.prism/rules/code-standards.md` § General. Destructive git can discard work nobody can get back. A dispatched review with no route to the person returns the question in its report, and the session asks.
+
+**A file outside the plan is not a pause.** It is a scope change, routed through Scope changes in the workflow rule, where `prism-architect` decides whether the person needs to hear about it. A dispatched review names the file in its report, and the session routes it.
 
 **A review never pauses on a finding, at any severity.** Findings go to the PR, per the exit rule. A loop at its two-round cap is not a pause either, because what is left goes to the PR as an open item.
 

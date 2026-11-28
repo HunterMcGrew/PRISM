@@ -9,5 +9,5 @@ status: draft
 
 ```text
 src/blocks/foo/**
-package.json
+*.json
 ```
