@@ -297,6 +297,23 @@ round 4: clean
 
 ## Verification
 
+verdict: done
+base: d9e26742
+head: 6b210b0e
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.phxwjgFB26/typecheck.log |
+| test | pass | /tmp/tmp.phxwjgFB26/test.log |
+| lint | pass | /tmp/tmp.phxwjgFB26/lint.log |
+| format | n/a: not configured | none |
+| build | pass | /tmp/tmp.phxwjgFB26/build.log |
+| spec | pass | /tmp/tmp.phxwjgFB26/spec.log |
+
+### Failures
+
+- none
+
 ## Review
 
 - review round 1 at 718c6346 (part 1 of 2): clean
