@@ -45,6 +45,8 @@ checks: <each check run and its result>
 
 **Resume.** A fresh session picks its next stage from folder state alone. Run the first row that matches.
 
+On a plan with Part lines, the rows read the current part, which `bundles.mjs` prints on its first line: a review line marked with another part neither satisfies the review row nor counts toward its two rounds, the retro row applies only when the current part is the last, and part `<k+1>` opens with a plan-only commit that empties `## Verification`.
+
 | Folder state | Next stage |
 | --- | --- |
 | intent draft | grill or approve |
