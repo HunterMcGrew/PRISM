@@ -48,7 +48,7 @@ Dispatch `prism-challenge` in a fresh context with the folder and the round numb
 
 - Fix every blocking finding before the next round, and a non-blocking one when the fix is cheap or else record why not in `## Decisions`. Commit each round as `plan: challenge round <n>`.
 - Rounds 1 and 2 always run. Round 3 follows a blocking round 2, and the confirm round follows a blocking round 3. Fix a carried finding when you can, or record it in `## Decisions` as an open question with a default.
-- A major finding, and any finding whose fix needs a file outside Affected systems, goes to `prism-architect` as a subagent with the folder and the finding. Ask the person only when its verdict finds it intent-level and either blocking the build or changing a later part or PR. Otherwise record the ruling in `## Decisions`, send a widened Affected systems to `prism-spec` as an `affected systems` failure goes below, and rerun the confirm round with the ruling.
+- A major finding, and any finding whose fix needs a file outside Affected systems, goes to `prism-architect` as a subagent with the folder and the finding. Ask the person only when its verdict finds it intent-level and either blocking the build or changing a later part or PR. Otherwise record the ruling in `## Decisions`, send a widened Affected systems to `prism-spec` as an `affected systems` failure goes below, and run the next round with the ruling, a confirm round when the finding came from one.
 
 ## Approve
 
@@ -56,7 +56,7 @@ Run `node scripts/ai-skills/hooks/plan/auto-approve.mjs <folder>`, and never wri
 
 - `frontmatter`, `tasks`, `task count`, `files`, and `challenge`, a blocking last round included: fix it and rerun, without asking the person. A `files` failure naming no git checkout above the plan folder is the environment, so report `blocked`. A `challenge` failure no rerun can clear, such as a blocking confirm round, a repeated round number, or a `carried` before round 4, takes the major-finding route above.
 - `affected systems`: route it through the workflow rule's Scope changes. On `proceed` or `proceed with changes`, dispatch `prism-spec` in a fresh context with the verdict in the brief to amend the globs, then rerun. A `don't proceed` on work a task depends on stops for the person.
-- `stop paths`: when the approved intent calls for that change, such as a new dependency or a contract edit, dispatch `prism-spec` in a fresh context to add the file's exact path as an Affected systems line, then rerun. A stop-path need the intent doesn't name goes to the person.
+- `stop paths`: when the approved intent calls for that change, such as a new dependency or a contract edit, dispatch `prism-spec` in a fresh context to add the file's exact path as an Affected systems line, then rerun. A dependency task still carries `new dependency:`, because the commit gate requires it. A stop-path need the intent doesn't name goes to the person.
 - `intent`: it goes to the person.
 
 Never write a waiver into `plan.md`, because approval would become your own judgment of your plan. Ask the person once, naming each condition only they clear, after every pending edit lands, because a later edit voids their `approve`. Only after a fresh `approve`, run `node scripts/ai-skills/hooks/plan/approve.mjs <plan.md>` as its own command.
