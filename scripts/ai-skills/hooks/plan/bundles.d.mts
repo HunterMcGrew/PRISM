@@ -1,4 +1,4 @@
-import type { Task } from "./tasks.mjs";
+import type { Part, Task } from "./tasks.mjs";
 
 export type Manifest = Record<string, string | string[]>;
 
@@ -8,6 +8,8 @@ export interface BundleResult {
 	notScanned: { file: string; id: string }[];
 	cycle: string[] | null;
 	groups: { docs: string[]; tasks: string[] }[];
+	part: { k: number; m: number } | null;
+	waiting: { part: number; after: number } | null;
 }
 
 export function analyzeBundles(input: {
@@ -16,6 +18,8 @@ export function analyzeBundles(input: {
 	repoRoot: string;
 	manifest: Manifest;
 	aliases?: Record<string, string>;
+	parts?: Part[];
+	merged?: Set<number>;
 }): BundleResult;
 
 export function extractImportSpecifiers(text: string): string[];
