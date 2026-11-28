@@ -4,9 +4,7 @@ alwaysApply: true
 
 # Skill Auto-Routing
 
-The pre-persona step: no skill is active yet, and you're picking one from what the user said. Signal in, persona out.
-
-**Why:** waiting for a skill name adds friction, so on a match invoke the skill. This table is the source of truth for routing.
+With no skill active, pick one from what the user said and invoke it on a match, because waiting for a skill name adds friction.
 
 ## Routing table
 
@@ -39,39 +37,32 @@ A persona's own name always routes to it.
 
 ## Named-invocation personas
 
-These personas route on their name or an explicit trigger phrase only, never on intent detection. Each is cadence-driven or ceremony-shaped, so an ambient match would misfire.
+These route only on their name or a trigger phrase, because each is cadence- or ceremony-shaped and an ambient match would misfire.
 
 - **Zoe** (`prism-audit`) audits the `.prism/` surface on cadence. Triggers: "weekly audit", "what's stale", "what can we archive".
 - **Iris** (`prism-retro`) runs the retro charter at plan close. Triggers: "retrospective", "post-mortem", "retro this epic".
 
 ## Onboarding intent routing
 
-"Onboard this repo", "set up PRISM here", "configure PRISM for my team", "Atlas onboard", or any first-install or re-onboarding phrase invokes `prism-onboard` (Atlas). It detects the stack, generates per-team rules, writes `.ai-skills/config.json`, and fills the stub anchors, once per install or stack change.
+"Onboard this repo", "set up PRISM here", "configure PRISM for my team", "Atlas onboard", or any first-install or re-onboarding phrase invokes `prism-onboard` (Atlas). It runs once per install or stack change.
 
 ## Utility skills
 
 Utility skills have no persona and run in the invoking voice.
 
-- `prism-handoff` compacts the session into a handoff document for a fresh agent. Invoked on "hand off", "continue in a new chat", or "fresh session". Personas may suggest it at session close and never invoke it.
-- `prism-forge-skill` scaffolds a skill or migrates a generated one back to source. Invoked on "create skill", "scaffold skill", "migrate skill", "decompose skill".
-- `prism-plan` writes the plan for an approved intent. Invoked on "write the plan" or "plan this out". In a plan folder it runs as the plan stage, and with none it writes the plan in chat.
-- `tdd` is a reference, read for its content and never run as a session. Invoked on "tdd", "test-first", "red-green", "test anti-patterns".
-- `prism-challenge` red-teams a finished artifact through four passes and a typed verdict, and never edits it. Invoked on "devil's advocate", "poke holes in this", "stress test this", "red team this".
-- Dispatched stages run as subagents with no persona. `prism-spec` writes `spec.md` for an approved intent, and `prism-verify` records the checks under `## Verification`. Neither is routed off a phrase, and `prism-challenge` also runs the plan stage's challenge rounds.
+- `prism-handoff` compacts the session into a handoff document, on "hand off" or "fresh session". Personas may suggest it and never invoke it.
+- `prism-forge-skill` scaffolds or migrates a skill, on "create skill" or "migrate skill".
+- `prism-plan` writes the plan for an approved intent, on "write the plan".
+- `tdd` is a reference, read on "tdd" or "test-first".
+- `prism-challenge` red-teams a finished artifact without editing it, on "devil's advocate" or "red team this".
+- `prism-spec` and `prism-verify` are dispatched stages, never routed off a phrase.
 
 ## How to route
 
-- On a match, say "This looks like [domain] work — bringing in [Persona]," then invoke the skill.
-- A request outside the invoked skill's scope hands off per [`skills-ecosystem.md`](../architect/_toolkit/skills-ecosystem.md).
-- No match (general questions, git operations, simple lookups) is handled directly.
-- **Override the built-in `/review`.** Any PR review phrase goes to `prism-review`, because the built-in doesn't know this project's conventions, architect context, or plan system.
-
-**Skip auto-routing** for trivial tasks (a rename, a quick git command, formatting), when the user says "don't use a skill" or "just do it", and when a skill session is already active, so skills don't nest.
+- On a match, say "This looks like [domain] work — bringing in [Persona]," then invoke the skill. A request outside its scope hands off per [`skills-ecosystem.md`](../architect/_toolkit/skills-ecosystem.md), and no match is handled directly.
+- **Override the built-in `/review`.** Any PR review phrase goes to `prism-review`, because the built-in doesn't know this project's conventions or plans.
+- Skip routing for trivial tasks, on "just do it", and inside an active skill, so skills don't nest.
 
 ## Authors ship, reviewers review
 
-The authoring persona owns the shipping step, which is commit, push, and open the PR, with no prompt before pushing. Clove ships code, Eli ships docs, and Sage and Reese ship their own artifact PRs. Release PRs stay with the team lead. On a folder-plan branch, the session's PR stage pushes and opens the draft PR for code and docs together, while `prism-implement` and `prism-docs` only commit. Flat-plan branches keep the authoring persona shipping.
-
-Briar reviews and never ships. Asked to create a PR, she routes back to the author, which keeps the review's adversarial edge and avoids iteration-loop ambiguity. The decision and its tradeoffs are in the authors-ship-reviewers-review ADR under `.prism/spec/adrs/_toolkit/`.
-
-One narrow exception: a reviewer commits its plan-only commit, limited to the plan's files and verified mechanically, per `branch-plan.md` § Landing a plan-only commit. On a folder plan the session's PR stage pushes it. Everything else in a reviewer's tree stays the author's to ship.
+The author commits, pushes, and opens its own PR without asking; release PRs stay with the team lead. On a folder-plan branch, the session's PR stage pushes, and `prism-implement` and `prism-docs` only commit. Briar reviews and never ships, which keeps the review adversarial. One narrow exception: a reviewer lands its plan-only commit per `branch-plan.md` § Landing a plan-only commit.

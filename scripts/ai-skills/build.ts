@@ -41,6 +41,12 @@ import {
 	runLiteralGuard,
 } from "./literal-guard";
 import { runPathGuard } from "./path-guard";
+import {
+	ALWAYS_ON_WORD_CEILING,
+	assertRuleBudget,
+	measureAlwaysOnRules,
+	type RuleBudget,
+} from "./rule-budget";
 import { isSkillLoadRuleFile, validateCanonicalRuleLoadDeclarations } from "./rule-load";
 import { generateSyncManifest, writeSyncManifest } from "./sync-manifest";
 import {
@@ -1110,6 +1116,8 @@ async function main(): Promise<void> {
 		process.exit(1);
 	}
 
+	let alwaysOnBudget: RuleBudget | null = null;
+
 	if (await pathExists(contentRoot)) {
 		// Validates every canonical rule's `load:` declaration before any platform
 		// copy is written — unconditionally, independent of whether AGENTS.md
@@ -1120,6 +1128,8 @@ async function main(): Promise<void> {
 		const rulesDir = path.join(contentRoot, "rules");
 		if (await pathExists(rulesDir)) {
 			await validateCanonicalRuleLoadDeclarations(rulesDir);
+			alwaysOnBudget = await measureAlwaysOnRules(rulesDir);
+			assertRuleBudget(alwaysOnBudget);
 		}
 
 		const platformDirs = buildPlatformDirs(repoRoot, pathDefinitions);
@@ -1188,8 +1198,13 @@ async function main(): Promise<void> {
 				? `its lead sections end at byte ${Math.max(...leadEnds)} of the ${CODEX_DEFAULT_PROJECT_DOC_MAX_BYTES} Codex reads by default`
 				: "no lead section was found";
 
+		const wordClause =
+			alwaysOnBudget !== null
+				? ` and ${alwaysOnBudget.total} of the ${ALWAYS_ON_WORD_CEILING} words they may hold`
+				: "";
+
 		console.log(
-			`${checkMode ? "prism:check" : "prism:build"}: AGENTS.md is ${Buffer.byteLength(agentsMdSync.content, "utf8")} bytes; ${leadClause}; the always-on rules total ${agentsMdSync.alwaysOnBytes} bytes.`
+			`${checkMode ? "prism:check" : "prism:build"}: AGENTS.md is ${Buffer.byteLength(agentsMdSync.content, "utf8")} bytes; ${leadClause}; the always-on rules total ${agentsMdSync.alwaysOnBytes} bytes${wordClause}.`
 		);
 
 		const codexDocLimit = await syncCodexProjectDocLimit(repoRoot, checkMode);
