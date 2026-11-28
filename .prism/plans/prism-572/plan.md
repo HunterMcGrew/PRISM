@@ -18,7 +18,7 @@ Child 15 of the Kitchen Line epic (#499), from its `## Children` row 15 and `spe
 - [ ] **AC-4** (part 1) Given the stack text, When read, Then `shipping-flow.md` step 6 says a stacked PR's title ends `(part <k> of <m>)`; `REVIEW.md` says a part line is final for its part and never for the ticket; `prism-review` reads the stack from the plan's Part lines; `prism-plan` writes them; the plan template's `## Tasks` comment shows one; and `plan-chain-scripts.md` describes `parseParts`, the merged-part rule, and the current-part filter, and no longer tells a later part to open with a commit recording the earlier part as shipped. (REQ-11)
   - Evidence (machine): `grep -n 'part <k> of <m>' .prism/references/shipping-flow.md` prints a line in step 6; `grep -c 'never a final verdict' REVIEW.md` prints 0 and `grep -n 'final for its part' REVIEW.md` prints a line; `grep -n 'Part lines' .ai-skills/skills/prism-review/shared.md .ai-skills/skills/prism-plan/shared.md` prints a line for each; `grep -n 'Part 1 of' .prism/templates/plan.md` prints a line; `grep -n 'parseParts' .prism/architect/_toolkit/plan-chain-scripts.md` prints a line and `grep -c 'Record part 1 as shipped' .prism/architect/_toolkit/plan-chain-scripts.md` prints 0.
 - [ ] **AC-5** (part 1) Given the workflow rule, When its resume table is read, Then one sentence above the table says that on a plan with Part lines the rows read the current part, which `bundles.mjs` names, that the retro row applies only when the current part is the last or the plan has no Part line, and that part `<k+1>` opens with a plan-only commit that empties `## Verification`. (REQ-12)
-  - Evidence (machine): `grep -n 'current part' .prism/rules/workflow.md` prints a line numbered below the `| Folder state | Next stage |` header's line minus 3 and above it, and `npx tsx --test scripts/ai-skills/one-review.test.ts` passes.
+  - Evidence (machine): `grep -n 'current part' .prism/rules/workflow.md` prints a line, `grep -B3 '^| Folder state' .prism/rules/workflow.md | grep -c 'current part'` prints 1, and `npx tsx --test scripts/ai-skills/one-review.test.ts` passes.
 - [ ] **AC-6** (part 2) Given the build, When `pnpm prism:build` or `pnpm prism:check` runs, Then it prints the always-on word total in the line that reports the `AGENTS.md` bytes, exits 1 when the total is over 5,000 naming each `load: always` rule's count, and counts no `load: paths` or `load: skill` rule and no frontmatter; `rule-budget.test.ts` fails a fixture set over the ceiling, passes one exactly at it, and passes the shipped rules. (REQ-1, REQ-2, REQ-3)
   - Evidence (machine): `npx tsx --test scripts/ai-skills/rule-budget.test.ts` passes with those three cases plus a fixture where a `load: paths` rule and a long frontmatter add nothing, and `grep -n 'rule-budget' scripts/ai-skills/build.ts` prints an import line and a call inside `main()`.
 - [ ] **AC-7** (part 2) Given the shipped rules, When counted, Then the always-on set totals at most 5,000 words and the plan's Decisions record the measured total and each always-on rule's count. (REQ-4, REQ-8)
@@ -57,7 +57,7 @@ Part 1 (stack support) teaches `tasks.mjs` and `bundles.mjs` to read the lines a
 
 Generated copies sit in each part's build task (T6, T21) so each path belongs to one task. A build task commits only the listed paths `git status -s` shows changed, because `plan/commit.mjs` rejects an unchanged path, and reports any other changed path as `unlisted:`. The curated seed twins of `branch-plan.md` and `skill-routing.md` are hand-edited beside their canonical files (T10, T15), because the build never rewrites them.
 
-Every cut task proves its word count with this counter, which drops the frontmatter and splits on whitespace the way the build will: `awk 'FNR==1{f=0} FNR==1&&$0=="---"{f=1;next} f&&$0=="---"{f=0;next} !f' <files> | wc -w`. The always-on caps sum to 4,995.
+Every cut task proves its word count with this counter, which drops the frontmatter and splits on whitespace the way the build will: `awk 'FNR==1{f=0} FNR==1&&$0=="---"{f=1;next} f&&$0=="---"{f=0;next} !f' <files> | wc -w`. The always-on caps sum to 4,860, which leaves 140 words of headroom.
 
 Bundle groups (from `node scripts/ai-skills/hooks/plan/bundles.mjs .prism/plans/prism-572/plan.md`):
 
@@ -71,8 +71,8 @@ Every other task waits on T1, so later groups print as tasks finish.
 - proof fails on main: yes
 - depends on: none
 
-Read Part lines only between `## Tasks` and the first `###`; the merged match is case-insensitive on the folder name followed by a non-alphanumeric character, and accepts `(part <k> of <m>)` at the end or followed by ` (#<digits>)`, because every squash subject on `main` ends with the PR number.
-A missing `origin/<defaultBranch>` reads as no part merged; the git read of the default branch is its own `git log` call, separate from the task-subject range.
+A Part line is exactly `Part <k> of <m>: <ids>` between `## Tasks` and the first `###`, and any other line there, `Part 1 (stack support) teaches...` in this plan included, is prose with its own test case; the merged match is case-insensitive on the folder name followed by a non-alphanumeric character, and accepts `(part <k> of <m>)` at the end or followed by ` (#<digits>)`, because every squash subject on `main` ends with the PR number.
+A missing `origin/<defaultBranch>` reads as no part merged, and the default-branch read is its own `git log` call, separate from the task-subject range.
 
 ### T2: Part 1 — offer only the current part in bundles.mjs
 
@@ -166,7 +166,7 @@ Keep the headings other files cite: Keep it short enough to be read, Answer firs
 ### T12: Part 2 — move the two code rules to the path tier and fold their always-on core
 
 - files: .prism/rules/code-comments.md, .prism/rules/code-standards.md, .prism/rules/core-principles.md
-- proof: grep -l '^load: paths' .prism/rules/code-comments.md .prism/rules/code-standards.md && grep -n 'shared utilit' .prism/rules/core-principles.md && test "$(awk 'FNR==1{f=0} FNR==1&&$0=="---"{f=1;next} f&&$0=="---"{f=0;next} !f' .prism/rules/code-comments.md | wc -w)" -le 770 && test "$(awk 'FNR==1{f=0} FNR==1&&$0=="---"{f=1;next} f&&$0=="---"{f=0;next} !f' .prism/rules/code-standards.md | wc -w)" -le 715 && test "$(awk 'FNR==1{f=0} FNR==1&&$0=="---"{f=1;next} f&&$0=="---"{f=0;next} !f' .prism/rules/core-principles.md | wc -w)" -le 165
+- proof: grep -l '^load: paths' .prism/rules/code-comments.md .prism/rules/code-standards.md && grep -n 'shared utilit' .prism/rules/core-principles.md && test "$(awk 'FNR==1{f=0} FNR==1&&$0=="---"{f=1;next} f&&$0=="---"{f=0;next} !f' .prism/rules/code-comments.md | wc -w)" -le 770 && test "$(awk 'FNR==1{f=0} FNR==1&&$0=="---"{f=1;next} f&&$0=="---"{f=0;next} !f' .prism/rules/code-standards.md | wc -w)" -le 715 && test "$(awk 'FNR==1{f=0} FNR==1&&$0=="---"{f=1;next} f&&$0=="---"{f=0;next} !f' .prism/rules/core-principles.md | wc -w)" -le 160
 - depends on: T7
 
 One `paths:` entry per extension in the spec's list, `**/*.ts` through `**/*.sh`, in both rules; `code-standards.md` keeps its General, Refactor scope, and Removal and rename completeness headings, because `REVIEW.md` and `followup-scope.md` cite them.
@@ -182,24 +182,25 @@ One `paths:` entry per extension in the spec's list, `**/*.ts` through `**/*.sh`
 ### T14: Part 2 — cut workflow.md and move its scope-change detail into prism-implement
 
 - files: .prism/rules/workflow.md, .ai-skills/skills/prism-implement/shared.md
-- proof: grep -n 'current part' .prism/rules/workflow.md && ! grep -q '^\*\*Commit subjects' .prism/rules/workflow.md && grep -n 'git-conventions.md' .ai-skills/skills/prism-implement/shared.md && npx tsx --test scripts/ai-skills/one-review.test.ts scripts/ai-skills/skill-loaded-lines.test.ts && test "$(awk 'FNR==1{f=0} FNR==1&&$0=="---"{f=1;next} f&&$0=="---"{f=0;next} !f' .prism/rules/workflow.md | wc -w)" -le 990
+- proof: grep -n 'current part' .prism/rules/workflow.md && grep -n 'At most 20 subagents' .prism/rules/workflow.md && grep -n 'exits 2' .prism/rules/workflow.md && grep -n 'watch-ci.mjs' .prism/rules/workflow.md && ! grep -q '^\*\*Commit subjects' .prism/rules/workflow.md && grep -n 'git-conventions.md' .ai-skills/skills/prism-implement/shared.md && npx tsx --test scripts/ai-skills/one-review.test.ts scripts/ai-skills/skill-loaded-lines.test.ts && test "$(awk 'FNR==1{f=0} FNR==1&&$0=="---"{f=1;next} f&&$0=="---"{f=0;next} !f' .prism/rules/workflow.md | wc -w)" -le 950
 - depends on: T7
 
-Keep the sizes with the epic bullet and the Approval paragraph by name (ADR-0086 cites both), part 1's resume sentence, and the six bold paragraph leads AC-11 counts; add the line that logic a plan's Decisions explain is read before it is removed.
-`prism-implement` line 25 names `.prism/rules/git-conventions.md` for the task subject forms in place of the workflow rule, and gains only the scope-change detail no other stage skill holds.
+Keep what skills and the main session cite: the sizes with the epic bullet, the Limits paragraph whole (`prism-plan` and `prism-review` cite its round and subagent caps), the chain-script exit 2 sentence (`prism-plan`), the `watch-ci.mjs` sentence and its exits (the main session has no stage skill), the Approval paragraph (ADR-0086), and part 1's resume sentence.
+Add the line that logic a plan's Decisions explain is read before it is removed; `prism-implement` line 25 names `.prism/rules/git-conventions.md` for the subject forms and gains only the scope-change detail no other skill holds.
 
 ### T15: Part 2 — cut skill-routing.md
 
 - files: .prism/rules/skill-routing.md, templates/install/.prism/rules/skill-routing.md
-- proof: npx tsx --test scripts/ai-skills/one-review.test.ts && test "$(awk 'FNR==1{f=0} FNR==1&&$0=="---"{f=1;next} f&&$0=="---"{f=0;next} !f' .prism/rules/skill-routing.md | wc -w)" -le 780
+- proof: npx tsx --test scripts/ai-skills/one-review.test.ts scripts/ai-skills/routing-coverage.test.ts && test "$(awk 'FNR==1{f=0} FNR==1&&$0=="---"{f=1;next} f&&$0=="---"{f=0;next} !f' .prism/rules/skill-routing.md | wc -w)" -le 820
 - depends on: T7
 
-Keep the `**Eric**` and `**Briar**` rows naming `prism-review`, the `/review` override line, and the Authors ship, reviewers review heading; edit the seed twin to match within the curation boundary.
+Keep the `**Eric**` and `**Briar**` rows, the `/review` override, and the Routing table, Named-invocation personas, Utility skills, Onboarding intent routing, and Authors ship headings, with every id `routing-coverage.test.ts` reads under its heading; cut Utility skills prose, How to route, and Authors ship.
+Edit the seed twin to match within the curation boundary; the 820 cap is above the spec's 750 because the routing-coverage sections stay.
 
 ### T16: Part 2 — cut git-conventions.md
 
 - files: .prism/rules/git-conventions.md
-- proof: npx tsx --test scripts/ai-skills/one-review.test.ts && grep -c '^#.*Who merges\|^#.*Commit Messages\|^#.*Worktrees\|^#.*Keeping a Branch Current' .prism/rules/git-conventions.md && test "$(awk 'FNR==1{f=0} FNR==1&&$0=="---"{f=1;next} f&&$0=="---"{f=0;next} !f' .prism/rules/git-conventions.md | wc -w)" -le 630
+- proof: npx tsx --test scripts/ai-skills/one-review.test.ts && grep -c '^#.*Who merges\|^#.*Commit Messages\|^#.*Worktrees\|^#.*Keeping a Branch Current' .prism/rules/git-conventions.md && test "$(awk 'FNR==1{f=0} FNR==1&&$0=="---"{f=1;next} f&&$0=="---"{f=0;next} !f' .prism/rules/git-conventions.md | wc -w)" -le 600
 - depends on: T7
 
 The Folder-plan branches subjects stay whole, because `workflow.md` (T14) drops its own copy and `prism-implement` points here; Keeping a Branch Current and Worktrees keep their headings for their citations, cut to a line or two each.
@@ -207,7 +208,7 @@ The Folder-plan branches subjects stay whole, because `workflow.md` (T14) drops 
 ### T17: Part 2 — cut followup-scope.md
 
 - files: .prism/rules/followup-scope.md
-- proof: npx tsx --test scripts/ai-skills/one-review.test.ts && grep -c '^#.*Spec content never rides an unrelated ticket' .prism/rules/followup-scope.md && test "$(awk 'FNR==1{f=0} FNR==1&&$0=="---"{f=1;next} f&&$0=="---"{f=0;next} !f' .prism/rules/followup-scope.md | wc -w)" -le 370
+- proof: npx tsx --test scripts/ai-skills/one-review.test.ts && grep -c '^#.*Spec content never rides an unrelated ticket' .prism/rules/followup-scope.md && test "$(awk 'FNR==1{f=0} FNR==1&&$0=="---"{f=1;next} f&&$0=="---"{f=0;next} !f' .prism/rules/followup-scope.md | wc -w)" -le 350
 - depends on: T7
 
 The Spec content section shrinks to a pointer at `pnpm prism:spec-scope-lint` under its own heading, and its "a rule declaring `load: always`" wording becomes any canonical rule, matching T8.
@@ -215,7 +216,7 @@ The Spec content section shrinks to a pointer at `pnpm prism:spec-scope-lint` un
 ### T18: Part 2 — cut response-shape.md, session-orientation.md, and context-reuse.md
 
 - files: .prism/rules/response-shape.md, .prism/rules/session-orientation.md, .prism/rules/context-reuse.md
-- proof: grep -c 'Architect-context routing is diff-blind' .prism/rules/context-reuse.md && test "$(awk 'FNR==1{f=0} FNR==1&&$0=="---"{f=1;next} f&&$0=="---"{f=0;next} !f' .prism/rules/response-shape.md | wc -w)" -le 400 && test "$(awk 'FNR==1{f=0} FNR==1&&$0=="---"{f=1;next} f&&$0=="---"{f=0;next} !f' .prism/rules/session-orientation.md | wc -w)" -le 370 && test "$(awk 'FNR==1{f=0} FNR==1&&$0=="---"{f=1;next} f&&$0=="---"{f=0;next} !f' .prism/rules/context-reuse.md | wc -w)" -le 210
+- proof: grep -c 'Architect-context routing is diff-blind' .prism/rules/context-reuse.md && test "$(awk 'FNR==1{f=0} FNR==1&&$0=="---"{f=1;next} f&&$0=="---"{f=0;next} !f' .prism/rules/response-shape.md | wc -w)" -le 380 && test "$(awk 'FNR==1{f=0} FNR==1&&$0=="---"{f=1;next} f&&$0=="---"{f=0;next} !f' .prism/rules/session-orientation.md | wc -w)" -le 350 && test "$(awk 'FNR==1{f=0} FNR==1&&$0=="---"{f=1;next} f&&$0=="---"{f=0;next} !f' .prism/rules/context-reuse.md | wc -w)" -le 200
 - depends on: T7
 
 `doctor.ts` and `docs/ai-skills/compatibility.md` name the context-reuse architect-routing section, so its heading stays word for word.
@@ -223,7 +224,7 @@ The Spec content section shrinks to a pointer at `pnpm prism:spec-scope-lint` un
 ### T19: Part 2 — cut the nine behavioral norms
 
 - files: .prism/rules/plan-before-building.md, .prism/rules/subagent-strategy.md, .prism/rules/self-improvement-loop.md, .prism/rules/verification-before-done.md, .prism/rules/demand-elegance.md, .prism/rules/autonomous-bug-fixing.md, .prism/rules/bash-output-minimization.md, .prism/rules/cross-agent-handoff-accountability.md, .prism/rules/pre-compaction-checkpoint.md
-- proof: test "$(awk 'FNR==1{f=0} FNR==1&&$0=="---"{f=1;next} f&&$0=="---"{f=0;next} !f' .prism/rules/plan-before-building.md .prism/rules/subagent-strategy.md .prism/rules/self-improvement-loop.md .prism/rules/verification-before-done.md .prism/rules/demand-elegance.md .prism/rules/autonomous-bug-fixing.md .prism/rules/bash-output-minimization.md .prism/rules/cross-agent-handoff-accountability.md .prism/rules/pre-compaction-checkpoint.md | wc -w)" -le 930
+- proof: test "$(awk 'FNR==1{f=0} FNR==1&&$0=="---"{f=1;next} f&&$0=="---"{f=0;next} !f' .prism/rules/plan-before-building.md .prism/rules/subagent-strategy.md .prism/rules/self-improvement-loop.md .prism/rules/verification-before-done.md .prism/rules/demand-elegance.md .prism/rules/autonomous-bug-fixing.md .prism/rules/bash-output-minimization.md .prism/rules/cross-agent-handoff-accountability.md .prism/rules/pre-compaction-checkpoint.md | wc -w)" -le 900
 - depends on: T7
 
 About 100 words each, keeping the rule, a one-line reason, and how it applies; `core-principles.md` is T12's.
@@ -234,7 +235,7 @@ About 100 words each, keeping the rule, a one-line reason, and how it applies; `
 - proof: grep -n '5,000' .prism/architect/guides/writing-a-rule.md && grep -n 'load: skill' .prism/architect/guides/writing-a-rule.md && pnpm prism:crossref-lint
 - depends on: T9
 
-Walk each claim against T9's `rule-budget.ts` and the `build.ts` call T21 adds: the build counts only canonical rules and `prism update` never calls it.
+The guide is `mirrored` to consumers, so say PRISM's own build enforces the ceiling on PRISM's rules and never counts a consumer's, without naming `rule-budget.ts` or a `pnpm prism:` command; check each claim against T9 and T21.
 
 ### T21: Part 2 — wire the check into the build and regenerate the outputs
 
@@ -247,12 +248,24 @@ Report the printed total and each always-on rule's count in the build report, so
 
 ## Challenge
 
+round 1: blocking 3
+  - T15 (blocking): `routing-coverage.test.ts` pins the `## Onboarding intent routing`, `## Named-invocation personas`, and `## Utility skills` sections of `skill-routing.md` and its seed twin, so every `named-only` id in `roles.json` (7 of 9 appear only under Utility skills) and `prism-onboard` must stay; the spec's "What stays" and "What other files pin" omit them and T15's proof does not run the test.
+  - T1 (blocking): "malformed Part line" is undefined, and this plan's own `## Tasks` prose line starts with "Part 1 (stack support) teaches", so a loose `^Part` matcher makes `parseParts` throw on its own plan; state the exact grammar (`Part <k> of <m>: <ids>`, anything else is prose) and test a prose line that begins with "Part".
+  - T14 (blocking): the cut can drop workflow-rule text that skill bodies cite, such as the exit-2 stop rule (`prism-plan` line 42, from the Approval paragraph), the round limits (`prism-plan` line 30), and the subagent cap (`prism-review` line 33); no part 2 task edits those skills and no proof checks the sentences survive, so REQ-14 has no owner.
+  - T14 (non-blocking): the main session has no stage skill, so the Advancing and Limits text (CI watch, exit handling) has no other home; name which sentences survive.
+  - T9 (non-blocking): the caps sum to 4,995, leaving 5 words against the spec's 210-word headroom, so any later edit to an always-on rule, including the retro's promotions, fails the build; set caps at the targets.
+  - T15 (non-blocking): with the pinned sections kept, the table's 455 words plus the other sections strain the 780 cap, so it may need to rise and the sum then needs room elsewhere.
+  - T20 (non-blocking): `writing-a-rule.md` is mirrored byte for byte to consumers, so it should not tell them to read PRISM-only `rule-budget.ts` or `pnpm prism:build`.
+  - plan (non-blocking): AC-5's evidence ("line numbered below the header's line minus 3 and above it") cannot be checked as written; use `grep -B3` on the header.
+  - plan (non-blocking): `.prism/architect/_toolkit/spec-editing.md` says writing-voice reaches an agent through CLAUDE.md and AGENTS.md preload, which stops being true after the tier move, and it sits outside Affected systems.
+
 ## Decisions
 
 - **This child ships as a two-PR stack, cut after T6.** Part 1 works alone: Part lines mean nothing until a plan carries them, and a plan with none reads as it does today. Part 2 is built by part 1's loop, so the plan is the first to use the cut it adds. Rejected: one PR, past the size where review gets painful, and the check cannot land before the cuts.
 - **A merged part's subject may end with GitHub's PR number.** The spec says the subject ends `(part <k> of <m>)`, but every squash subject on `main` ends ` (#<n>)` after it, as `PRISM-568: ... (part 2 of 2) (#571)` does, so a literal end match would never fire. `tasks.mjs` accepts the marker at the end or followed by ` (#<digits>)`, and requires a non-alphanumeric character after the folder name so `prism-57` never matches `PRISM-572`. This follows from the approved outcome. Rejected: having the shipping flow strip the number, which GitHub adds at merge.
 - **The spec's open items, settled by reading the files.** `seed-curation.json` needs no edit: a rule with no entry is mirrored as non-curated by default, as `workflow.md` and the other always-on rules are, and the build's unclassified warning fires once when the seed copy is new. Both `.d.mts` sidecars change, because `loadPlanState` returns parts and `analyzeBundles` takes them. `REVIEW.md` keeps citing `code-standards.md` for removal and rename completeness and for its General bullets, since T12 keeps both headings in the path-tier rule.
-- **Cut tasks prove against caps that sum to 4,995.** Each always-on cap is the spec's target plus a little slack, so meeting every cap keeps the set under 5,000 without one rule borrowing another's room: `workflow.md` 990, `skill-routing.md` 780, `git-conventions.md` 630, `followup-scope.md` 370, `response-shape.md` 400, `session-orientation.md` 370, `context-reuse.md` 210, the nine norms 930 together, `core-principles.md` 165, and the voice summary 150. Path-tier rules prove against their target plus 10 percent. Rejected: one total check at the end, which finds an overrun only after every cut has landed.
+- **Cut tasks prove against caps that sum to 4,860.** Each always-on cap is the spec's target, so meeting every cap keeps the set under 5,000 with 140 words of headroom for later edits, such as a retro promoting into a rule. `skill-routing.md` gets 820 in place of 750, because `routing-coverage.test.ts` pins its Named-invocation personas, Utility skills, and Onboarding intent routing sections, which the spec's targets did not count. Path-tier rules prove against their target plus 10 percent. Rejected: target-plus-slack caps summing to 4,995, which left 5 words for any later rule edit.
+- **`spec-editing.md` keeps its preload sentence for row 16.** After the tier move, writing-voice no longer reaches an agent through `AGENTS.md`, so the sentence in `.prism/architect/_toolkit/spec-editing.md` about reaching an agent only by preload reads stale. The file is outside Affected systems and the docs sweep belongs to row 16, so the PR body lists it as an open item. Rejected: widening Affected systems for one sentence the epic already assigns elsewhere.
 
 ## Verification
 
