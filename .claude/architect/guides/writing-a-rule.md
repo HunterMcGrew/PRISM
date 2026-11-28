@@ -1,8 +1,9 @@
 # Writing a Rule
 
 A rule in `.prism/rules/` is a standard that binds work across tickets. It is
-the most expensive place to put content — rules load into sessions whether or
-not the session needs them — so the first question is never "how do I word
+the most expensive place to put content — an always-on rule loads into every
+session, and a path rule into every session that touches its paths, whether
+or not the session needs it — so the first question is never "how do I word
 this" but "does this belong here at all."
 
 ---
@@ -25,6 +26,27 @@ one paragraph that survives.
 
 If the content is only true for the ticket in front of you, it is a plan
 Decision, not a rule.
+
+## Pick the tier before the always-on set
+
+Every rule declares how it loads. `load: always` loads into every session,
+`load: paths` loads when a session touches a file its `paths:` list matches,
+and `load: skill` loads only when a skill that cites it runs. The always-on
+set has a ceiling of 5,000 words, counted after each rule's frontmatter.
+PRISM's own build enforces it on PRISM's rules and fails when they go over;
+it never counts a consumer's rules.
+
+Before adding to the always-on set, ask whether the rule applies when a
+session touches a kind of file. If it does, it is a `load: paths` rule, and
+the always-on set keeps at most a short summary that points at it. Only a
+rule that applies on every turn, whatever is being edited, stays always-on.
+
+Prefer the path tier to the skill tier when moving a rule out. A `load: skill`
+rule is charged in full to every skill that cites it, against that skill's
+120-line loaded cap, so it suits only a short rule few skills cite. A path-tier
+rule is charged to no skill. The cost is reach: Codex reads only `AGENTS.md`,
+so a path-tier rule reaches a Codex session only through a skill that cites
+it.
 
 ## The shape
 

@@ -21,7 +21,7 @@ import {
 	evaluateSpecScopeLint,
 	isMirrorPath,
 	isCuratedSeedTwin,
-	isAlwaysOnSpecContent,
+	isSpecContent,
 	isUnrelatedToTicket,
 	deriveExitCode,
 	resolveBranchNameFromEnv,
@@ -156,10 +156,10 @@ test("isCuratedSeedTwin: false for a canonical path (no templates/install prefix
 });
 
 // ---------------------------------------------------------------------------
-// isAlwaysOnSpecContent (Condition A)
+// isSpecContent (Condition A)
 // ---------------------------------------------------------------------------
 
-test("isAlwaysOnSpecContent: true for .ai-skills/skills/** regardless of frontmatter", async () => {
+test("isSpecContent: true for .ai-skills/skills/** regardless of frontmatter", async () => {
 	await withTempTree(
 		async (tempRoot) => {
 			await writeFile(
@@ -169,7 +169,7 @@ test("isAlwaysOnSpecContent: true for .ai-skills/skills/** regardless of frontma
 			);
 		},
 		async (tempRoot) => {
-			const result = await isAlwaysOnSpecContent(
+			const result = await isSpecContent(
 				tempRoot,
 				".ai-skills/skills/prism-clove/shared.md"
 			);
@@ -178,74 +178,74 @@ test("isAlwaysOnSpecContent: true for .ai-skills/skills/** regardless of frontma
 	);
 });
 
-test("isAlwaysOnSpecContent: false for .prism/lessons.md — append-only working notes, not spec content", async () => {
+test("isSpecContent: false for .prism/lessons.md — append-only working notes, not spec content", async () => {
 	await withTempTree(
 		async (tempRoot) => {
 			await writeFile(tempRoot, ".prism/lessons.md", "- a lesson\n");
 		},
 		async (tempRoot) => {
 			assert.equal(
-				await isAlwaysOnSpecContent(tempRoot, ".prism/lessons.md"),
+				await isSpecContent(tempRoot, ".prism/lessons.md"),
 				false
 			);
 		}
 	);
 });
 
-test("isAlwaysOnSpecContent: true for the root REVIEW.md rulebook", async () => {
+test("isSpecContent: true for the root REVIEW.md rulebook", async () => {
 	await withTempTree(
 		async (tempRoot) => {
 			await writeFile(tempRoot, "REVIEW.md", "Body.\n");
 		},
 		async (tempRoot) => {
-			assert.equal(await isAlwaysOnSpecContent(tempRoot, "REVIEW.md"), true);
+			assert.equal(await isSpecContent(tempRoot, "REVIEW.md"), true);
 		}
 	);
 });
 
-test("isAlwaysOnSpecContent: true for a .prism/review/<name>.md pass file", async () => {
+test("isSpecContent: true for a .prism/review/<name>.md pass file", async () => {
 	await withTempTree(
 		async (tempRoot) => {
 			await writeFile(tempRoot, ".prism/review/correctness.md", "Body.\n");
 		},
 		async (tempRoot) => {
 			assert.equal(
-				await isAlwaysOnSpecContent(tempRoot, ".prism/review/correctness.md"),
+				await isSpecContent(tempRoot, ".prism/review/correctness.md"),
 				true
 			);
 		}
 	);
 });
 
-test("isAlwaysOnSpecContent: false for a consumer-owned .prism/review/stack/ file", async () => {
+test("isSpecContent: false for a consumer-owned .prism/review/stack/ file", async () => {
 	await withTempTree(
 		async (tempRoot) => {
 			await writeFile(tempRoot, ".prism/review/stack/correctness.md", "Body.\n");
 		},
 		async (tempRoot) => {
 			assert.equal(
-				await isAlwaysOnSpecContent(tempRoot, ".prism/review/stack/correctness.md"),
+				await isSpecContent(tempRoot, ".prism/review/stack/correctness.md"),
 				false
 			);
 		}
 	);
 });
 
-test("isAlwaysOnSpecContent: true when frontmatter declares load: always", async () => {
+test("isSpecContent: true when frontmatter declares load: always", async () => {
 	await withTempTree(
 		async (tempRoot) => {
 			await writeFile(tempRoot, ".prism/rules/some-rule.md", ALWAYS_ON_RULE);
 		},
 		async (tempRoot) => {
 			assert.equal(
-				await isAlwaysOnSpecContent(tempRoot, ".prism/rules/some-rule.md"),
+				await isSpecContent(tempRoot, ".prism/rules/some-rule.md"),
 				true
 			);
 		}
 	);
 });
 
-test("isAlwaysOnSpecContent: false when frontmatter declares a non-always load value", async () => {
+test("isSpecContent: true for a canonical rule whatever its load value", async () => {
 	await withTempTree(
 		async (tempRoot) => {
 			await writeFile(
@@ -256,19 +256,37 @@ test("isAlwaysOnSpecContent: false when frontmatter declares a non-always load v
 		},
 		async (tempRoot) => {
 			assert.equal(
-				await isAlwaysOnSpecContent(tempRoot, ".prism/rules/some-rule.md"),
+				await isSpecContent(tempRoot, ".prism/rules/some-rule.md"),
+				true
+			);
+		}
+	);
+});
+
+test("isSpecContent: false for a non-always file nested below the rules directory", async () => {
+	await withTempTree(
+		async (tempRoot) => {
+			await writeFile(
+				tempRoot,
+				".prism/rules/drafts/some-rule.md",
+				"---\nload: paths\n---\n\n# Some rule\n"
+			);
+		},
+		async (tempRoot) => {
+			assert.equal(
+				await isSpecContent(tempRoot, ".prism/rules/drafts/some-rule.md"),
 				false
 			);
 		}
 	);
 });
 
-test("isAlwaysOnSpecContent: false for a deleted path (nothing to read)", async () => {
+test("isSpecContent: false for a deleted path (nothing to read)", async () => {
 	await withTempTree(
 		async () => {},
 		async (tempRoot) => {
 			assert.equal(
-				await isAlwaysOnSpecContent(tempRoot, ".prism/rules/gone.md"),
+				await isSpecContent(tempRoot, ".prism/rules/gone.md"),
 				false
 			);
 		}
@@ -919,6 +937,50 @@ test("curated-twin fixture: editing a curated install-seed twin alone, unrelated
 				{
 					path: "templates/install/.prism/review/correctness.md",
 					planPath: ".prism/plans/prism-9004.md",
+				},
+			]);
+		}
+	);
+});
+
+test("curated-twin fixture: editing a curated rule twin that declares load: paths, unrelated to the plan, fires", async () => {
+	const branchName = "someone/prism-9006-unrelated-feature";
+
+	await withTempTree(
+		async (tempRoot) => {
+			await writeFile(
+				tempRoot,
+				".ai-skills/definitions/seed-curation.json",
+				JSON.stringify({
+					excluded: [],
+					curated: ["rules/branch-plan.md"],
+					seedOnly: [],
+					renames: {},
+				})
+			);
+			await writeFile(
+				tempRoot,
+				".prism/plans/prism-9006.md",
+				["# Plan: prism-9006", "", "## Goal", "", "Fix the overflow bug.", ""].join(
+					"\n"
+				)
+			);
+			await writeFile(
+				tempRoot,
+				"templates/install/.prism/rules/branch-plan.md",
+				"---\nload: paths\n---\n\n# Plan Rule\n"
+			);
+		},
+		async (tempRoot) => {
+			const result = await evaluateSpecScopeLint(
+				tempRoot,
+				["templates/install/.prism/rules/branch-plan.md"],
+				branchName
+			);
+			assert.deepEqual(result.violations, [
+				{
+					path: "templates/install/.prism/rules/branch-plan.md",
+					planPath: ".prism/plans/prism-9006.md",
 				},
 			]);
 		}

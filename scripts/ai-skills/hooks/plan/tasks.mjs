@@ -200,7 +200,7 @@ export function parseTasks(text) {
  * an empty list and reads as one part.
  *
  * HTML comments are stripped first, so the template's commented example is
- * no part. A leading `- ` is dropped, as `readChallengeRounds` does, because a
+ * no part. A leading dash and the whitespace after it are dropped, because a
  * planner reaches for the list bullet by habit. A line opening `Part <n> of
  * <n>` in any other shape throws, and so does one behind other decoration such
  * as bold or a number, because a skipped Part line turns the stack off. Prose
@@ -229,7 +229,7 @@ export function parseParts(text, tasks = parseTasks(text)) {
 
 		if (/^### /.test(line)) break;
 
-		const trimmed = line.trim().replace(/^- /, "");
+		const trimmed = line.trim().replace(/^-\s+/, "");
 
 		if (DECORATED_PART.test(trimmed)) {
 			throw new Error(

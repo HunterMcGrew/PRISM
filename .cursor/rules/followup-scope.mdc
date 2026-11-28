@@ -4,80 +4,29 @@ alwaysApply: true
 
 # Follow-up Scope
 
-## Purpose
+Work found after a ticket is underway rarely earns its own ticket. Pick the vehicle first, and when a new ticket is warranted, give it a scope sharp enough to act on.
 
-Work surfaced after a ticket is underway doesn't always earn its own ticket. Same-scope work folds into the active PR when the originating ticket hasn't merged, or ships as a follow-up PR off `main` when it has — a new ticket is reserved for work whose scope genuinely splits from the original. When a follow-up *does* warrant a ticket, it earns its place only when its scope is sharp enough to act on; open-ended follow-ups ("clean up X someday") drift into the backlog as dead weight, because no one can tell when they're done or whether the next reader will agree on what "X" even means.
-
-**Why:** Filing a new ticket for every small same-thread correction inflates ticket and story-point counts on work that's really one continuous effort — and each ticket carries real overhead: a backlog entry, a separate branch, cycle planning, and another full review cycle. When the work doesn't earn that overhead, the overhead is pure tax. The flip side is just as real: a vague follow-up ticket is worse than none — it consumes ticket-hygiene budget, gives the originating ticket false confidence that the work is "tracked," and leaves the next implementer guessing at intent. Both failure modes come from picking the wrong vehicle, so the rule's first job is choosing the vehicle.
+**Why:** a ticket per small correction inflates counts and adds a branch, a backlog entry, and a review cycle the work doesn't earn, while a vague follow-up ("clean up X someday") is dead weight nobody can finish.
 
 ## Choosing the vehicle: fold-in, follow-up PR, or new ticket
 
-Walk this table before opening a ticket or recommending one:
-
 | Situation | Action |
 | --- | --- |
-| **Pre-merge** — surfaced work is same-scope as the active ticket's thread | Fold into the active PR |
-| **Post-merge** — small follow-up that's same-scope as the just-merged ticket | Open a follow-up PR off `main`, no new ticket |
-| **Scope genuinely splits** — different personas, different systems, or a size that wouldn't have fit in the original ticket | New ticket |
+| **Pre-merge**, same scope as the active ticket | Fold into the active PR |
+| **Post-merge**, small and same scope | A follow-up PR off `main`, no new ticket |
+| **Scope splits**: other personas, other systems, or too big for the original | New ticket |
 
-**Four signals decide same-scope vs. splits:**
-
-- **File overlap** — touches files in the original diff or the same directory? High overlap → same-scope.
-- **Subject-matter adjacency** — same thread of thought (same refactor theme, same bug's root cause, same design goal)? Same thread → same-scope.
-- **Size** — small enough to review as one focused PR without drowning the original change? Small → same-scope.
-- **Persona alignment** — owned by the same persona class that owned the original? Cross-persona expansion signals that scope is splitting.
-
-**Default to fold-in or follow-up PR.** Recommend a new ticket only when at least two signals point to "splits" — for example different personas plus different systems, or a size that would have triggered an epic in the original ticket.
+Same scope or split turns on file overlap, the same thread of thought, a size one focused PR can carry, and the same owning persona. Default to fold-in or a follow-up PR, and recommend a new ticket only when at least two of those point to a split.
 
 ## Follow-up PR conventions
 
-When the vehicle is a follow-up PR (the post-merge, same-scope case):
-
-- **Branch naming:** `<username>/prism-NNNN-followup-<short-slug>` — the original ticket ID anchors the lineage so PR lists and git logs read coherently. Follows the base convention in [`git-conventions.md`](./git-conventions.md) § Branch Naming.
-- **PR body opener:** "Follow-up to PRISM-NNNN. No new ticket per `.prism/rules/followup-scope.md`." This pre-empts the "where's the ticket?" reflex from reviewers and auto-link tooling.
-- **Ticket linkage (optional):** drop a one-line comment on the original ticket linking the follow-up PR when the audit trail matters — a notable feature, an epic, or a post-incident fix.
+- **Branch:** `<username>/prism-NNNN-followup-<short-slug>`, per [`git-conventions.md`](./git-conventions.md) § Branch Naming.
+- **PR body opener:** "Follow-up to PRISM-NNNN. No new ticket per `.prism/rules/followup-scope.md`."
 
 ## Scope-fit gate
 
-When the vehicle is a new ticket, the proposed scope passes the gate before Nora files it:
-
-- **One fix or one feature.** A follow-up ticket addresses a single concern. "Refactor X and update Y and add tests for Z" is three follow-ups, not one.
-- **Traceable to one decision.** The follow-up cites the specific decision, review comment, or plan entry in the originating ticket that produced it. The citation is a one-liner inside the ticket description, not buried in conversation.
-- **Has a done condition.** A reader landing on the ticket cold can tell when it's complete. "When the helper is extracted and the three callers updated" passes; "when this feels cleaner" doesn't.
-- **Owned by a known persona class.** The follow-up names which kind of work it is (implementation, debugging, design, documentation) so the next persona invocation routes correctly.
-
-If the proposed scope fails any of these, Nora asks the user to narrow it before creating the ticket. The ticket is not created without an explicit override.
-
-## What counts as in-scope for a follow-up
-
-- A specific refactor, surfaced during review, that's larger than the local frame defined by [`.prism/rules/code-standards.md` § Refactor scope](./code-standards.md).
-- A separate bug discovered while implementing the originating ticket — recorded in the plan's `## Debugged Issues`, not silently fixed inline.
-- A documentation gap noted by Briar that isn't load-bearing for the current PR.
-- A design follow-up Pixel flagged as out-of-scope for the current mock spec.
-- A test coverage gap the originating ticket couldn't reach without scope creep.
-
-The common shape: it could plausibly have been part of the originating ticket but wasn't, and there's a single specific action that closes it.
-
-## Anti-patterns
-
-- **Bundled cleanup tickets.** "Clean up the auth module" combining six unrelated cleanups into one ticket. Each cleanup is its own follow-up — or, if they're not worth filing individually, none of them are.
-- **Open-ended phrasing.** "We'll figure out scope later." If you don't know what's in scope at file time, the ticket isn't ready to file.
-- **Speculative follow-ups.** "Maybe we should look into X someday." Backlog noise. Either it's a known problem with a known shape (file it), or it's not (don't).
-- **Follow-ups without traceability.** A ticket with no link back to the decision that produced it. Six months later no one can answer "why is this ticket here?" and it gets closed unread.
+A new follow-up ticket addresses one fix or feature, cites the decision or review comment that produced it, has a done condition a cold reader can check, and names the kind of work it is (implementation, debugging, design, docs). Nora asks the user to narrow a scope that fails any of these before filing it.
 
 ## Spec content never rides an unrelated ticket
 
-Always-on process or spec content — a rule declaring `load: always`, a skill body under `.ai-skills/skills/**`, or the review rulebook, meaning root `REVIEW.md` and the `.prism/review/*.md` pass files (not `.prism/review/stack/`, which a team owns) — never rides a ticket it has no relationship to. This rule already forbade it, and it was ignored because each edit looked like a one-liner, so the remedy is a trip-wire rather than sharper prose. It cannot key on edit size, because size is what already failed.
-
-`.prism/lessons.md` is deliberately not on that list. `.prism/rules/self-improvement-loop.md` mandates an append to it after every user correction, so it lands in the diff of any ticket that captured a lesson — the routine case this rule exists to let through, not the one-liner-riding-an-unrelated-ticket case it exists to catch. `.prism/rules/writing-voice.md` already carves `.prism/lessons.md` out of the durable-artifact standard as working notes, not spec.
-
-The check is two computable conditions, both required to fire: the changed path is always-on spec content (per the criteria above), **and** the file's discriminator — its basename, or for a skill body under `.ai-skills/skills/**`, its skill directory — appears nowhere in the branch's live plan outside the plan's own bookkeeping sections, and no `## Decisions` entry names the path. A bookkeeping section is one a persona appends findings to, as opposed to a section an author writes to declare scope — currently `## Review Issues`, `## Review`, `## Verification`, `## History`, `## Sessions`, `## Debugged Issues`, `## Cleanup Items`, and `## PR Readiness`. The escape hatch is a `## Decisions` entry naming the path and the reason — the documented-absorption shape this rule already defines for cross-lane work (see § Choosing the vehicle above). Bookkeeping sections are excluded from the search deliberately: a fix-in note that quotes a flagged path shouldn't permanently clear that same path for the life of the plan.
-
-Enforced mechanically by `pnpm prism:spec-scope-lint` (`scripts/ai-skills/spec-scope-lint.ts`), which runs as part of `pnpm prism:check`.
-
-## Who runs this rule
-
-- **Nora** (`prism-start-ticket`) — walks the three-tier table before filing. When the situation is a same-scope follow-up, redirects to a fold-in or a follow-up PR instead of creating a ticket. When a new ticket is warranted, applies the scope-fit gate and, if scope fails, asks the user to narrow it before filing.
-- **Winston** (`prism-architect`) — before recommending a new ticket for surfaced work, walks the table; same-scope work is a fold-in or a follow-up PR, not a ticket.
-- **Briar** (`prism-review`) — when surfacing a follow-up item during review, the default answer is "follow-up PR." A recommended ticket arrives with the scope-fit elements already filled in so Nora can act on it without round-tripping.
-- **`pnpm prism:spec-scope-lint`** — the mechanical half of § Spec content never rides an unrelated ticket. Runs on every `pnpm prism:check` invocation; no persona invokes it directly.
+A canonical rule, a skill body under `.ai-skills/skills/**`, `REVIEW.md`, or a `.prism/review/*.md` pass file never changes on a ticket whose plan never names it, outside its bookkeeping sections, unless a `## Decisions` entry names the path and the reason. `pnpm prism:spec-scope-lint` enforces it in `pnpm prism:check`, and its source holds the bookkeeping list.

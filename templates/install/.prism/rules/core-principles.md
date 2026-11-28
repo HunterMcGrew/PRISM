@@ -4,16 +4,13 @@ load: always
 
 # Core Principles
 
-## Purpose
+Make the smallest change that fixes the root cause.
 
-Two principles govern every change: keep it simple, and find the root cause.
-
-- **Simplicity first** — make every change as simple as possible. Touch the minimal code that solves the problem.
-- **No laziness** — find root causes. No temporary fixes. Senior-developer standards.
-
-**Why:** the two pull in tension, and naming both keeps either from winning by default. Simplicity without root-cause discipline produces a quick patch that hides the real bug; root-cause discipline without simplicity produces a sprawling rewrite where a small fix would do. Holding both is the senior-developer standard — the smallest change that actually fixes the underlying problem.
+**Why:** simplicity alone yields a quick patch that hides the real bug, and root-cause discipline alone yields a sprawling rewrite where a small fix would do.
 
 **How to apply:**
 
-- Prefer the smallest change that solves the problem. A larger change carries its own review and regression cost — earn it.
-- When a fix would only mask a symptom, find the cause instead. A temporary fix is a deferred bug, not a closed one.
+- A larger change carries its own review and regression cost, so earn it. A fix that only masks a symptom is a deferred bug; find the cause.
+- Stop and explain before changing a public API, a shared type, or a shared utility, or adding a dependency, because the blast radius reaches past this change.
+- Propose a large architectural change instead of executing it.
+- A removal or rename sweeps every reference across docs, rules, and templates as well as code, by searching the tree for the old name, because the compiler and the diff miss files the change never opened.

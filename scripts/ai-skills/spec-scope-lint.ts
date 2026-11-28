@@ -1,13 +1,14 @@
 #!/usr/bin/env tsx
 /**
- * Spec-content-scope lint: fails when a changed path is always-on process or
- * spec content and is unrelated to the branch's live plan.
+ * Spec-content-scope lint: fails when a changed path is process or spec
+ * content (any canonical rule, a skill body, or the review rulebook) and is
+ * unrelated to the branch's live plan.
  *
  * `.prism/rules/followup-scope.md` already forbade unrelated work riding a
  * ticket, and it was ignored because each edit looked like a one-liner — size
  * is what already failed, so this check cannot key on size either. It keys on
- * two computable conditions instead: whether the changed path *is* always-on
- * spec content, and whether that content is unrelated to the ticket. See
+ * two computable conditions instead: whether the changed path *is* spec
+ * content, and whether that content is unrelated to the ticket. See
  * `.prism/rules/followup-scope.md` § Spec content never rides an unrelated
  * ticket and the plan's spec-content-trip-wire Decision.
  *
@@ -50,7 +51,7 @@ export interface SpecScopeLintResult {
 }
 
 // ---------------------------------------------------------------------------
-// Condition A — is this always-on process/spec content?
+// Condition A — is this process/spec content?
 // ---------------------------------------------------------------------------
 
 /**
@@ -83,6 +84,13 @@ const REVIEW_RULEBOOK_PATH = "REVIEW.md";
  * consumer-owned `.prism/review/stack/` folder never matches.
  */
 const REVIEW_PASS_FILE_RE = /^\.prism\/review\/[^/]+\.md$/;
+
+/**
+ * Matches a canonical rule, `.prism/rules/<name>.md`, at the top of the rules
+ * directory. The `[^/]+` keeps a nested file out, as `REVIEW_PASS_FILE_RE`
+ * does for `stack/`.
+ */
+const CANONICAL_RULE_RE = /^\.prism\/rules\/[^/]+\.md$/;
 
 /** Matches a file's `---\n...\n---` frontmatter block. */
 const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---/;
@@ -151,9 +159,10 @@ export async function isCuratedSeedTwin(
 
 /**
  * The path Condition A's pattern checks (skills root, the `REVIEW.md`
- * rulebook, the `.prism/review/` pass files) should match against. A curated
- * seed twin lives under `templates/install/.prism/`, but the patterns describe
- * canonical shapes (`.prism/review/<name>.md`) — so a curated twin is matched against
+ * rulebook, the `.prism/review/` pass files, the canonical rules) should
+ * match against. A curated seed twin lives under `templates/install/.prism/`,
+ * but the patterns describe canonical shapes (`.prism/review/<name>.md`,
+ * `.prism/rules/<name>.md`) — so a curated twin is matched against
  * its canonical-equivalent path, not its own location on disk.
  */
 function patternPathFor(changedPath: string, isCuratedTwin: boolean): string {
@@ -195,13 +204,14 @@ async function declaresLoadAlways(
 }
 
 /**
- * Condition A — is `changedPath` always-on process/spec content? True when
- * the canonical source declares `load: always` in its frontmatter, or lives
- * under `.ai-skills/skills/**`, or is the root `REVIEW.md` or a
- * `.prism/review/<name>.md` pass file (not under `stack/`, which a consumer
- * owns).
- * Reads the `load` field rather than hard-coding a path list, per the plan's
- * Decision.
+ * Condition A — is `changedPath` process/spec content? True when it is a
+ * canonical rule (`.prism/rules/<name>.md`) that exists on disk, whatever its
+ * `load` value, or lives under `.ai-skills/skills/**`, or is the root
+ * `REVIEW.md` or a `.prism/review/<name>.md` pass file (not under `stack/`,
+ * which a consumer owns), or declares `load: always` in its frontmatter.
+ * A rule counts whatever its tier because a `load: paths` rule still reaches
+ * every session that touches its paths, so moving a rule off the always-on
+ * tier must not open a way around this lint.
  *
  * `.prism/lessons.md` is deliberately not a pattern here. Every persona
  * appends to it after a correction (`.prism/rules/self-improvement-loop.md`,
@@ -211,12 +221,12 @@ async function declaresLoadAlways(
  * lint exists to catch. `.prism/rules/writing-voice.md` already carves it
  * out of the durable-artifact standard as working notes, not spec.
  *
- * `patternPath` defaults to `changedPath` and drives the two path-pattern
+ * `patternPath` defaults to `changedPath` and drives the path-pattern
  * checks; a curated seed twin passes its canonical-equivalent path here (see
  * `patternPathFor`) so the patterns match the shape they describe. Frontmatter
  * is always read from `changedPath` — the file whose bytes actually changed.
  */
-export async function isAlwaysOnSpecContent(
+export async function isSpecContent(
 	repoRootPath: string,
 	changedPath: string,
 	patternPath: string = changedPath
@@ -227,6 +237,10 @@ export async function isAlwaysOnSpecContent(
 
 	if (patternPath === REVIEW_RULEBOOK_PATH || REVIEW_PASS_FILE_RE.test(patternPath)) {
 		return true;
+	}
+
+	if (CANONICAL_RULE_RE.test(patternPath)) {
+		return pathExists(path.join(repoRootPath, changedPath));
 	}
 
 	return declaresLoadAlways(repoRootPath, changedPath);
@@ -247,11 +261,10 @@ const SKILLS_ROOT_PREFIX = ".ai-skills/skills/";
  * `## Acceptance Criteria`).
  * Condition B strips these sections before searching (see
  * `stripLedgerSections`) so an automated bookkeeping append can't satisfy the
- * same escape hatch a deliberate `## Decisions` entry earns. This list and
- * `.prism/rules/followup-scope.md` § Spec content never rides an unrelated
- * ticket name the same set by hand and need to stay in step — classify a new
- * bookkeeping section by the persona-appends-vs-author-declares test above,
- * not by copying this list blind.
+ * same escape hatch a deliberate `## Decisions` entry earns. This list is the
+ * one copy: `.prism/rules/followup-scope.md` § Spec content never rides an
+ * unrelated ticket points here instead of naming the sections. Classify a new
+ * bookkeeping section by the persona-appends-vs-author-declares test above.
  */
 const LEDGER_SECTION_HEADINGS = [
 	"## Review Issues",
@@ -309,7 +322,7 @@ function stripLedgerSections(planText: string): string {
 
 /**
  * The substring Condition B searches for in the plan text. Plain basename
- * works for every always-on-spec-content path except one class: a skill
+ * works for every spec-content path except one class: a skill
  * body under `.ai-skills/skills/**` shares its basenames (`shared.md`,
  * `claude.md`, `codex.md`, `cursor.md`) with every other skill's same-named
  * files, so basename alone can't tell one skill's body from another's — the
@@ -386,7 +399,7 @@ export async function evaluateSpecScopeLint(
 		}
 
 		const patternPath = patternPathFor(changedPath, curatedTwin);
-		if (!(await isAlwaysOnSpecContent(repoRootPath, changedPath, patternPath))) {
+		if (!(await isSpecContent(repoRootPath, changedPath, patternPath))) {
 			continue;
 		}
 
@@ -563,7 +576,7 @@ async function main(): Promise<void> {
 
 	for (const violation of result.violations) {
 		console.error(
-			`${violation.path}: always-on spec content unrelated to this ticket (discriminator absent from ${violation.planPath}, outside its Ledger sections). Ship it as a follow-up PR per .prism/rules/followup-scope.md, or add a ## Decisions entry naming this path and the reason.`
+			`${violation.path}: spec content unrelated to this ticket (discriminator absent from ${violation.planPath}, outside its Ledger sections). Ship it as a follow-up PR per .prism/rules/followup-scope.md, or add a ## Decisions entry naming this path and the reason.`
 		);
 	}
 

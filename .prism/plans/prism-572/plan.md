@@ -7,6 +7,8 @@ approved_by: auto
 approved_at: 2026-11-28
 ---
 
+> Closed: 2026-11-28
+
 ## Acceptance Criteria
 
 Child 15 of the Kitchen Line epic (#499), from its `## Children` row 15 and `spec.md`. Each criterion names the part that builds it and cites the spec requirement it grades as `(REQ-n)`. Part 1's review grades only part 1's criteria.
@@ -59,7 +61,7 @@ Part 1 (stack support) teaches `tasks.mjs` and `bundles.mjs` to read the lines a
 
 Generated copies sit in each part's build task (T6, T21) so each path belongs to one task. A build task commits only the listed paths `git status -s` shows changed, because `plan/commit.mjs` rejects an unchanged path, and reports any other changed path as `unlisted:`. The curated seed twins of `branch-plan.md` and `skill-routing.md` are hand-edited beside their canonical files (T10, T15), because the build never rewrites them.
 
-Every cut task proves its word count with this counter, which drops the frontmatter and splits on whitespace the way the build will: `awk 'FNR==1{f=0} FNR==1&&$0=="---"{f=1;next} f&&$0=="---"{f=0;next} !f' <files> | wc -w`. The always-on caps sum to 4,860, which leaves 140 words of headroom.
+Every cut task proves its word count with this counter, which drops the frontmatter and splits on whitespace the way the build will: `awk 'FNR==1{f=0} FNR==1&&$0=="---"{f=1;next} f&&$0=="---"{f=0;next} !f' <files> | wc -w`. The always-on caps sum to 4,885, which leaves 115 words of headroom.
 
 Bundle groups (from `node scripts/ai-skills/hooks/plan/bundles.mjs .prism/plans/prism-572/plan.md`):
 
@@ -134,6 +136,8 @@ Every part 2 task waits on T7, so the `bundles.mjs` on `main` today, which ignor
 - proof: npx tsx --test scripts/ai-skills/spec-scope-lint.test.ts && pnpm prism:check-types
 - proof fails on main: yes
 - depends on: T7
+- behavior change: the case `isAlwaysOnSpecContent: false when frontmatter declares a non-always load value` writes `.prism/rules/some-rule.md` with `load: paths` and asserts false; REQ-17 makes every canonical rule spec content whatever its load value, so the case asserts true and its name says so.
+- amended: scripts/ai-skills/spec-scope-lint.test.ts: the builder returned needs-replan, because REQ-17 reverses that existing assertion and the task declared no behavior change.
 
 Match `.prism/rules/<name>.md` at the top of the rules directory against the pattern path, so a curated twin judges as its canonical file.
 The `LEDGER_SECTION_HEADINGS` comment says `followup-scope.md` names the same list by hand; reword it to say this list is the one copy, because T17 drops the list from the rule.
@@ -184,8 +188,9 @@ One `paths:` entry per extension in the spec's list, `**/*.ts` through `**/*.sh`
 ### T14: Part 2 — cut workflow.md and move its scope-change detail into prism-implement
 
 - files: .prism/rules/workflow.md, .ai-skills/skills/prism-implement/shared.md
-- proof: grep -n 'current part' .prism/rules/workflow.md && grep -n 'At most 20 subagents' .prism/rules/workflow.md && grep -n 'exits 2' .prism/rules/workflow.md && grep -n 'watch-ci.mjs' .prism/rules/workflow.md && ! grep -q '^\*\*Commit subjects' .prism/rules/workflow.md && grep -n 'git-conventions.md' .ai-skills/skills/prism-implement/shared.md && npx tsx --test scripts/ai-skills/one-review.test.ts scripts/ai-skills/skill-loaded-lines.test.ts && test "$(awk 'FNR==1{f=0} FNR==1&&$0=="---"{f=1;next} f&&$0=="---"{f=0;next} !f' .prism/rules/workflow.md | wc -w)" -le 950
+- proof: grep -n 'current part' .prism/rules/workflow.md && grep -n 'At most 20 subagents' .prism/rules/workflow.md && grep -n 'exits 2' .prism/rules/workflow.md && grep -n 'watch-ci.mjs' .prism/rules/workflow.md && ! grep -q '^\*\*Commit subjects' .prism/rules/workflow.md && grep -n 'git-conventions.md' .ai-skills/skills/prism-implement/shared.md && npx tsx --test scripts/ai-skills/one-review.test.ts scripts/ai-skills/skill-loaded-lines.test.ts && test "$(awk 'FNR==1{f=0} FNR==1&&$0=="---"{f=1;next} f&&$0=="---"{f=0;next} !f' .prism/rules/workflow.md | wc -w)" -le 975
 - depends on: T7
+- amended: .prism/rules/workflow.md: review round 1's two Majors restored the re-approval and scope-change stop sentences (about 40 words), so the cap rises from 950 to 975.
 
 Keep what skills and the main session cite: the sizes with the epic bullet, the Limits caps (`prism-plan` and `prism-review` cite the round and subagent caps, while the confirm-round detail `prism-plan` already holds may go), the chain-script exit 2 sentence (`prism-plan`), the `watch-ci.mjs` sentence and its exits (the main session has no stage skill), the Approval paragraph (ADR-0086), and part 1's resume sentence.
 Add the line that logic a plan's Decisions explain is read before it is removed; `prism-implement` line 25 names `.prism/rules/git-conventions.md` for the subject forms and gains only the scope-change detail no other skill holds.
@@ -277,29 +282,50 @@ round 3: resolved 2
   - T1 (non-blocking): AC-1's evidence lists no case for the HTML-comment strip or the missing-colon Part line; name both in the test list.
   - T14 (non-blocking): the 950 and 600 caps for `workflow.md` and `git-conventions.md` are still unmeasured against the kept sections, carried from round 2.
 
+round 4: clean
+  - T8 (non-blocking): the `behavior change` and `amended` lines added to T8 are uncommitted and change `## Tasks`, so run `auto-approve.mjs --check` on the plan before committing them.
+  - T21 (non-blocking): `install-layout.md` still says both that the build only warns on an unclassified canonical file and that `prism:check` fails on one; the build's `writing-voice-summary.md` seed copy is listed, so only `seed-curation.json` would report as `unlisted:` if the check does fail.
+  - plan (non-blocking): the `spec-editing.md` preload sentence stays an open item for row 16, already recorded in Decisions.
+
 ## Decisions
 
 - **This child ships as a two-PR stack, cut after T6.** Part 1 works alone: Part lines mean nothing until a plan carries them, and a plan with none reads as it does today. Part 2 is built by part 1's loop, so the plan is the first to use the cut it adds. Rejected: one PR, past the size where review gets painful, and the check cannot land before the cuts.
+  - → no promotion needed (the two-PR cut is this ticket's delivery tactic, recorded by the Part lines in `## Tasks`)
 - **A merged part's subject may end with GitHub's PR number.** The spec says the subject ends `(part <k> of <m>)`, but every squash subject on `main` ends ` (#<n>)` after it, as `PRISM-568: ... (part 2 of 2) (#571)` does, so a literal end match would never fire. `tasks.mjs` accepts the marker at the end or followed by ` (#<digits>)`, and requires a non-alphanumeric character after the folder name so `prism-57` never matches `PRISM-572`. This follows from the approved outcome. Rejected: having the shipping flow strip the number, which GitHub adds at merge.
+  - → promoted to .prism/architect/_toolkit/plan-chain-scripts.md (the merged-part paragraph of its Tasks and subjects section, landed in part 1)
 - **The spec's open items, settled by reading the files.** `seed-curation.json` needs no edit: a rule with no entry is mirrored as non-curated by default, as `workflow.md` and the other always-on rules are, and the build's unclassified warning fires once when the seed copy is new. Both `.d.mts` sidecars change, because `loadPlanState` returns parts and `analyzeBundles` takes them. `REVIEW.md` keeps citing `code-standards.md` for removal and rename completeness and for its General bullets, since T12 keeps both headings in the path-tier rule.
-- **Cut tasks prove against caps that sum to 4,860.** Each always-on cap is the spec's target, so meeting every cap keeps the set under 5,000 with 140 words of headroom for later edits, such as a retro promoting into a rule. `skill-routing.md` gets 820 in place of 750, because `routing-coverage.test.ts` pins its Named-invocation personas, Utility skills, and Onboarding intent routing sections, which the spec's targets did not count. Path-tier rules prove against their target plus 10 percent. Rejected: target-plus-slack caps summing to 4,995, which left 5 words for any later rule edit.
+  - → no promotion needed (each open item was settled by reading files, and each outcome lives in the diff)
+- **Cut tasks prove against caps that sum to 4,885.** Each always-on cap is the spec's target except the two raised below, so meeting every cap keeps the set under 5,000 with 115 words of headroom for later edits, such as a retro promoting into a rule; review round 1's restored `workflow.md` sentences moved the sum from 4,860 and the headroom from 140. `skill-routing.md` gets 820 in place of 750, because `routing-coverage.test.ts` pins its Named-invocation personas, Utility skills, and Onboarding intent routing sections, which the spec's targets did not count. Path-tier rules prove against their target plus 10 percent. Rejected: target-plus-slack caps summing to 4,995, which left 5 words for any later rule edit.
+  - → no promotion needed (the per-rule caps were this plan's proof targets; the ceiling itself is in `.prism/architect/guides/writing-a-rule.md`)
 - **`spec-editing.md` keeps its preload sentence for row 16.** After the tier move, writing-voice no longer reaches an agent through `AGENTS.md`, so the sentence in `.prism/architect/_toolkit/spec-editing.md` about reaching an agent only by preload reads stale. The file is outside Affected systems and the docs sweep belongs to row 16, so the PR body lists it as an open item. Rejected: widening Affected systems for one sentence the epic already assigns elsewhere.
-- **`workflow.md` keeps the Limits caps, not the whole paragraph.** Measured on `main`, the sizes, the Limits paragraph, the resume table, and the build report already total about 780 words of the 950 cap, which would leave too little for Approval, Advancing, and Scope changes. Skills cite only the caps, and `prism-plan` already holds the confirm-round and major-finding rules, so that detail goes. Rejected: raising the cap, which spends the headroom the caps decision keeps.
+  - → no promotion needed (an open item handed to child 16 and listed in the PR body)
+- **`workflow.md` keeps the Limits caps, not the whole paragraph.** Measured on `main`, the sizes, the Limits paragraph, the resume table, and the build report already total about 780 words of the 950 cap set at plan time, which would leave too little for Approval, Advancing, and Scope changes. Skills cite only the caps, and `prism-plan` already holds the confirm-round and major-finding rules, so that detail goes. Rejected at plan time: raising the cap, which spends the headroom the caps decision keeps; review round 1 later raised it to 975 (see the cap Decision below).
+  - → no promotion needed (the cut `workflow.md` is itself the record of what stayed)
+- **Part 2 folds in two review findings on part 1's scripts as a `T1 fix:` commit.** `parseParts` accepts any whitespace after a Part line's dash, and the `bundles.mjs` waiting line says the subject's ticket matches in any case, because PR #574's review listed both and `tasks.mjs` and `bundles.mjs` sit inside Affected systems.
+  - → no promotion needed (review fixes to part 1's scripts, whose behavior `plan-chain-scripts.md` already describes)
+- **ADR-0035 gets a References line pointing at `writing-a-rule.md`'s tier section,** because its Tier 1 list names five rules this child moved to the path tier, so it is a doc the change makes false and follows from the approved outcome.
+  - → no promotion needed (the ADR-0035 References line is itself the durable edit)
+- **`lazy-artifacts.md`'s `paths:` adds `.ai-skills/registry/**`,** because the rule governs Atlas's onboarding state there by name, and a path list without it would stop loading the rule for the one file it names outside `.prism/`; this follows from the approved outcome.
+  - → no promotion needed (the `paths:` entry in `lazy-artifacts.md` is itself the durable edit)
+- **workflow.md cap 950 → 975:** the restored safety sentences outrank the cap; the always-on total stays under the 5,000 ceiling.
+  - → no promotion needed (a proof-cap change for this plan; the restored sentences live in `workflow.md`)
+- **Measured always-on total: 4,702 words, 298 under the 5,000 ceiling.** Counted by `measureAlwaysOnRules` in `rule-budget.ts` after review round 1's fixes, which drops frontmatter and splits on whitespace as the plan's awk counter does, and down from 20,644 on `main` at `d9e26742`. Round 1 restored the re-ask and scope-change stop sentences in `workflow.md` and two qualifiers in `context-reuse.md`, which moved `workflow.md` to 972, 22 over its original 950 cap and 3 under the raised 975, and `context-reuse.md` to 183. Each rule: `workflow.md` 972, `skill-routing.md` 820, `git-conventions.md` 600, `session-orientation.md` 347, `response-shape.md` 341, `followup-scope.md` 331, `context-reuse.md` 183, `core-principles.md` 144, `writing-voice-summary.md` 144, `demand-elegance.md` 106, `cross-agent-handoff-accountability.md` 102, `subagent-strategy.md` 101, `verification-before-done.md` 100, `plan-before-building.md` 95, `autonomous-bug-fixing.md` 88, `bash-output-minimization.md` 86, `pre-compaction-checkpoint.md` 72, `self-improvement-loop.md` 70. The path-tier rules land at `branch-plan.md` 1,980, `writing-voice.md` 986, `code-comments.md` 765, `code-standards.md` 703, and `lazy-artifacts.md` 227, which the count leaves out.
+  - → no promotion needed (a frozen measurement; the build prints the live total on every run)
 
 ## Verification
 
 verdict: done
-base: 23393b10
-head: 7a605546
+base: d9e26742
+head: 6b210b0e
 
 | check | result | evidence |
 | --- | --- | --- |
-| typecheck | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify/typecheck.log |
-| test | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify/test.log |
-| lint | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify/lint.log |
+| typecheck | pass | /tmp/tmp.phxwjgFB26/typecheck.log |
+| test | pass | /tmp/tmp.phxwjgFB26/test.log |
+| lint | pass | /tmp/tmp.phxwjgFB26/lint.log |
 | format | n/a: not configured | none |
-| build | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify/build.log |
-| spec | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify/spec.log |
+| build | pass | /tmp/tmp.phxwjgFB26/build.log |
+| spec | pass | /tmp/tmp.phxwjgFB26/spec.log |
 
 ### Failures
 
@@ -309,7 +335,9 @@ head: 7a605546
 
 - review round 1 at 718c6346 (part 1 of 2): clean
 - review round 2 at c55f1ab0 (part 1 of 2): clean
+- review round 1 at e6babfd1: 0 critical, 2 major, 6 minor, 3 nit
+- review round 2 at b1dd81f1: clean
 
 ## PR Readiness
 
-Retro:
+Retro: .prism/retros/prism-499/prism-572.md
