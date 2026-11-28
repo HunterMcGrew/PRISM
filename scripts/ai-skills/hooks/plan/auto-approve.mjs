@@ -11,6 +11,14 @@
  * globs, challenge rounds 1 and 2 with the highest-numbered one not blocking,
  * and no listed file on a stop path from `stop-paths.mjs`.
  *
+ * A listed file on a stop path passes when a line of the Affected systems
+ * fence equals its path after `path.posix.normalize`, compared
+ * case-sensitively. The exemption takes the narrowest match because it lets a
+ * file through: a glob would clear a whole tree from one spec line, and a
+ * case-insensitive match would clear a differently cased file the approved
+ * intent never named. `matchStopPath` itself stays case-insensitive, because
+ * the commit gate and `size.mjs` import it.
+ *
  * A `carried` line approves, because it means the confirm round's leftover
  * findings change neither the intent nor the foundation and go to the PR as
  * open items. Only a confirm round may write one.
@@ -99,13 +107,17 @@ export function autoApprove({
 		]);
 	}
 
+	const specPath = path.join(folder, "spec.md");
+	const fence = existsSync(specPath)
+		? affectedSystemsGlobs(readFileSync(specPath, "utf8"))
+		: null;
 	const failures = [
 		...checkIntent(folder),
 		...checkTaskCount(tasks),
 		...checkTaskFiles(tasks, findRepoRoot(folder)),
-		...checkAffectedSystems(tasks, path.join(folder, "spec.md")),
+		...checkAffectedSystems(tasks, fence),
 		...checkChallenge(text),
-		...checkStopPaths(tasks, stopPaths),
+		...checkStopPaths(tasks, stopPaths, fence ?? []),
 	];
 	if (failures.length > 0) return fail(failures);
 
@@ -353,13 +365,10 @@ function findRepoRoot(folder) {
 
 /**
  * @param {Task[]} tasks
- * @param {string} specPath
+ * @param {string[] | null} globs the Affected systems fence lines
  * @returns {Failures}
  */
-function checkAffectedSystems(tasks, specPath) {
-	const globs = existsSync(specPath)
-		? affectedSystemsGlobs(readFileSync(specPath, "utf8"))
-		: null;
+function checkAffectedSystems(tasks, globs) {
 	if (!globs || globs.length === 0) {
 		return [
 			[
@@ -456,15 +465,22 @@ function checkChallenge(text) {
 }
 
 /**
+ * Skips a file whose normalized path equals a fence line exactly, case
+ * included.
+ *
  * @param {Task[]} tasks
  * @param {StopPaths} stopPaths
+ * @param {string[]} fence the Affected systems fence lines
  * @returns {Failures}
  */
-function checkStopPaths(tasks, stopPaths) {
+function checkStopPaths(tasks, stopPaths, fence) {
+	const exactLines = new Set(fence);
 	/** @type {Failures} */
 	const failures = [];
 	for (const task of tasks) {
 		for (const file of task.files) {
+			if (exactLines.has(path.posix.normalize(file))) continue;
+
 			const stop = matchStopPath(file, stopPaths);
 			if (stop) {
 				failures.push([

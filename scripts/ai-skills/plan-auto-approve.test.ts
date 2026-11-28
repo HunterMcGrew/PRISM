@@ -282,6 +282,62 @@ describe("passing plans", () => {
 	});
 });
 
+describe("an exact Affected systems line clears a stop path", () => {
+	function writeFence(folder: string, lines: string[]): void {
+		writeFileSync(
+			path.join(folder, "spec.md"),
+			`## Affected systems\n\n\`\`\`text\n${lines.join("\n")}\n\`\`\`\n`
+		);
+	}
+
+	const EXACT_CASES = [
+		["dependency-file", "package.json", undefined],
+		["contract-path", "src/contracts/shape.ts", CONTRACT_STOP_PATHS],
+	] as const;
+
+	for (const [name, file, stopPaths] of EXACT_CASES) {
+		test(`a stop-path file the fence names exactly approves (${name})`, () => {
+			const folder = copyFixture(name);
+			writeFence(folder, ["src/blocks/foo/**", file]);
+
+			const result = autoApprove({ folder, today: TODAY, stopPaths });
+
+			assert.equal(result.code, 0, result.message);
+			assert.equal(approvalLines(readPlan(folder)).status, "approved");
+		});
+	}
+
+	test("a stop-path file the fence covers only by a glob still fails", () => {
+		const folder = copyFixture("dependency-file");
+		writeFence(folder, ["src/blocks/foo/**", "package.*"]);
+		const before = readPlan(folder);
+
+		const child = run(folder);
+
+		assert.equal(child.status, 1);
+		assert.equal(
+			child.stderr,
+			"auto-approve: stop paths failed: T3 lists package.json, a dependency path (package.json)\n"
+		);
+		assert.equal(readPlan(folder), before);
+	});
+
+	test("a fence line that differs from the stop-path file only in case still fails", () => {
+		const folder = copyFixture("dependency-file");
+		writeFence(folder, ["src/blocks/foo/**", "Package.json", "*.json"]);
+		const before = readPlan(folder);
+
+		const child = run(folder);
+
+		assert.equal(child.status, 1);
+		assert.equal(
+			child.stderr,
+			"auto-approve: stop paths failed: T3 lists package.json, a dependency path (package.json)\n"
+		);
+		assert.equal(readPlan(folder), before);
+	});
+});
+
 describe("failing conditions print one line, exit 1, and write nothing", () => {
 	const FAILING = [
 		[
