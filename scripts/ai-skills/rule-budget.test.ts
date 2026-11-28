@@ -1,10 +1,6 @@
 /**
  * Guards the always-on word ceiling: the rules every session loads stay small
  * enough to be read.
- *
- * Every case built on a temp rules directory has "fixture" in its name, so
- * those cases run on their own while the shipped rules are still over the
- * ceiling. The shipped-rules case has no "fixture" in its name.
  */
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -13,6 +9,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 
+import { parseRuleLoad } from "./rule-load";
 import {
 	ALWAYS_ON_WORD_CEILING,
 	assertRuleBudget,
@@ -101,4 +98,21 @@ test("the shipped always-on rules fit under the ceiling", async () => {
 	const budget = await measureAlwaysOnRules(path.join(repoRoot, ".prism", "rules"));
 
 	assert.doesNotThrow(() => assertRuleBudget(budget));
+});
+
+test("the shipped lazy-artifacts rule loads by path and adds nothing to the total", async () => {
+	const rulesDir = path.join(repoRoot, ".prism", "rules");
+	const content = await fs.readFile(path.join(rulesDir, "lazy-artifacts.md"), "utf8");
+	const budget = await measureAlwaysOnRules(rulesDir);
+
+	assert.equal(parseRuleLoad(content, "lazy-artifacts.md", "fail").load, "paths");
+	assert.ok(!budget.rules.some((rule) => rule.name === "lazy-artifacts.md"));
+});
+
+test("the shipped voice summary is present and counted as always-on", async () => {
+	const budget = await measureAlwaysOnRules(path.join(repoRoot, ".prism", "rules"));
+	const summary = budget.rules.find((rule) => rule.name === "writing-voice-summary.md");
+
+	assert.ok(summary, "writing-voice-summary.md is missing from the always-on set");
+	assert.ok(summary.words > 0);
 });
