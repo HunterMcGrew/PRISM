@@ -20,10 +20,10 @@ The enforceable spec for every stage, cap, and stop is [`.prism/rules/workflow.m
 A few things add a touch:
 
 - A design the intent marks as needing your approval.
-- A plan that fails automatic approval.
-- A change that would alter the approved intent, such as a different acceptance criterion, or a plan-challenge finding the architect confirms is intent-level.
+- A plan that fails automatic approval for a reason only you can clear, such as a stop path the intent doesn't call for.
+- A question the architect finds would change the approved intent and either blocks the build or changes a later part or PR. One that reaches only the current work is built on the architect's default and lands on the draft PR for your veto.
 - A stage that stays `blocked` after its re-dispatches, or a second re-plan of the same task.
-- A review that would touch a file outside the plan, add a dependency, change a shared type or public API, or need destructive git.
+- A review that would add a dependency, change a shared type or public API, or need destructive git. A file outside the plan goes to the architect as a scope change instead.
 
 Anything else a stage can't settle lands on the draft PR as a comment and in the closing summary, so you can still veto it there.
 
@@ -33,7 +33,7 @@ Anything else a stage can't settle lands on the draft PR as a comment and in the
 2. **Design**, when the intent says it's needed (Pixel, `prism-design`), writes `design.md`.
 3. **Spec** (`prism-spec`, a subagent) reads the intent and the code and writes `spec.md`: requirements, design, and the systems the work may touch.
 4. **Plan** (`prism-plan`) writes `plan.md`: ordered tasks, each with its files and a proof.
-5. **Two challenge rounds** (`prism-challenge`, subagents) try to break the plan before any code exists. The plan then auto-approves or asks you.
+5. **Two challenge rounds** (`prism-challenge`, subagents) try to break the plan before any code exists. The plan then passes automatic approval, or the plan stage fixes what failed and asks you only for what it can't clear.
 6. **Implement** (Clove, `prism-implement`) builds the code tasks, and **docs** (Eli, `prism-docs`) writes the docs tasks.
 7. **Verify** (`prism-verify`, a subagent) runs every automated check the repo configures and records the results in `plan.md`.
 8. **Self-review** (Briar, `prism-self-review`) reviews the branch against `REVIEW.md` and grades the acceptance criteria.
