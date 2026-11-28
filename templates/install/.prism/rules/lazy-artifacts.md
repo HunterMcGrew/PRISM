@@ -3,6 +3,7 @@ load: paths
 paths:
   - ".prism/**"
   - "templates/install/**"
+  - ".ai-skills/registry/**"
 ---
 
 # Lazy Artifacts

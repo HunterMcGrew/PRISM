@@ -1,8 +1,9 @@
 # Writing a Rule
 
 A rule in `.prism/rules/` is a standard that binds work across tickets. It is
-the most expensive place to put content — rules load into sessions whether or
-not the session needs them — so the first question is never "how do I word
+the most expensive place to put content — an always-on rule loads into every
+session, and a path rule into every session that touches its paths, whether
+or not the session needs it — so the first question is never "how do I word
 this" but "does this belong here at all."
 
 ---

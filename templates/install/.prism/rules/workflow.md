@@ -4,19 +4,19 @@ load: always
 
 # Workflow
 
-A plan folder, `.prism/plans/<ticket>/`, runs one of three sizes, small, standard, or epic, and standard is the default. The agent proposes the size in `intent.md`, and the person approves it with the intent.
+A plan folder, `.prism/plans/<ticket>/`, runs one of three sizes: small, standard (the default), or epic. The agent proposes the size in `intent.md`, and the person approves it with the intent.
 
 - **Small:** code-only work within `size.mjs`'s limits: intent → implement in the session → verify → review → PR → retro. Its `plan.md` holds no tasks, and a `standard` report from `size.mjs` makes it standard.
 - **Standard:** intent → design when needed → spec → plan → challenge twice → implement → verify → review → PR → retro. A standard ticket may ship as one PR or as a stack of dependent PRs.
-- **Epic:** several parts under one tracker parent. `epic-<ticket>/` holds `intent.md` and `spec.md`. A child's folder holds `spec.md` and `plan.md`, its spec's `epic:` line names the epic folder, whose intent covers it, and from its spec on it runs the standard stages.
+- **Epic:** several parts under one tracker parent. `epic-<ticket>/` holds `intent.md` and `spec.md`. A child's folder holds `spec.md` and `plan.md`, its spec's `epic:` line names the epic folder, and from its spec on it runs the standard stages.
 
 Logic a plan's `## Decisions` explains is read before it is removed, and stays unless its constraint changed.
 
 **Limits.** At most 20 subagents run at once, and at most 3 of them write, each on files no other writer touches. A stage runs at most 3 rounds. A brief to a gated subagent names what it reads, the worktree path, and the report shape, in 15 lines or fewer.
 
-**Approval.** `intent.md` always needs the person's approval, and an epic's covers its children. `design.md` needs it when the intent says so, and `plan.md` when `auto-approve.mjs` exits 1. An approved `plan.md` keeps its approval through edits outside `## Tasks`, and a task change goes back through `auto-approve.mjs --check`. The person says `approve` in chat, the approve-guard hook records it, and the agent runs exactly `node ${HOOK_RUNTIME_DIR}/plan/approve.mjs <artifact>` as its own command and never writes the approval fields. A chain script that exits 2 is a usage or config error: report it and stop, never ask for an approval.
+**Approval.** `intent.md` always needs the person's approval, and an epic's covers its children. `design.md` needs it when the intent says so, and `plan.md` when `auto-approve.mjs` exits 1. An approved `plan.md` keeps its approval through edits outside `## Tasks`, and a task change goes back through `auto-approve.mjs --check`. Any other edit to an approved file is approved again, unless it only records the person's own ruling in their words. The person says `approve` in chat, the approve-guard hook records it, and the agent runs exactly `node ${HOOK_RUNTIME_DIR}/plan/approve.mjs <artifact>` as its own command and never writes the approval fields. A chain script that exits 2 is a usage or config error: report it and stop, never ask for an approval.
 
-**Advancing.** An approved intent sets the goal: every stage done, the draft PR reviewed and retro'd, and CI green. Each finished stage starts the next from the resume table without asking. After every push, run `node ${HOOK_RUNTIME_DIR}/plan/watch-ci.mjs <pr>` in the background; on exit 1, fix and push again at most 3 times, then list it on the PR, as with exit 8 (timeout) and exit 3 (unreadable PR). The run stops only at an approval, a plan challenge finding `prism-architect` confirms is intent-level, a `blocked` report, or a second `needs-replan` on one task. Review findings never stop it; what review can't fix goes in the PR body. Merging follows `Who merges` in `git-conventions.md`.
+**Advancing.** An approved intent sets the goal: every stage done, the draft PR reviewed and retro'd, and CI green. Each finished stage starts the next from the resume table without asking. After every push, run `node ${HOOK_RUNTIME_DIR}/plan/watch-ci.mjs <pr>` in the background; on exit 1, fix and push again at most 3 times, then list it on the PR, as with exit 8 (timeout) and exit 3 (unreadable PR). The run stops only at an approval, a plan challenge finding `prism-architect` confirms is intent-level, a `blocked` report, a second `needs-replan` on one task, or a scope change `prism-architect` says can't go on without the person, asked on its own and never inside an approval. Review findings never stop it; what review can't fix goes in the PR body. Merging follows `Who merges` in `git-conventions.md`.
 
 **Scope changes.** A change that follows from the approved outcome goes ahead as a `## Decisions` entry. Anything else gets a `prism-architect` fit verdict first, and `prism-implement` holds the detail. Every scope change since the intent is listed at each stop and in the PR body, so the person can still veto one.
 
@@ -35,9 +35,9 @@ checks: <each check run and its result>
 - `blocked`: fix the environment and re-dispatch, at most 2 times. A chain script's exit 2, or a `commit.mjs` failure other than an unchanged path, is `blocked`.
 - `needs-replan`: the plan stage's re-plan, where a second one on the same task asks the person. An unlisted file, or an acceptance criterion the tasks cannot meet, is `needs-replan`.
 
-**Resume.** A fresh session picks its next stage from folder state alone. Run the first row that matches.
+**Resume.** A fresh session runs the first row its folder state matches.
 
-On a plan with Part lines, the rows read the current part, which `bundles.mjs` prints on its first line: a review line marked with another part neither satisfies the review row nor counts toward its two rounds, the retro row applies only when the current part is the last, and part `<k+1>` opens with a plan-only commit that empties `## Verification`.
+On a plan with Part lines, the rows read the current part, which `bundles.mjs` names first: a review line marked with another part neither satisfies the review row nor counts toward its two rounds, the retro row applies only when the current part is the last, and part `<k+1>` opens with a plan-only commit that empties `## Verification`.
 
 | Folder state | Next stage |
 | --- | --- |
@@ -52,6 +52,6 @@ On a plan with Part lines, the rows read the current part, which `bundles.mjs` p
 | small or standard, `## Verification` empty | verify: dispatch `prism-verify` |
 | small or standard, no final review line under `## Review` | review: dispatch `prism-review` as a fresh subagent with a path brief, on `modelTiers.overrides.briar` when set |
 | small or standard, no PR | PR: follow `.prism/references/shipping-flow.md` |
-| small or standard, `Retro:` line empty under `## PR Readiness` | retro: run `prism-retro`, which writes the line, commits `retro: <summary>`, and reports only when `retro-trigger.mjs` exits 0; then push |
+| small or standard, `Retro:` line empty under `## PR Readiness` | retro: `prism-retro` writes the line and commits `retro: <summary>`, reporting only when `retro-trigger.mjs` exits 0; then push |
 | epic, a child in `## Children` not merged | the next unmerged child per `## Merge order`, starting with `prism-spec` |
 | epic, every child in `## Children` merged, no `## Retro` in `spec.md` | retro: run `prism-retro`, which appends `## Retro` to `spec.md` |

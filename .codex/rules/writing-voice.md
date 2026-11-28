@@ -20,7 +20,7 @@ Every rule, ADR, and architect-doc constraint cites its reason.
 
 **Why:** the reason is what survives a situation the author didn't foresee. A reader who knows that Y caused Z can judge whether Z is still a risk; a bare "do X" gets skipped in the edge case it existed for.
 
-**How to apply:** a rule leads with the rule, then `**Why:**` and `**How to apply:**` lines, as this file does; an ADR uses its `## Context`. Skip the reason only when it is obvious, and a directive whose reason you can't state may not earn its place.
+**How to apply:** a rule leads with the rule, then `**Why:**` and `**How to apply:**` lines; an ADR uses its `## Context`. Skip the reason only when it is obvious, and a directive whose reason you can't state may not earn its place.
 
 ---
 
