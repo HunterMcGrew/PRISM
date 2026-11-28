@@ -134,6 +134,8 @@ Every part 2 task waits on T7, so the `bundles.mjs` on `main` today, which ignor
 - proof: npx tsx --test scripts/ai-skills/spec-scope-lint.test.ts && pnpm prism:check-types
 - proof fails on main: yes
 - depends on: T7
+- behavior change: the case `isAlwaysOnSpecContent: false when frontmatter declares a non-always load value` writes `.prism/rules/some-rule.md` with `load: paths` and asserts false; REQ-17 makes every canonical rule spec content whatever its load value, so the case asserts true and its name says so.
+- amended: scripts/ai-skills/spec-scope-lint.test.ts: the builder returned needs-replan, because REQ-17 reverses that existing assertion and the task declared no behavior change.
 
 Match `.prism/rules/<name>.md` at the top of the rules directory against the pattern path, so a curated twin judges as its canonical file.
 The `LEDGER_SECTION_HEADINGS` comment says `followup-scope.md` names the same list by hand; reword it to say this list is the one copy, because T17 drops the list from the rule.
@@ -276,6 +278,11 @@ round 3: resolved 2
   - T4 (non-blocking): nothing says who cuts part 2's branch from `origin/<defaultBranch>` after part 1 merges, and a fresh session on the default branch reads "current part 2" with no row for the cut; add it to the stack sentence.
   - T1 (non-blocking): AC-1's evidence lists no case for the HTML-comment strip or the missing-colon Part line; name both in the test list.
   - T14 (non-blocking): the 950 and 600 caps for `workflow.md` and `git-conventions.md` are still unmeasured against the kept sections, carried from round 2.
+
+round 4: clean
+  - T8 (non-blocking): the `behavior change` and `amended` lines added to T8 are uncommitted and change `## Tasks`, so run `auto-approve.mjs --check` on the plan before committing them.
+  - T21 (non-blocking): `install-layout.md` still says both that the build only warns on an unclassified canonical file and that `prism:check` fails on one; the build's `writing-voice-summary.md` seed copy is listed, so only `seed-curation.json` would report as `unlisted:` if the check does fail.
+  - plan (non-blocking): the `spec-editing.md` preload sentence stays an open item for row 16, already recorded in Decisions.
 
 ## Decisions
 
