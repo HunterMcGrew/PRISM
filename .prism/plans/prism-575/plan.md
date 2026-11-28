@@ -146,6 +146,24 @@ round 3: resolved 1
 
 ## Verification
 
+verdict: done
+base: 396e7465
+head: 64030344
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.KyIIJUKwJe/typecheck.log |
+| lint | pass | /tmp/tmp.KyIIJUKwJe/lint.log |
+| test | pass | /tmp/tmp.KyIIJUKwJe/test.log |
+| build | pass | /tmp/tmp.KyIIJUKwJe/build.log |
+| format | n/a: not configured | commands.format is empty in .ai-skills/config.json |
+| spec | pass | /tmp/tmp.KyIIJUKwJe/spec.log |
+| task-proofs | pass | /tmp/tmp.KyIIJUKwJe/proofs.log, proof-T1.log, proof-loaded.log; T10 ran as the pattern or asks you, since the approve guard denies the original phrase |
+
+### Failures
+
+- none
+
 ## Review
 
 ## PR Readiness
