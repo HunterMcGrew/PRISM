@@ -68,7 +68,6 @@ import {
 
 const RESOLVE_EXTENSIONS = [".ts", ".tsx", ".mjs", ".js"];
 const MANIFEST_RELATIVE = ".prism/architect/manifest.json";
-const FALLBACK_BRANCH = "main";
 
 /**
  * Computes duplicate claims, added import edges, unscanned files, any cycle,
@@ -452,6 +451,8 @@ function groupUnblocked(tasks, done, dependencies, manifest) {
 }
 
 /**
+ * Renders the bundle result as the plain-text report.
+ *
  * The waiting line names the subject `tasks.mjs` looks for on the default
  * branch, so a reader can tell a part that never merged from one whose squash
  * subject lost its `(part <k> of <m>)` ending.
@@ -470,7 +471,7 @@ function formatReport(result, stack) {
 		const { part, after } = result.waiting;
 		lines.push(`Part ${part} waits for part ${after} to merge.`);
 		lines.push(
-			`  It counts as merged when origin/${stack.defaultBranch} holds a subject naming ${stack.ticket} that ends "(part ${after} of ${result.part.m})".`
+			`  It counts as merged when origin/${stack.defaultBranch} holds a subject opening "${stack.ticket}:" that ends "(part ${after} of ${result.part.m})".`
 		);
 
 		return `${lines.join("\n")}\n`;
@@ -572,11 +573,8 @@ async function runCli(argv) {
 
 		if (!repoRoot) throw new Error(`no ${MANIFEST_RELATIVE} above the plan`);
 
-		const { tasks, done, parts, merged } = loadPlanState(
-			args.planPath,
-			args.base
-		);
-		const config = readPlanConfig(repoRoot);
+		const { tasks, done, parts, merged, defaultBranch, ticket } =
+			loadPlanState(args.planPath, args.base);
 
 		result = analyzeBundles({
 			tasks,
@@ -587,13 +585,7 @@ async function runCli(argv) {
 			parts,
 			merged,
 		});
-		stack = {
-			ticket: path.basename(path.dirname(path.resolve(args.planPath))),
-			defaultBranch:
-				typeof config?.["defaultBranch"] === "string" && config["defaultBranch"]
-					? config["defaultBranch"]
-					: FALLBACK_BRANCH,
-		};
+		stack = { ticket, defaultBranch };
 	} catch (error) {
 		process.stderr.write(
 			`bundles.mjs: ${(error instanceof Error ? error.message : String(error)).trim()}\n`
