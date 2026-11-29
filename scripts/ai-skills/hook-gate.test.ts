@@ -3949,6 +3949,26 @@ test("runPreToolUseArm: a PowerShell command whose moves overflow the limit is d
 	});
 });
 
+test("runPreToolUseArm: a PowerShell command whose moves fill the directory limit exactly is judged on its paths", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedManifestAndDoc(repoRoot, { "src/lib/**": GATE_DOC }, GATE_DOC, "Library constraints go here.");
+		const reason = denyReason(
+			await runPreToolUseArm(
+				"claude",
+				HARNESSES.claude,
+				shellCallPayload(
+					repoRoot,
+					"PowerShell",
+					"sl a; sl b; sl c; sl d; sl e; sl f; sl src; sl lib; Set-Content index.ts x"
+				)
+			)
+		);
+
+		assert.ok(reason?.includes("`src/lib/index.ts`"), "eight moves make 256 directories, which still place the write");
+		assert.ok(!reason?.includes("too many directory changes"), "the limit is not passed, so no overflow deny");
+	});
+});
+
 test("runPreToolUseArm: a walked PowerShell command keeps the working directory as a base for its first move", async () => {
 	await withTempRepo(async (repoRoot) => {
 		await seedManifestAndDoc(repoRoot, { "src/lib/**": GATE_DOC }, GATE_DOC, "Library constraints go here.");
