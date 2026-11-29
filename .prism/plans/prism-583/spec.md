@@ -19,8 +19,9 @@ status: draft
 10. `.prism/architect/_toolkit/spec-editing.md`'s Codex sentence states Codex's case (only the summary, unless a skill cites the full rule) apart from the list-miss case, which applies on hosts that load path-tier rules. (AC-9)
 11. `docs/ai-skills/compatibility.md`'s `.codex/` section no longer claims Codex auto-loads the committed mirrors, and agrees that Codex reads `AGENTS.md`. (AC-10)
 12. On a folder plan, a bug confirmed mid-ticket goes to a `## Decisions` entry in `ticket-workflows.md` (Bug workflow step 2 and Bug Report Lifecycle step 4), `prism-implement`, and `prism-handoff`. On a flat plan each still sends it to `## Debugged Issues`. No new plan section is added. (AC-12)
-13. `CHANGELOG.md`'s unpublished 1.0.0 entry has a line saying `prism-review`, `prism-spec`, and `prism-intent` now run on Opus, next to its existing line that `prism-implement` runs on the session's model. (scope change under Design)
-14. `pnpm prism:check` and `pnpm run prism:test` exit 0 on the final head: mirrors in sync, the always-on rules under 5,000 words, the `workflow.md` lead rule inside the AGENTS.md byte window, and each edited skill under its 120-line loaded cap. (AC-11)
+13. `.prism/architect/_toolkit/plan-authoring.md`'s Plan Section Ownership `## Decisions` cell reads "on a folder plan, scope changes, open questions, and bug root causes confirmed mid-ticket only; a routine implementation choice is a commit", so it agrees with requirement 12. (AC-12)
+14. `CHANGELOG.md`'s unpublished 1.0.0 entry has a line saying `prism-review`, `prism-spec`, and `prism-intent` now run on Opus, next to its existing line that `prism-implement` runs on the session's model. (scope change under Design)
+15. `pnpm prism:check` and `pnpm run prism:test` exit 0 on the final head: mirrors in sync, the always-on rules under 5,000 words, the `workflow.md` lead rule inside the AGENTS.md byte window, and each edited skill under its 120-line loaded cap. (AC-11)
 
 ## Design
 
@@ -49,7 +50,7 @@ status: draft
 
 **compatibility.md.** Replace "so Codex's auto-load mechanism surfaces them without an install step" with a reason the source supports: the mirrors give Codex sessions the same `.prism/` content at a stable path that `AGENTS.md` and the skills cite. Don't claim a Codex loading behavior the repo doesn't document. `.ai-skills/docs/compatibility.md` doesn't carry the claim and stays unchanged.
 
-**Bug home.** Each of the four places gains a folder-plan branch naming `## Decisions`, and the flat-plan text stays. In `prism-implement`, Startup's folder-plan bullet sends a confirmed root cause to the build report's paragraph for the session to record as a `## Decisions` entry, because the builder never edits `plan.md`. The bug-ticket bullet keeps `## Debugged Issues` for a flat plan. In `prism-handoff`, the flush bullet names `## Decisions` on a folder plan. In `ticket-workflows.md`, Bug step 2 and Lifecycle step 4 each say a folder plan records it as a `## Decisions` entry. A bug ticket's root cause stays in the intent's Problem. `.prism/architect/_toolkit/plan-authoring.md` already scopes `## Decisions` on a folder plan to scope changes and open questions. A mid-ticket bug finding is that kind of entry, so that doc needs no edit.
+**Bug home.** Each of the four places gains a folder-plan branch naming `## Decisions`, and the flat-plan text stays. In `prism-implement`, Startup's folder-plan bullet sends a confirmed root cause to the build report's paragraph for the session to record as a `## Decisions` entry, because the builder never edits `plan.md`. The bug-ticket bullet keeps `## Debugged Issues` for a flat plan. In `prism-handoff`, the flush bullet names `## Decisions` on a folder plan. In `ticket-workflows.md`, Bug step 2 and Lifecycle step 4 each say a folder plan records it as a `## Decisions` entry. A bug ticket's root cause stays in the intent's Problem. `.prism/architect/_toolkit/plan-authoring.md` scopes `## Decisions` on a folder plan to scope changes and open questions, and a bug's root cause confirmed mid-ticket is neither, so its Plan Section Ownership `## Decisions` cell is false once the four places above change. Edit that cell to read "on a folder plan, scope changes, open questions, and bug root causes confirmed mid-ticket only; a routine implementation choice is a commit". The edit stays inside the cell, and the architect doc's other text is unchanged.
 
 **Mirrors.** `pnpm prism:build` regenerates every copy: the skill bodies under `.claude/skills/` and `.cursor/skills/`, the agent files for `prism-challenge` and `prism-implement` under `.claude/agents/` and `.codex/agents/` (`prism-plan` and `prism-handoff` are utilities and have no agent file), the rule and architect copies under `.claude/`, `.codex/`, `.cursor/`, and `templates/install/.prism/`, and the workflow block in `AGENTS.md`. `templates/install/.prism/architect/_toolkit/ticket-workflows.md` differs from its source only where the build strips ADR references, so it is a generated mirror too and gets no hand edit. `.agents/` is gitignored and not tracked.
 
@@ -93,6 +94,11 @@ templates/install/.prism/architect/_toolkit/spec-editing.md
 .codex/architect/_toolkit/ticket-workflows.md
 .cursor/architect/_toolkit/ticket-workflows.md
 templates/install/.prism/architect/_toolkit/ticket-workflows.md
+.prism/architect/_toolkit/plan-authoring.md
+.claude/architect/_toolkit/plan-authoring.md
+.codex/architect/_toolkit/plan-authoring.md
+.cursor/architect/_toolkit/plan-authoring.md
+templates/install/.prism/architect/_toolkit/plan-authoring.md
 docs/troubleshooting.md
 docs/parameterization.md
 docs/ai-skills/compatibility.md
