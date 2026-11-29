@@ -1821,7 +1821,7 @@ export async function runPreToolUseArm(tool, spec, rawStdin) {
 		const call = kind === "shell" ? readShellCall(tool, payload) : null;
 		const shellCandidates =
 			kind === "shell" ? resolveShellCandidatePaths(cwd, call) : null;
-		if (shellCandidates?.overflow && cwdRoot !== null) {
+		if (shellCandidates?.overflow) {
 			const envelope = spec.emitDeny(CD_OVERFLOW_DENY_REASON);
 			return envelope === null ? null : JSON.stringify(envelope);
 		}

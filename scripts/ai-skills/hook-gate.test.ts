@@ -3927,6 +3927,28 @@ test("runPreToolUseArm: a PowerShell command whose moves overflow the directory 
 	});
 });
 
+test("runPreToolUseArm: a PowerShell command whose moves overflow the limit is denied from a directory above the repo", async () => {
+	await withTempRepo(async (outer) => {
+		const repo = path.join(outer, "repo");
+		await fs.mkdir(repo);
+		await seedManifestAndDoc(repo, { "src/lib/**": GATE_DOC }, GATE_DOC, "Library constraints go here.");
+		const moves = "sl repo; sl a; sl b; sl c; sl d; sl e; sl f; sl g; sl src; sl lib";
+
+		for (const write of ["Set-Content index.ts x", 'Set-Content index.ts "a`nb"']) {
+			assert.ok(
+				denyReason(
+					await runPreToolUseArm(
+						"claude",
+						HARNESSES.claude,
+						shellCallPayload(outer, "PowerShell", `${moves}; ${write}`)
+					)
+				)?.includes("too many directory changes in one command to place its paths"),
+				`${write} after ten moves from above the repo gets the overflow deny`
+			);
+		}
+	});
+});
+
 test("runPreToolUseArm: a walked PowerShell command keeps the working directory as a base for its first move", async () => {
 	await withTempRepo(async (repoRoot) => {
 		await seedManifestAndDoc(repoRoot, { "src/lib/**": GATE_DOC }, GATE_DOC, "Library constraints go here.");
