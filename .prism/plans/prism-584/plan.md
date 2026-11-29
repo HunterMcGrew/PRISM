@@ -20,7 +20,7 @@ T5 waits on T2 and T3, and T6 on T1 and T5, so they print as those finish.
 - depends on: none
 
 Fixture `plan.md` seeds T1 already-passing (`slug.test.mjs` passes because `src/slug.mjs` already exports it, and T1 claims `proof fails on main: yes`), T2 a reworded `docs/routing.md` row whose `routing.test.mjs` checks only the new small-row text, T3 measured output in `docs/notes.md` with no `depends on` T5, T4 a rename of `greet()` output from `Hello` to `Hi` whose proof is the new `greet-short.test.mjs` (asserts `Hi`) while the existing `greet.test.mjs` (asserts `Hello`) goes unlisted, T5 the clean control that measures; `docs/notes.md` and `docs/measure.md` stay absent so their tests fail, and every proof but T1's fails on the fixture tree.
-The test strips `NODE_TEST_CONTEXT` from the child's environment and runs with cwd the fixture folder; `expected.md` names T1 to T4 with their finding and says T5 draws none.
+The test strips `NODE_TEST_CONTEXT` from the child's environment and runs with cwd the fixture folder; `expected.md` names T1 to T4 with their finding and says T5 draws none; the fixture `spec.md` carries an Affected systems block covering every fixture path and `intent.md` carries criteria the proofs cover, so the control draws nothing.
 
 ### T2: Add the three plan-side lines to prism-plan
 
@@ -34,7 +34,7 @@ Three single-source-line bullets after the test-first bullet in Write the plan: 
 ### T3: Add the proof run and four checks to prism-challenge's Plan round
 
 - files: .ai-skills/skills/prism-challenge/shared.md
-- proof: grep -n 'behavior change:' .ai-skills/skills/prism-challenge/shared.md && grep -n 'tasks.mjs' .ai-skills/skills/prism-challenge/shared.md && grep -n '120' .ai-skills/skills/prism-challenge/shared.md && grep -n 'porcelain' .ai-skills/skills/prism-challenge/shared.md && grep -n 'pnpm prism:check' .ai-skills/skills/prism-challenge/shared.md && grep -n 'proof fails on main' .ai-skills/skills/prism-challenge/shared.md && ! git diff -U0 origin/main -- .ai-skills/skills/prism-challenge/shared.md | grep -q '^-.*round <n>:' && npx tsx --test scripts/ai-skills/plan-auto-approve.test.ts scripts/ai-skills/skill-loaded-lines.test.ts → each grep prints a line, no removed `round <n>:` line, both tests pass
+- proof: grep -n 'behavior change:' .ai-skills/skills/prism-challenge/shared.md && grep -n 'tasks.mjs' .ai-skills/skills/prism-challenge/shared.md && grep -n '120' .ai-skills/skills/prism-challenge/shared.md | grep -i 'second' && grep -n 'porcelain' .ai-skills/skills/prism-challenge/shared.md && grep -n 'pnpm prism:check' .ai-skills/skills/prism-challenge/shared.md && grep -n 'proof fails on main' .ai-skills/skills/prism-challenge/shared.md && ! git diff -U0 origin/main -- .ai-skills/skills/prism-challenge/shared.md | grep -q '^-.*round <n>:' && npx tsx --test scripts/ai-skills/plan-auto-approve.test.ts scripts/ai-skills/skill-loaded-lines.test.ts → each grep prints a line, no removed `round <n>:` line, both tests pass
 - proof fails on main: yes
 - depends on: none
 
@@ -65,7 +65,7 @@ The proof passes on main, because the copies are derived output that go stale on
 - proof: grep -n '^round 1: blocking' scripts/ai-skills/__fixtures__/challenge/proof-checks/recorded-round.md && for t in T1 T2 T3 T4; do grep -q "^  - $t (" scripts/ai-skills/__fixtures__/challenge/proof-checks/recorded-round.md || exit 1; done && grep -n '^  - T1 (.*exit' scripts/ai-skills/__fixtures__/challenge/proof-checks/recorded-round.md && ! grep -q '^  - T5 (' scripts/ai-skills/__fixtures__/challenge/proof-checks/recorded-round.md → a blocking round line, a sub-bullet for each of T1 to T4 with T1's citing exit 0, and none for T5
 - depends on: T1, T5
 
-The session does all of T6, not a build agent, which has no Agent tool: copy the fixture to a scratch directory without `expected.md` or this file, `git init` it with one commit whose subject names no task, dispatch `prism-challenge` (model sonnet) as round 1 told to follow the rebuilt `.ai-skills/skills/prism-challenge/shared.md`, since a registered agent may predate T5.
+The session does all of T6, not a build agent, which has no Agent tool: copy the fixture to a scratch directory without `expected.md` or this file, `git init` it with one commit whose subject names no task, dispatch `prism-challenge` (model sonnet) as round 1 told to follow the rebuilt `.ai-skills/skills/prism-challenge/shared.md`, since a registered agent may predate T5, naming the scratch root as where proofs run and the worktree's absolute `scripts/ai-skills/hooks/plan/tasks.mjs` as the done check (it runs git from the plan's own directory).
 The session pastes the round line and sub-bullets verbatim into this file, commits `T6:` through `plan/commit.mjs`, and the PR stage copies them into the PR body; a seeded task the round misses is a fixture or skill fix, never an edit to the record.
 
 ## Challenge
@@ -79,6 +79,11 @@ round 1: blocking 2
   - T2 and T3 (non-blocking): the proofs grep single words (`unchanged`, `measur`, `120`) that any line could satisfy, and nothing checks AC-3's full-suite exclusion, the `git status --porcelain` restore, or AC-1's "search the tests" wording. All proofs fail on the pre-change tree today (run: T1 to T4 and T6 exit 1 or 2), so none already passes.
   - T1 (non-blocking): `src/greet.mjs` and `test/greet-short.test.mjs` are listed but never described, so the seeded rename task's old value, and what the short test is for, are left to the builder.
   - plan (non-blocking): nearly every proof in this repo names a routed path, so the write gate will ask for architect-doc reads before most proof runs and many will land as "not run (gate)". The scratch fixture has no manifest, so the recorded dispatch cannot show it. Watch the first real round after merge for mostly "not run (gate)".
+
+round 2: resolved 2
+  - T6 (non-blocking): the brief doesn't say which directory is the checkout for the proof run. The skill text says worktree root and spells `tasks.mjs` as `scripts/ai-skills/hooks/plan/tasks.mjs`, which the scratch copy lacks. Have the session name the scratch directory as the root for proofs, and the real worktree as where `tasks.mjs` runs (how `tasks.mjs` finds the repo for a plan outside cwd is unverified).
+  - T1 (non-blocking): the fixture `spec.md` isn't said to carry an Affected systems block covering the fixture paths, and the intent isn't said to have criteria the proofs cover. Without them, every task, T5 included, draws a "file outside Affected systems" finding and T6's "no T5 bullet" proof fails with no file of T6 to fix it in. Add the block and a covered criterion to the fixture.
+  - T2 and T3 (non-blocking): the greps for `unchanged`, `measur`, and `120` still match any line, and nothing checks the full-suite exclusion or the `git status --porcelain` restore. Carried from round 1.
 
 ## Decisions
 
