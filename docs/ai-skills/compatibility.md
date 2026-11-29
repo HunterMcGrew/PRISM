@@ -1,7 +1,7 @@
 ---
 title: Compatibility
 description: How PRISM's build outputs land across tool namespaces and what gets committed vs ignored.
-last_updated: "2026-11-28"
+last_updated: "2026-11-29"
 ---
 
 # Compatibility
@@ -16,9 +16,11 @@ The short version, before the prose:
 - **Codex skill bodies** land at `.agents/skills/` — resolved repo-relative, not `~/.agents/skills/` — populated directly by every `prism adopt`/`prism update`. `.agents/` in the repo is ignored but populated.
 - **Hook-based enforcement** reaches Claude Code and Codex. Cursor has no delivery path and relies on a manual read-before-write discipline instead.
 
-## Persona vs utility skills
+## Persona, utility, and agent skills
 
 Most skills are personas. A skill whose `roles.json` entry declares `type: "utility"` is an action with no persona (e.g. `prism-handoff`). Utility skills generate skill bodies in all three runtimes like any other skill, but no Codex agent adapter: an agent adapter announces "You are X," and a utility skill has no X, so the build skips its `.codex/agents/<id>.toml` (and removes a stale one if a skill flips type). See [ADR-0046](https://github.com/HunterMcGrew/PRISM/blob/main/.prism/spec/adrs/_toolkit/0046-persona-vs-utility-skill-type.md) for the decision and the rejected alternatives.
+
+The third type is `type: "agent"`, a stage the workflow dispatches as a subagent, such as `prism-spec`, `prism-verify`, or `prism-challenge`. It has no persona name, but it does get a Codex agent adapter, because the dispatch needs one. Every skill except a utility one gets `.codex/agents/<id>.toml`.
 
 ## Why the asymmetry exists
 
