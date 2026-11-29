@@ -87,7 +87,7 @@ round 2: blocking 1
   - plan (blocking, major): `spec.md` still says the nested fallbacks in `namesApprove` stay unchanged (requirement 3, and Design's "Only the `catch` branch after `tokenize(command)`" and "That arm stays out of scope"), and intent AC-1/AC-3 say every deny on a command the tokenizer reads is unchanged, while T2 and the ruling change the nested arm; the person already ruled, so the fix is to record it in those spec lines and in AC-3's wording through `prism-spec`, not a new decision
   - T2 (non-blocking): the `[red]` `python3 - <<'EOF'` body line `# it's approve time` already allows on main (probed against the guard), so it is not red; only `echo "don't approve" >> mem.md` denies today, and T1's replay should supply the real PRISM-572 heredoc shapes
   - T1 (non-blocking): the PRISM-575 T10 proof `! grep -n "auto-approves or asks you" docs/workflow.md` allows as written, also inside `bash -c '...'`, so the arm that denied it is unknown and may be neither arm T2 narrows; T1/T2 name no branch for a replay that points elsewhere, so add one (T1 reports `needs-replan`)
-  - T2/T3/T4 (non-blocking): `[red]` and `[control]` tags kept in test names after the fix describe the session, not the contract, against the Tests section of `code-standards.md` and `writing-voice.md` § session-context leakage; keep the tags in the red run only
+  - T2/T3/T4 (non-blocking): `[red]` and `[control]` tags kept in test names after the fix describe the session, not the contract, against the Tests section of `code-standards.md` and the session-context leakage rule in `writing-voice.md`; keep the tags in the red run only
 
 ## Decisions
 
