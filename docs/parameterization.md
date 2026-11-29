@@ -1,3 +1,11 @@
+---
+title: "Parameterization"
+description: "How team-specific values in .ai-skills/config.json flow into the installed skills, rules, and templates, with the full config field reference."
+category: "getting-started"
+audience: "developer-user"
+last_updated: "2026-11-28"
+---
+
 # Parameterization
 
 How team-specific values flow through PRISM into the consumer's installed skills, rules, and templates.
@@ -68,7 +76,7 @@ Lives at [`.ai-skills/config.schema.json`](../.ai-skills/config.schema.json) as 
 | `hookRuntimeDir` | string | optional | The repo-relative directory holding the hook runtime. Substituted as `${HOOK_RUNTIME_DIR}`. Defaults to `.claude/hooks`. Only a repo that runs the runtime from its source tree sets it, so a consumer never sets it. |
 | `importAliases` | object | optional | Import specifier prefixes mapped to the repo-relative path prefix each stands for, as in `{ "@/": "src/" }`. The plan bundle check uses it to turn an aliased import into a dependency edge, and ignores a bare specifier that matches no key. |
 | `secretPaths` | string[] | optional | Extra paths the secrets gate denies, beside its built-in patterns (`.env` files other than `.env.example`, `secrets/` folders, and `.pem` and `.key` files), which it always keeps. Patterns use the manifest route syntax and match the repo-relative path without regard to case, as in `["config/credentials/**"]`. A value that is not a list of strings keeps the built-ins alone and writes one stderr line. |
-| `testGlobs` | string[] | optional | The test files the commit gate's weakened-test check reads. `plan/size.mjs` reads the same list, and a test file never counts toward a small ticket's product lines. A list that is set replaces the default, which covers common test names (`*.test.*`, `*.spec.*`, and files under `test/`, `tests/`, and `__tests__/`) at the repo root and at any depth. Braces are not supported, so list each alternative as its own pattern. An empty list matches no file, so it turns the check off, as an empty `stopPaths` list turns off the stop paths it replaces. |
+| `testGlobs` | string[] | optional | The test files the commit gate's weakened-test check reads. `plan/size.mjs` reads the same list, and a test file never counts toward a small ticket's product lines. A list that is set replaces the default, which covers common test names (`*.test.*`, `*.spec.*`, and files under `test/`, `tests/`, and `__tests__/`) at the repo root and at any depth. Braces are not supported, so list each alternative as its own pattern. An empty list matches no file, so it turns the check off, as an empty `stopPaths` list turns off the stop paths it replaces, and every test file counts as product lines toward a small ticket's limits. |
 | `rules.universal` | enum | optional | `"all"` is the only value today. Universal rules always ship. |
 | `rules.optIn` | string[] | optional | Names of opt-in rule files (without `.md`). Atlas proposes these based on `techStack` during onboarding; teams can edit. |
 | `reviewIgnore` | string[] | optional | Paths the review never raises a finding on, which `review/record.mjs` and `review/post.mjs` both read through `review/ignore.mjs`. When unset, the default ignores PRISM's operational records, `REVIEW.md`, the hook runtime, and the PRISM-owned `.prism/` trees and their host copies, and keeps your own architect docs, ADRs, manifest, `.prism/custom/**`, and `.prism/review/stack/**` reviewable. A list that is set replaces the default and its keep list both, and an empty list reviews every path. Patterns use the manifest route syntax and case counts. A value that is not an array, a non-string entry, or a pattern holding `{` is an error. |

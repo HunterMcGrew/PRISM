@@ -43,7 +43,7 @@ Exceptions:
 
 ### `.codex/` — partially committed
 
-The committed parts are the same shape as `.claude/`: `SPEC.md`, `agents/`, `architect/`, `references/`, `rules/`, `spec/`, `templates/`. These mirror `.prism/` content into Codex's tool namespace so Codex's auto-load mechanism surfaces them without an install step.
+The committed parts are the same shape as `.claude/`: `SPEC.md`, `agents/`, `architect/`, `references/`, `rules/`, `spec/`, `templates/`. These are copies of `.prism/` content that `pnpm prism:build` writes into Codex's tool namespace, the same way it writes `.claude/`, and `pnpm prism:check` flags a hand edit to one as drift.
 
 The ignored parts:
 
