@@ -263,6 +263,19 @@ describe("classifyDiff", () => {
 		}
 	});
 
+	test("reads a Cursor .mdc rule as a doc, so it adds no second area", () => {
+		const repo = createRepo();
+		write(repo, ".cursor/rules/git-conventions.mdc", lines(20));
+		write(repo, "scripts/ai-skills/merge-bar.mjs", lines(20));
+		git(repo, "add", "-A");
+		git(repo, "commit", "-q", "-m", "ACME-2: Change a rule mirror and a script");
+
+		const result = runSize(repo, ["main"]);
+
+		assert.equal(result.status, 0, result.stdout + result.stderr);
+		assert.equal(result.stdout, "small\n");
+	});
+
 	test("with no docs root, still reads a .md file as a doc and a docs/ text file as product", () => {
 		assert.deepEqual(
 			classifyDiff([{ path: "docs/a.md", status: "A", added: 500 }], options()),

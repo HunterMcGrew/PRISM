@@ -3,13 +3,16 @@
 // is the consumer's own file and is backed up to `.bak` before being replaced.
 /**
  * `merge-bar.mjs <plan.md> [--head <ref>]` checks that a plan's last review
- * record line still holds at the head about to merge.
+ * record line still holds at the head about to merge, and that the retro's
+ * close step filled the plan's `Retro:` line.
  *
- * The bar holds when that line reads a bare `clean`, its sha is the head or an
- * ancestor of it, and every commit after the sha is exempt: its subject begins
- * `retro:`, every file it changes sits under the plan's folder, or it changes
- * no files. A merge commit after the sha is never exempt, because a clean
- * refresh and a conflict resolution that changed code look the same from here.
+ * The bar holds when that line reads a bare `clean`, the `Retro:` line under
+ * `## PR Readiness` is filled (unless the line marks a stack part before the
+ * last), its sha is the head or an ancestor of it, and every commit after the
+ * sha is exempt: its subject begins `retro:`, every file it changes sits under
+ * the plan's folder, or it changes no files. A merge commit after the sha is
+ * never exempt, because a clean refresh and a conflict resolution that changed
+ * code look the same from here.
  * Exits 0 when the bar holds, 1 printing one reason per failure, and 2 on a
  * usage error, an unreadable plan, an unknown `--head`, no repo, or a git call
  * that fails.
@@ -19,11 +22,14 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { sectionBody } from "../plan/frontmatter.mjs";
 import { readReviewLines } from "./lines.mjs";
 
 const SHORT_SHA_LENGTH = 8;
 
 const RERUN = "run another review round";
+
+const RETRO_LINE = /^>?\s*Retro:/;
 
 /** Raised for a plan, ref, or repo the check cannot read; the CLI exits 2. */
 export class MergeBarError extends Error {}
@@ -72,6 +78,12 @@ export function checkMergeBar(planPath, head = "HEAD") {
 		reasons.push(`the last review line reads "${last.line}", not a bare clean.`);
 	}
 
+	// The retro runs only on a stack's last part, so an earlier part merges without one.
+	const isEarlierPart = last.part !== null && last.part.k < last.part.m;
+	if (!isEarlierPart && retroValue(text) === "") {
+		reasons.push("the Retro: line under ## PR Readiness is empty or absent; run the retro's close step.");
+	}
+
 	const reviewedSha = git("rev-parse", "--verify", "--quiet", `${last.sha}^{commit}`);
 	if (reviewedSha === null) {
 		reasons.push(`reviewed sha ${last.sha} names no commit in this repo; ${RERUN}.`);
@@ -115,6 +127,22 @@ export function checkMergeBar(planPath, head = "HEAD") {
 	}
 
 	return reasons;
+}
+
+/**
+ * Returns the text after the colon of the last `Retro:` line under
+ * `## PR Readiness`, trimmed, or an empty string when there is none.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+function retroValue(text) {
+	const last = (sectionBody(text, "PR Readiness") ?? "")
+		.split("\n")
+		.filter((line) => RETRO_LINE.test(line))
+		.at(-1);
+
+	return last === undefined ? "" : last.replace(RETRO_LINE, "").trim();
 }
 
 /**

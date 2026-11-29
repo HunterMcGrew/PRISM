@@ -14,6 +14,11 @@ The plan of a small ticket. The approval script copies this file to .prism/plans
 A small ticket has no tasks and no challenge. The session builds it from the intent, and each section below has the same writer it has in a standard plan.
 -->
 
+## Decisions
+
+- **`size.mjs` reads a `.mdc` file as a doc.** AC-6 edits `git-conventions.md`, and the build's drift check requires its Cursor `.mdc` copy, which the classifier counted as product code in a second area, so the ticket could not ship small without the fix. Rejected: a separate ticket first, which costs a branch and a review cycle for one line, and the standard route, which leaves the misclassification in place for every later small ticket that touches a rule.
+- **`docs/workflow.md` names the `Retro:` condition.** Its "Your two touches" step restates the merge bar, and this change made that restatement false. Rejected: leaving it for a follow-up, which would ship a user doc that misstates when the session may merge.
+
 ## Verification
 
 <!-- What was run to prove the work, and what it showed. -->
