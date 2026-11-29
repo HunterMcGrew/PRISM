@@ -404,6 +404,22 @@ test("a Codex argv array is judged word by word", () => {
 		);
 });
 
+test("a Codex argv shell script is judged as its own command, so a metadata read passes and a redirect from a secret denies", () => {
+	const cwd = makeRepo({ ".gitignore": ".env\n", ".env": "KEY=1\n" });
+	const codexArgv = (command: string[]) =>
+		runHook("codex", {
+			hook_event_name: "PreToolUse",
+			session_id: "s1",
+			cwd,
+			tool_name: "Bash",
+			tool_input: { command },
+		});
+
+	assertPassed(codexArgv(["bash", "-lc", "ls -la .env"]));
+	assertDenied(codexArgv(["bash", "-lc", "cat < .env"]));
+	assertDenied(codexArgv(["bash", "-lc", "ls < .env"]));
+});
+
 test("a PowerShell backslash path to a secret is denied", () => {
 	const powershell = (command: string) =>
 		runHook("claude", {

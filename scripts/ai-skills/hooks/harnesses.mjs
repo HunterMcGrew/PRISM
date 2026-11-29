@@ -183,9 +183,10 @@ export const HARNESSES = {
 		// default is right for announce — an unclassified tool over-nags — and
 		// wrong for deny: the next read-shaped tool a vendor ships would be
 		// classified `write` and blocked, with the remedy unperformable through
-		// the very tool doing the blocking. This listing and the
+		// the very tool doing the blocking. This listing names the same five
+		// tools as `write` or `shell` that the
 		// `Write|Edit|NotebookEdit|Bash|PowerShell` matcher in
-		// `.claude/settings.json` name the same five tools.
+		// `.claude/settings.json` delivers.
 		toolKinds: {
 			Read: "read",
 			Write: "write",
@@ -370,11 +371,10 @@ export function resolveToolKind(spec, toolName) {
 }
 
 /**
- * Together these match the one argv shape `joinArgv` unwraps,
+ * Together these match the argv shape `joinArgv` unwraps,
  * `[sh|bash|zsh, -<flags>, <script>]`. Every allowed flag letter takes no
  * argument, so the third word is always the script, and with no fourth word
- * the script has no positional parameters to expand, so its own text names
- * every path it touches.
+ * no path reaches the script through argv.
  */
 const UNWRAPPABLE_SHELLS = new Set(["sh", "bash", "zsh"]);
 const UNWRAPPABLE_FLAGS = /^-[ceiluvx]*c[ceiluvx]*$/;
