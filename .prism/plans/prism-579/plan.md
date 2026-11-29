@@ -7,6 +7,8 @@ approved_by: auto
 approved_at: 2026-11-28
 ---
 
+> Closed: 2026-11-28
+
 ## Tasks
 
 Group 1: T1
@@ -151,8 +153,11 @@ round 3: resolved 1
 ## Decisions
 
 - **One PR, not a stack.** The reviewer checks the release notes against the docs in one pass, and the adopting page's AGENTS.md sentence depends on the proof's measurement; a cut between the docs sweep and the changelog plus proof was rejected because neither half reads true alone. Ruled by prism-architect in place of Hunter.
+  - → no promotion needed (a stack cut for this one PR, ticket-tactical; the PR body records the cut for veto)
 - **Fold in the always-loaded rule count on docs/adopting-into-existing-repos.md line 88.** The "one always-loaded rule" error predates children 10 to 15 and sits on the page requirement 18 already edits; leaving it for a follow-up was rejected because the PR would ship a page it knowingly left wrong.
+  - → no promotion needed (a one-time scope fold-in; the corrected sentence now lives in `docs/adopting-into-existing-repos.md`)
 - **Fold in three false claims the round 1 review surfaced on pages this PR edits.** The 1.0.0 changelog named two leftover `.bak` guides where the `up010` release proof recorded four, and said PRISM always sets `project_doc_max_bytes` when `prism update` writes it only for an `AGENTS.md` over 32 KiB or an existing `.codex/config.toml`. `docs/workflow.md` let the session merge on a clean final review alone, leaving out the merge bar at the PR head and green CI that the git conventions rule requires. Each follows from the approved outcome of release notes and docs that match the shipped tree, so it goes ahead as a scope change the workflow rule allows. A follow-up was rejected because the PR would ship pages it knew were wrong.
+  - → no promotion needed (a one-time scope fold-in; the corrected claims now live in `CHANGELOG.md` and `docs/workflow.md`, and the merge bar they describe is already owned by `git-conventions.md`)
 
 ## Release proof
 
@@ -208,4 +213,4 @@ head: 6f73329f
 
 <!-- Fill the Retro line with the retro report's path. The retro always runs. -->
 
-Retro:
+Retro: .prism/retros/prism-499/prism-579.md
