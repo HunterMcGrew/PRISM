@@ -88,6 +88,23 @@ round 4: blocking 1
 
 ## Verification
 
+verdict: done
+base: 046a6eff
+head: fa4b8f6c
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.WLjB3DWjW4/typecheck.log |
+| lint | pass | /tmp/tmp.WLjB3DWjW4/lint.log |
+| test | pass | /tmp/tmp.WLjB3DWjW4/test.log |
+| format | n/a: not configured | none |
+| build | pass | /tmp/tmp.WLjB3DWjW4/build.log |
+| spec | pass | /tmp/tmp.WLjB3DWjW4/spec.log |
+
+### Failures
+
+- none
+
 ## Review
 
 ## PR Readiness
