@@ -152,6 +152,7 @@ round 3: resolved 1
 
 - **One PR, not a stack.** The reviewer checks the release notes against the docs in one pass, and the adopting page's AGENTS.md sentence depends on the proof's measurement; a cut between the docs sweep and the changelog plus proof was rejected because neither half reads true alone. Ruled by prism-architect in place of Hunter.
 - **Fold in the always-loaded rule count on docs/adopting-into-existing-repos.md line 88.** The "one always-loaded rule" error predates children 10 to 15 and sits on the page requirement 18 already edits; leaving it for a follow-up was rejected because the PR would ship a page it knowingly left wrong.
+- **Fold in three false claims the round 1 review surfaced on pages this PR edits.** The 1.0.0 changelog named two leftover `.bak` guides where the `up010` release proof recorded four, and said PRISM always sets `project_doc_max_bytes` when `prism update` writes it only for an `AGENTS.md` over 32 KiB or an existing `.codex/config.toml`. `docs/workflow.md` let the session merge on a clean final review alone, leaving out the merge bar at the PR head and green CI from `git-conventions.md` § Who merges. Each follows from the approved outcome of release notes and docs that match the shipped tree, so it goes ahead under workflow § Scope changes. A follow-up was rejected because the PR would ship pages it knew were wrong.
 
 ## Release proof
 
