@@ -70,7 +70,7 @@ function claudeRows(command: (script: string, flags: string) => string): HookRow
 	return [
 		{
 			event: "PreToolUse",
-			matcher: "Write|Edit|NotebookEdit|Bash|PowerShell",
+			matcher: "Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell",
 			command: command("hook.mjs", "--tool=claude --event=PreToolUse"),
 		},
 		{

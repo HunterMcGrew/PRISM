@@ -170,6 +170,34 @@ test("Claude lists PowerShell as a shell and NotebookEdit as a write", () => {
 	assert.equal(resolveListedToolKind(claude, "NotebookEdit"), "write");
 });
 
+test("Claude lists MultiEdit as a write that names its target at file_path", () => {
+	assert.equal(resolveListedToolKind(claude, "MultiEdit"), "write");
+	assert.deepEqual(
+		claude.filePaths({
+			tool_name: "MultiEdit",
+			tool_input: { file_path: "/repo/a.md", edits: [] },
+		}),
+		["/repo/a.md"]
+	);
+});
+
+test("a MultiEdit call's edit text is every edit's new_string", () => {
+	assert.equal(
+		claude.editContent({
+			tool_name: "MultiEdit",
+			tool_input: {
+				file_path: "/repo/a.md",
+				edits: [
+					{ old_string: "a", new_string: "## One" },
+					{ old_string: "b", new_string: "## Two" },
+					{ old_string: "c" },
+				],
+			},
+		}, "/repo/a.md"),
+		"## One\n## Two"
+	);
+});
+
 test("a NotebookEdit call names its target through notebook_path", () => {
 	assert.deepEqual(
 		claude.filePaths({
