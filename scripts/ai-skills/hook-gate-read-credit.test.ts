@@ -1,8 +1,8 @@
 /**
- * The write gate's read-credit contract under three conditions the main gate
- * suite does not reach: a tool batch that runs its hook processes at once, a
- * command that changes directory before it reads or writes, and text a
- * command reads on stdin through a heredoc.
+ * The write gate's read-credit contract under conditions the main gate suite
+ * does not reach: a tool batch that runs its hook processes at once, a command
+ * that changes directory before it reads or writes, text a command reads on
+ * stdin through a heredoc, and a remedy run inside a nested worktree.
  *
  * It imports nothing the gate added for these cases, so it also runs against
  * an older `hooks/` tree and shows which rows that tree fails.
@@ -300,6 +300,106 @@ test("a path on a data reader's own command line still gates", async () => {
 		]) {
 			assert.match((await runGate(repoRoot, command)) ?? "", /src\/index\.ts/, command);
 		}
+	});
+});
+
+// --- A nested worktree ---
+
+const NESTED_WORKTREE = ".claude/worktrees/w";
+
+/**
+ * Seeds a gate repo with a worktree under `.claude/worktrees/w` that carries
+ * its own manifest and its own copy of the doc, and returns the worktree root.
+ * Both roots route `src/**`, so a read of one root's copy never credits the
+ * other.
+ */
+async function seedNestedWorktree(repoRoot: string): Promise<string> {
+	const worktreeRoot = path.join(repoRoot, NESTED_WORKTREE);
+	const architectDir = path.join(worktreeRoot, ".prism", "architect");
+	await fs.mkdir(path.join(architectDir, "_toolkit"), { recursive: true });
+	await fs.mkdir(path.join(worktreeRoot, "src"), { recursive: true });
+	await fs.writeFile(
+		path.join(architectDir, "manifest.json"),
+		JSON.stringify({ "src/**": GATE_DOC })
+	);
+	await fs.writeFile(path.join(architectDir, GATE_DOC), "Spec editing constraints.\n");
+	return worktreeRoot;
+}
+
+function toShellPath(filePath: string): string {
+	return filePath.split(path.sep).join("/");
+}
+
+/** The deny's remedy line, which names the one unread doc. */
+function readRemedy(reason: string | null): string {
+	return reason?.split("\n")[1] ?? "";
+}
+
+test("the remedy for a session-root doc credits the session root when it runs after a cd into a nested worktree", async () => {
+	await withGateRepo(async (repoRoot) => {
+		await seedNestedWorktree(repoRoot);
+		const write = "tee src/index.ts";
+
+		const remedy = readRemedy(await runGate(repoRoot, write));
+		assert.equal(remedy, `cat ${toShellPath(path.join(repoRoot, ".prism", "architect"))}/${GATE_DOC}`);
+
+		await runRead(repoRoot, `cd ${NESTED_WORKTREE} && ${remedy}`);
+		assert.equal(await runGate(repoRoot, write), null);
+	});
+});
+
+test("a relative cat run after a cd into a nested worktree credits the worktree, not the session root the deny named", async () => {
+	await withGateRepo(async (repoRoot) => {
+		await seedNestedWorktree(repoRoot);
+		const write = "tee src/index.ts";
+
+		await runRead(repoRoot, `cd ${NESTED_WORKTREE} && cat .prism/architect/${GATE_DOC}`);
+		assert.match((await runGate(repoRoot, write)) ?? "", /spec-editing\.md/);
+	});
+});
+
+test("a worktree target denied from a main-checkout cwd names an absolute remedy that clears it", async () => {
+	await withGateRepo(async (repoRoot) => {
+		const worktreeRoot = await seedNestedWorktree(repoRoot);
+		const write = `tee ${NESTED_WORKTREE}/src/index.ts`;
+
+		const remedy = readRemedy(await runGate(repoRoot, write));
+		assert.equal(remedy, `cat ${toShellPath(path.join(worktreeRoot, ".prism", "architect"))}/${GATE_DOC}`);
+
+		await runPostToolUseArm("claude", HARNESSES.claude, shellPayload(repoRoot, remedy));
+		assert.equal(await runGate(repoRoot, write), null);
+	});
+});
+
+test("commit.mjs inside a nested worktree passes once the deny's remedy is read there", async () => {
+	await withGateRepo(async (repoRoot) => {
+		await seedNestedWorktree(repoRoot);
+		const commit = `cd ${NESTED_WORKTREE} && node scripts/ai-skills/hooks/plan/commit.mjs "T1: Fix it" src/index.ts`;
+
+		let reason = await runGate(repoRoot, commit);
+		assert.ok(reason, "the commit is denied before the remedy");
+
+		// The operand `src/index.ts` resolves under both roots, so each root
+		// denies in turn, and each deny's remedy runs from inside the worktree.
+		const remedies: string[] = [];
+		while (reason !== null && remedies.length < 3) {
+			const remedy = readRemedy(reason);
+			remedies.push(remedy);
+			await runRead(repoRoot, `cd ${NESTED_WORKTREE} && ${remedy}`);
+			reason = await runGate(repoRoot, commit);
+		}
+
+		assert.equal(reason, null, `still denied after ${JSON.stringify(remedies)}`);
+	});
+});
+
+test("commit.mjs inside a nested worktree stays denied when the docs were read only through a worktree-relative cat", async () => {
+	await withGateRepo(async (repoRoot) => {
+		await seedNestedWorktree(repoRoot);
+		const commit = `cd ${NESTED_WORKTREE} && node scripts/ai-skills/hooks/plan/commit.mjs "T1: Fix it" src/index.ts`;
+
+		await runRead(repoRoot, `cd ${NESTED_WORKTREE} && cat .prism/architect/${GATE_DOC}`);
+		assert.match((await runGate(repoRoot, commit)) ?? "", /spec-editing\.md/);
 	});
 });
 

@@ -1402,8 +1402,8 @@ export async function runPostToolUseArm(tool, spec, rawStdin) {
  *
  * @param {string} relativePath
  * @param {string[]} unreadDocs
- * @param {string} [docPrefix] the architect directory as a `cat` run from the
- *   session's cwd spells it, ending in `/`
+ * @param {string} [docPrefix] the doc's absolute architect directory, ending
+ *   in `/`
  * @returns {string}
  */
 export function formatDenyMessage(
@@ -1517,7 +1517,7 @@ export async function runPreToolUseArm(tool, spec, rawStdin) {
 				: gateTargets;
 
 		const reason =
-			(await resolveDenyReason(cwd, cwdRoot, scopeId, routedTargets)) ??
+			(await resolveDenyReason(cwdRoot, scopeId, routedTargets)) ??
 			(kind === "write"
 				? await resolveSpeedBumpPerRoot(
 						cwdRoot,
@@ -1649,17 +1649,18 @@ async function filterRoutedTargets(cwdRoot, targets) {
  * reading, so naming one path's docs is what it can act on, and a multi-path
  * call surfaces its next gate on the next attempt.
  *
- * Every doc is spelled from the working directory, because that is where the
- * `cat` remedy runs, and its credit lands in the state of the root the doc
- * sits in.
+ * Every doc is spelled absolute, because a relative operand resolves against
+ * whatever directory the remedy runs in. A remedy run after a `cd` into a
+ * nested worktree, or from a shell whose directory differs from the payload's
+ * `cwd`, would read another root's copy and credit that root instead. An
+ * absolute operand credits the root it sits under from any directory.
  *
- * @param {string} cwd
  * @param {string | null} cwdRoot
  * @param {string} scopeId
  * @param {{root: string, filePath: string}[]} targets
  * @returns {Promise<string | null>}
  */
-async function resolveDenyReason(cwd, cwdRoot, scopeId, targets) {
+async function resolveDenyReason(cwdRoot, scopeId, targets) {
 	for (const { root, filePath } of targets) {
 		const unreadDocs = await judgeRoot(root, cwdRoot, [], () =>
 			resolveUnreadDocs(root, filePath, scopeId)
@@ -1673,7 +1674,7 @@ async function resolveDenyReason(cwd, cwdRoot, scopeId, targets) {
 		return formatDenyMessage(
 			relativePath,
 			unreadDocs,
-			spellDocPrefixFrom(cwd, root)
+			spellDocPrefix(root)
 		);
 	}
 
@@ -1681,22 +1682,13 @@ async function resolveDenyReason(cwd, cwdRoot, scopeId, targets) {
 }
 
 /**
- * The architect directory of `root` as a `cat` run in `cwd` spells it,
- * `/`-joined: relative when `root` sits under `cwd`, absolute otherwise.
+ * The absolute architect directory of `root`, `/`-joined and ending in `/`.
  *
- * @param {string} cwd
  * @param {string} root
  * @returns {string}
  */
-function spellDocPrefixFrom(cwd, root) {
-	const architectDir = path.resolve(root, ARCHITECT_DIR_PREFIX);
-	const relative = path.relative(cwd, architectDir);
-	const spelled =
-		relative.startsWith("..") || path.isAbsolute(relative)
-			? architectDir
-			: relative;
-
-	return `${spelled.split(path.sep).join("/")}/`;
+function spellDocPrefix(root) {
+	return `${path.resolve(root, ARCHITECT_DIR_PREFIX).split(path.sep).join("/")}/`;
 }
 
 /**

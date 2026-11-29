@@ -95,6 +95,11 @@ function toShellPath(filePath: string): string {
 	return filePath.split(path.sep).join("/");
 }
 
+/** The architect directory of `repoRoot` as the deny message's `cat` spells it: absolute, ending in `/`. */
+function architectPrefix(repoRoot: string): string {
+	return `${toShellPath(path.join(repoRoot, ".prism", "architect"))}/`;
+}
+
 // --- Adapter-level payload handling ---
 
 test("runPostToolUseArm: PRISM_HOOK_DISABLE=1 returns null even with a matching doc", async () => {
@@ -1459,7 +1464,7 @@ test("runPreToolUseArm: every write tool on a routed path with unread docs is de
 		assert.equal(
 			reason,
 			"You're working on `src/index.ts`. Read its governing docs in full first, then retry:\n" +
-				`cat .prism/architect/${GATE_DOC}` +
+				`cat ${architectPrefix(repoRoot)}${GATE_DOC}` +
 				`\n${DENY_CREDIT_NOTE}`,
 			`${toolName} is a write in the harness table, so it earns the same deny`
 		);
@@ -1537,9 +1542,9 @@ test("runPreToolUseArm: a cat of the named doc clears the deny end to end", asyn
 	// command is the exact line leg 1 asserts the deny prints, so what clears
 	// the gate here is the remedy the message hands the model rather than a
 	// differently-spelled command that happens to reach the same file.
-	await assertRemedyClearsTheGate(() => ({
+	await assertRemedyClearsTheGate((docPath) => ({
 		tool_name: "Bash",
-		tool_input: { command: `cat .prism/architect/${GATE_DOC}` },
+		tool_input: { command: `cat ${toShellPath(docPath)}` },
 	}));
 });
 
@@ -1570,7 +1575,11 @@ test("runPreToolUseArm: positive control — with the deny broken, leg 3 fails",
 
 const NESTED_WORKTREE = ".claude/worktrees/w";
 const NESTED_TARGET = `${NESTED_WORKTREE}/.prism/plans/x/plan.md`;
-const NESTED_DOC_REMEDY = `cat ${NESTED_WORKTREE}/.prism/architect/${GATE_DOC}`;
+
+/** The worktree doc's remedy as the deny prints it for an outer checkout at `outerRoot`. */
+function nestedDocRemedy(outerRoot: string): string {
+	return `cat ${architectPrefix(path.join(outerRoot, NESTED_WORKTREE))}${GATE_DOC}`;
+}
 
 /**
  * Seeds an outer checkout whose manifest routes nothing under the nested
@@ -1603,8 +1612,8 @@ test("runPreToolUseArm: a write into a nested worktree from the outer checkout i
 		assert.equal(
 			reason,
 			`You're working on \`${NESTED_TARGET}\`. Read its governing docs in full first, then retry:\n` +
-				`${NESTED_DOC_REMEDY}\n${DENY_CREDIT_NOTE}`,
-			"the remedy names the worktree's doc as the outer cwd spells it"
+				`${nestedDocRemedy(outerRoot)}\n${DENY_CREDIT_NOTE}`,
+			"the remedy names the worktree's doc by its absolute path"
 		);
 	});
 });
@@ -1625,7 +1634,7 @@ test("runPreToolUseArm: a shell write into a nested worktree from the outer chec
 				})
 			)
 		);
-		assert.ok(reason?.includes(NESTED_DOC_REMEDY), `expected a deny, got ${reason}`);
+		assert.ok(reason?.includes(nestedDocRemedy(outerRoot)), `expected a deny, got ${reason}`);
 	});
 });
 
@@ -1647,7 +1656,7 @@ test("runPreToolUseArm: a nested-worktree write clears on credit in the worktree
 				session_id: "session-1",
 				cwd: outerRoot,
 				tool_name: "Bash",
-				tool_input: { command: NESTED_DOC_REMEDY },
+				tool_input: { command: nestedDocRemedy(outerRoot) },
 			})
 		);
 		assert.deepEqual(
@@ -1880,7 +1889,7 @@ test("runPreToolUseArm: a two-doc deny is cleared by its own remedy pasted as on
 		const remedyLines = reason.split("\n").slice(1, -1);
 		assert.deepEqual(
 			remedyLines,
-			[`cat .prism/architect/${GATE_DOC}`, `cat .prism/architect/${secondDoc}`],
+			[`cat ${architectPrefix(repoRoot)}${GATE_DOC}`, `cat ${architectPrefix(repoRoot)}${secondDoc}`],
 			"the message names one cat per unread doc"
 		);
 
@@ -1959,7 +1968,7 @@ test("the spawned entry point denies a Codex apply_patch on an unread routed pat
 				permissionDecision: "deny",
 				permissionDecisionReason:
 					"You're working on `src/index.ts`. Read its governing docs in full first, then retry:\n" +
-					`cat .prism/architect/${GATE_DOC}` +
+					`cat ${architectPrefix(temporaryRoot)}${GATE_DOC}` +
 					`\n${DENY_CREDIT_NOTE}`,
 			},
 		});
@@ -3164,7 +3173,7 @@ test("runPreToolUseArm: a shell command that names a routed path it cannot prove
 					)
 				),
 				"You're working on `src/index.ts`. Read its governing docs in full first, then retry:\n" +
-					`cat .prism/architect/${GATE_DOC}` +
+					`cat ${architectPrefix(repoRoot)}${GATE_DOC}` +
 					`\n${DENY_CREDIT_NOTE}`,
 				`${JSON.stringify(command)} names a routed path it cannot prove it reads`
 			);
@@ -3461,7 +3470,7 @@ test("runPreToolUseArm: a backslash-spelled shell write on a routed path is deni
 				)
 			),
 			"You're working on `src/index.ts`. Read its governing docs in full first, then retry:\n" +
-				`cat .prism/architect/${GATE_DOC}` +
+				`cat ${architectPrefix(repoRoot)}${GATE_DOC}` +
 				`\n${DENY_CREDIT_NOTE}`
 		);
 	});
