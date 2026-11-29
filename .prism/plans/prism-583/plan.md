@@ -7,6 +7,8 @@ approved_by: auto
 approved_at: 2026-11-28
 ---
 
+> Closed: 2026-11-28
+
 ## Tasks
 
 Group 1: T1
@@ -191,13 +193,21 @@ round 4: clean
 - **Accepted AC adjustment: `prism-intent` runs on Opus too.** Hunter's model-tier call on 2026-11-28, the same one that put spec on Opus, sets intent at Opus minimum, and the generated `.claude/agents/prism-intent.md` read `sonnet`. It changes two acceptance criteria, so it was built as a proposal, and Hunter accepted the Proposed AC-1 and AC-2 below on 2026-11-28 ("Accept"). They replace the intent's AC-1 and AC-2 for grading. Leaving intent on `sonnet` lost because the ticket exists to fix model defaults before the 1.0.0 publish. prism-architect verdict: proceed with changes; intent-level, local, not blocking (one map line, one generated file, one changelog clause, no later part).
   - AC-1 Original: review and spec on Opus, architect on Opus, implement inherits, challenge, docs, and verify on Sonnet, with seven files in its Evidence. Proposed: adds `prism-intent` on Opus, and its Evidence reads eight files, `.claude/agents/prism-{review,spec,intent,architect,implement,challenge,docs,verify}.md` → `opus`, `opus`, `opus`, `opus`, `inherit`, `sonnet`, `sonnet`, `sonnet`.
   - AC-2 Original: the suite pins the review and spec entries to Opus. Proposed: it also pins `prism-intent` to Opus.
+  - → no promotion needed (the map and the reason for each entry live in the `CLAUDE_AGENT_MODEL_DEFAULTS` comment in `scripts/ai-skills/generate-skills.ts`, pinned by `claude-agent-def.test.ts`, and the 1.0.0 entry in `CHANGELOG.md` names the change)
 - **`plan-authoring.md`'s Decisions cell names mid-ticket bug root causes.** A confirmed root cause for an in-scope bug is neither a scope change nor an open question, so the cell is false once the four bug-home places change, and a diverged architect-doc claim is Major. Calling the root cause a scope change to fit the old cell lost, because it misnames it and the cell exists to keep routine choices out. prism-architect verdict: proceed with changes; not intent-level (a doc the change makes false), not blocking. `prism-spec` added the doc and its four mirrors to Affected systems (c1685417), and T7 carries the edit.
+  - → promoted to `.prism/architect/_toolkit/plan-authoring.md`
 - **OPEN — follow-up, not this ticket: the post-compact note drops mid-ticket bug root causes.** `.prism/architect/_toolkit/hook-runtime.md` (Compaction arms) and `scripts/ai-skills/hooks/compact-handoff.mjs` tell a folder plan to record only scope changes and open questions after a compaction. They sit outside the intent's four named places. **Default path (used until resolved):** a follow-up PR off `main` after this merges, per `.prism/rules/followup-scope.md`, listed in this PR body.
+  - → no promotion needed (an open follow-up for a PR off `main`, listed in this PR body; `hook-runtime.md` and `compact-handoff.mjs` stay as written until that PR resolves it)
 - **T4's proof doesn't check the AC-5 flat-plan rewrite.** The AC-change clause shares one physical line with existing "plan folder" text, so no grep separates main from the branch; AC-5 is human-graded by the review instead.
+  - → no promotion needed (a limit of this plan's own proof; review rounds 1 and 2 graded AC-5 by reading)
 - **An architect-question `blocked` re-dispatch gets no cap of its own in T6.** Each one carries a new verdict, so it can't repeat on the same question, and adding a cap or a Limits clause spends always-on words the intent asked to keep for the route itself. Counting it toward the 2 environment re-dispatches lost because AC-6 says it doesn't count.
+  - → promoted to `.prism/rules/workflow.md`
 - **The install twins of `ticket-workflows.md` and `plan-authoring.md` take a hand edit (T14).** `.ai-skills/definitions/seed-curation.json` marks both `curated`, so `pnpm prism:build` never rewrites them, and the spec's Mirrors paragraph calling the `ticket-workflows.md` twin "a generated mirror" is wrong on that point. Leaving the twins stale lost, because consumers install them and AC-12 would hold only in PRISM's own tree.
+  - → no promotion needed (the Curated seed twins section of `.prism/architect/_toolkit/install-layout.md` already says the build never rewrites a curated file)
 - **The 1.0.0 changelog names the three roles moving to Opus.** 1.0.0 is unpublished and consumers read its entry to learn what changed, so one line follows from the outcome. A separate release note lost because the entry is where the existing model line already sits.
+  - → no promotion needed (the `CHANGELOG.md` line is the record)
 - **OPEN — TBD, needs Hunter input.** A small ticket has no `## Debugged Issues` and its builder never edits `plan.md`, so the intent's folder-plan bug home doesn't say who writes a mid-ticket root cause there. **Default path (used until resolved):** `prism-implement` names it in its closing summary and the session records it as a `## Decisions` entry, the same route a standard build's report paragraph takes.
+  - → no promotion needed (open until Hunter rules; the default path is built in the small-ticket bullet of `.ai-skills/skills/prism-implement/shared.md` and stays until then)
 
 ## Verification
 
@@ -228,4 +238,4 @@ head: abdda479
 
 <!-- The retro's close step always runs and fills the Retro line with the report's path, or with `none — no trigger` when retro-trigger.mjs finds no trigger and no report runs. -->
 
-Retro:
+Retro: .prism/retros/per-pr/prism-583.md
