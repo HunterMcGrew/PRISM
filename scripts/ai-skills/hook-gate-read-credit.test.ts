@@ -10,7 +10,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -68,7 +68,7 @@ async function runGate(repoRoot: string, command: string, cwd = repoRoot): Promi
 
 async function runRead(repoRoot: string, command: string, cwd = repoRoot): Promise<string[]> {
 	await runPostToolUseArm("claude", HARNESSES.claude, shellPayload(repoRoot, command, cwd));
-	return (await loadRouteState(repoRoot, "session-1")).read;
+	return (await loadRouteState(repoRoot, "session-1")).read.map((entry) => entry.doc);
 }
 
 function spawnPostToolUse(stdin: string): Promise<void> {
@@ -94,7 +94,7 @@ test("reads a tool batch runs at once are all credited", async () => {
 		);
 
 		const { read } = await loadRouteState(repoRoot, "session-1");
-		assert.deepEqual([...read].sort(), [...docs].sort());
+		assert.deepEqual(read.map((entry) => entry.doc).sort(), [...docs].sort());
 	});
 });
 
@@ -439,7 +439,10 @@ test("a Codex argv cat of the named doc credits it, so the denied argv write pas
 			toolPayload(repoRoot, "Bash", ["bash", "-lc", `cat .prism/architect/${GATE_DOC}`])
 		);
 
-		assert.deepEqual((await loadRouteState(repoRoot, "session-1")).read, [GATE_DOC]);
+		assert.deepEqual(
+			(await loadRouteState(repoRoot, "session-1")).read.map((entry) => entry.doc),
+			[GATE_DOC]
+		);
 		assert.equal(await runCodexGate(repoRoot, write), null, "the retry passes");
 	});
 });
@@ -470,5 +473,256 @@ test("a PowerShell cat of the named doc earns no credit", async () => {
 		);
 
 		assert.deepEqual((await loadRouteState(repoRoot, "session-1")).read, []);
+	});
+});
+
+// --- Worktrees of one git repo ---
+
+/** The env every git call and hook process runs under, so an outer git hook's `GIT_DIR` never points them at another repo. */
+const GIT_FREE_ENV = Object.fromEntries(
+	Object.entries(process.env).filter(
+		([key]) => !["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR"].includes(key)
+	)
+);
+
+const LINKED_WORKTREE = ".claude/worktrees/w";
+
+function runGit(cwd: string, args: string[]): Promise<string> {
+	return new Promise((resolve, reject) => {
+		execFile("git", ["-C", cwd, ...args], { env: GIT_FREE_ENV }, (error, stdout) =>
+			error ? reject(error) : resolve(stdout.trim())
+		);
+	});
+}
+
+async function resolveCommonDir(root: string): Promise<string> {
+	return fs.realpath(
+		await runGit(root, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
+	);
+}
+
+/**
+ * A git repo holding the gate manifest and doc in a commit, with a linked
+ * worktree of it under `.claude/worktrees/w`, so both checkouts start with the
+ * same doc text and share one git common dir.
+ */
+async function withGitWorktrees<T>(
+	build: (mainRoot: string, worktreeRoot: string) => Promise<T>
+): Promise<T> {
+	const tempRoot = await fs.realpath(
+		await fs.mkdtemp(path.join(os.tmpdir(), "prism-read-credit-git-"))
+	);
+	try {
+		const mainRoot = path.join(tempRoot, "main");
+		const architectDir = path.join(mainRoot, ".prism", "architect");
+		await fs.mkdir(path.join(architectDir, "_toolkit"), { recursive: true });
+		await fs.writeFile(
+			path.join(architectDir, "manifest.json"),
+			JSON.stringify({ "src/**": GATE_DOC })
+		);
+		await fs.writeFile(path.join(architectDir, GATE_DOC), "Spec editing constraints.\n");
+
+		await runGit(mainRoot, ["-c", "init.defaultBranch=main", "init", "-q"]);
+		await runGit(mainRoot, ["add", "-A"]);
+		await runGit(mainRoot, [
+			"-c", "user.name=PRISM Test", "-c", "user.email=test@example.com",
+			"commit", "-q", "-m", "seed",
+		]);
+		await runGit(mainRoot, ["worktree", "add", "-q", "-b", "w", LINKED_WORKTREE]);
+
+		return await build(mainRoot, path.join(mainRoot, LINKED_WORKTREE));
+	} finally {
+		await fs.rm(tempRoot, { force: true, recursive: true });
+	}
+}
+
+function runHookProcess(event: string, payload: Record<string, unknown>): Promise<string> {
+	return new Promise((resolve, reject) => {
+		const child = spawn(process.execPath, [entryPoint, "--tool=claude", `--event=${event}`], {
+			env: GIT_FREE_ENV,
+		});
+		let stdout = "";
+		child.stdout.on("data", (chunk) => {
+			stdout += chunk;
+		});
+		child.on("error", reject);
+		child.on("close", () => resolve(stdout));
+		child.stdin.end(JSON.stringify(payload));
+	});
+}
+
+type Scope = { session?: string; agent?: string };
+
+function scopeFields({ session = "session-1", agent }: Scope): Record<string, string> {
+	return agent ? { session_id: session, agent_id: agent } : { session_id: session };
+}
+
+/** Sends a `PreToolUse` `Write` through `hook.mjs`, returning the deny reason or `null` on allow. */
+async function writeThroughHook(cwd: string, filePath: string, scope: Scope = {}): Promise<string | null> {
+	const stdout = await runHookProcess("PreToolUse", {
+		...scopeFields(scope),
+		cwd,
+		tool_name: "Write",
+		tool_input: { file_path: filePath, content: "x\n" },
+	});
+	return stdout === "" ? null : JSON.parse(stdout).hookSpecificOutput.permissionDecisionReason;
+}
+
+/** Sends a whole-file `PostToolUse` `Read` of `root`'s copy of the gate doc through `hook.mjs`. */
+async function readDocThroughHook(cwd: string, root: string, scope: Scope = {}): Promise<void> {
+	await runHookProcess("PostToolUse", {
+		...scopeFields(scope),
+		cwd,
+		tool_name: "Read",
+		tool_input: { file_path: path.join(root, ".prism", "architect", GATE_DOC) },
+		tool_response: {},
+	});
+}
+
+async function listRouteStateFiles(dir: string): Promise<string[]> {
+	const entries = await fs.readdir(dir).catch(() => [] as string[]);
+	return entries.filter((name) => name.startsWith("architect-route-state.")).sort();
+}
+
+test("a doc read in the main checkout clears a write in a worktree whose copy has the same text", async () => {
+	await withGitWorktrees(async (mainRoot, worktreeRoot) => {
+		const target = path.join(worktreeRoot, "src", "index.ts");
+
+		assert.match(
+			(await writeThroughHook(mainRoot, target)) ?? "",
+			/spec-editing\.md/,
+			"with no read, the worktree write is denied naming the doc"
+		);
+
+		await readDocThroughHook(mainRoot, mainRoot);
+		assert.equal(await writeThroughHook(mainRoot, target), null);
+	});
+});
+
+test("a worktree copy whose text differs from the copy read still gates until that copy is read", async () => {
+	await withGitWorktrees(async (mainRoot, worktreeRoot) => {
+		const target = path.join(worktreeRoot, "src", "index.ts");
+		await fs.writeFile(
+			path.join(worktreeRoot, ".prism", "architect", GATE_DOC),
+			"Branch-edited constraints.\n"
+		);
+
+		await readDocThroughHook(mainRoot, mainRoot);
+		assert.match((await writeThroughHook(mainRoot, target)) ?? "", /spec-editing\.md/);
+
+		await readDocThroughHook(mainRoot, worktreeRoot);
+		assert.equal(await writeThroughHook(mainRoot, target), null);
+	});
+});
+
+test("a doc edited in place after its read still clears its own checkout, and other checkouts by the recorded text", async () => {
+	await withGitWorktrees(async (mainRoot, worktreeRoot) => {
+		await readDocThroughHook(mainRoot, mainRoot);
+		await fs.writeFile(path.join(mainRoot, ".prism", "architect", GATE_DOC), "Edited constraints.\n");
+
+		assert.equal(
+			await writeThroughHook(mainRoot, path.join(mainRoot, "src", "index.ts")),
+			null,
+			"the checkout the doc was read in stays credited after the edit"
+		);
+
+		const worktreeTarget = path.join(worktreeRoot, "src", "index.ts");
+		assert.equal(
+			await writeThroughHook(mainRoot, worktreeTarget),
+			null,
+			"a worktree still holding the text that was read clears through its hash"
+		);
+
+		await fs.writeFile(path.join(worktreeRoot, ".prism", "architect", GATE_DOC), "Edited constraints.\n");
+		assert.match(
+			(await writeThroughHook(mainRoot, worktreeTarget)) ?? "",
+			/spec-editing\.md/,
+			"a worktree holding the edited text, which was never read, is denied"
+		);
+	});
+});
+
+test("read credit is kept in the git common dir and in neither checkout's .prism", async () => {
+	await withGitWorktrees(async (mainRoot, worktreeRoot) => {
+		await readDocThroughHook(worktreeRoot, worktreeRoot);
+
+		assert.deepEqual(await listRouteStateFiles(await resolveCommonDir(worktreeRoot)), [
+			"architect-route-state.session-1.json",
+		]);
+		assert.deepEqual(await listRouteStateFiles(path.join(mainRoot, ".prism")), []);
+		assert.deepEqual(await listRouteStateFiles(path.join(worktreeRoot, ".prism")), []);
+	});
+});
+
+test("outside any git repo, read credit is kept in the root's .prism and still gates", async () => {
+	await withGateRepo(async (repoRoot) => {
+		const target = path.join(repoRoot, "src", "index.ts");
+
+		assert.match((await writeThroughHook(repoRoot, target)) ?? "", /spec-editing\.md/);
+		await readDocThroughHook(repoRoot, repoRoot);
+		assert.equal(await writeThroughHook(repoRoot, target), null);
+
+		assert.deepEqual(await listRouteStateFiles(path.join(repoRoot, ".prism")), [
+			"architect-route-state.session-1.json",
+		]);
+	});
+});
+
+test("PostCompact resets a session's and its subagents' credit in every worktree, and a sibling session keeps its own", async () => {
+	await withGitWorktrees(async (mainRoot, worktreeRoot) => {
+		const sibling: Scope = { session: "session-10" };
+		const scopes: Scope[] = [{}, { agent: "agent-1" }, sibling];
+		for (const scope of scopes) {
+			await readDocThroughHook(mainRoot, mainRoot, scope);
+			await readDocThroughHook(worktreeRoot, worktreeRoot, scope);
+		}
+
+		const mainTarget = path.join(mainRoot, "src", "index.ts");
+		const worktreeTarget = path.join(worktreeRoot, "src", "index.ts");
+		for (const scope of scopes) {
+			assert.equal(await writeThroughHook(mainRoot, mainTarget, scope), null, "credited before the compaction");
+		}
+
+		await runHookProcess("PostCompact", { session_id: "session-1", cwd: mainRoot });
+
+		for (const scope of [{}, { agent: "agent-1" }]) {
+			assert.match((await writeThroughHook(mainRoot, mainTarget, scope)) ?? "", /spec-editing\.md/);
+			assert.match((await writeThroughHook(worktreeRoot, worktreeTarget, scope)) ?? "", /spec-editing\.md/);
+		}
+		assert.equal(await writeThroughHook(mainRoot, mainTarget, sibling), null);
+		assert.equal(await writeThroughHook(worktreeRoot, worktreeTarget, sibling), null);
+	});
+});
+
+const skipReadOnlyCase =
+	process.platform === "win32" || process.getuid?.() === 0
+		? "file modes do not block writes for root or on Windows"
+		: false;
+
+test("a git common dir that cannot be written sends read credit to the root's .prism, and the gate still clears", { skip: skipReadOnlyCase }, async () => {
+	await withGitWorktrees(async (mainRoot) => {
+		const target = path.join(mainRoot, "src", "index.ts");
+		const commonDir = await resolveCommonDir(mainRoot);
+
+		await readDocThroughHook(mainRoot, mainRoot, { session: "writable" });
+		assert.deepEqual(
+			await listRouteStateFiles(commonDir),
+			["architect-route-state.writable.json"],
+			"a writable common dir holds the credit"
+		);
+
+		const scope: Scope = { session: "read-only" };
+		await fs.chmod(commonDir, 0o555);
+		try {
+			assert.match((await writeThroughHook(mainRoot, target, scope)) ?? "", /spec-editing\.md/);
+			await readDocThroughHook(mainRoot, mainRoot, scope);
+			assert.equal(await writeThroughHook(mainRoot, target, scope), null);
+
+			assert.deepEqual(await listRouteStateFiles(path.join(mainRoot, ".prism")), [
+				"architect-route-state.read-only.json",
+			]);
+		} finally {
+			await fs.chmod(commonDir, 0o755);
+		}
 	});
 });
