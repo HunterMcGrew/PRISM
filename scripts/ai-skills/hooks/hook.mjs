@@ -1911,6 +1911,10 @@ function resolveShellCandidatePaths(cwd, call) {
  * and re-gate after compaction. The file sits in the state directory
  * `resolveRouteStateDir` names, the git common dir every worktree of the
  * repo shares, so one reset clears the session's credit in all of them.
+ * The sweep also covers `<root>/.prism`, where a hook process whose git
+ * lookup failed kept its state, so credit a fallback process saved does not
+ * outlive the reset. A reset whose own lookup fails sees only `.prism`, and
+ * leaves the common-dir file to the 24-hour sweep.
  * Compaction can drop the conversation
  * history that made a doc "read"; leaving the state intact would silence
  * that doc permanently. Fires on `PostCompact`, not `PreCompact` — before
@@ -1945,7 +1949,9 @@ export async function runPostCompactArm(rawStdin) {
 
 		const fs = await import("node:fs/promises");
 		const safeSessionId = sessionId.replace(/[^a-zA-Z0-9._-]/g, "_");
-		const stateDir = await resolveRouteStateDir(repoRoot);
+		const stateDirs = [
+			...new Set([await resolveRouteStateDir(repoRoot), path.join(repoRoot, ".prism")]),
+		];
 
 		// Subagents of this session hold their own state files, named with the
 		// session id as prefix and their agent id after it, so the reset that
@@ -1959,12 +1965,14 @@ export async function runPostCompactArm(rawStdin) {
 		// it had already delivered. Both `<session>.json` and
 		// `<session>.<agent>.json` clear the dotted form.
 		const prefix = `architect-route-state.${safeSessionId}.`;
-		const entries = await fs.readdir(stateDir).catch(() => []);
-		await Promise.all(
-			entries
-				.filter((name) => name.startsWith(prefix) && name.endsWith(".json"))
-				.map((name) => fs.rm(path.join(stateDir, name), { force: true }))
-		);
+		for (const stateDir of stateDirs) {
+			const entries = await fs.readdir(stateDir).catch(() => []);
+			await Promise.all(
+				entries
+					.filter((name) => name.startsWith(prefix) && name.endsWith(".json"))
+					.map((name) => fs.rm(path.join(stateDir, name), { force: true }))
+			);
+		}
 	} catch (error) {
 		process.stderr.write(
 			`architect-route PostCompact reset failed: ${error instanceof Error ? error.message : String(error)}\n`

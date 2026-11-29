@@ -536,10 +536,17 @@ async function withGitWorktrees<T>(
 	}
 }
 
-function runHookProcess(event: string, payload: Record<string, unknown>): Promise<string> {
+/** A hook env with no `git` on `PATH`, so the state-directory lookup fails and falls back to `<root>/.prism`. */
+const NO_GIT_ENV = { ...GIT_FREE_ENV, PATH: "/nonexistent" };
+
+function runHookProcess(
+	event: string,
+	payload: Record<string, unknown>,
+	env: NodeJS.ProcessEnv = GIT_FREE_ENV
+): Promise<string> {
 	return new Promise((resolve, reject) => {
 		const child = spawn(process.execPath, [entryPoint, "--tool=claude", `--event=${event}`], {
-			env: GIT_FREE_ENV,
+			env,
 		});
 		let stdout = "";
 		child.stdout.on("data", (chunk) => {
@@ -551,7 +558,7 @@ function runHookProcess(event: string, payload: Record<string, unknown>): Promis
 	});
 }
 
-type Scope = { session?: string; agent?: string };
+type Scope = { session?: string; agent?: string; env?: NodeJS.ProcessEnv };
 
 function scopeFields({ session = "session-1", agent }: Scope): Record<string, string> {
 	return agent ? { session_id: session, agent_id: agent } : { session_id: session };
@@ -559,28 +566,41 @@ function scopeFields({ session = "session-1", agent }: Scope): Record<string, st
 
 /** Sends a `PreToolUse` `Write` through `hook.mjs`, returning the deny reason or `null` on allow. */
 async function writeThroughHook(cwd: string, filePath: string, scope: Scope = {}): Promise<string | null> {
-	const stdout = await runHookProcess("PreToolUse", {
-		...scopeFields(scope),
-		cwd,
-		tool_name: "Write",
-		tool_input: { file_path: filePath, content: "x\n" },
-	});
+	const stdout = await runHookProcess(
+		"PreToolUse",
+		{
+			...scopeFields(scope),
+			cwd,
+			tool_name: "Write",
+			tool_input: { file_path: filePath, content: "x\n" },
+		},
+		scope.env
+	);
 	return stdout === "" ? null : JSON.parse(stdout).hookSpecificOutput.permissionDecisionReason;
+}
+
+/** Sends a whole-file `PostToolUse` `Read` of `filePath` through `hook.mjs`, returning its stdout. */
+function readThroughHook(cwd: string, filePath: string, scope: Scope = {}): Promise<string> {
+	return runHookProcess(
+		"PostToolUse",
+		{
+			...scopeFields(scope),
+			cwd,
+			tool_name: "Read",
+			tool_input: { file_path: filePath },
+			tool_response: {},
+		},
+		scope.env
+	);
 }
 
 /** Sends a whole-file `PostToolUse` `Read` of `root`'s copy of the gate doc through `hook.mjs`. */
 async function readDocThroughHook(cwd: string, root: string, scope: Scope = {}): Promise<void> {
-	await runHookProcess("PostToolUse", {
-		...scopeFields(scope),
-		cwd,
-		tool_name: "Read",
-		tool_input: { file_path: path.join(root, ".prism", "architect", GATE_DOC) },
-		tool_response: {},
-	});
+	await readThroughHook(cwd, path.join(root, ".prism", "architect", GATE_DOC), scope);
 }
 
 async function listRouteStateFiles(dir: string): Promise<string[]> {
-	const entries = await fs.readdir(dir).catch(() => [] as string[]);
+	const entries = await fs.readdir(dir).catch(() => []);
 	return entries.filter((name) => name.startsWith("architect-route-state.")).sort();
 }
 
@@ -724,5 +744,56 @@ test("a git common dir that cannot be written sends read credit to the root's .p
 		} finally {
 			await fs.chmod(commonDir, 0o755);
 		}
+	});
+});
+
+test("PostCompact also resets credit a process whose git lookup failed left in the root's .prism", async () => {
+	await withGitWorktrees(async (mainRoot) => {
+		const target = path.join(mainRoot, "src", "index.ts");
+		const fallback: Scope = { env: NO_GIT_ENV };
+		await readDocThroughHook(mainRoot, mainRoot, fallback);
+		await runHookProcess("PostCompact", { session_id: "session-1", cwd: mainRoot });
+		assert.match(
+			(await writeThroughHook(mainRoot, target, fallback)) ?? "",
+			/spec-editing\.md/,
+			"a normal reset also clears credit a fallback process left in .prism"
+		);
+	});
+});
+
+test("a read entry that is a bare doc string clears nothing", async () => {
+	await withGateRepo(async (repoRoot) => {
+		await fs.writeFile(
+			path.join(repoRoot, ".prism", "architect-route-state.session-1.json"),
+			JSON.stringify({ read: [GATE_DOC], announced: [] })
+		);
+
+		assert.match((await runGate(repoRoot, "tee src/index.ts")) ?? "", /spec-editing\.md/);
+	});
+});
+
+test("a re-read after an in-place edit refreshes the recorded text, so a worktree holding the new text clears", async () => {
+	await withGitWorktrees(async (mainRoot, worktreeRoot) => {
+		await readDocThroughHook(mainRoot, mainRoot);
+		await fs.writeFile(path.join(mainRoot, ".prism", "architect", GATE_DOC), "Edited constraints.\n");
+		await readDocThroughHook(mainRoot, mainRoot);
+		await fs.writeFile(path.join(worktreeRoot, ".prism", "architect", GATE_DOC), "Edited constraints.\n");
+
+		assert.equal(await writeThroughHook(mainRoot, path.join(worktreeRoot, "src", "index.ts")), null);
+	});
+});
+
+test("a doc read in one worktree is not announced in another whose copy has the same text", async () => {
+	await withGitWorktrees(async (mainRoot, worktreeRoot) => {
+		const worktreeSource = path.join(worktreeRoot, "src", "index.ts");
+
+		assert.match(
+			await readThroughHook(worktreeRoot, worktreeSource, { session: "fresh" }),
+			/spec-editing\.md/,
+			"a scope with no credit is told about the doc"
+		);
+
+		await readDocThroughHook(mainRoot, mainRoot);
+		assert.doesNotMatch(await readThroughHook(worktreeRoot, worktreeSource), /spec-editing\.md/);
 	});
 });

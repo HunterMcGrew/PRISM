@@ -1670,6 +1670,12 @@ test("runPreToolUseArm: a shell write into a nested worktree from the outer chec
 test("runPreToolUseArm: a nested-worktree write clears on credit in the worktree's state, not the outer checkout's", async () => {
 	await withTempRepo(async (outerRoot) => {
 		const worktreeRoot = await seedNestedWorktree(outerRoot);
+		// Differing text keeps the outer credit from clearing the worktree by
+		// hash, so the deny holds whether the two roots share a state file or not.
+		await fs.writeFile(
+			path.join(worktreeRoot, ".prism", "architect", GATE_DOC),
+			"Worktree-edited constraints."
+		);
 		const payload = writePayload(outerRoot, path.join(outerRoot, NESTED_TARGET));
 
 		await saveRouteState(outerRoot, "session-1", {
