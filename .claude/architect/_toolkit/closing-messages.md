@@ -23,7 +23,7 @@ The table below provides the default next persona and the conditional routes for
 | Persona | Default next | Conditional routes |
 | --- | --- | --- |
 | **Nora** | Type-dependent: Clove (bug), Mira (feature or improvement) | Bug with an unknown root cause → Sasha diagnoses it, then Mira |
-| **Mira** | The spec stage (`prism-spec`) — or Pixel first if UI/UX surface | If single-file scope → Clove direct |
+| **Mira** | The spec stage (`prism-spec`) for a `size: standard` or `size: epic` intent — or Pixel first if UI/UX surface | A `size: small` intent → Clove builds it in the session, with no spec or plan stage |
 | **Pixel** | The spec stage on a plan folder, or `prism-intent` with no folder (saved designs always); back to Clove (mode 1 inline) | Saved designs always route on to a planning stage — Pixel never hands one directly to Clove |
 | **Winston** | Back to whoever asked (verdict given) | A running stage gets the fit verdict returned to it |
 | **Sasha** | Mira (the diagnosis becomes the intent's Problem) | No feedback loop possible → stays and asks for the missing artifact. Inside an approved ticket → Clove; a bug outside its scope → Nora |

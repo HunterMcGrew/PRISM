@@ -48,7 +48,7 @@ Lives at [`.ai-skills/config.schema.json`](../.ai-skills/config.schema.json) as 
 | `ticketSystem.workspace` | string | linear | Linear workspace slug (the part before `.linear.app`). Substituted as `${LINEAR_WORKSPACE}`. |
 | `ticketSystem.projectId` | string | optional | Linear project UUID, if scoped to a single project. |
 | `ticketSystem.teamKey` | string | yes | Linear team key. Often matches `ticketPrefix`. Substituted as `${LINEAR_TEAM_KEY}`. |
-| `github.owner` | string | yes | GitHub org/user. Substituted as `${GITHUB_OWNER}`. Used by Eric (PR review), Sage (changelog), Reese (QA), Lilac (standup). |
+| `github.owner` | string | yes | GitHub org/user. Substituted as `${GITHUB_OWNER}`. Used by `review/post.mjs` (inline review comments), Sage (changelog), Reese (QA), Lilac (standup). |
 | `github.repo` | string | yes | GitHub repo name. Substituted as `${GITHUB_REPO}`. |
 | `defaultBranch` | string | optional | Default branch name. Substituted as `${DEFAULT_BRANCH}`. Defaults to `main`. |
 | `techStack` | string[] | optional | Validated against an enum (see schema). Drives onboarding's per-codebase rule generation — e.g. when `typescript` is present, Atlas generates a `code-standards-ts.md` for the team based on patterns in their actual code. |
@@ -68,10 +68,11 @@ Lives at [`.ai-skills/config.schema.json`](../.ai-skills/config.schema.json) as 
 | `hookRuntimeDir` | string | optional | The repo-relative directory holding the hook runtime. Substituted as `${HOOK_RUNTIME_DIR}`. Defaults to `.claude/hooks`. Only a repo that runs the runtime from its source tree sets it, so a consumer never sets it. |
 | `importAliases` | object | optional | Import specifier prefixes mapped to the repo-relative path prefix each stands for, as in `{ "@/": "src/" }`. The plan bundle check uses it to turn an aliased import into a dependency edge, and ignores a bare specifier that matches no key. |
 | `secretPaths` | string[] | optional | Extra paths the secrets gate denies, beside its built-in patterns (`.env` files other than `.env.example`, `secrets/` folders, and `.pem` and `.key` files), which it always keeps. Patterns use the manifest route syntax and match the repo-relative path without regard to case, as in `["config/credentials/**"]`. A value that is not a list of strings keeps the built-ins alone and writes one stderr line. |
-| `testGlobs` | string[] | optional | The test files the commit gate's weakened-test check reads. A list that is set replaces the default, which covers common test names (`*.test.*`, `*.spec.*`, and files under `test/`, `tests/`, and `__tests__/`) at the repo root and at any depth. Braces are not supported, so list each alternative as its own pattern. An empty list matches no file, so it turns the check off, as an empty `stopPaths` list turns off the stop paths it replaces. |
+| `testGlobs` | string[] | optional | The test files the commit gate's weakened-test check reads. `plan/size.mjs` reads the same list, and a test file never counts toward a small ticket's product lines. A list that is set replaces the default, which covers common test names (`*.test.*`, `*.spec.*`, and files under `test/`, `tests/`, and `__tests__/`) at the repo root and at any depth. Braces are not supported, so list each alternative as its own pattern. An empty list matches no file, so it turns the check off, as an empty `stopPaths` list turns off the stop paths it replaces. |
 | `rules.universal` | enum | optional | `"all"` is the only value today. Universal rules always ship. |
 | `rules.optIn` | string[] | optional | Names of opt-in rule files (without `.md`). Atlas proposes these based on `techStack` during onboarding; teams can edit. |
-| `modelTiers` | object | optional | Optional model selection. Only `overrides.eric` is read, by every `prism-pr-review` dispatch. See § Model overrides below. |
+| `reviewIgnore` | string[] | optional | Paths the review never raises a finding on, which `review/record.mjs` and `review/post.mjs` both read through `review/ignore.mjs`. When unset, the default ignores PRISM's operational records, `REVIEW.md`, the hook runtime, and the PRISM-owned `.prism/` trees and their host copies, and keeps your own architect docs, ADRs, manifest, `.prism/custom/**`, and `.prism/review/stack/**` reviewable. A list that is set replaces the default and its keep list both, and an empty list reviews every path. Patterns use the manifest route syntax and case counts. A value that is not an array, a non-string entry, or a pattern holding `{` is an error. |
+| `modelTiers` | object | optional | Optional model selection. Only `overrides.briar` is read, by the session's `prism-review` dispatch. See § Model overrides below. |
 | `slackChannel` | string | optional | Optional Slack channel for Lilac standup posting. Substituted as `${SLACK_CHANNEL}`. |
 
 ## All tokens
@@ -125,7 +126,7 @@ To add a new tech-stack value: edit the enum in `.ai-skills/config.schema.json`,
 
 Some things look tokenizable but aren't:
 
-- **Persona names** (Winston, Clove, Eric, etc.) — durable brand. Same across all teams.
+- **Persona names** (Winston, Clove, Briar, etc.) — durable brand. Same across all teams. Eric survives only as a name that routes to `prism-review`.
 - **Skill IDs** (`prism-plan`, `prism-implement`, etc.) — hardcoded `prism-` prefix. The plumbing.
 - **File paths** in personas' instructions (e.g. `.prism/rules/writing-voice.md`) — same across all teams.
 
@@ -137,7 +138,7 @@ The `features` object in `.ai-skills/config.json` holds capability flags that ar
 
 ### `features.mainSessionMayMerge`
 
-When set to `true`, the main session — the agent session you are working in — may squash-merge a PR once the final PR review came back clean and the PR carries no `review:has-minors` label. When absent or `false`, merge is always a human responsibility.
+When set to `true`, the main session — the agent session you are working in — may squash-merge a PR once the merge bar holds at the PR head and CI is green on that head. When absent or `false`, merge is always a human responsibility.
 
 **This flag is off by default.** Most teams should leave it off. It is appropriate for solo maintainers or automated pipelines where a human is on-the-loop rather than in-the-loop for each merge.
 
@@ -153,7 +154,7 @@ When set to `true`, the main session — the agent session you are working in �
 
 Set it once; it survives reconfiguration runs (the reconfigure flow preserves unknown and feature-flag fields without re-prompting for them).
 
-**What the main session checks before merging:** even when this flag is `true`, the main session still verifies that the final PR review came back clean. A PR with open review issues or a `review:has-minors` label does not merge — the flag gates the _capability_, not the judgment about readiness. A reviewer persona or a subagent never merges, whatever the flag says.
+**What the main session checks before merging:** even when this flag is `true`, the merge bar has to hold — the flag gates the _capability_, not the judgment about readiness. On a folder plan the bar is `node .claude/hooks/review/merge-bar.mjs <plan.md> --head <PR head sha>` exiting 0: the plan's last review line is a bare `clean` (a `clean, 1 decision` line waits on you), its sha is the PR head or an ancestor of it, and every commit after it is a `retro:` commit, a commit inside the plan folder, or a commit that changes no files. A merge commit after the reviewed sha always fails the bar, even a clean refresh from `main`, so a merge after the review costs another review round. On a flat plan the bar is the last review line under `## Review` reading `clean`. A reviewer persona or a subagent never merges, whatever the flag says.
 
 > [!NOTE]
 > The flag is never mentioned during init or onboarding. You set it by hand.
@@ -162,7 +163,7 @@ Set it once; it survives reconfiguration runs (the reconfigure flow preserves un
 
 ## Model overrides
 
-The optional `modelTiers.overrides` object in `.ai-skills/config.json` pins a persona to a concrete model, keyed by lowercase persona name. Only the `eric` entry is read, by every `prism-pr-review` dispatch, which the shipping flow's Close describes. It runs the review on that model when the host can run it, and on the default otherwise, saying so in the closing summary. A value for any other persona has no effect, and each other skill keeps the model its generated agent definition or frontmatter pins.
+The optional `modelTiers.overrides` object in `.ai-skills/config.json` pins a persona to a concrete model, keyed by lowercase persona name. Only the `briar` entry is read, as `modelTiers.overrides.briar`: when it is set, the session dispatches `prism-review` on that model, per the review row of the resume table in `.prism/rules/workflow.md`. A value for any other persona has no effect, and each other skill keeps the model its generated agent definition or frontmatter pins.
 
 ---
 
