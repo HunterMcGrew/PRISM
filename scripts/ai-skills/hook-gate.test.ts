@@ -3219,6 +3219,29 @@ test("parseUnprovenShellPaths: an expansion in double quotes, an unquoted pipe, 
 	}
 });
 
+test("parseUnprovenShellPaths: a plus operand to less or more gates, because the pager runs it as a command", () => {
+	const commands = [
+		`less '+|.touch out.txt' ${SHELL_ROUTED_PATH}`,
+		`less +v ${SHELL_ROUTED_PATH}`,
+		`more +v ${SHELL_ROUTED_PATH}`,
+	];
+
+	for (const command of commands) {
+		assert.ok(
+			parseUnprovenShellPaths(command).includes(SHELL_ROUTED_PATH),
+			`${JSON.stringify(command)} is not provably a read, so its path stays a candidate`
+		);
+	}
+
+	assert.deepEqual(
+		parseUnprovenShellPaths(`less ${SHELL_ROUTED_PATH}`).filter(
+			(candidate) => candidate === SHELL_ROUTED_PATH
+		),
+		[],
+		"a plain less is still a proven read"
+	);
+});
+
 test("runPreToolUseArm: a shell command that names a routed path it cannot prove it reads is denied while the docs are unread", async () => {
 	// The end-to-end half of the generator above: the same shapes, driven
 	// through the arm, so a candidate list that is right cannot pair with a

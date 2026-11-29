@@ -1104,6 +1104,15 @@ function checkSegmentWritesNoFile(tokens) {
 		);
 	}
 
+	// A pager runs a `+` operand as a command at startup, where `+v` opens an
+	// editor and `+|` pipes to a shell, so it counts as an unlisted flag.
+	if (
+		(name === "less" || name === "more") &&
+		args.some((arg) => arg.startsWith("+"))
+	) {
+		return false;
+	}
+
 	const inertFlags = SHELL_INSPECTION_COMMANDS.get(name);
 	return inertFlags !== undefined && checkFlagsAreInert(args, inertFlags);
 }
@@ -1448,8 +1457,9 @@ export async function runPostToolUseArm(tool, spec, rawStdin) {
  *
  * @param {string} relativePath
  * @param {string[]} unreadDocs
- * @param {string} [docPrefix] the doc's absolute architect directory, ending
- *   in `/`
+ * @param {string} [docPrefix] the architect directory each doc is joined to,
+ *   ending in `/`. The gate passes the doc root's absolute directory; the
+ *   default is the repo-relative `ARCHITECT_DIR_PREFIX`
  * @returns {string}
  */
 export function formatDenyMessage(
