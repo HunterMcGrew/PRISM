@@ -26,6 +26,9 @@ export interface Context {
 	configError: string | null;
 }
 
+/** The dated Closed line a plan carries before its first `##` heading once `prism-retro` closes it. */
+export const CLOSED_LINE: RegExp;
+
 export const CONFIG_CHECK: {
 	name: "config";
 	run: (ctx: Context) => CheckResult | null;

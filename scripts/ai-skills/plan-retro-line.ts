@@ -25,7 +25,7 @@ import { isDirectCliEntry } from "./lib/cli-entry";
 
 const PLANS_ROOT = ".prism/plans";
 
-const CLOSED_LINE = /^>\s*Closed:\s*\d{4}-\d{2}-\d{2}/;
+export const CLOSED_LINE = /^>\s*Closed:\s*\d{4}-\d{2}-\d{2}/;
 
 const RETRO_LINE = /^>?\s*Retro:/;
 

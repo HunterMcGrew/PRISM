@@ -12,6 +12,7 @@ export interface HookPayload {
 		offset?: number;
 		limit?: number;
 		new_string?: string;
+		edits?: Array<{ old_string?: string; new_string?: string }>;
 		content?: string;
 		contents?: string;
 		subagent_type?: string;

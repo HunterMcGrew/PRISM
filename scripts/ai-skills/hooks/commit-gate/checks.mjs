@@ -14,10 +14,11 @@
  * allowance: a contract path or a dependency change is denied, and so is a
  * removed test line. A branch is a folder-plan branch when the live plan
  * `resolvePlan` finds for the ticket ID in the branch name is a chain file
- * directly under `.prism/plans/<folder>/`, so a flat plan, an archived plan, and a
- * branch with no plan all skip the stop-path and weakened-test checks. The
- * stops check's flag denies run on every branch and read nothing from the
- * config. Its stop-path half runs wherever a task list exists to read. The
+ * directly under `.prism/plans/<folder>/` and is not closed on the default
+ * branch, so a flat plan, an archived plan, a plan whose dated `> Closed:` line
+ * is on `origin/<defaultBranch>`, and a branch with no plan all skip the
+ * stop-path and weakened-test checks. The stops check's flag denies run on
+ * every branch and read nothing from the config. Its stop-path half runs wherever a task list exists to read. The
  * weakened-tests check lives in `test-guard.mjs`. The size check runs only on
  * a folder-plan branch whose intent, read from the would-be tree, says
  * `size: small`, and judges the diff from the merge base with
@@ -92,6 +93,14 @@ import { runGit } from "./tree.mjs";
  */
 
 const PLANS_PREFIX = ".prism/plans/";
+/**
+ * The dated line `prism-retro` writes when it closes a plan, which counts only
+ * before the plan's first `##` heading, so a Closed line quoted in a Decision
+ * never closes it. It copies `CLOSED_LINE` in `plan-retro-line.ts`, which the
+ * runtime can't import because it ships no TypeScript, and a test holds the two
+ * equal.
+ */
+export const CLOSED_LINE = /^>\s*Closed:\s*\d{4}-\d{2}-\d{2}/;
 const FALLBACK_BRANCH = "main";
 const CONFIG_REMEDY = "Fix .ai-skills/config.json, then commit again.";
 // The manifest fields the stops check reads as dependency entries. Any other dependency file counts on any change, since the gate reads no other manifest format.
@@ -161,7 +170,8 @@ export const STOPS_CHECK = { name: "stops", run: checkStops };
  * The config is read first, so a config error is held in `configError` and
  * the plan is skipped. The plan comes from the ticket ID in the branch name
  * through `resolvePlan`, and counts only when it is a chain file under
- * `.prism/plans/<folder>/`, which sets `planFolder`. A lookup that throws, as
+ * `.prism/plans/<folder>/` whose copy on the default branch holds no dated
+ * Closed line, which sets `planFolder`. A lookup that throws, as
  * on an unreadable plans folder, writes one line to stderr and reads as no
  * plan, so the gate fails open on a filesystem fault where the config check
  * fails closed on a config one. `paths` are the files the
@@ -180,7 +190,7 @@ export const STOPS_CHECK = { name: "stops", run: checkStops };
  */
 export function loadContext({ repoRoot, commit, index }) {
 	const settings = readSettings(repoRoot);
-	const planFolder = settings.configError ? null : findPlanFolder(repoRoot, settings.ticketPrefix);
+	const planFolder = settings.configError ? null : findPlanFolder(repoRoot, settings.ticketPrefix, settings.defaultBranch);
 	const planText = readPlanText(planFolder);
 	/** @type {Task[] | null} */
 	let tasks = null;
@@ -452,14 +462,23 @@ function readSmallIntent(repoRoot, planFolder, index) {
 
 /**
  * The absolute plan folder for the branch, or null when its plan is not a chain
- * file directly under `.prism/plans/<folder>/`. An archived plan lives under
- * `.prism/archived/plans/`, so it never matches.
+ * file directly under `.prism/plans/<folder>/`, or is closed on the default
+ * branch. An archived plan lives under `.prism/archived/plans/`, so it never
+ * matches.
+ *
+ * A closed plan stays under `.prism/plans/` until it is archived, so a
+ * follow-up branch named for the same ticket would otherwise be judged against
+ * tasks that no longer govern it. Closure is read from the default branch's copy
+ * because the ticket branch, a follow-up, and the disk all hold the same Closed
+ * line after the retro, and only the merge puts it on the default branch, so a
+ * fix pushed to the ticket branch after its retro is still checked.
  *
  * @param {string} repoRoot
  * @param {string | null} prefix The config's `ticketPrefix`.
+ * @param {string} defaultBranch
  * @returns {string | null}
  */
-function findPlanFolder(repoRoot, prefix) {
+function findPlanFolder(repoRoot, prefix, defaultBranch) {
 	const branch = runGit(repoRoot, ["symbolic-ref", "--short", "-q", "HEAD"], {
 		fallback: "",
 	});
@@ -485,7 +504,65 @@ function findPlanFolder(repoRoot, prefix) {
 		CHAIN_FILES.includes(path.posix.basename(file)) &&
 		`${path.posix.dirname(folder)}/` === PLANS_PREFIX;
 
-	return isFolderPlan ? path.join(repoRoot, ...folder.split("/")) : null;
+	if (!isFolderPlan) return null;
+
+	const shipped = readDefaultBranchCopy(repoRoot, file, defaultBranch);
+	if (shipped !== null && holdsClosedLine(shipped)) return null;
+
+	return path.join(repoRoot, ...folder.split("/"));
+}
+
+/**
+ * The text of `file` on `origin/<defaultBranch>`, or on HEAD when git reports
+ * that ref missing, since a repo with no remote has no merge to wait for. Null
+ * when the file is missing there or a read fails, which leaves the plan open and
+ * its checks on.
+ *
+ * @param {string} repoRoot
+ * @param {string} file The repo-relative plan file.
+ * @param {string} defaultBranch
+ * @returns {string | null}
+ */
+function readDefaultBranchCopy(repoRoot, file, defaultBranch) {
+	const remote = `origin/${defaultBranch}`;
+	const text = runGit(repoRoot, ["show", `${remote}:${file}`], {
+		fallback: null,
+		trim: false,
+	});
+	if (text !== null) return text;
+
+	return lacksRef(repoRoot, `refs/remotes/${remote}`)
+		? runGit(repoRoot, ["show", `HEAD:${file}`], { fallback: null, trim: false })
+		: null;
+}
+
+/**
+ * True only when git says the ref does not exist: `show-ref --exists` exits 2
+ * for a missing ref and 1 for one it can't read. Any other failure, a git older
+ * than 2.43 without `--exists` included, reads as false, so a failed probe never
+ * switches the plan checks off.
+ *
+ * @param {string} repoRoot
+ * @param {string} ref
+ */
+function lacksRef(repoRoot, ref) {
+	try {
+		runGit(repoRoot, ["show-ref", "--exists", ref]);
+
+		return false;
+	} catch (error) {
+		return /** @type {{ status?: number }} */ (error).status === 2;
+	}
+}
+
+/** @param {string} text */
+function holdsClosedLine(text) {
+	for (const line of text.split("\n")) {
+		if (/^##\s/.test(line)) return false;
+		if (CLOSED_LINE.test(line)) return true;
+	}
+
+	return false;
 }
 
 /**

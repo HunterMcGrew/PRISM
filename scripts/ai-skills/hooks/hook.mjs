@@ -219,11 +219,44 @@ const POWERSHELL_CD_HEADS = new Set([
 	"push-location",
 ]);
 
-/** The parameters that name a PowerShell directory change's target, lowercased. @type {Set<string>} */
-const POWERSHELL_CD_PATH_FLAGS = new Set(["-path", "-literalpath"]);
-
 /** Words that can stand before a `cd` without changing where it goes. @type {Set<string>} */
 const CD_PREFIX_WORDS = new Set(["{", "(", "builtin", "command"]);
+
+/**
+ * A segment's words with any leading `(`, `{`, `builtin`, or `command`
+ * removed, because each still lets the `cd` after it move the commands that
+ * follow.
+ *
+ * @param {string[]} tokens
+ * @returns {string[]}
+ */
+function stripCdPrefixWords(tokens) {
+	const words = [...tokens];
+	words[0] = words[0]?.replace(/^[({]+/, "") ?? "";
+	while (words[0] === "" || CD_PREFIX_WORDS.has(words[0])) {
+		words.shift();
+	}
+
+	return words;
+}
+
+/**
+ * True when a `cd` target names a directory the hook can know: not a `~`
+ * path, not a flag, and nothing the shell expands at run time.
+ *
+ * @param {string} target
+ * @param {string[]} substitutions
+ * @returns {boolean}
+ */
+function checkCdTargetKnowable(target, substitutions) {
+	return !(
+		target.startsWith("~") ||
+		target.startsWith("-") ||
+		target.includes("$") ||
+		target.includes("`") ||
+		containsSubstitution(target, substitutions)
+	);
+}
 
 /**
  * The directory a `cd` segment moves to, `null` when the segment is not a
@@ -233,48 +266,141 @@ const CD_PREFIX_WORDS = new Set(["{", "(", "builtin", "command"]);
  * which the tokenizer flattens so the `$` is no longer in the word.
  *
  * `pushd` counts as a `cd`, and a leading `(`, `{`, `builtin`, or `command`
- * is looked through, because each still moves the commands after it. In the
- * PowerShell dialect the name matches `POWERSHELL_CD_HEADS` in any case, and a
- * `-Path` or `-LiteralPath` before the target is skipped, because that
- * parameter only labels the target.
+ * is looked through, because each still moves the commands after it.
  *
  * @param {string[]} tokens
  * @param {string[]} [substitutions] The segment's `substitutions`.
- * @param {"posix" | "powershell"} [dialect]
  * @returns {string | null | undefined}
  */
-function resolveCdTarget(tokens, substitutions = [], dialect = "posix") {
-	const words = [...tokens];
-	words[0] = words[0]?.replace(/^[({]+/, "") ?? "";
-	while (words[0] === "" || CD_PREFIX_WORDS.has(words[0])) {
-		words.shift();
-	}
-
-	const [name, ...args] = words;
-	const isPowerShell = dialect === "powershell";
-	const isCd = isPowerShell
-		? POWERSHELL_CD_HEADS.has(name?.toLowerCase())
-		: name === "cd" || name === "pushd";
-	if (!isCd) {
+function resolveCdTarget(tokens, substitutions = []) {
+	const [name, ...args] = stripCdPrefixWords(tokens);
+	if (name !== "cd" && name !== "pushd") {
 		return null;
 	}
 
-	const operands = args.filter((arg) =>
-		isPowerShell
-			? !POWERSHELL_CD_PATH_FLAGS.has(arg.toLowerCase())
-			: !CD_INERT_FLAGS.has(arg)
-	);
-	if (operands.length !== 1 || operands[0].startsWith("-")) {
+	const operands = args.filter((arg) => !CD_INERT_FLAGS.has(arg));
+	if (operands.length !== 1 || !checkCdTargetKnowable(operands[0], substitutions)) {
 		return undefined;
 	}
 
-	const target = operands[0];
-	return target.startsWith("~") ||
-		target.includes("$") ||
-		target.includes("`") ||
-		containsSubstitution(target, substitutions)
-		? undefined
-		: target;
+	return operands[0];
+}
+
+/**
+ * The directories a PowerShell directory change's arguments could name.
+ *
+ * PowerShell binds a parameter by any unambiguous prefix or alias (`-Pat`,
+ * `-LP`, `-PSPath`), accepts its value after a colon (`-Path:src`), and lets
+ * a switch such as `-PassThru` sit anywhere, so no fixed list of parameter
+ * names can say which word is the target. So every dash word is dropped,
+ * a `-<name>:<value>` word gives its value, and every other word is a
+ * possible target. Any of those words can still be the value of a parameter
+ * that names no directory, as `saved` is in `Push-Location -StackName saved`,
+ * so every PowerShell move is `ambiguous`: the caller adds its targets to the
+ * directories from before the move and never replaces them, because a
+ * replaced directory could place a write where no route sees it.
+ *
+ * @param {string[]} args The words after the command name.
+ * @param {string[]} substitutions
+ * @returns {{ targets: string[], ambiguous: boolean }}
+ */
+function readPowerShellCdArguments(args, substitutions) {
+	const operands = args
+		.map((arg) => {
+			if (!arg.startsWith("-")) {
+				return arg;
+			}
+
+			const colon = arg.indexOf(":");
+
+			return colon > 0 ? arg.slice(colon + 1) : "";
+		})
+		.filter((operand) => operand !== "");
+
+	return {
+		targets: operands.filter((operand) => checkCdTargetKnowable(operand, substitutions)),
+		ambiguous: true,
+	};
+}
+
+/**
+ * The most directories a PowerShell move set may hold. Each ambiguous move
+ * can double the set, so without a limit a command of a few dozen moves
+ * would outlast the hook's timeout, and a hook that times out denies nothing.
+ *
+ * @type {number}
+ */
+const MAX_CD_DIRECTORIES = 256;
+
+/**
+ * The deny reason for a PowerShell command whose moves overflow
+ * `MAX_CD_DIRECTORIES`. Past the limit the hook can no longer say where the
+ * command's paths land, so it denies rather than guess, the same direction
+ * the heredoc rule takes.
+ *
+ * @type {string}
+ */
+const CD_OVERFLOW_DENY_REASON =
+	"too many directory changes in one command to place its paths; split the moves across calls, or name the target by a repo-relative or absolute path.";
+
+/**
+ * The directories a shell may be in after an ambiguous move: every one it may
+ * have been in before, plus each target resolved under each of them, so a
+ * wrong guess about which word is the target adds a doc read and never hides
+ * a write. When the full set would pass `MAX_CD_DIRECTORIES`, the result is
+ * `overflow` and its `directories` are incomplete, so the caller denies
+ * instead of placing paths.
+ *
+ * @param {Iterable<string>} directories
+ * @param {string[]} targets
+ * @returns {{ directories: Set<string>, overflow: boolean }}
+ */
+function addCdTargets(directories, targets) {
+	const before = [...directories];
+	const next = new Set(before);
+	for (const base of before) {
+		for (const target of targets) {
+			const moved = path.resolve(base, target);
+			if (!next.has(moved) && next.size >= MAX_CD_DIRECTORIES) {
+				return { directories: next, overflow: true };
+			}
+
+			next.add(moved);
+		}
+	}
+
+	return { directories: next, overflow: false };
+}
+
+/**
+ * Where a segment moves the shell: `null` when it is not a directory
+ * change, otherwise the directories it may move to (`targets`, empty when
+ * none can be known) and whether they are alternatives the hook could not
+ * choose between (`ambiguous`).
+ *
+ * In the PowerShell dialect the name matches `POWERSHELL_CD_HEADS` in any
+ * case, because PowerShell matches a command name without regard to case.
+ *
+ * @param {string[]} tokens
+ * @param {string[]} substitutions
+ * @param {"posix" | "powershell"} dialect
+ * @returns {{ targets: string[], ambiguous: boolean } | null}
+ */
+function readCdMove(tokens, substitutions, dialect) {
+	if (dialect === "powershell") {
+		const [name, ...args] = stripCdPrefixWords(tokens);
+
+		return POWERSHELL_CD_HEADS.has(name?.toLowerCase())
+			? readPowerShellCdArguments(args, substitutions)
+			: null;
+	}
+
+	const target = resolveCdTarget(tokens, substitutions);
+	if (target === null) {
+		return null;
+	}
+
+	return { targets: target === undefined ? [] : [target], ambiguous: false };
 }
 
 /**
@@ -1038,7 +1164,7 @@ function removeDataHeredocBodies(command) {
  * file a segment writes, and resolved inside a routed directory every bare
  * word would match the route and fill the deny with paths like `src/tee`. A
  * flag contributes only the value after its `=`. A `cd` the hook cannot
- * resolve (`resolveCdTarget`) leaves the last known directory in place, which
+ * resolve (`readCdMove`) leaves the last known directory in place, which
  * keeps this reading over-wide rather than empty.
  *
  * Only a `cd` at the top level moves the directory. One inside a
@@ -1052,8 +1178,10 @@ function removeDataHeredocBodies(command) {
  *
  * A PowerShell command passes `dialect: "powershell"`, so `Set-Location`,
  * `sl`, `chdir`, `Push-Location`, and an uppercase `CD` move the directory
- * too (`resolveCdTarget`). Without that, `Set-Location src; Set-Content
+ * too (`readCdMove`). Without that, `Set-Location src; Set-Content
  * index.ts x` resolves its target to `index.ts`, which no route matches.
+ * A PowerShell move is always ambiguous, so the arguments after it resolve
+ * under every directory it could name and under the ones before it too.
  *
  * @param {string} command
  * @param {string} cwd
@@ -1061,19 +1189,42 @@ function removeDataHeredocBodies(command) {
  * @returns {string[]}
  */
 export function resolveArgumentsAfterCd(command, cwd, dialect = "posix") {
+	return readArgumentsAfterCd(command, cwd, dialect).paths;
+}
+
+/**
+ * `resolveArgumentsAfterCd` with the overflow flag the write gate needs:
+ * `overflow` is true when a PowerShell command's moves pass
+ * `MAX_CD_DIRECTORIES`, and its `paths` are then incomplete.
+ *
+ * @param {string} command
+ * @param {string} cwd
+ * @param {"posix" | "powershell"} dialect
+ * @returns {{ paths: string[], overflow: boolean }}
+ */
+function readArgumentsAfterCd(command, cwd, dialect) {
 	const walk = walkCommand(command);
 	if (walk.unreadable.length > 0) {
 		return resolveArgumentsUnderEveryCd(command, cwd, dialect);
 	}
 
 	const resolved = [];
-	/** @type {string | null} */
+	let overflow = false;
+	/** @type {string[] | null} */
 	let current = null;
 	for (const { words: tokens, depth, substitutions } of walk.segments) {
-		const target = resolveCdTarget(tokens, substitutions, dialect);
-		if (target !== null) {
-			if (target !== undefined && depth === 0) {
-				current = path.resolve(current ?? cwd, target);
+		const move = readCdMove(tokens, substitutions, dialect);
+		if (move !== null) {
+			if (move.targets.length > 0 && depth === 0) {
+				if (move.ambiguous) {
+					const added = addCdTargets(current ?? [cwd], move.targets);
+					overflow ||= added.overflow;
+					current = [...added.directories];
+				} else {
+					current = (current ?? [cwd]).flatMap((base) =>
+						move.targets.map((target) => path.resolve(base, target))
+					);
+				}
 			}
 			continue;
 		}
@@ -1085,12 +1236,14 @@ export function resolveArgumentsAfterCd(command, cwd, dialect = "posix") {
 		for (const arg of tokens.slice(1)) {
 			const value = arg.startsWith("-") ? arg.split("=").slice(1).join("=") : arg;
 			for (const run of scanPathShapedTokens(value)) {
-				resolved.push(path.resolve(current, run));
+				for (const directory of current) {
+					resolved.push(path.resolve(directory, run));
+				}
 			}
 		}
 	}
 
-	return resolved;
+	return { paths: resolved, overflow };
 }
 
 /**
@@ -1099,30 +1252,48 @@ export function resolveArgumentsAfterCd(command, cwd, dialect = "posix") {
  * chained from the one before it. The text is scanned for `cd <word>` and
  * nothing else, so the result is wide on purpose, and the write gate takes
  * the extra reads over a write it could not place. The PowerShell dialect
- * scans for every name in `POWERSHELL_CD_HEADS`, in any case, with an
- * optional `-Path` or `-LiteralPath`.
+ * scans for every name in `POWERSHELL_CD_HEADS`, in any case, reads the rest
+ * of its segment's text the way `readPowerShellCdArguments` reads a walked
+ * segment, and adds each move's targets to every directory before it
+ * (`addCdTargets`), as the walked reading does.
  *
  * @param {string} command
  * @param {string} cwd
  * @param {"posix" | "powershell"} dialect
- * @returns {string[]}
+ * @returns {{ paths: string[], overflow: boolean }}
  */
 function resolveArgumentsUnderEveryCd(command, cwd, dialect) {
-	const cdPattern =
-		dialect === "powershell"
-			? /(?<![\w-])(?:cd|chdir|sl|set-location|pushd|push-location)\s+(?:-(?:literal)?path\s+)?["']?([^\s;&|()"'`$]+)/gi
-			: /\bcd\s+(?:--\s+)?["']?([^\s;&|()"'`$]+)/g;
-	const directories = new Set();
-	let chained = cwd;
-	for (const [, target] of command.matchAll(cdPattern)) {
-		chained = path.resolve(chained, target);
-		directories.add(chained);
-		directories.add(path.resolve(cwd, target));
+	/** @type {Set<string>} */
+	let directories = new Set();
+	let overflow = false;
+	if (dialect === "powershell") {
+		directories.add(cwd);
+		const moves = command.matchAll(
+			/(?<![\w-])(?:cd|chdir|sl|set-location|pushd|push-location)(?=\s)([^;&|()\n]*)/gi
+		);
+		for (const [, rest] of moves) {
+			const { targets } = readPowerShellCdArguments(
+				rest.replace(/["']/g, "").trim().split(/\s+/),
+				[]
+			);
+			const added = addCdTargets(directories, targets);
+			overflow ||= added.overflow;
+			directories = added.directories;
+		}
+	} else {
+		let chained = cwd;
+		for (const [, target] of command.matchAll(/\bcd\s+(?:--\s+)?["']?([^\s;&|()"'`$]+)/g)) {
+			chained = path.resolve(chained, target);
+			directories.add(chained);
+			directories.add(path.resolve(cwd, target));
+		}
 	}
 
-	return scanPathShapedTokens(command).flatMap((run) =>
+	const paths = scanPathShapedTokens(command).flatMap((run) =>
 		[...directories].map((directory) => path.resolve(directory, run))
 	);
+
+	return { paths, overflow };
 }
 
 /**
@@ -1649,10 +1820,14 @@ export async function runPreToolUseArm(tool, spec, rawStdin) {
 		const cwdRoot = await findRepoRoot(cwd);
 
 		const call = kind === "shell" ? readShellCall(tool, payload) : null;
-		const candidatePaths =
-			kind === "shell"
-				? resolveShellCandidatePaths(cwd, call)
-				: spec.filePaths(payload);
+		const shellCandidates =
+			kind === "shell" ? resolveShellCandidatePaths(cwd, call) : null;
+		if (shellCandidates?.overflow) {
+			const envelope = spec.emitDeny(CD_OVERFLOW_DENY_REASON);
+			return envelope === null ? null : JSON.stringify(envelope);
+		}
+
+		const candidatePaths = shellCandidates?.paths ?? spec.filePaths(payload);
 		const gateTargets = await resolveGateTargets(cwdRoot, cwd, candidatePaths);
 		const routedTargets =
 			kind === "shell"
@@ -1878,15 +2053,16 @@ async function resolveSpeedBumpPerRoot(cwdRoot, scopeId, targets, readEditText) 
  * A PowerShell command skips the proof and the heredoc cut, both of which
  * read POSIX syntax, so every path-shaped token it names is a candidate. The
  * `cd` additions, read in the call's dialect, only add candidates, so they
- * can never clear one.
+ * can never clear one. `overflow` is true when a PowerShell command's moves
+ * pass `MAX_CD_DIRECTORIES`, and the caller denies on it.
  *
  * @param {string} cwd
  * @param {{ command: string, dialect: "posix" | "powershell" } | null} call
- * @returns {string[]}
+ * @returns {{ paths: string[], overflow: boolean }}
  */
 function resolveShellCandidatePaths(cwd, call) {
 	if (call === null) {
-		return [];
+		return { paths: [], overflow: false };
 	}
 
 	const normalized = normalizeShellSeparators(call.command);
@@ -1895,15 +2071,15 @@ function resolveShellCandidatePaths(cwd, call) {
 			? scanPathShapedTokens(normalized)
 			: parseUnprovenShellPaths(call.command);
 	if (unproven.length === 0) {
-		return [];
+		return { paths: [], overflow: false };
 	}
 
-	return [
-		...new Set([
-			...unproven.map((target) => path.resolve(cwd, target)),
-			...resolveArgumentsAfterCd(normalized, cwd, call.dialect),
-		]),
-	];
+	const afterCd = readArgumentsAfterCd(normalized, cwd, call.dialect);
+
+	return {
+		paths: [...new Set([...unproven.map((target) => path.resolve(cwd, target)), ...afterCd.paths])],
+		overflow: afterCd.overflow,
+	};
 }
 
 /**

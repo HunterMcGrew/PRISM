@@ -36,6 +36,7 @@ import {
 	parseUnprovenShellPaths,
 	POWERSHELL_DENY_CREDIT_NOTE,
 	SHELL_INSPECTION_COMMANDS,
+	resolveArgumentsAfterCd,
 	resolveHarnessFromArgv,
 	runPostCompactArm,
 	runPostToolUseArm,
@@ -3878,6 +3879,182 @@ test("runPreToolUseArm: a PowerShell command the walk cannot read still resolves
 	});
 });
 
+test("runPreToolUseArm: a PowerShell directory change spelled with a colon value, an extra switch, or a parameter alias or prefix still moves the write", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+
+		for (const move of [
+			"Set-Location -Path:src",
+			"Set-Location -LiteralPath:src",
+			"Set-Location -Path:'src'",
+			"Set-Location src -PassThru",
+			"Set-Location -PassThru src",
+			"Set-Location -LP src",
+			"Set-Location -PSPath src",
+			"Set-Location -Pat src",
+			"Push-Location -StackName saved src",
+		]) {
+			assert.ok(
+				denyReason(
+					await runPreToolUseArm(
+						"claude",
+						HARNESSES.claude,
+						shellCallPayload(repoRoot, "PowerShell", `${move}; Set-Content index.ts x`)
+					)
+				)?.includes("`src/index.ts`"),
+				`${move} moves the write to src/index.ts`
+			);
+		}
+	});
+});
+
+test("runPreToolUseArm: a PowerShell command the walk cannot read resolves its paths under a colon-valued, switched, or aliased directory change", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+
+		for (const move of [
+			"Set-Location -Path:src",
+			"Set-Location -LiteralPath:src",
+			"Set-Location -PassThru src",
+			"sl -LP src",
+			"Push-Location -StackName saved src",
+		]) {
+			assert.ok(
+				denyReason(
+					await runPreToolUseArm(
+						"claude",
+						HARNESSES.claude,
+						shellCallPayload(repoRoot, "PowerShell", `${move}; Set-Content index.ts "x`)
+					)
+				),
+				`${move} places the unreadable command's paths under src, so a routed candidate denies`
+			);
+		}
+	});
+});
+
+test("runPreToolUseArm: a PowerShell command the walk cannot read keeps every earlier directory across later moves", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedManifestAndDoc(repoRoot, { "src/lib/**": GATE_DOC }, GATE_DOC, "Library constraints go here.");
+		const command = 'sl src; Push-Location -StackName saved; sl lib; Set-Content index.ts "a`nb"';
+
+		assert.ok(
+			denyReason(
+				await runPreToolUseArm("claude", HARNESSES.claude, shellCallPayload(repoRoot, "PowerShell", command))
+			),
+			"the backtick makes the walk fail, and the write to src/lib/index.ts still denies"
+		);
+		assert.ok(
+			resolveArgumentsAfterCd(command, repoRoot, "powershell").includes(
+				path.join(repoRoot, "src", "lib", "index.ts")
+			),
+			"the fallback resolves index.ts under src/lib"
+		);
+	});
+});
+
+test("runPreToolUseArm: a PowerShell command whose moves overflow the directory limit is denied, walked or not", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedManifestAndDoc(repoRoot, { "src/lib/**": GATE_DOC }, GATE_DOC, "Library constraints go here.");
+		const moves = "sl a; sl b; sl c; sl d; sl e; sl f; sl g; sl src; sl lib";
+
+		for (const write of ["Set-Content index.ts x", 'Set-Content index.ts "a`nb"']) {
+			assert.ok(
+				denyReason(
+					await runPreToolUseArm(
+						"claude",
+						HARNESSES.claude,
+						shellCallPayload(repoRoot, "PowerShell", `${moves}; ${write}`)
+					)
+				)?.includes("too many directory changes in one command to place its paths"),
+				`${write} after nine moves gets the overflow deny`
+			);
+		}
+	});
+});
+
+test("runPreToolUseArm: a PowerShell command whose moves overflow the limit is denied from a directory above the repo", async () => {
+	await withTempRepo(async (outer) => {
+		const repo = path.join(outer, "repo");
+		await fs.mkdir(repo);
+		await seedManifestAndDoc(repo, { "src/lib/**": GATE_DOC }, GATE_DOC, "Library constraints go here.");
+		const moves = "sl repo; sl a; sl b; sl c; sl d; sl e; sl f; sl g; sl src; sl lib";
+
+		for (const write of ["Set-Content index.ts x", 'Set-Content index.ts "a`nb"']) {
+			assert.ok(
+				denyReason(
+					await runPreToolUseArm(
+						"claude",
+						HARNESSES.claude,
+						shellCallPayload(outer, "PowerShell", `${moves}; ${write}`)
+					)
+				)?.includes("too many directory changes in one command to place its paths"),
+				`${write} after ten moves from above the repo gets the overflow deny`
+			);
+		}
+	});
+});
+
+test("runPreToolUseArm: a PowerShell command whose moves fill the directory limit exactly is judged on its paths", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedManifestAndDoc(repoRoot, { "src/lib/**": GATE_DOC }, GATE_DOC, "Library constraints go here.");
+		const reason = denyReason(
+			await runPreToolUseArm(
+				"claude",
+				HARNESSES.claude,
+				shellCallPayload(
+					repoRoot,
+					"PowerShell",
+					"sl a; sl b; sl c; sl d; sl e; sl f; sl src; sl lib; Set-Content index.ts x"
+				)
+			)
+		);
+
+		assert.ok(reason?.includes("`src/lib/index.ts`"), "eight moves make 256 directories, which still place the write");
+		assert.ok(!reason?.includes("too many directory changes"), "the limit is not passed, so no overflow deny");
+	});
+});
+
+test("runPreToolUseArm: a walked PowerShell command keeps the working directory as a base for its first move", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedManifestAndDoc(repoRoot, { "src/lib/**": GATE_DOC }, GATE_DOC, "Library constraints go here.");
+
+		assert.ok(
+			denyReason(
+				await runPreToolUseArm(
+					"claude",
+					HARNESSES.claude,
+					shellCallPayload(repoRoot, "PowerShell", "sl a; sl src; sl lib; Set-Content index.ts x")
+				)
+			)?.includes("`src/lib/index.ts`"),
+			"`a` may be a parameter value, so the write can land in src/lib"
+		);
+	});
+});
+
+test("runPreToolUseArm: a PowerShell move whose only word may be a parameter value keeps the earlier directory", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+
+		for (const move of [
+			"Push-Location -StackName saved",
+			"Push-Location -StackName:saved",
+			"Set-Location -StackName saved",
+		]) {
+			assert.ok(
+				denyReason(
+					await runPreToolUseArm(
+						"claude",
+						HARNESSES.claude,
+						shellCallPayload(repoRoot, "PowerShell", `Set-Location src; ${move}; Set-Content index.ts x`)
+					)
+				)?.includes("`src/index.ts`"),
+				`after ${move}, the write still resolves to src/index.ts`
+			);
+		}
+	});
+});
+
 test("runPreToolUseArm: a Bash write after an uppercase CD stays resolved against cwd, because bash has no CD command", async () => {
 	await withTempRepo(async (repoRoot) => {
 		await seedGateRepo(repoRoot);
@@ -3928,6 +4105,38 @@ test("runPreToolUseArm: a NotebookEdit on a routed notebook is denied until the 
 			await runPreToolUseArm("claude", HARNESSES.claude, notebookPayload(routed)),
 			null,
 			"after the read, the routed notebook edit passes"
+		);
+	});
+});
+
+test("runPreToolUseArm: a MultiEdit on a routed path is denied until the docs are read, and an unrouted one passes", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+		const multiEditPayload = (filePath: string) =>
+			JSON.stringify({
+				session_id: "session-1",
+				cwd: repoRoot,
+				tool_name: "MultiEdit",
+				tool_input: { file_path: filePath, edits: [{ old_string: "a", new_string: "b" }] },
+			});
+		const routed = path.join(repoRoot, "src", "index.ts");
+
+		assert.ok(
+			denyReason(await runPreToolUseArm("claude", HARNESSES.claude, multiEditPayload(routed)))?.includes(
+				"`src/index.ts`"
+			)
+		);
+		assert.equal(
+			await runPreToolUseArm("claude", HARNESSES.claude, multiEditPayload(path.join(repoRoot, "notes", "a.ts"))),
+			null,
+			"an unrouted MultiEdit passes"
+		);
+
+		await saveRouteState(repoRoot, "session-1", { read: [GATE_DOC], announced: [] });
+		assert.equal(
+			await runPreToolUseArm("claude", HARNESSES.claude, multiEditPayload(routed)),
+			null,
+			"after the read, the routed MultiEdit passes"
 		);
 	});
 });

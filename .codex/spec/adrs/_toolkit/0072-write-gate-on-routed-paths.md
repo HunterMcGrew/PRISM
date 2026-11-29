@@ -56,7 +56,7 @@ The proof is the read channel's own positive character class plus a list of comm
 
 Enumerating write forms was tried for three review rounds and abandoned. Each round repaired the forms the last round missed — heredoc terminators, line continuations, retained quote characters, `sudo`/`VAR=value`/paren prefixes — and each repair shipped a fresh missed write behind a green suite, because a list of ways to write a file is wrong the moment the shell grows one nobody listed. Inverting it moves the enumeration to a list whose misses cost one doc read rather than a silent miss.
 
-Registration is `PreToolUse` matched `Write|Edit|NotebookEdit|Bash|PowerShell`, in `.claude/settings.json` and in the install seed's copy of it. The first registration matched only `Write`, `Edit`, and `Bash`, and `NotebookEdit` and `PowerShell` joined it in PRISM-593.
+Registration is `PreToolUse` matched `Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell`, in `.claude/settings.json` and in the install seed's copy of it. The first registration matched only `Write`, `Edit`, and `Bash`. `NotebookEdit` and `PowerShell` joined it in PRISM-593, and `MultiEdit` in its follow-up.
 
 ## Consequences
 

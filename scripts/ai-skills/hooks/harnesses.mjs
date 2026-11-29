@@ -22,7 +22,7 @@
  * @property {string} [conversation_id]
  * @property {string} [cwd]
  * @property {string} [tool_name]
- * @property {{file_path?: string, notebook_path?: string, path?: string, command?: string, offset?: number, limit?: number, new_string?: string, content?: string, contents?: string, subagent_type?: string, prompt?: string}} [tool_input]
+ * @property {{file_path?: string, notebook_path?: string, path?: string, command?: string, offset?: number, limit?: number, new_string?: string, edits?: Array<{old_string?: string, new_string?: string}>, content?: string, contents?: string, subagent_type?: string, prompt?: string}} [tool_input]
  * @property {string} [hook_event_name]
  * @property {string} [agent_type]
  * @property {string} [prompt]
@@ -120,7 +120,8 @@ export function extractPatchFilePaths(command) {
 }
 
 /**
- * The proposed text of an `Edit` (`new_string`) or a `Write` (`content`).
+ * The proposed text of an `Edit` (`new_string`), a `Write` (`content`), or a
+ * `MultiEdit` (every `edits[].new_string`, one per line).
  * `contents` is a guess at Cursor's spelling. Every row tries it, because a
  * field a host never sends costs nothing. A wrong guess yields `""`, which
  * finds no heading and lets the edit pass, the same direction every other
@@ -131,7 +132,15 @@ export function extractPatchFilePaths(command) {
  */
 function editTextFromToolInput(payload) {
 	const input = payload.tool_input ?? {};
+	if (Array.isArray(input.edits)) {
+		return input.edits
+			.map((edit) => edit?.new_string)
+			.filter((text) => typeof text === "string")
+			.join("\n");
+	}
+
 	const text = input.new_string ?? input.content ?? input.contents;
+
 	return typeof text === "string" ? text : "";
 }
 
@@ -183,14 +192,17 @@ export const HARNESSES = {
 		// default is right for announce — an unclassified tool over-nags — and
 		// wrong for deny: the next read-shaped tool a vendor ships would be
 		// classified `write` and blocked, with the remedy unperformable through
-		// the very tool doing the blocking. This listing names the same five
+		// the very tool doing the blocking. This listing names the same six
 		// tools as `write` or `shell` that the
-		// `Write|Edit|NotebookEdit|Bash|PowerShell` matcher in
-		// `.claude/settings.json` delivers.
+		// `Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell` matcher in
+		// `.claude/settings.json` delivers. Claude Code 2.1.332 still names
+		// `MultiEdit` in its permission tables, mapped to input `file_path`,
+		// and a listed name the host never sends costs nothing.
 		toolKinds: {
 			Read: "read",
 			Write: "write",
 			Edit: "write",
+			MultiEdit: "write",
 			NotebookEdit: "write",
 			Bash: "shell",
 			PowerShell: "shell",

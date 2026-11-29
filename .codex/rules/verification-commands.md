@@ -87,7 +87,7 @@ When verifying a complete change set:
 
 Steps 1–3 can run in parallel (independent). Step 4 runs last.
 
-Step 4 is owned by Briar (self-review) and runs conditionally based on the diff. Clove and other authoring personas stop at step 3 during implementation; CI runs the build on PR open.
+The verify stage (`prism-verify`) runs every check `commands` configures, the build included, once per head after the build stage, and CI runs `pnpm prism:check` on every PR.
 
 ---
 

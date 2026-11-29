@@ -198,11 +198,11 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 
 **How to apply:** When a spec says a consumer can override a default, cite the config key and the code that reads it in the same sentence, or cut the promise.
 
-## The approve guard and the write gate read a Bash command's whole text, heredoc bodies and grep patterns included
+## The write gate reads a Bash command's whole text, heredoc bodies and grep patterns included
 
-**Why:** 2026-11-28 (PRISM-572 part 2): a `python3 - <<'EOF'` edit holding rule text with "approved intent" or "approving" was denied as an approval attempt, and a `git grep | grep -vE` filter naming `docs/changelog` and `.prism/lessons` tripped the write gate for those paths.
+**Why:** 2026-11-28 (PRISM-572 part 2): a `git grep | grep -vE` filter naming `docs/changelog` and `.prism/lessons` tripped the write gate for those paths, and a `python3 - <<'EOF'` edit holding rule text with "approved intent" or "approving" was denied as an approval attempt. PRISM-585 (2026-11-29) narrowed the approve guard to its same-piece rule, so a heredoc mention of the word now passes unless it names `approve.mjs` or one whitespace-free piece holds both a glob character and `approve`. An interpreter heredoc's body still reaches the write gate as candidate paths.
 
-**How to apply:** Put prose that contains an approval word into a file with Write or Edit, or into a scratch script run by path, and keep path strings out of grep exclusion patterns.
+**How to apply:** Keep path strings out of grep exclusion patterns and out of interpreter heredocs; put that text in a file with Write or Edit, or in a scratch script run by path. A line such as `print('**approve** the plan')` still trips the approve guard.
 
 ## Cutting a rule drops its "only when" and "any other" sentences without anything failing
 
@@ -221,3 +221,15 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 **Why:** 2026-11-29 (PRISM-585): the session read workflow.md's "a stage runs at most 3 rounds" as covering review, fixed round 2's Minors, and dispatched a round 3 that `record.mjs` refused, because REVIEW.md and `record.mjs` cap review at two; the source commits after round 2's clean line left `merge-bar.mjs` unable to pass.
 
 **How to apply:** Treat round 2 as the last recorded review. Fix a Minor between rounds 1 and 2, and after a clean round 2 list remaining findings in the PR body, or accept that a later fix hands the merge to the person.
+
+## When a Decision says a list entry is gone, grep the base for the entry when writing it
+
+**Why:** 2026-11-29 (PRISM-585): a plan Decision said the approve guard's `approve.m*` known miss "is gone", but the header on `origin/main` never listed that miss. Challenge round 4 corrected the task text and the Decision kept the false sentence.
+
+**How to apply:** Before a Decision or task says an entry was removed from a list, run `git show origin/main:<file>` and grep it for the entry; when it isn't there, say the entry never existed instead.
+
+## A plan proof that compares grep output text depends on which grep runs
+
+**Why:** 2026-11-29 (PRISM-593 retro): `grep` resolved to ugrep in the session's shell, and ugrep omits the leading `./` GNU grep prints on a recursive search from `.`, so a proof that matched or filtered output lines by their path spelling gave a different answer than it would in CI.
+
+**How to apply:** In a proof that reads grep's output as text, call `/usr/bin/grep` or `command grep`, or match on something other than the path's spelling, such as an anchored suffix or `grep -l` over explicit paths.

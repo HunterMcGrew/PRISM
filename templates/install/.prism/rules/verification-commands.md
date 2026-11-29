@@ -86,7 +86,7 @@ When verifying a complete change set:
 
 Steps 1–2 run in sequence. Steps 3–4 can run in parallel. Step 5 runs last.
 
-Briar (self-review) owns the build step and runs it conditionally based on the diff. Clove and other authoring personas typically stop at step 4. CI runs the build on PR open as the enforcement layer.
+The verify stage (`prism-verify`) runs every check `.ai-skills/config.json#commands` configures, the build included when it is set, once per head after the build stage. CI, where the team runs it, is the enforcement layer on the PR.
 
 ---
 

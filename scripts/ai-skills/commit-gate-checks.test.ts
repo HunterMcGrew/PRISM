@@ -21,6 +21,7 @@ import test, { after } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
+	CLOSED_LINE,
 	CONFIG_CHECK,
 	loadContext,
 	SIZE_CHECK,
@@ -33,6 +34,7 @@ import {
 	NO_TASK_REMEDY,
 } from "./hooks/commit-gate/test-guard.mjs";
 import { buildWouldBeIndex } from "./hooks/commit-gate/tree.mjs";
+import { CLOSED_LINE as RETRO_CLOSED_LINE } from "./plan-retro-line";
 
 const RUNTIME_PATH = fileURLToPath(new URL("./hooks/", import.meta.url));
 // Forward slashes on every platform, because `tokenize` reads a `\` in a
@@ -933,6 +935,37 @@ test("an archived plan folder gives its branch no plan folder", () => {
 	withContext(repo, "git commit -m 'PRISM-9: Build a' -- src/a.mjs", (ctx) => {
 		assert.equal(ctx.planFolder, null);
 	});
+});
+
+test("a plan closed on the default branch gives a follow-up branch no stop-path deny, and the no-paths deny still holds", () => {
+	const config = {
+		ticketPrefix: "PRISM",
+		stopPaths: { contract: ["frontend/lib/contracts/**"] },
+	};
+	const command = commitMjs(
+		"PRISM-9 followup: Touch a contract",
+		"frontend/lib/contracts/thing.ts"
+	);
+
+	const open = createRepo({ config });
+	change(open, "frontend/lib/contracts/thing.ts");
+	assertDeny(runGate(open, command), "stops", /contract path/);
+
+	const closed = createRepo({ config });
+	write(closed, PLAN, read(closed, PLAN).replace("## Tasks", "> Closed: 2026-11-20\n\n## Tasks"));
+	commitDirect(closed, "retro: Close the plan", PLAN);
+	git(closed, "update-ref", "refs/remotes/origin/main", "HEAD");
+	change(closed, "frontend/lib/contracts/thing.ts");
+	assert.equal(runGate(closed, command), null);
+	withContext(closed, command, (ctx) => assert.equal(ctx.planFolder, null));
+
+	git(closed, "add", "frontend/lib/contracts/thing.ts");
+	assertDeny(runGate(closed, "git commit -m x"), "stops", /names no paths/);
+});
+
+test("the hook's Closed-line pattern equals the retro-line lint's", () => {
+	assert.equal(CLOSED_LINE.source, RETRO_CLOSED_LINE.source);
+	assert.equal(CLOSED_LINE.flags, RETRO_CLOSED_LINE.flags);
 });
 
 test("the stops check reads a composer.json require-dev change as a dependency change", () => {
