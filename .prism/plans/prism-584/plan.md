@@ -96,6 +96,23 @@ round 2: resolved 2
 
 ## Verification
 
+verdict: done
+base: d2af0122
+head: 7f85e20e
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.GFhtmctq76/typecheck.log |
+| test | pass | /tmp/tmp.GFhtmctq76/test.log |
+| lint | pass | /tmp/tmp.GFhtmctq76/lint.log |
+| format | n/a: not configured | none |
+| build | pass | /tmp/tmp.GFhtmctq76/build.log |
+| spec | pass | /tmp/tmp.GFhtmctq76/spec.log |
+
+### Failures
+
+- none
+
 ## Review
 
 ## PR Readiness
