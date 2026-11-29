@@ -523,6 +523,10 @@ async function withGitWorktrees<T>(
 		await fs.writeFile(path.join(architectDir, GATE_DOC), "Spec editing constraints.\n");
 
 		await runGit(mainRoot, ["-c", "init.defaultBranch=main", "init", "-q"]);
+		// Windows runners default to core.autocrlf=true, which checks the
+		// worktree's doc out with CRLF while the main copy keeps the LF this test
+		// wrote, so the two hashes would differ when the test means them to match.
+		await runGit(mainRoot, ["config", "core.autocrlf", "false"]);
 		await runGit(mainRoot, ["add", "-A"]);
 		await runGit(mainRoot, [
 			"-c", "user.name=PRISM Test", "-c", "user.email=test@example.com",
