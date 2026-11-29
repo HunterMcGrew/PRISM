@@ -2,7 +2,10 @@
 title: Review and spec on Opus, and fix the live findings from the blind review test
 ticket: https://github.com/HunterMcGrew/PRISM/issues/583
 stage: intent
-status: draft
+status: approved
+approved_by: Hunter McGrew
+approved_at: 2026-11-28
+approved_via: chat
 size: standard
 ---
 
