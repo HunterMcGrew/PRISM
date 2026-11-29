@@ -323,6 +323,41 @@ function readPowerShellCdArguments(args, substitutions) {
 }
 
 /**
+ * The most directories a PowerShell move set may hold. Each ambiguous move
+ * can double the set, so without a limit a command of a few dozen moves
+ * would outlast the hook's timeout, and a hook that times out denies nothing.
+ *
+ * @type {number}
+ */
+const MAX_CD_DIRECTORIES = 256;
+
+/**
+ * The directories a shell may be in after an ambiguous move: every one it may
+ * have been in before, plus each target resolved under each of them. Nothing
+ * is dropped, so a wrong guess about which word is the target adds a doc read
+ * and never hides a write. The set stops growing at `MAX_CD_DIRECTORIES`.
+ *
+ * @param {Iterable<string>} directories
+ * @param {string[]} targets
+ * @returns {Set<string>}
+ */
+function addCdTargets(directories, targets) {
+	const before = [...directories];
+	const next = new Set(before);
+	for (const base of before) {
+		for (const target of targets) {
+			if (next.size >= MAX_CD_DIRECTORIES) {
+				return next;
+			}
+
+			next.add(path.resolve(base, target));
+		}
+	}
+
+	return next;
+}
+
+/**
  * Where a segment moves the shell: `null` when it is not a directory
  * change, otherwise the directories it may move to (`targets`, empty when
  * none can be known) and whether they are alternatives the hook could not
@@ -1151,11 +1186,11 @@ export function resolveArgumentsAfterCd(command, cwd, dialect = "posix") {
 		const move = readCdMove(tokens, substitutions, dialect);
 		if (move !== null) {
 			if (move.targets.length > 0 && depth === 0) {
-				/** @type {string[]} */
-				const moved = (current ?? [cwd]).flatMap((base) =>
-					move.targets.map((target) => path.resolve(base, target))
-				);
-				current = [...new Set(move.ambiguous ? [...(current ?? []), ...moved] : moved)];
+				current = move.ambiguous
+					? [...addCdTargets(current ?? [cwd], move.targets)]
+					: (current ?? [cwd]).flatMap((base) =>
+							move.targets.map((target) => path.resolve(base, target))
+						);
 			}
 			continue;
 		}
@@ -1183,9 +1218,10 @@ export function resolveArgumentsAfterCd(command, cwd, dialect = "posix") {
  * chained from the one before it. The text is scanned for `cd <word>` and
  * nothing else, so the result is wide on purpose, and the write gate takes
  * the extra reads over a write it could not place. The PowerShell dialect
- * scans for every name in `POWERSHELL_CD_HEADS`, in any case, and reads the
- * rest of its segment's text the way `readPowerShellCdArguments` reads a
- * walked segment, taking every possible target.
+ * scans for every name in `POWERSHELL_CD_HEADS`, in any case, reads the rest
+ * of its segment's text the way `readPowerShellCdArguments` reads a walked
+ * segment, and adds each move's targets to every directory before it
+ * (`addCdTargets`), as the walked reading does.
  *
  * @param {string} command
  * @param {string} cwd
@@ -1193,25 +1229,27 @@ export function resolveArgumentsAfterCd(command, cwd, dialect = "posix") {
  * @returns {string[]}
  */
 function resolveArgumentsUnderEveryCd(command, cwd, dialect) {
-	const targets =
-		dialect === "powershell"
-			? [
-					...command.matchAll(
-						/(?<![\w-])(?:cd|chdir|sl|set-location|pushd|push-location)(?=\s)([^;&|()\n]*)/gi
-					),
-				].flatMap(
-					([, rest]) =>
-						readPowerShellCdArguments(rest.replace(/["']/g, "").trim().split(/\s+/), []).targets
-				)
-			: [...command.matchAll(/\bcd\s+(?:--\s+)?["']?([^\s;&|()"'`$]+)/g)].map(
-					([, target]) => target
-				);
-	const directories = new Set();
-	let chained = cwd;
-	for (const target of targets) {
-		chained = path.resolve(chained, target);
-		directories.add(chained);
-		directories.add(path.resolve(cwd, target));
+	/** @type {Set<string>} */
+	let directories = new Set();
+	if (dialect === "powershell") {
+		directories.add(cwd);
+		const moves = command.matchAll(
+			/(?<![\w-])(?:cd|chdir|sl|set-location|pushd|push-location)(?=\s)([^;&|()\n]*)/gi
+		);
+		for (const [, rest] of moves) {
+			const { targets } = readPowerShellCdArguments(
+				rest.replace(/["']/g, "").trim().split(/\s+/),
+				[]
+			);
+			directories = addCdTargets(directories, targets);
+		}
+	} else {
+		let chained = cwd;
+		for (const [, target] of command.matchAll(/\bcd\s+(?:--\s+)?["']?([^\s;&|()"'`$]+)/g)) {
+			chained = path.resolve(chained, target);
+			directories.add(chained);
+			directories.add(path.resolve(cwd, target));
+		}
 	}
 
 	return scanPathShapedTokens(command).flatMap((run) =>

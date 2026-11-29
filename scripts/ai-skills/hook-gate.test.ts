@@ -34,6 +34,7 @@ import {
 	parseUnprovenShellPaths,
 	POWERSHELL_DENY_CREDIT_NOTE,
 	SHELL_INSPECTION_COMMANDS,
+	resolveArgumentsAfterCd,
 	resolveHarnessFromArgv,
 	runPostCompactArm,
 	runPostToolUseArm,
@@ -3883,6 +3884,26 @@ test("runPreToolUseArm: a PowerShell command the walk cannot read resolves its p
 				`${move} places the unreadable command's paths under src, so a routed candidate denies`
 			);
 		}
+	});
+});
+
+test("runPreToolUseArm: a PowerShell command the walk cannot read keeps every earlier directory across later moves", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedManifestAndDoc(repoRoot, { "src/lib/**": GATE_DOC }, GATE_DOC, "Library constraints go here.");
+		const command = 'sl src; Push-Location -StackName saved; sl lib; Set-Content index.ts "a`nb"';
+
+		assert.ok(
+			denyReason(
+				await runPreToolUseArm("claude", HARNESSES.claude, shellCallPayload(repoRoot, "PowerShell", command))
+			),
+			"the backtick makes the walk fail, and the write to src/lib/index.ts still denies"
+		);
+		assert.ok(
+			resolveArgumentsAfterCd(command, repoRoot, "powershell").includes(
+				path.join(repoRoot, "src", "lib", "index.ts")
+			),
+			"the fallback resolves index.ts under src/lib"
+		);
 	});
 });
 
