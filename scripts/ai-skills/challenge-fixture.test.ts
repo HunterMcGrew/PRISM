@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -62,7 +62,11 @@ describe("challenge proof-checks fixture", () => {
 	for (const task of parseTasks(PLAN)) {
 		const expectPass = task.id === "T1";
 		test(`${task.id}'s proof ${expectPass ? "exits 0" : "exits non-zero"} on the fixture tree`, () => {
-			const status = runNodeTest(proofFile(task.proof ?? ""));
+			const file = proofFile(task.proof ?? "");
+			// A missing file also makes `node --test` exit non-zero, so a lost
+			// proof file must fail here rather than pass as a failing proof.
+			assert.ok(existsSync(path.join(FIXTURE, file)), `${task.id}'s proof file ${file} exists`);
+			const status = runNodeTest(file);
 			assert.notEqual(status, null, "the run finished");
 			if (expectPass) {
 				assert.equal(status, 0);
