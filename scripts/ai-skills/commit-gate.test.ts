@@ -643,6 +643,83 @@ test(
 	}
 );
 
+test("a path git add refuses but the commit would take is denied with git's stderr", () => {
+	const repo = createRepo();
+	write(repo, ".gitignore", "ignored.txt\n");
+	write(repo, "ignored.txt", "x\n");
+	git(repo, "add", "-f", "ignored.txt");
+
+	for (const command of [
+		'git commit -m "T1: x" -- ignored.txt',
+		commitMjs("T1: x", "ignored.txt"),
+	]) {
+		assertDeny(
+			gate(repo, command),
+			"index",
+			/The following paths are ignored[\s\S]*ignored\.txt/
+		);
+	}
+
+	const spawned = runCli(
+		repo,
+		claudePayload(repo, 'git commit -m "T1: x" -- ignored.txt')
+	);
+	assert.equal(spawned.status, 0, spawned.stderr);
+	assert.match(spawned.stdout, /Commit gate \(index\)/);
+});
+
+test("a refused path is denied when another named path matches only in HEAD", () => {
+	const repo = createRepo();
+	write(repo, ".gitignore", "ignored.txt\n");
+	write(repo, "ignored.txt", "x\n");
+	git(repo, "add", "-f", "ignored.txt");
+	git(repo, "rm", "-q", "--cached", "a.txt");
+
+	assertDeny(
+		gate(repo, 'git commit -m "T1: x" -- a.txt ignored.txt'),
+		"index",
+		/ignored\.txt/
+	);
+});
+
+test(
+	"a git add that times out still fails open",
+	{ skip: process.platform === "win32" },
+	() => {
+		const repo = createRepo();
+		change(repo, "a.txt");
+		const real = execFileSync("sh", ["-c", "command -v git"], {
+			encoding: "utf8",
+		}).trim();
+		const bin = mkdtempSync(path.join(os.tmpdir(), "commit-gate-bin-"));
+		TEMP_DIRS.push(bin);
+		writeFileSync(
+			path.join(bin, "git"),
+			`#!/bin/sh\nfor a in "$@"; do [ "$a" = add ] && exec sleep 10; done\nexec ${real} "$@"\n`,
+			{ mode: 0o755 }
+		);
+
+		const result = runCli(repo, claudePayload(repo, "git commit -m x -- a.txt"), {
+			env: { PATH: `${bin}:${process.env.PATH}` },
+		});
+
+		assert.equal(result.status, 0);
+		assert.equal(result.stdout, "");
+		assert.match(result.stderr, /^commit-gate: /);
+	}
+);
+
+test("a path git add refuses and the commit would refuse too passes", () => {
+	const repo = createRepo();
+	write(repo, ".gitignore", "ignored.txt\n");
+	write(repo, "ignored.txt", "x\n");
+	change(repo, "a.txt");
+
+	assert.deepEqual(gate(repo, 'git commit -m "T1: x" -- ignored.txt'), PASS);
+	assert.deepEqual(gate(repo, "git commit -m x -- a.txt missing.txt"), PASS);
+	assert.deepEqual(gate(repo, commitMjs("T1: x", "ignored.txt")), PASS);
+});
+
 // --- Pushes ---
 
 test("a push that skips the pre-push hook is denied", () => {

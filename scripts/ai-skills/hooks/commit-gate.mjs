@@ -39,14 +39,21 @@
 // everything another way, such as `?*`, is a known miss. It then builds the
 // would-be index in a temp file, runs the four checks, and denies on the first
 // failure. A `commit.mjs` call builds the index with `--literal-pathspecs`, as
-// the script commits. It never stages anything in the shared index.
+// the script commits. It never stages anything in the shared index. When `git
+// add` exits non-zero on a named path in the temp index, it replays the
+// commit's pathspec against the shared index and HEAD, the two places `git
+// commit -- <paths>` matches a path: a pathspec git commit would refuse too
+// passes, and one it would take is denied with git's stderr, because that
+// commit goes through with a tree no check has seen. A change to the shared
+// index earlier in the same command, such as `git add -f`, `git rm --cached`,
+// or `git update-index --add`, is a known miss: the replay runs before it.
 //
-// It fails open on any error in the hook itself, because a gate that breaks a
-// commit on its own bug blocks every agent, and each git call gives up after
-// 5 s in `runGit` from `commit-gate/tree.mjs`. A config it can't read is not an
-// error in the hook: the config check denies it. The command parser's known
-// misses live in the header of `commit-gate/parse.mjs`, and each check's in its
-// own module.
+// Apart from that deny, it fails open on any error in the hook itself, because
+// a gate that breaks a commit on its own bug blocks every agent, and each git
+// call gives up after 5 s in `runGit` from `commit-gate/tree.mjs`. A config it
+// can't read is not an error in the hook: the config check denies it. The
+// command parser's known misses live in the header of `commit-gate/parse.mjs`,
+// and each check's in its own module.
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -64,7 +71,7 @@ import {
 	repoRelativePaths,
 } from "./commit-gate/parse.mjs";
 import { TEST_GUARD_CHECK } from "./commit-gate/test-guard.mjs";
-import { buildWouldBeIndex, runGit } from "./commit-gate/tree.mjs";
+import { buildWouldBeIndex, GitAddError, runGit } from "./commit-gate/tree.mjs";
 import { HARNESSES, readShellCall, writeStdout } from "./harnesses.mjs";
 
 /**
@@ -79,6 +86,7 @@ const MANIFEST = ".prism/architect/manifest.json";
 /** @type {Decision} */
 const PASS = Object.freeze({ decision: "pass" });
 const GATE_CHECKS = [CONFIG_CHECK, SIZE_CHECK, TEST_GUARD_CHECK, STOPS_CHECK];
+const INDEX_CHECK = { name: "index" };
 const IN_PROGRESS_HEADS = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"];
 // `$(git rev-parse --show-toplevel)` or its backtick form, with any spacing
 // and an optional `2>/dev/null`.
@@ -153,9 +161,15 @@ export function runGate(payload, { tool, cwd = process.cwd() }) {
 		);
 	}
 
-	const index = buildWouldBeIndex(repoRoot, paths, {
-		literal: commit.form === "commit.mjs",
-	});
+	const literal = commit.form === "commit.mjs";
+	let index;
+	try {
+		index = buildWouldBeIndex(repoRoot, paths, { literal });
+	} catch (error) {
+		if (!(error instanceof GitAddError)) throw error;
+
+		return judgeUnbuildable(repoRoot, paths, literal, error);
+	}
 	try {
 		const ctx = loadContext({ repoRoot, commit, index });
 		for (const check of GATE_CHECKS) {
@@ -167,6 +181,39 @@ export function runGate(payload, { tool, cwd = process.cwd() }) {
 	} finally {
 		index.cleanup();
 	}
+}
+
+/**
+ * Judges a commit whose paths `git add` refused in the would-be index, by
+ * replaying the commit's pathspec against the shared index and HEAD.
+ *
+ * `git commit -- <paths>` refuses a pathspec that matches no file in the
+ * shared index or in HEAD, which is also why most paths `git add` refuses
+ * never commit, so that commit passes. A pathspec that does match, such as a
+ * file staged with `git add -f` that `.gitignore` names, commits a tree the
+ * gate can't build, so it is denied with git's stderr. `git ls-files
+ * --error-unmatch --with-tree=HEAD` runs the same match and writes nothing.
+ *
+ * @param {string} repoRoot
+ * @param {string[]} paths
+ * @param {boolean} literal
+ * @param {GitAddError} error
+ * @returns {Decision}
+ */
+function judgeUnbuildable(repoRoot, paths, literal, error) {
+	const literalFlag = literal ? ["--literal-pathspecs"] : [];
+	const matched = runGit(
+		repoRoot,
+		[...literalFlag, "ls-files", "--error-unmatch", "--with-tree=HEAD", "--", ...paths],
+		{ fallback: null }
+	);
+	if (matched === null) return PASS;
+
+	return judge(INDEX_CHECK, {
+		reason: `git add refused the named paths, so the gate can't build the tree this commit would make, and the commit would still go through. git said: ${error.stderr || error.message}`,
+		remedy:
+			"Fix what git reports so git add -A accepts each path, such as a ! exception in .gitignore for an ignored file, or ask the person to make this commit.",
+	});
 }
 
 /**

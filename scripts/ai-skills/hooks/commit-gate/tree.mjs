@@ -6,7 +6,7 @@
  * and holds `runGit`, the one git runner every commit-gate module calls.
  *
  * The shared index holds whatever sibling sessions have staged, so the commit
- * gate never builds from it, reads it, or writes it. The temporary index
+ * gate never builds from it or writes it. The temporary index
  * starts from HEAD and takes only the named paths from the working tree,
  * which is what `plan/commit.mjs` and `git add <path> && git commit --
  * <path>` commit.
@@ -19,6 +19,23 @@ import path from "node:path";
 const GIT_TIMEOUT_MS = 5_000;
 
 /**
+ * The `git add` step of `buildWouldBeIndex` failed. `stderr` is git's own
+ * message, which the gate quotes when it denies.
+ */
+export class GitAddError extends Error {
+	/** @param {unknown} cause */
+	constructor(cause) {
+		const stderr =
+			cause && typeof cause === "object" && "stderr" in cause
+				? String(cause.stderr).trim()
+				: "";
+		super(stderr || (cause instanceof Error ? cause.message : String(cause)));
+		this.name = "GitAddError";
+		this.stderr = stderr;
+	}
+}
+
+/**
  * Returns `{ indexFile, treeHash, cleanup }` for HEAD plus `paths`, which are
  * relative to `repoRoot`.
  *
@@ -29,8 +46,10 @@ const GIT_TIMEOUT_MS = 5_000;
  *
  * `git add -A` runs under `GIT_INDEX_FILE`, so a named path deleted from the
  * working tree leaves the index and a `git mv` pair named on both sides
- * commits as a rename. Throws when git can't add a path, after removing the
- * temporary index. The caller runs `cleanup()` once it is done with the index.
+ * commits as a rename. Throws when git can't build the index, after removing
+ * the temporary index, and throws a `GitAddError` carrying git's stderr when
+ * `git add` exits non-zero. The caller runs `cleanup()` once it is done
+ * with the index.
  *
  * @param {string} repoRoot
  * @param {string[]} paths
@@ -45,8 +64,22 @@ export function buildWouldBeIndex(repoRoot, paths, { literal = false } = {}) {
 
 	try {
 		runGit(repoRoot, [...literalFlag, "read-tree", "HEAD"], { env });
-		if (paths.length > 0)
-			runGit(repoRoot, [...literalFlag, "add", "-A", "--", ...paths], { env });
+		if (paths.length > 0) {
+			try {
+				runGit(repoRoot, [...literalFlag, "add", "-A", "--", ...paths], {
+					env,
+				});
+			} catch (error) {
+				// Only a git that ran and exited non-zero refused the paths. A timeout or
+				// a git that never started stays a hook error, which fails open.
+				const exited =
+					error instanceof Error &&
+					"status" in error &&
+					typeof error.status === "number" &&
+					!("signal" in error && error.signal);
+				throw exited ? new GitAddError(error) : error;
+			}
+		}
 
 		const treeHash = runGit(repoRoot, [...literalFlag, "write-tree"], { env });
 
