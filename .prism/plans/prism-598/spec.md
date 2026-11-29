@@ -16,10 +16,10 @@ status: draft
 7. The announce arm counts a doc as read by the same rule as the deny arm (requirements 4 and 5), so a doc credited in one worktree with matching text is not announced in another. `announced` and `umbrellaAcks` stay keyed by doc path and shared across worktrees in a scope.
 8. `PostCompact` deletes every `architect-route-state.<session>.` file ending `.json` in the session root's state directory, as resolved by requirement 1, so one compaction clears the scope and its subagent scopes in every worktree sharing that directory. A sibling session whose id only starts with the same characters keeps its file. (AC-5)
 9. Every save sweeps the state directory for `architect-route-state.*` `.json`, `.json.tmp`, and `.json.lock` entries older than 24 hours, and also runs the existing `pruneStaleRouteState(repoRoot)` so leftover `.prism/architect-route-state.*` files age out. (intent Decision on old state files)
-10. `prism update` stops appending `.prism/architect-route-state.*.json` and `.prism/architect-route-state.*.json.tmp` to a consumer's `.gitignore`, keeps appending the two `git-gates-state` lines, and never removes a line already present. (AC-6)
+10. `prism update` keeps delivering all four hook-state `.gitignore` lines unchanged, because the `<root>/.prism/` fallback still writes `architect-route-state.*` files, their `.tmp`, and their `.lock` in the working tree, where `git add -A` could sweep them, and the lines also cover leftover pre-598 files.
 11. `hook.mjs` changes only inside `runPostCompactArm` and its import block from `./architect-route.mjs`. `resolveUnreadDocs`, `resolveArchitectNag`, `resolveUmbrellaSpeedBump`, and `pruneStaleRouteState` keep their parameter lists, and `scripts/ai-skills/hooks/git-gates.mjs` does not change. (AC-7)
-12. The canonical `hook-runtime.md` State file paragraph and the "Read credit follows the same split" sentence in its Write gate section describe the common-dir location, the non-git and unwritable fallback, the credit rule, and the shared `PostCompact` reset, verified against the source. The Umbrella-section speed bump paragraph's "`PostCompact` deletes the state file" sentence and the `.gitignore` sentence agree with the change. The curated install twin carries the same claims. (AC-8)
-13. Existing write-gate, read-credit, umbrella, and update tests keep every case. A case that asserts the old location or the old `.gitignore` lines is updated to the new behavior, not removed. (AC-9)
+12. The canonical `hook-runtime.md` State file paragraph and the "Read credit follows the same split" sentence in its Write gate section describe the common-dir location, the non-git and unwritable fallback, the credit rule, and the shared `PostCompact` reset, verified against the source. The Umbrella-section speed bump paragraph's "`PostCompact` deletes the state file" sentence agrees with the change, and the `.gitignore` sentence says the lines stay to cover the fallback location and leftover pre-598 files. The curated install twin carries the same claims. (AC-8)
+13. Existing write-gate, read-credit, and umbrella tests keep every case. A case that asserts the old location is updated to the new behavior, not removed. (AC-9)
 14. The runtime stays zero-dependency `.mjs`, importing only `node:` builtins and its siblings. (intent outcome)
 
 ## Design
@@ -59,9 +59,7 @@ A new private function runs the same 24-hour rule over a state directory that is
 
 ### `.gitignore` lines (`update.ts`)
 
-`HOOK_STATE_GITIGNORE_LINES` drops its two `architect-route-state` entries. The append stays append-only, so an existing consumer's lines are left in place. PRISM's own root `.gitignore` keeps its lines for leftover files and is not edited.
-
-The cold-start leg in `hook-gate.test.ts` asserts the delivered lines and uses the `architect-route-state` line as its negative control, so that control moves to a `git-gates-state` line. These edits to `update.test.ts` and `hook-gate.test.ts` remove assertion lines, so the plan task that owns them carries `behavior change:` for the commit gate's weakened-tests check.
+`update.ts` and `HOOK_STATE_GITIGNORE_LINES` do not change: all four hook-state lines stay, because the `<root>/.prism/` fallback still writes route-state files, their `.tmp`, and their `.lock` in the working tree, and the lines also cover leftover pre-598 files. The cold-start leg in `hook-gate.test.ts` does not change either.
 
 ### Tests
 
@@ -98,8 +96,6 @@ The `architect-route.d.mts` sidecar gains `resolveRouteStateDir` and the `{doc, 
 scripts/ai-skills/hooks/architect-route.mjs
 scripts/ai-skills/hooks/architect-route.d.mts
 scripts/ai-skills/hooks/hook.mjs
-scripts/ai-skills/update.ts
-scripts/ai-skills/update.test.ts
 scripts/ai-skills/hook-gate-read-credit.test.ts
 scripts/ai-skills/hook-gate.test.ts
 scripts/ai-skills/architect-route.test.ts
