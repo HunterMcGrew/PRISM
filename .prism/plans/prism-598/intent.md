@@ -2,7 +2,10 @@
 title: Share write-gate read credit across worktrees, keyed by doc content
 ticket: PRISM-598
 stage: intent
-status: draft
+status: approved
+approved_by: Hunter McGrew
+approved_at: 2026-11-29
+approved_via: chat
 size: standard
 ---
 
