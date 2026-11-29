@@ -2,7 +2,9 @@
 title: Stop the approve guard and read gate from denying legitimate commands
 ticket: PRISM-585
 stage: plan
-status: draft
+status: approved
+approved_by: auto
+approved_at: 2026-11-28
 ---
 
 ## Tasks
