@@ -513,10 +513,10 @@ function findPlanFolder(repoRoot, prefix, defaultBranch) {
 }
 
 /**
- * The text of `file` on `origin/<defaultBranch>`, or on HEAD when that ref is
- * missing, since a repo with no remote has no merge to wait for. Null when the
- * file is missing there or the read fails, which leaves the plan open and its
- * checks on.
+ * The text of `file` on `origin/<defaultBranch>`, or on HEAD when git reports
+ * that ref missing, since a repo with no remote has no merge to wait for. Null
+ * when the file is missing there or a read fails, which leaves the plan open and
+ * its checks on.
  *
  * @param {string} repoRoot
  * @param {string} file The repo-relative plan file.
@@ -531,14 +531,28 @@ function readDefaultBranchCopy(repoRoot, file, defaultBranch) {
 	});
 	if (text !== null) return text;
 
-	const hasRemote =
-		runGit(repoRoot, ["rev-parse", "--verify", "-q", `refs/remotes/${remote}`], {
-			fallback: null,
-		}) !== null;
+	return lacksRef(repoRoot, `refs/remotes/${remote}`)
+		? runGit(repoRoot, ["show", `HEAD:${file}`], { fallback: null, trim: false })
+		: null;
+}
 
-	return hasRemote
-		? null
-		: runGit(repoRoot, ["show", `HEAD:${file}`], { fallback: null, trim: false });
+/**
+ * True only when git says the ref does not exist: `show-ref --exists` exits 2
+ * for a missing ref and 1 for one it can't read. Any other failure, a git older
+ * than 2.43 without `--exists` included, reads as false, so a failed probe never
+ * switches the plan checks off.
+ *
+ * @param {string} repoRoot
+ * @param {string} ref
+ */
+function lacksRef(repoRoot, ref) {
+	try {
+		runGit(repoRoot, ["show-ref", "--exists", ref]);
+
+		return false;
+	} catch (error) {
+		return /** @type {{ status?: number }} */ (error).status === 2;
+	}
 }
 
 /** @param {string} text */
