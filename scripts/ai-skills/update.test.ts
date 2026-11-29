@@ -2030,7 +2030,7 @@ const PRISM_HOOK_SETTINGS = {
 	hooks: {
 		PreToolUse: [
 			{
-				matcher: "Write|Edit|Bash",
+				matcher: "Write|Edit|NotebookEdit|Bash|PowerShell",
 				hooks: [
 					{
 						type: "command",
@@ -2040,7 +2040,7 @@ const PRISM_HOOK_SETTINGS = {
 				],
 			},
 			{
-				matcher: "Bash",
+				matcher: "Bash|PowerShell",
 				hooks: [
 					{
 						type: "command",
@@ -2880,7 +2880,7 @@ test("refreshHookRuntime: running twice leaves exactly one git-gates registratio
 		const settings = await readConsumerSettings(consumerRepoRoot);
 		assert.equal(gitGatesEntries(settings).length, 1);
 		const entry = gitGatesEntries(settings)[0] as { matcher: string };
-		assert.equal(entry.matcher, "Bash", "the git gates fire on the shell tool only");
+		assert.equal(entry.matcher, "Bash|PowerShell", "the git gates fire on the shell tools only");
 	});
 });
 

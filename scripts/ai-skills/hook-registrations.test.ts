@@ -12,6 +12,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { HOOK_COMMAND_PATH_RE } from "./doctor";
+import { HARNESSES } from "./hooks/harnesses.mjs";
 import { PRISM_CODEX_HOOK_COMMAND_PATTERN, PRISM_HOOK_COMMAND_PATTERN } from "./update";
 
 const prismRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -69,12 +70,12 @@ function claudeRows(command: (script: string, flags: string) => string): HookRow
 	return [
 		{
 			event: "PreToolUse",
-			matcher: "Write|Edit|Bash",
+			matcher: "Write|Edit|NotebookEdit|Bash|PowerShell",
 			command: command("hook.mjs", "--tool=claude --event=PreToolUse"),
 		},
 		{
 			event: "PreToolUse",
-			matcher: "Bash",
+			matcher: "Bash|PowerShell",
 			command: command("git-gates.mjs", "--tool=claude --event=PreToolUse"),
 		},
 		{
@@ -304,5 +305,22 @@ test("every registered command's script path matches the pattern doctor reads re
 		assert.ok(script, `no runtime file named in: ${row.command}`);
 		assert.equal(found.length, 1, `doctor reads no script path from: ${row.command}`);
 		assert.ok(found[0]?.endsWith(script), `doctor reads ${found[0]} from: ${row.command}`);
+	}
+});
+
+test("the hook.mjs PreToolUse matcher in both Claude files names every write and shell tool Claude's toolKinds lists", async () => {
+	const gated = Object.entries(HARNESSES.claude.toolKinds)
+		.filter(([, kind]) => kind === "write" || kind === "shell")
+		.map(([name]) => name);
+
+	for (const file of ["templates/install/.claude/settings.json", ".claude/settings.json"]) {
+		const row = (await readRows(file)).find(
+			(r) => r.event === "PreToolUse" && r.command.includes("/hook.mjs"),
+		);
+		const names = (row?.matcher ?? "").split("|");
+
+		for (const name of gated) {
+			assert.ok(names.includes(name), `${file} hook.mjs matcher lacks ${name}`);
+		}
 	}
 });
