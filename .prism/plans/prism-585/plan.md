@@ -33,7 +33,7 @@ Where the exact text was never recorded, rebuild its real shape (apostrophes and
 - proof fails on main: yes
 - depends on: T1
 
-Call the named predicate from both the top-level `catch` (only when `context.unreadable` is unset) and the `catch` in `namesApprove`, leaving `holdsTokenWord` alone; red: `echo "don't approve" >> mem.md` and the heredoc shapes T1's replay shows denying today allow (a shape that already allows on the base guard is a control, not red). Tests are appended only (AC-3), and the controls keep unreadable `approve.mjs`, `appr"o"ve.mjs`, `appr\ove.mjs`, `approve*`, a carriage-return command holding the word, `bash -c "node scripts/ai-skills/hooks/plan/approve.mjs x 'y"`, and `bash -c "node appr'ove.mjs x"` denied.
+Call the named predicate from both the top-level `catch` (only when `context.unreadable` is unset) and the `catch` in `namesApprove`, leaving `holdsTokenWord` alone; red: `echo "don't approve" >> mem.md` and the heredoc shapes T1's replay shows denying today allow (a shape that already allows on the base guard is a control, not red). Tests are appended only (AC-3), and the controls keep unreadable `approve.mjs`, `appr"o"ve.mjs`, `appr\ove.mjs`, `approve*`, a carriage-return command holding the word, `bash -c "node scripts/ai-skills/hooks/plan/approve.mjs x 'y"`, and `bash -c "node appr'ove.mjs x"` denied; `bash -c "node appr\"o\"ve.mjs 'y"` (allows on the base guard) is red and must deny, the one case that shows the nested catch's deny side.
 Header: word the accepted false deny from what the replay shows fires (a `gh` comment quoting the script name already passes; a `bash -c` wrapper naming the script stays denied by the execution arm), and list the known miss as every glob past the dot (`approve.*`, `approve.m*`, `approve.[m]js`, `approve.{m,x}js`); `grep -n 'approve\.m\*'` is the proof's check for that line.
 
 ### T3: Spell every remedy `cat` absolute
@@ -54,7 +54,7 @@ Drop `cwd` from `resolveDenyReason` too when nothing else reads it; if AC-6 stil
 - proof fails on main: yes
 - depends on: T3
 
-Tests: red: `grep "a|b"` and one case each for `;&<>()` inside single and double quotes prove read-only and leave the scratch file unmodified; control: `"$X"`, a backtick in double quotes, and an unquoted `| head` still gate.
+Tests: red: `grep "a|b"` and one case each for `;&<>()` inside single and double quotes prove read-only and leave the scratch file unmodified; control: `"$X"`, a backtick in double quotes, an unquoted `| head`, `echo "'" > f "'"`, and `echo '"' > f '"'` still gate, because the scan treats the other quote character as literal inside a quoted region.
 Only `checkShellProofSafe` changes (`checkShellReadSafe` keeps the raw class, unbalanced quotes go to the class test unchanged); update the JSDoc of `SHELL_READ_SAFE_CHARACTERS`, `checkShellProofSafe`, and the class-test sentence in `parseUnprovenShellPaths`.
 
 ### T5: Bring hook-runtime.md and its consumer copy in line with the code
@@ -88,6 +88,11 @@ round 2: blocking 1
   - T2 (non-blocking): the `[red]` `python3 - <<'EOF'` body line `# it's approve time` already allows on main (probed against the guard), so it is not red; only `echo "don't approve" >> mem.md` denies today, and T1's replay should supply the real PRISM-572 heredoc shapes
   - T1 (non-blocking): the PRISM-575 T10 proof `! grep -n "auto-approves or asks you" docs/workflow.md` allows as written, also inside `bash -c '...'`, so the arm that denied it is unknown and may be neither arm T2 narrows; T1/T2 name no branch for a replay that points elsewhere, so add one (T1 reports `needs-replan`)
   - T2/T3/T4 (non-blocking): `[red]` and `[control]` tags kept in test names after the fix describe the session, not the contract, against the Tests section of `code-standards.md` and the session-context leakage rule in `writing-voice.md`; keep the tags in the red run only
+
+round 3: resolved 1
+  - plan (resolved): `spec.md` requirements 2 and 3 and its Design now carry the nested-fallback ruling, so spec, T2, and the Decisions agree
+  - T2 (non-blocking): no listed control reaches the deny side of the nested `catch` in `namesApprove`; every control matches `SCRIPT_WORD` on the raw word first, so a `catch { return false }` passes them all; add `bash -c "node appr\"o\"ve.mjs 'y"` (allows on the base guard, must deny after) as the nested-arm control
+  - T4 (non-blocking): add controls with the other quote kind inside a quoted region, `echo "'" > f "'"` and `echo '"' > f '"'`, which must still gate, so the scan's quote state cannot drift from the shell's
 
 ## Decisions
 
