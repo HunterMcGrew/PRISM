@@ -104,9 +104,19 @@ const COMMENT_AFTER = new Set([
  * `((cat <<EOF … ) )`, is two subshells, and zsh runs its heredoc. Throws on
  * an unbalanced quote, backtick, or substitution.
  *
+ * `trace`, when given, collects what the scan learned about the prefixes of
+ * `command` that end in a newline, so a caller can judge every such prefix
+ * from one scan. `readable` ranges hold newlines the scan reached outside any
+ * quote or substitution, or inside a heredoc body, and a prefix ending there
+ * tokenizes. `unsure` ranges hold newlines where a lookahead read past the
+ * newline and found something, so a prefix ending there may scan differently.
+ * Every other newline sits inside a quote or substitution the prefix would
+ * leave open, so that prefix throws. A range is `[start, end)`.
+ *
  * @param {string} command
+ * @param {{ readable: [number, number][], unsure: [number, number][] }} [trace]
  */
-export function tokenize(command) {
+export function tokenize(command, trace) {
 	/** @type {string[]} */
 	const tokens = [];
 	const operators = new Set();
@@ -132,6 +142,7 @@ export function tokenize(command) {
 	};
 
 	const readBodies = () => {
+		const from = i;
 		for (const heredoc of heredocs) {
 			const body = readHeredocBody(command, i, heredoc);
 			tokens[/** @type {number} */ (heredoc.index)] = body.text;
@@ -139,6 +150,7 @@ export function tokenize(command) {
 			i = body.end;
 		}
 		heredocs.length = 0;
+		trace?.readable.push([from, i]);
 	};
 
 	while (i < command.length) {
@@ -189,7 +201,7 @@ export function tokenize(command) {
 					continue;
 				}
 				if (d === "$" && command[i + 1] === "(") {
-					const sub = consumeCommandSubstitution(command, i);
+					const sub = consumeCommandSubstitution(command, i, trace);
 					word += flattenCommand(sub.inner);
 					substitutions.push(sub.inner);
 					i = sub.end;
@@ -223,7 +235,7 @@ export function tokenize(command) {
 			continue;
 		}
 		if ("$<>".includes(c) && command[i + 1] === "(") {
-			const sub = consumeCommandSubstitution(command, i);
+			const sub = consumeCommandSubstitution(command, i, trace);
 			word += flattenCommand(sub.inner);
 			substitutions.push(sub.inner);
 			inWord = true;
@@ -234,7 +246,7 @@ export function tokenize(command) {
 			if (command[i + 1] !== "\n" && i + 1 < command.length) {
 				word += command[i + 1];
 				inWord = true;
-			}
+			} else if (command[i + 1] === "\n") trace?.readable.push([i + 1, i + 2]);
 			i += 2;
 			continue;
 		}
@@ -267,10 +279,11 @@ export function tokenize(command) {
 				OPERATORS.find((op) => command.startsWith(op, i))
 			);
 			pushOperator(operator);
+			if (operator === "\n") trace?.readable.push([i, i + 1]);
 			i += operator.length;
 			if (
 				operator === "(" &&
-				(arithmeticDepth > 0 || opensArithmetic(command, i - 1))
+				(arithmeticDepth > 0 || opensArithmetic(command, i - 1, trace))
 			)
 				arithmeticDepth += 1;
 			else if (operator === ")" && arithmeticDepth > 0) arithmeticDepth -= 1;
@@ -309,16 +322,26 @@ export function flattenCommand(inner) {
  * is then read as commands, and an unmatched quote in it throws. A `((`
  * that never closes reads as arithmetic, which keeps `<<` a shift.
  *
+ * A prefix that stops before the closing paren reads the `((` as
+ * arithmetic, so when the answer here is no, the newlines in between are
+ * recorded in `trace` as unsure.
+ *
  * @param {string} command
  * @param {number} start
+ * @param {{ unsure: [number, number][] }} [trace]
  */
-function opensArithmetic(command, start) {
+function opensArithmetic(command, start, trace) {
 	if (command[start + 1] !== "(") return false;
 
 	let depth = 0;
 	for (let i = start; i < command.length; i += 1) {
 		if (command[i] === "(") depth += 1;
-		else if (command[i] === ")" && --depth === 1) return command[i + 1] === ")";
+		else if (command[i] === ")" && --depth === 1) {
+			const opens = command[i + 1] === ")";
+			if (!opens) trace?.unsure.push([start, i]);
+
+			return opens;
+		}
 	}
 
 	return true;
@@ -511,15 +534,21 @@ function findSubstitutions(text) {
  * part in either count. Returns the inner command text and the index just
  * past the closing `)`.
  *
+ * A prefix that stops inside a skipped heredoc body never finds its
+ * terminator and counts the body's parens instead, so each skipped span is
+ * recorded in `trace` as unsure.
+ *
  * @param {string} command
  * @param {number} start
+ * @param {{ unsure: [number, number][] }} [trace]
  */
-function consumeCommandSubstitution(command, start) {
+function consumeCommandSubstitution(command, start, trace) {
 	let i = start + 2;
 	let depth = 1;
 	while (i < command.length) {
 		const heredocEnd = matchHeredocStart(command, i);
 		if (heredocEnd !== null) {
+			trace?.unsure.push([i, heredocEnd]);
 			i = heredocEnd;
 			continue;
 		}

@@ -12,6 +12,7 @@ import {
 	SHELLS,
 	walkSegments,
 } from "./hooks/lib/segments.mjs";
+import { tokenize } from "./hooks/lib/tokenize.mjs";
 import type { Segment } from "./hooks/lib/segments.mjs";
 
 type WalkResult = ReturnType<typeof walkSegments>;
@@ -517,6 +518,100 @@ test("the readable prefix keeps a quoted value that spans lines whole", () => {
 test("a nested shell string walks the lines before its unreadable one", () => {
 	const result = walk(`bash -c "cat a\necho it's"`);
 	assert.equal(find(result, "cat")!.via, "shell-string");
+});
+
+/**
+ * The text a walk reports unreadable for `command`, read straight off the
+ * definition: everything after the longest prefix ending in a newline that
+ * tokenizes, trying every newline from the last one back.
+ */
+function unreadableByDefinition(command: string): string {
+	for (
+		let end = command.lastIndexOf("\n");
+		end > 0;
+		end = command.lastIndexOf("\n", end - 1)
+	) {
+		try {
+			tokenize(command.slice(0, end + 1));
+			return command.slice(end + 1);
+		} catch {
+			// Not readable through this newline, so try an earlier one.
+		}
+	}
+
+	return command;
+}
+
+test("the unreadable text starts after the longest readable run of lines", () => {
+	const cases: [string, string[]][] = [
+		["echo a\necho b\necho 'open\necho c", ["echo 'open\necho c"]],
+		["echo 'open\necho a\necho b", ["echo 'open\necho a\necho b"]],
+		['echo "a\nb"\necho c\necho `x\necho d', ["echo `x\necho d"]],
+		["cat <<'EOF'\nit's here\nEOF\necho ok\necho 'open", ["echo 'open"]],
+		["cat <<EOF\nline one\necho 'open\nline two", []],
+		[
+			"git commit -m \"$(cat <<'EOF'\nSubject\n\n1) first point\nEOF\n)\" && echo ok\necho \"open",
+			['echo "open'],
+		],
+		["echo $(cat <<'EOF'\nbody ( text\nEOF\n)\necho 'open", ["echo 'open"]],
+		[
+			"echo pre\ngit commit -m \"$(cat <<'EOF'\n1) first\nEOF\n)",
+			["git commit -m \"$(cat <<'EOF'\n1) first\nEOF\n)"],
+		],
+		["echo \"$(cat <<'EOF'\n1) a \"\nEOF\n)", ["EOF\n)"]],
+		["((cat <<EOF\nx'\nEOF\n) \"", ["x'\nEOF\n) \""]],
+		["(( x = 1\n))\necho a\n((cat <<EOF\nhi\nEOF\n) )\necho 'open", ["echo 'open"]],
+		["echo a \\\n  b\necho 'open", ["echo 'open"]],
+		["# a comment with ' in it\necho a\necho $'open\\n", ["echo $'open\\n"]],
+	];
+	for (const [command, unreadable] of cases)
+		assert.deepEqual(walk(command).unreadable, unreadable, JSON.stringify(command));
+});
+
+test("the unreadable text matches the definition on generated commands", () => {
+	const pieces = [
+		"'", '"', "`", "$(", "<(", ")", "(", "((", "))", "<<EOF", "<<'EOF'",
+		"<<-EOF", "EOF", "\tEOF", "\n", "\n", "\n", "\\", "#", ";", " ", "echo",
+		"a", "$'", "|", "&&", "1)", "\\\n", "$\"", "it's",
+	];
+	// A fixed-seed generator, so a failure reproduces.
+	let seed = 0x5eed;
+	const next = () => {
+		seed = (seed * 1103515245 + 12345) % 2 ** 31;
+
+		return seed / 2 ** 31;
+	};
+	let unreadableCount = 0;
+	for (let run = 0; run < 5000; run += 1) {
+		const length = 2 + Math.floor(next() * 40);
+		let command = "";
+		for (let i = 0; i < length; i += 1)
+			command += pieces[Math.floor(next() * pieces.length)];
+		try {
+			tokenize(command);
+			continue;
+		} catch {
+			unreadableCount += 1;
+		}
+		assert.equal(
+			walk(command).unreadable[0],
+			unreadableByDefinition(command),
+			JSON.stringify(command)
+		);
+	}
+	assert.ok(unreadableCount > 1000, `only ${unreadableCount} unreadable commands`);
+});
+
+test("a long unreadable command is walked in time linear in its length", () => {
+	const command =
+		'echo ok\ngh pr comment 1 --body "a lone ` backtick\n' +
+		"line of text\n".repeat(40_000) +
+		'end"';
+	const started = performance.now();
+	const result = walk(command);
+	const elapsed = performance.now() - started;
+	assert.ok(result.unreadable[0]!.startsWith("gh pr comment 1 --body"));
+	assert.ok(elapsed < 2000, `took ${Math.round(elapsed)} ms`);
 });
 
 // --- coproc ---
