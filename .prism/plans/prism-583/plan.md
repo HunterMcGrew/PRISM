@@ -16,6 +16,7 @@ Group 4: T7, T8
 Group 5: T9, T10, T11
 Group 6: T12
 Then T13, which depends on every other task.
+Re-plan, with T1-T12 done: Group 1: T14, then T13.
 
 ### T1: Map prism-review, prism-spec, and prism-intent to opus and pin the map
 
@@ -136,12 +137,23 @@ One bullet beside the existing "`prism-implement` runs on the session's model." 
 
 ### T13: Regenerate every mirror and run the full check
 
-- files: .claude/agents/prism-review.md, .claude/agents/prism-spec.md, .claude/agents/prism-intent.md, .claude/agents/prism-challenge.md, .claude/agents/prism-implement.md, .codex/agents/prism-challenge.toml, .codex/agents/prism-implement.toml, .claude/skills/prism-challenge/SKILL.md, .claude/skills/prism-plan/SKILL.md, .claude/skills/prism-implement/SKILL.md, .claude/skills/prism-handoff/SKILL.md, .cursor/skills/prism-challenge/SKILL.md, .cursor/skills/prism-plan/SKILL.md, .cursor/skills/prism-implement/SKILL.md, .cursor/skills/prism-handoff/SKILL.md, .claude/rules/workflow.md, .codex/rules/workflow.md, .cursor/rules/workflow.mdc, templates/install/.prism/rules/workflow.md, AGENTS.md, .claude/architect/_toolkit/spec-editing.md, .codex/architect/_toolkit/spec-editing.md, .cursor/architect/_toolkit/spec-editing.md, templates/install/.prism/architect/_toolkit/spec-editing.md, .claude/architect/_toolkit/ticket-workflows.md, .codex/architect/_toolkit/ticket-workflows.md, .cursor/architect/_toolkit/ticket-workflows.md, templates/install/.prism/architect/_toolkit/ticket-workflows.md, .claude/architect/_toolkit/plan-authoring.md, .codex/architect/_toolkit/plan-authoring.md, .cursor/architect/_toolkit/plan-authoring.md, templates/install/.prism/architect/_toolkit/plan-authoring.md
+- files: .claude/agents/prism-review.md, .claude/agents/prism-spec.md, .claude/agents/prism-intent.md, .claude/agents/prism-challenge.md, .claude/agents/prism-implement.md, .codex/agents/prism-challenge.toml, .codex/agents/prism-implement.toml, .claude/skills/prism-challenge/SKILL.md, .claude/skills/prism-plan/SKILL.md, .claude/skills/prism-implement/SKILL.md, .claude/skills/prism-handoff/SKILL.md, .cursor/skills/prism-challenge/SKILL.md, .cursor/skills/prism-plan/SKILL.md, .cursor/skills/prism-implement/SKILL.md, .cursor/skills/prism-handoff/SKILL.md, .claude/rules/workflow.md, .codex/rules/workflow.md, .cursor/rules/workflow.mdc, templates/install/.prism/rules/workflow.md, AGENTS.md, .claude/architect/_toolkit/spec-editing.md, .codex/architect/_toolkit/spec-editing.md, .cursor/architect/_toolkit/spec-editing.md, templates/install/.prism/architect/_toolkit/spec-editing.md, .claude/architect/_toolkit/ticket-workflows.md, .codex/architect/_toolkit/ticket-workflows.md, .cursor/architect/_toolkit/ticket-workflows.md, .claude/architect/_toolkit/plan-authoring.md, .codex/architect/_toolkit/plan-authoring.md, .cursor/architect/_toolkit/plan-authoring.md
 - proof: pnpm prism:check && pnpm run prism:test && test "$(for r in review spec intent architect implement challenge docs verify; do grep -m1 '^model:' .claude/agents/prism-$r.md; done | tr '\n' ' ')" = "model: opus model: opus model: opus model: opus model: inherit model: sonnet model: sonnet model: sonnet "
-- depends on: T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12
+- depends on: T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T14
+- amended: templates/install/.prism/architect/_toolkit/ticket-workflows.md: dropped from files, because `.ai-skills/definitions/seed-curation.json` marks the twin curated and the build never rewrites it; T14 hand-edits it
+- amended: templates/install/.prism/architect/_toolkit/plan-authoring.md: dropped from files for the same reason; T14 hand-edits it
 
 Run `pnpm prism:build` once every source task has landed, then commit only the regenerated paths; `commit.mjs` refuses an unchanged path, so leave out any listed mirror the build didn't change and name it in the report.
 Diff every `.claude/agents/*.md` frontmatter against the base: only review, spec, and intent change model, which is AC-1's other half.
+
+### T14: Hand-edit the two curated install twins to T7's bug-home text
+
+- files: templates/install/.prism/architect/_toolkit/ticket-workflows.md, templates/install/.prism/architect/_toolkit/plan-authoring.md
+- proof: test -z "$(grep -n 'Debugged Issues' templates/install/.prism/architect/_toolkit/ticket-workflows.md | grep -v 'flat plan')" && grep -n "## Decisions" templates/install/.prism/architect/_toolkit/ticket-workflows.md && grep -n "bug root causes confirmed mid-ticket" templates/install/.prism/architect/_toolkit/plan-authoring.md | grep -q "the session"
+- proof fails on main: yes
+- depends on: T7
+
+Copy T7's wording from `.prism/architect/_toolkit/ticket-workflows.md` (Bug step 2, Lifecycle step 4) and `.prism/architect/_toolkit/plan-authoring.md` (the whole `## Decisions` row, its "Written by" cell included) into the twins' matching lines only (twin lines 55, 148, and 37); every other difference in a curated twin is deliberate, so leave it.
 
 ## Challenge
 
@@ -163,6 +175,17 @@ round 2: resolved 3
   - T7 (non-blocking): the `## Decisions` row's "Written by" cell omits the session that records a mid-ticket bug root cause.
   - plan (non-blocking): the write gate again blocked `bundles.mjs` and the rule-budget test; a hand count of the `load: always` rules gave about 4,720 to 4,774 words, so the 4,702 figure and the 5,000 cap hold, but bundles stays unrun.
 
+round 3: clean
+  - plan (non-blocking): spec.md's Design § Mirrors still says the `templates/install` ticket-workflows twin "is a generated mirror too and gets no hand edit", but `seed-curation.json` lists it and the plan-authoring twin as `curated`, so T14's hand edit is right and the spec sentence is stale; a one-line `## Decisions` entry would keep a reviewer from reading T14 as a deviation.
+  - T14 (non-blocking): the proof greps the twin's `## Decisions` and "bug root causes confirmed mid-ticket" strings but not the plan-authoring "Written by" cell, where T7 added the session, so the copy of that cell is human-checked.
+  - plan (non-blocking): the write gate stopped `bundles.mjs` a third time; I checked the parse by hand instead (`amended` values read `<path>: <why>`, T14 and T13 claim disjoint files, T14 depends on T7, T13 on T14, no cycle), so bundles stays unrun.
+
+round 4: clean
+  - plan (non-blocking): commits 684723a8 and 23e14c10 reworded `spec.md` and `intent.md` after approval (section-sign citations to plain section names, no change of meaning), and the workflow rule re-approves an approved file's edits unless they only record the person's own ruling, so the person should see that the intent edit changed no criterion.
+  - plan (non-blocking): the frontmatter still reads `approved_by: auto` from before T14 and the T13 `amended` lines, so `auto-approve.mjs --check` has to run on the final plan, as the Re-plan step says.
+  - T14 (non-blocking): the proof still doesn't grep the `## Decisions` row's "Written by" cell, where T7 added the session, so a twin copy that skips it passes; adding `grep -n "the session" templates/install/.prism/architect/_toolkit/plan-authoring.md` closes it.
+  - plan (non-blocking): the read gate on routed paths stopped `bundles.mjs` a fourth time, so bundles stays unrun; I checked the file lists by hand, and every path `git status` shows modified is in T13's `files` and inside an Affected systems glob, with the two curated twins left to T14.
+
 ## Decisions
 
 - **OPEN — proposed AC adjustment: `prism-intent` runs on Opus too.** Hunter's model-tier call on 2026-11-28, the same one that put spec on Opus, sets intent at Opus minimum, and the generated `.claude/agents/prism-intent.md` reads `sonnet`. It follows from the approved outcome but changes two acceptance criteria, and agents propose while people decide on criteria, so T1, T12, and T13 build it and the PR body lists it for Hunter's veto. **Default path (used until resolved):** build the Proposed criteria below, and the review grades AC-1 and AC-2 against them as a decision item. Leaving intent on `sonnet` lost because the ticket exists to fix model defaults before the 1.0.0 publish. prism-architect verdict: proceed with changes; intent-level, local, not blocking (one map line, one generated file, one changelog clause, no later part).
@@ -172,6 +195,7 @@ round 2: resolved 3
 - **OPEN — follow-up, not this ticket: the post-compact note drops mid-ticket bug root causes.** `.prism/architect/_toolkit/hook-runtime.md` (Compaction arms) and `scripts/ai-skills/hooks/compact-handoff.mjs` tell a folder plan to record only scope changes and open questions after a compaction. They sit outside the intent's four named places. **Default path (used until resolved):** a follow-up PR off `main` after this merges, per `.prism/rules/followup-scope.md`, listed in this PR body.
 - **T4's proof doesn't check the AC-5 flat-plan rewrite.** The AC-change clause shares one physical line with existing "plan folder" text, so no grep separates main from the branch; AC-5 is human-graded by the review instead.
 - **An architect-question `blocked` re-dispatch gets no cap of its own in T6.** Each one carries a new verdict, so it can't repeat on the same question, and adding a cap or a Limits clause spends always-on words the intent asked to keep for the route itself. Counting it toward the 2 environment re-dispatches lost because AC-6 says it doesn't count.
+- **The install twins of `ticket-workflows.md` and `plan-authoring.md` take a hand edit (T14).** `.ai-skills/definitions/seed-curation.json` marks both `curated`, so `pnpm prism:build` never rewrites them, and the spec's Mirrors paragraph calling the `ticket-workflows.md` twin "a generated mirror" is wrong on that point. Leaving the twins stale lost, because consumers install them and AC-12 would hold only in PRISM's own tree.
 - **The 1.0.0 changelog names the three roles moving to Opus.** 1.0.0 is unpublished and consumers read its entry to learn what changed, so one line follows from the outcome. A separate release note lost because the entry is where the existing model line already sits.
 - **OPEN — TBD, needs Hunter input.** A small ticket has no `## Debugged Issues` and its builder never edits `plan.md`, so the intent's folder-plan bug home doesn't say who writes a mid-ticket root cause there. **Default path (used until resolved):** `prism-implement` names it in its closing summary and the session records it as a `## Decisions` entry, the same route a standard build's report paragraph takes.
 
