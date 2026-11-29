@@ -26,7 +26,7 @@ Set the `## [1.0.0]` heading date to the build date in Central time, and name th
 ### T2: Collapse docs/workflow.md to one review stage before the draft PR
 
 - files: docs/workflow.md
-- proof: git grep -n -E "prism-pr-review|PR review stage|\bEric\b" -- docs/workflow.md prints nothing; grep -n "prism-review" docs/workflow.md prints a line in the stages list; grep -n "retro-trigger" docs/workflow.md and grep -n -i "Approach" docs/workflow.md each print a line
+- proof: git grep -n -E "prism-pr-review|PR review stage|\bEric\b" -- docs/workflow.md prints nothing; grep -n "prism-review" docs/workflow.md prints a line in the stages list; grep -n "retro-trigger" docs/workflow.md and grep -n -i "security" docs/workflow.md each print a line (the security grep prints nothing on main)
 - depends on: none
 
 The stage numbers after the merged review stage shift down; renumber every in-page reference to them.
@@ -57,7 +57,7 @@ The persona-name list near line 128 keeps Eric only as a name that routes to `pr
 ### T6: Bring docs/what-prism-writes.md up to the shipped review, verify, and plan scripts
 
 - files: docs/what-prism-writes.md
-- proof: grep -c -E "review/record.mjs|review/post.mjs|review/ignore.mjs|review/lines.mjs|review/merge-bar.mjs|verify/record.mjs|plan/size.mjs|plan/retro-trigger.mjs" docs/what-prism-writes.md prints at least 8; git grep -n -E "reconcile-gate|has-minors|label" -- docs/what-prism-writes.md prints no line about reconcile.mjs; grep -n "review-misses.jsonl" docs/what-prism-writes.md prints a row naming the session, not the PR review; git grep -n -i -E "reconcile gate|SubagentStop" -- docs/what-prism-writes.md prints nothing
+- proof: grep -c -E "review/record.mjs|review/post.mjs|review/ignore.mjs|review/lines.mjs|review/merge-bar.mjs|verify/record.mjs|plan/size.mjs|plan/retro-trigger.mjs" docs/what-prism-writes.md prints at least 8; git grep -n -E "reconcile-gate|has-minors" -- docs/what-prism-writes.md prints nothing; grep -n "review-misses.jsonl" docs/what-prism-writes.md prints a row naming the session, not the PR review; git grep -n -i -E "reconcile gate|SubagentStop" -- docs/what-prism-writes.md prints nothing
 - depends on: none
 
 Line 96's `.claude/settings.json` row drops the reconcile gate's `SubagentStop` registration and the reconcile gate from the switch sentence (check `templates/install/.claude/settings.json`).
@@ -69,11 +69,12 @@ Line 96's `.claude/settings.json` row drops the reconcile gate's `SubagentStop` 
 - depends on: none
 
 `writing-voice.md` is `load: paths`, and per `.prism/architect/guides/writing-a-rule.md` a path-tier rule reaches Codex only through a skill that cites it; say exactly that, and reread the "Why this file exists" paragraphs, which rest on the old preload premise.
+Name the paths `writing-voice.md` loads on as its frontmatter lists them, not as "the spec and doc trees".
 
 ### T8: Route a small intent in closing-messages.md and cover small tickets in prism-implement's architect-doc bullet
 
 - files: .prism/architect/_toolkit/closing-messages.md, templates/install/.prism/architect/_toolkit/closing-messages.md, .claude/architect/_toolkit/closing-messages.md, .codex/architect/_toolkit/closing-messages.md, .cursor/architect/_toolkit/closing-messages.md, .ai-skills/skills/prism-implement/shared.md, .claude/skills/prism-implement/SKILL.md, .claude/agents/prism-implement.md, .codex/agents/prism-implement.toml, .cursor/skills/prism-implement/SKILL.md
-- proof: grep -n "size: small" .prism/architect/_toolkit/closing-messages.md templates/install/.prism/architect/_toolkit/closing-messages.md prints a line for each; grep -n -i "small ticket" .ai-skills/skills/prism-implement/shared.md prints a line; npx tsx --test scripts/ai-skills/skill-loaded-lines.test.ts passes; pnpm prism:build exits 0
+- proof: grep -n "size: small" .prism/architect/_toolkit/closing-messages.md templates/install/.prism/architect/_toolkit/closing-messages.md prints a line for each; grep -n "Load the architect docs" .ai-skills/skills/prism-implement/shared.md prints a line that also names a small ticket; npx tsx --test scripts/ai-skills/skill-loaded-lines.test.ts passes; pnpm prism:build exits 0
 - depends on: none
 
 ### T9: Name the no-trigger Retro value in both plan templates
@@ -138,6 +139,12 @@ round 1: blocking 2
 
 round 2: blocking 1
   - T6 (blocking): `docs/what-prism-writes.md` line 96 names the reconcile gate's `SubagentStop` registration and says the brief, commit, and reconcile gates read both switches; spec requirement 17 and T6's proof name neither, and T11's sweep (`git grep ... -- docs README.md`) fails on it while T11 may not edit that file
+
+round 3: resolved 1
+  - T2 (non-blocking): the `grep -n -i "Approach"` proof already prints `docs/workflow.md` line 60 on main ("approach question"), so it cannot fail; name a stage 1 string such as the regression and security surfaces too
+  - T8 (non-blocking): the `grep -n -i "small ticket"` proof already prints `shared.md` line 28 on main, so it cannot fail; point it at the architect-doc bullet on line 33
+  - T6 (non-blocking): `docs/what-prism-writes.md` line 50 names `reconcile-gate.mjs` in the brief-gate row, and the `reconcile-gate|has-minors|label` proof reads "no line about reconcile.mjs"; add `git grep -c "reconcile-gate" -- docs/what-prism-writes.md` printing nothing, or T11's sweep fails on a file it cannot edit
+  - T7 (non-blocking): `writing-voice.md` loads on `*.md`, `**/*.md`, `.ai-skills/skills/**`, `.prism/templates/**`, and `docs/**`, wider than the spec's "spec and doc trees"; state the paths as the rule lists them
 
 ## Decisions
 
