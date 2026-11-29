@@ -248,6 +248,11 @@ test("every script that writes or reads a small plan runs on the copied template
 		assert.equal(trigger.status, 1, trigger.stderr);
 		assert.equal(trigger.stdout, "");
 
+		const unretroed = run("review/merge-bar.mjs", planPath, "--head", head);
+		assert.equal(unretroed.status, 1, unretroed.stdout + unretroed.stderr);
+		assert.match(unretroed.stdout, /Retro:/);
+
+		await fs.writeFile(planPath, recorded.replace(/^Retro:$/m, "Retro: none — no trigger"));
 		const bar = run("review/merge-bar.mjs", planPath, "--head", head);
 		assert.equal(bar.status, 0, bar.stdout + bar.stderr);
 

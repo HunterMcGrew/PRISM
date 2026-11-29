@@ -103,12 +103,13 @@ The session runs `reconcile.mjs <pr> --json` after each push and logs each unlog
 
 ## review/merge-bar.mjs
 
-`merge-bar.mjs <plan.md> [--head <ref>]` checks that a plan's last review record line still holds at the head about to merge. `--head` defaults to `HEAD`. The PR's head sha is the right value to pass, because the local checkout may be behind the PR.
+`merge-bar.mjs <plan.md> [--head <ref>]` checks that a plan's last review record line still holds at the head about to merge, and that the retro's close step filled the plan's `Retro:` line. `--head` defaults to `HEAD`. The PR's head sha is the right value to pass, because the local checkout may be behind the PR.
 
 **The tests, in order.** It reads the last record line through `lines.mjs` and prints every failing reason, one per line:
 
 - **A record line exists.** With none, that is the only reason printed.
 - **The verdict is a bare `clean`.** `clean, 1 decision` fails, matching the rule in `REVIEW.md` that only a bare `clean` meets the merge bar.
+- **The `Retro:` line is filled.** It reads `## PR Readiness` through `sectionBody`, so HTML comments are removed and the template's placeholder comment never reads as content. The text after the colon of the last `Retro:` line, trimmed, must not be empty, and an absent line or section fails the same way. This reason is added beside the verdict's and before the sha tests, so a stop on the sha still reports it. Only non-empty is checked, not the single-token file check in the retro-line check (§ The retro-line check), because the runtime ships no TypeScript and cannot import `plan-retro-line.ts`, and the merge only needs to know the close step ran.
 - **The sha resolves to a commit that is the head or an ancestor of it.** A sha that names no commit, or one the head can't reach, such as after a rebase dropped it, is printed and the check stops there.
 - **Every commit after the sha is exempt.** It walks every commit in `<sha>..<head>`, commits a merge brought in included, and names each one that is not exempt.
 
@@ -116,7 +117,9 @@ The session runs `reconcile.mjs <pr> --json` after each push and logs each unlog
 
 **A merge commit after the sha always fails**, whatever its subject or files. A clean refresh from `main` and a conflict resolution that changed code look the same to this check, so a merge after the review costs another review round. Each failing reason names the commit by its first 8 characters and subject and says to run another round.
 
-**The part marker changes nothing.** A ` (part <k> of <m>)` line is checked like any other, because each part of a stack merges as its own PR.
+**The part marker skips only the `Retro:` test.** A ` (part <k> of <m>)` line with `k` below `m` skips it, because the retro runs only on a stack's last part, so checking an earlier part would block every stack merge. Every other test runs on a part line like any other, because each part of a stack merges as its own PR. The skip keys on the review line, so a non-last part reviewed without its marker is held for a `Retro:` line it never gets.
+
+**The retro fills its line with no new review round.** A `retro:` commit after the reviewed sha is exempt, so the session can run the retro after the final review and merge on the same review line.
 
 **Why a script and not a lint.** The lint runs in CI and sees no PR head, because the plan is committed on the branch and the head moves with every push. The answer is needed at merge time, with the head in hand. The check came from a review that recorded `clean` at one sha while three commits that changed source landed after it, and the merge rule then only asked that the last line read `clean`.
 
@@ -187,7 +190,7 @@ It exits 0 when clean, 1 with one line per problem, and 2 on a usage error or an
 - **A single token**, with no whitespace, is read as a path from the repo root once backticks are stripped, and fails unless it names a regular file.
 - **A value holding whitespace** passes and is not read as a path, so `none — no trigger` and the prose lines on older plans pass.
 
-**What it can't see.** It cannot tell whether `none — no trigger` is true, and a retro that never ran leaves no `> Closed:` line for it to key on. The resume table is what sends a session to the retro, and it does so only while the PR is open. `merge-bar.mjs` reads no `Retro:` line, so a session allowed to merge can merge a PR whose close step never ran, and the retro then has to ship as a follow-up PR.
+**What it can't see.** It cannot tell whether `none — no trigger` is true, and a retro that never ran leaves no `> Closed:` line for it to key on. The resume table is what sends a session to the retro, and it does so only while the PR is open. `merge-bar.mjs` covers the merge side: it fails while the `Retro:` line is empty, so a session allowed to merge runs the close step first (§ review/merge-bar.mjs). A person merging by hand runs no merge bar, so their PR can still merge before its close step.
 
 **Why only folder plans.** It reads `.prism/plans/<name>/plan.md` and skips epic folders, flat plans, and `.prism/archived/`. The retro of an epic or a flat plan stays declinable or lives in a different file, so an empty line there is not a defect.
 
