@@ -34,7 +34,7 @@ Each plan section has designated readers and writers. This prevents conflicts an
 | `## Goal`                                     | The plan stage, Nora                                                   | All                                         |
 | `## User Stories`                             | No current writer (legacy flat plans only)                             | The plan stage, Clove, Eli                  |
 | `### Story Map` (under `## User Stories`, epic plans) | No current writer (legacy flat plans only)                     | The plan stage, Nora                        |
-| `## Decisions` (on a folder plan, scope changes and open questions only; a routine implementation choice is a commit) | The plan stage, `prism-retro` (verdicts on a folder plan)              | All                                         |
+| `## Decisions` (on a folder plan, scope changes, open questions, and bug root causes confirmed mid-ticket only; a routine implementation choice is a commit) | The plan stage, the session (a mid-ticket bug root cause, from the builder's report), `prism-retro` (verdicts on a folder plan) | All                                         |
 | `## Implementation Tasks`                     | The plan stage                                                         | Clove                                       |
 | `## Acceptance Criteria`                      | The intent stage (generates), the plan stage (generates, for an epic child), Briar (validates/updates), Nora (bug AC) | Clove, Briar                                |
 | `## Acceptance Criteria` → the ticket tracker | The intent stage (on a yes), Clove (on change), Briar (on change), Nora (on demand), never on a DX ticket | —                                           |
