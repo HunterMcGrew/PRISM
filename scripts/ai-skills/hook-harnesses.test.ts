@@ -193,7 +193,7 @@ test("a MultiEdit call's edit text is every edit's new_string", () => {
 					{ old_string: "c" },
 				],
 			},
-		}),
+		}, "/repo/a.md"),
 		"## One\n## Two"
 	);
 });

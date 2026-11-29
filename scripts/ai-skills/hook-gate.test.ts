@@ -3832,6 +3832,60 @@ test("runPreToolUseArm: a PowerShell command the walk cannot read still resolves
 	});
 });
 
+test("runPreToolUseArm: a PowerShell directory change spelled with a colon value, an extra switch, or a parameter alias or prefix still moves the write", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+
+		for (const move of [
+			"Set-Location -Path:src",
+			"Set-Location -LiteralPath:src",
+			"Set-Location -Path:'src'",
+			"Set-Location src -PassThru",
+			"Set-Location -PassThru src",
+			"Set-Location -LP src",
+			"Set-Location -PSPath src",
+			"Set-Location -Pat src",
+			"Push-Location -StackName saved src",
+		]) {
+			assert.ok(
+				denyReason(
+					await runPreToolUseArm(
+						"claude",
+						HARNESSES.claude,
+						shellCallPayload(repoRoot, "PowerShell", `${move}; Set-Content index.ts x`)
+					)
+				)?.includes("`src/index.ts`"),
+				`${move} moves the write to src/index.ts`
+			);
+		}
+	});
+});
+
+test("runPreToolUseArm: a PowerShell command the walk cannot read resolves its paths under a colon-valued, switched, or aliased directory change", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+
+		for (const move of [
+			"Set-Location -Path:src",
+			"Set-Location -LiteralPath:src",
+			"Set-Location -PassThru src",
+			"sl -LP src",
+			"Push-Location -StackName saved src",
+		]) {
+			assert.ok(
+				denyReason(
+					await runPreToolUseArm(
+						"claude",
+						HARNESSES.claude,
+						shellCallPayload(repoRoot, "PowerShell", `${move}; Set-Content index.ts "x`)
+					)
+				),
+				`${move} places the unreadable command's paths under src, so a routed candidate denies`
+			);
+		}
+	});
+});
+
 test("runPreToolUseArm: a Bash write after an uppercase CD stays resolved against cwd, because bash has no CD command", async () => {
 	await withTempRepo(async (repoRoot) => {
 		await seedGateRepo(repoRoot);
