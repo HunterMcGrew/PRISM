@@ -54,13 +54,15 @@
 // The execution arm fails closed. It tokenizes the command, splits it into
 // segments at control operators, and judges each segment by its command word,
 // the first word left after leading `VAR=val` assignments, shell reserved
-// words, and redirections with their targets. A word names approve.mjs when it,
-// or any brace expansion of it, contains `approve.mjs` with no letter, digit,
-// `_`, or `-` before it, or contains both `approve` and a glob character
-// (`*?[{`), ignoring case. A word holding shell syntax is also tokenized again
-// and its own words checked, so `$'appr\x6fve.mjs'` and `bash -c` strings
-// count. A segment that names approve.mjs is denied unless its command word is
-// on `READ_ONLY_COMMANDS`, so `git add plan/approve.mjs`, `grep
+// words, and redirections with their targets. A word names approve.mjs by the
+// same-piece rule: it, or any brace expansion of it, contains `approve.mjs`
+// with no letter, digit, `_`, or `-` before it, or one whitespace-free piece
+// of it holds both `approve` and a glob character (`*?[{`), ignoring case. A
+// heredoc body is one word, so a `[` on one line and the word on another
+// don't count. A word holding shell syntax is also tokenized again and its
+// own words checked, so `$'appr\x6fve.mjs'` and `bash -c` strings count. A
+// segment that names approve.mjs is denied unless its command word is on
+// `READ_ONLY_COMMANDS`, so `git add plan/approve.mjs`, `grep
 // approve.mjs`, and commit or PR heredocs that mention the command go through.
 // So does `node <this runtime's plan/commit.mjs> …`, which only commits the
 // paths it names, judged by realpath like a read-only command but denied on
@@ -96,7 +98,9 @@
 // none of its words counts as read-only. A command holding a carriage return
 // is denied when it contains `approve`, because bash reads `\r` as part of a
 // word and a mismatch there hides the next command. A command the tokenizer
-// can't read is denied when it contains `approve`, and allowed otherwise.
+// can't read, or a word inside one it can that fails to tokenize again, is
+// denied when it names approve.mjs by the same-piece rule once every `"`,
+// `'`, and `\` is removed, so `appr"o"ve.mjs` and `appr\ove.mjs` still count.
 // Codex's `apply_patch` reached through its shell runs nothing, so its patch
 // text goes to the frontmatter arm instead, and only the patch body is exempt
 // from the name check. In Claude Code `apply_patch` is an ordinary command
@@ -106,10 +110,16 @@
 // as `npx prettier --check plan/approve.mjs`; a read-only command that names it
 // and writes a file, such as `git log -- plan/approve.mjs > log.txt`; `find`
 // and `xargs`, which can run commands; `tee`, which writes files; `graphify
-// explain approve.mjs`; and `docker exec … bash -lc '…'` with the name inside
-// the string. The token arm adds the same shapes for the token file and prompt
-// event names, and an `apply_patch` to a hook registration that names a prompt
-// event.
+// explain approve.mjs`; `docker exec … bash -lc '…'` with the name inside
+// the string; a shell assignment whose value names the script, such as a
+// comment body set as `B2='… node <rel> …'` before `gh api … -f body="$B2"`
+// (post it with `gh api … -F body=@file` instead); a command the tokenizer
+// can't read that names approve.mjs in a comment, such as a `gh` or
+// `post.mjs` body with an unbalanced quote; and a mention whose one piece
+// holds both a glob character and the word, such as a heredoc line
+// `print('**approve** the plan')`. The token arm adds the same shapes for the
+// token file and prompt event names, and an `apply_patch` to a hook
+// registration that names a prompt event.
 // Under a token, approve.mjs run any other way than the one bare command, such
 // as behind `cd … &&`, is still denied.
 //
@@ -128,15 +138,18 @@
 // The tokenizer comes from `lib/tokenize.mjs`. The harness table and the
 // Cursor-payload decline are local to this file, because no PRISM install
 // delivers a Cursor hook. The tokenizer throws on syntax it can't read, and
-// this hook decides what that means: it denies when the command holds
-// `approve`. A PowerShell command is tokenized with the same POSIX rules after
-// its backslashes become slashes.
+// this hook decides what that means: it denies when the text names the script
+// by the same-piece rule after quote and backslash stripping. A PowerShell
+// command is tokenized with the same POSIX rules after its backslashes become
+// slashes.
 //
 // Fail open, always: every error writes one stderr line and exits 0, and a
 // deny travels in the harness's envelope rather than an exit code.
 //
 // Known misses: a script name built at run time, from a variable, `$( … )`
-// output, `base64 -d`, or an interpreter's own string operations; a glob that
+// output, `base64 -d`, or an interpreter's own string operations, including
+// interpreter code that builds the path across whitespace and a `$X` or `$A`
+// spliced into the name in a command the tokenizer can't read; a glob that
 // leaves out `approve` (`plan/a*`, `appr?ve.mjs`); a file that names the script
 // written through a heredoc and run later (`cat > w.mjs <<'EOF'`), left open
 // because PR bodies are written the same way; a link or copy of the script made
@@ -313,10 +326,12 @@ const TOKEN_WORD = new RegExp(
 	"i"
 );
 const TOKEN_FILE_WORD = new RegExp(TOKEN_FILE.replace(/[.]/g, "\\."), "i");
-// What an unreadable command has to hold to count as naming the script, or
-// the token. The token form never matches the bare word `submit`, which
-// commit messages use.
+// What a command holding a carriage return has to hold to count as naming the
+// script, and what an unreadable command has to hold to count as naming the
+// token. The token form never matches the bare word `submit`, which commit
+// messages use.
 const APPROVE_UNREADABLE = /approve/i;
+const SHELL_QUOTING = /["'\\]/g;
 const TOKEN_UNREADABLE = /promptsubmit|submitprompt|chat-approval/i;
 // One bare command, with no shell syntax for an assignment, a second command,
 // or an expansion to hide in. A word may open with a drive letter, so an
@@ -843,7 +858,8 @@ function isChatApproveCommand(command, cwd) {
 /**
  * Reads a command string, or a Codex argv array, and returns whether it may
  * run approve.mjs plus the text of every `apply_patch` it runs. A string the
- * tokenizer can't read counts as running approve.mjs when it holds `approve`.
+ * tokenizer can't read counts as running approve.mjs when it spells the script
+ * by `spellsScript` once its quotes and backslashes are removed.
  * `context.names` and `context.unreadable` swap in another name to judge, which
  * is how the token arm reuses these rules, and default to the script's.
  *
@@ -870,7 +886,9 @@ function inspectCommand(command, context) {
 	try {
 		parsed = tokenize(command);
 	} catch (err) {
-		const runsApprove = unreadable.test(command);
+		const runsApprove = context.unreadable
+			? context.unreadable.test(command)
+			: spellsScript(command.replace(SHELL_QUOTING, ""));
 		process.stderr.write(
 			`approve-guard hook: ${err instanceof Error ? err.message : err}, ${runsApprove ? "denying" : "allowing"} the command\n`
 		);
@@ -1237,25 +1255,45 @@ function shadowsCommands(items) {
 /**
  * True when a word names approve.mjs, directly, through a brace expansion, or
  * through the words of the shell syntax it holds, such as a `bash -c` string
- * or ANSI-C quoting. Syntax that can't be read counts when it holds `approve`.
+ * or ANSI-C quoting. Syntax that can't be read counts when it spells the
+ * script once its quotes and backslashes are removed.
  *
  * @param {string} word
  * @param {number} [depth]
  * @returns {boolean}
  */
 function namesApprove(word, depth = 0) {
-	const named = expandBraces(word).some(
-		(form) =>
-			SCRIPT_WORD.test(form) || (GLOB_CHARS.test(form) && /approve/i.test(form))
-	);
-	if (named) return true;
+	if (spellsScript(word)) return true;
 	if (depth >= NAME_DEPTH || !/[\s'"\\$`]/.test(word)) return false;
 
 	try {
 		return tokenize(word).tokens.some((text) => namesApprove(text, depth + 1));
 	} catch {
-		return /approve/i.test(word);
+		return spellsScript(word.replace(SHELL_QUOTING, ""));
 	}
+}
+
+/**
+ * True when text, or a brace expansion of it, spells approve.mjs by the
+ * same-piece rule: `SCRIPT_WORD` matches, or one whitespace-free piece holds
+ * both a glob character and `approve`.
+ *
+ * A heredoc body or a quoted comment is one word to the tokenizer, so a `[` on
+ * one line and the word on another would count if the whole word were tested.
+ * A piece rather than glob adjacency is the unit, so `approve.m*s` and
+ * `approve.[m]js` still count.
+ *
+ * @param {string} text
+ * @returns {boolean}
+ */
+function spellsScript(text) {
+	return expandBraces(text).some(
+		(form) =>
+			SCRIPT_WORD.test(form) ||
+			form
+				.split(/\s+/)
+				.some((piece) => GLOB_CHARS.test(piece) && /approve/i.test(piece))
+	);
 }
 
 /**
