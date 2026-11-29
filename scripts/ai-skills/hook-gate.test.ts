@@ -3250,6 +3250,8 @@ test("parseUnprovenShellPaths: a backslash that starts a word before a plus or a
 		`less \\+v ${SHELL_ROUTED_PATH}`,
 		`more \\+v ${SHELL_ROUTED_PATH}`,
 		`rg \\--pre=./pre.sh x ${SHELL_ROUTED_PATH}`,
+		`less ""\\+v ${SHELL_ROUTED_PATH}`,
+		`less ''\\+v ${SHELL_ROUTED_PATH}`,
 	];
 
 	for (const command of commands) {

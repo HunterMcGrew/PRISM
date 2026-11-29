@@ -291,10 +291,12 @@ const SHELL_READ_COMMANDS = new Set(["cat", "head", "tail", "sed", "less", "more
  * withholds credit from any command this rewrite changed. The alternative of
  * stripping every `\` is what produced the bypass above.
  *
- * A `\` that starts a word and comes before `+` or `-` stays, because the
- * shell drops it and the program sees `+v` or `--pre`. Rewritten to `/+v`,
- * the word would slip past the pager and flag checks, while kept it fails
- * the class and the command gates. No path starts a word with `\+` or `\-`.
+ * A `\` before `+` or `-` stays when it starts a word or follows a quote,
+ * because the shell drops it and the program sees `+v` or `--pre`, and an
+ * empty `""` or `''` before it still leaves it first in the word. Rewritten
+ * to `/+v`, the word would slip past the pager and flag checks, while kept
+ * it fails the class and the command gates. No path starts a word with `\+`
+ * or `\-`, and a quote before one only costs a doc read.
  *
  * Nothing here keys on `path.sep`. Node reports `\` on Windows whatever shell
  * is in front of it, so a platform branch would mis-parse Git Bash — where the
@@ -306,8 +308,8 @@ const SHELL_READ_COMMANDS = new Set(["cat", "head", "tail", "sed", "less", "more
  * @returns {string}
  */
 function normalizeShellSeparators(command) {
-	return command.replace(/(^|\s)?\\(?=([\w.@~+-]))/g, (match, wordStart, next) =>
-		wordStart !== undefined && (next === "+" || next === "-")
+	return command.replace(/(^|[\s"'])?\\(?=([\w.@~+-]))/g, (match, before, next) =>
+		before !== undefined && (next === "+" || next === "-")
 			? match
 			: match.replace("\\", "/")
 	);
