@@ -119,13 +119,19 @@ function applyAnchorsThenTokens(
  * Default dispatch-model tier per persona agent definition.
  *
  * The architect (Winston) runs on the strong model because he is the
- * plan-readiness firewall, a role that should not run cheap. The implement
- * agent (Clove) inherits the session's model, because the builder writes the
- * code and should not drop below the session that dispatched it. Every other
- * persona defaults to the cheaper tier.
+ * plan-readiness firewall, a role that should not run cheap. The review runs
+ * on it because it is the last gate before the PR, where a missed Major ships.
+ * The spec runs on it because its Affected systems globs bound every later
+ * stage, and the intent because it sets the scope every later stage builds
+ * against. The implement agent (Clove) inherits the session's model, because
+ * the builder writes the code and should not drop below the session that
+ * dispatched it. Every other persona defaults to the cheaper tier.
  */
 export const CLAUDE_AGENT_MODEL_DEFAULTS = new Map<string, string>([
 	["prism-architect", "opus"],
+	["prism-review", "opus"],
+	["prism-spec", "opus"],
+	["prism-intent", "opus"],
 	["prism-implement", "inherit"],
 ]);
 const DEFAULT_CLAUDE_AGENT_MODEL = "sonnet";

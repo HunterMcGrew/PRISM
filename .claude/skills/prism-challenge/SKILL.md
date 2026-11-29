@@ -54,7 +54,7 @@ Two findings that would change the plan beat ten that would not. A page of hedge
 
 ## Plan round
 
-The plan stage dispatches a round with a plan folder and a round number `<n>`. The brief says whether it is a confirm round and whether `prism-architect` ruled on a finding. Read `intent.md` (the epic's on an epic child), `spec.md`, `plan.md`, and `design.md` when present, cold and in full, plus the code the tasks name. Run the four passes on the plan against the spec, and recheck the whole plan every round, because a revision can break a task that passed. The spec stage owned the design, so don't reopen it.
+The plan stage dispatches a round with a plan folder and a round number `<n>`. The brief says whether it is a confirm round and, when `prism-architect` ruled on a finding, the ruling and whether it went to the person. Read `intent.md` (the epic's on an epic child), `spec.md`, `plan.md`, and `design.md` when present, cold and in full, plus the code the tasks name. Run the four passes on the plan against the spec, and recheck the whole plan every round, because a revision can break a task that passed. The spec stage owned the design, so don't reopen it.
 
 A finding is **blocking** when the plan cannot be built or graded as written:
 
@@ -63,14 +63,14 @@ A finding is **blocking** when the plan cannot be built or graded as written:
 - a file outside the spec's Affected systems, or a duplicate file claim or a cycle the bundle check would report;
 - a missing docs task, a missing test-first proof, or an acceptance criterion no task's proof covers.
 
-Everything else is non-blocking, and so is a stop-path match, which the approval script already sends to a person. A finding is **major** when its fix would change the intent or its foundation: an acceptance criterion, the spec's approach or Affected systems, a shared type, a public API, or a dependency. A major finding always makes the round `blocking`.
+Everything else is non-blocking, and so is a stop-path match, because the plan stage routes it: an intent-named stop path goes to `prism-spec` for an exact Affected systems line, and one the intent doesn't name goes to the person. A finding is **major** when its fix would change the intent or its foundation: an acceptance criterion, the spec's approach or Affected systems, a shared type, a public API, or a dependency. A major finding always makes the round `blocking`.
 
 The one edit you make to `plan.md` is a line appended under `## Challenge`, below the earlier rounds. Never touch an earlier line, another section, or the frontmatter. The line matches one of these exactly, with nothing after it, because `auto-approve.mjs` reads it:
 
 - `round <n>: clean` when nothing blocks and nothing from the last round was blocking.
 - `round <n>: resolved <count>` when the last round's blocking findings are all confirmed fixed and nothing new blocks.
 - `round <n>: blocking <count>` otherwise.
-- `round <n>: carried <count>` only on a confirm round, where `<n>` is 4 or more. The plan has used its fix rounds, so only a major finding still blocks, and counts as `blocking`. With none, count the findings still open as carried, which lets the plan through. A finding `prism-architect` ruled not intent-level is not major.
+- `round <n>: carried <count>` only on a confirm round, where `<n>` is 4 or more. The plan has used its fix rounds, so only a major finding still blocks, and counts as `blocking`. With none, count the findings still open as carried, which lets the plan through. A finding already ruled on, by `prism-architect` without going to the person or by the person, is not major.
 
 Under the line, put one sub-bullet per finding with its task and severity, blocking first, such as `  - T3 (blocking): the proof names no test file`. Use `plan` for a finding that belongs to no task. Return about 10 lines: the line you wrote, each finding with its severity and task, and a count of the non-blocking ones. The plan stage owns every fix and the commit.
 

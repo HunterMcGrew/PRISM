@@ -1,7 +1,7 @@
 /**
  * Regression suite for the Claude agent-definition emitter. Catches:
  *   - frontmatter shape (name / description / model)
- *   - per-skill model defaults (opus for the architect, inherit for the implement agent, sonnet otherwise)
+ *   - per-skill model defaults (opus for the architect, review, spec, and intent agents, inherit for the implement agent, sonnet otherwise)
  *   - the generated SKILL.md body riding after the frontmatter
  *   - token substitution applied to the description
  *   - the emitter loop skips utility skills (one agent def per non-utility role, none per utility)
@@ -75,6 +75,22 @@ test("the architect defaults to opus; other personas to sonnet", () => {
 test("the model-defaults map names only the personas off the cheaper tier", () => {
 	assert.equal(CLAUDE_AGENT_MODEL_DEFAULTS.get("prism-architect"), "opus");
 	assert.equal(CLAUDE_AGENT_MODEL_DEFAULTS.get("prism-implement"), "inherit");
+	assert.equal(CLAUDE_AGENT_MODEL_DEFAULTS.get("prism-review"), "opus");
+	assert.equal(CLAUDE_AGENT_MODEL_DEFAULTS.get("prism-spec"), "opus");
+	assert.equal(CLAUDE_AGENT_MODEL_DEFAULTS.get("prism-intent"), "opus");
+});
+
+test("challenge, docs, and verify agents render on sonnet", () => {
+	for (const skillId of ["prism-challenge", "prism-docs", "prism-verify"]) {
+		const output = buildClaudeAgentMarkdown({
+			claudeSkillMarkdown: "body",
+			description: "A stage.",
+			skillId,
+			tokenMap: new Map(),
+		});
+
+		assert.equal(parseModelFromFrontmatter(output), "sonnet", skillId);
+	}
 });
 
 test("maps prism-implement to inherit", () => {

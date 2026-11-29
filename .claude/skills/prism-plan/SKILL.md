@@ -44,7 +44,7 @@ Start from `.prism/templates/plan.md`, at `status: draft`. You own `## Tasks` an
 
 Run `node scripts/ai-skills/hooks/plan/bundles.mjs <plan.md>`. Fix every duplicate claim, cycle, and task the parser rejects, rerun until it exits 0, and record the groups it prints above the first task.
 
-Dispatch `prism-challenge` in a fresh context with the folder and the round number and nothing else, because its value is a cold read. It appends one line under `## Challenge`. The round limits are in the workflow rule.
+Dispatch `prism-challenge` in a fresh context with the folder and the round number, plus, on a round after an architect ruling, the ruling and whether it went to the person, and nothing else, because its value is a cold read. It appends one line under `## Challenge`. The round limits are in the workflow rule.
 
 - Fix every blocking finding before the next round, and a non-blocking one when the fix is cheap or else record why not in `## Decisions`. Commit each round as `plan: challenge round <n>`.
 - Rounds 1 and 2 always run. Round 3 follows a blocking round 2, and the confirm round follows a blocking round 3. Fix a carried finding when you can, or record it in `## Decisions` as an open question with a default.

@@ -52,7 +52,7 @@ Nora (verify + scaffold + AC) → Clove (confirm root cause, then fix) → Briar
 ```
 
 1. **Nora** fetches the ticket, reviews priority and triage placement, verifies the bug, scaffolds bug report with root cause + suspected fix + AC, syncs AC to the tracker
-2. **Clove** confirms the root cause and suspected fix against the code, records the confirmed finding in `## Debugged Issues`, then implements the fix and syncs AC to the tracker if adjusted
+2. **Clove** confirms the root cause and suspected fix against the code, records the confirmed finding in `## Debugged Issues` on a flat plan, then implements the fix and syncs AC to the tracker if adjusted. On a plan folder, a bug ticket's root cause stays in the intent's Problem, and a bug root cause confirmed mid-ticket is recorded as a `## Decisions` entry by the session, from Clove's build report paragraph, or her closing summary on a small ticket
 3. **Briar** self-reviews, syncs AC to the tracker if updated
 4. **[Reese]** (optional) generates a bug-fix verification plan for QA to retest against — invoke after the fix ships when QA needs a structured retest artifact rooted in the ticket's bug report.
 
@@ -145,7 +145,7 @@ Sasha (`prism-debug`) builds a feedback loop, finds the root cause, and changes 
 1. **Discovery** — any agent that discovers a bug uses the shared template at `.prism/templates/bug-report.md`
 2. **Scaffolding** — Nora verifies the bug, fills in root cause (`verified` or `suspected`), suspected fix, and acceptance criteria. Updates the ticket description with the full template including AC.
 3. **Verification** — Clove confirms the root cause and suspected fix against the code before changing it
-4. **Recording** — Clove records confirmed findings in `## Debugged Issues` using the extended format (severity, environment, repro steps, expected/actual)
+4. **Recording** — on a flat plan, Clove records confirmed findings in `## Debugged Issues` using the extended format (severity, environment, repro steps, expected/actual). On a plan folder, which has no such section, a bug root cause confirmed mid-ticket is recorded as a `## Decisions` entry by the session, from Clove's build report paragraph or closing summary, and a bug ticket's root cause stays in the intent's Problem
 5. **Ticket sync** — opt-in: Clove asks whether to post the bug report to the tracker. If yes, formats using the template and posts via `save_comment`
 6. **Fix** — Clove implements the fix, syncs AC to the tracker if adjusted
 7. **Review** — Briar checks the fix during self-review, syncs AC to the tracker if updated

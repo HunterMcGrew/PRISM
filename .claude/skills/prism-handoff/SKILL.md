@@ -26,7 +26,7 @@ Before writing, promote anything plan-worthy into the branch plan. A handoff doc
 
 - A decision with its reason goes under `## Decisions`.
 - On a flat plan, changes since the last `## History` line go under it, one line each with the branch name. A folder plan takes no change lines, because its commits carry them, so read the commits since its last `plan:` commit instead.
-- An open bug with a root cause goes under `## Debugged Issues`, and an unrecorded review finding under `## Review Issues`.
+- On a flat plan, an open bug with a root cause goes under `## Debugged Issues`, and an unrecorded review finding under `## Review Issues`. On a plan folder, a bug root cause confirmed mid-ticket is recorded as a `## Decisions` entry.
 
 The document then carries only what the plan cannot: in-flight reasoning, the user's framing, open threads, and this session's dead ends. The better the plan was kept, the thinner this document is. With no plan found, skip the flush and note "No branch plan found; flush skipped." under `## Artifacts`. This skill reads and updates the plan and never touches source files.
 
