@@ -71,10 +71,10 @@ Before the passes, run the proofs. List the open tasks with `node scripts/ai-ski
 
 - Don't run an aggregate command, one that runs every test or chains every check, such as `pnpm prism:test`, `pnpm prism:check`, or `pnpm test`. A script that chains into a test runner counts as aggregate too, such as `pnpm prism:build`, which ends by running `pnpm run prism:test`. A single-purpose check, such as one lint script, runs.
 - Snapshot `git status --porcelain` before and after each run. When a run changed it, restore exactly the paths that run changed: `git checkout --` for a tracked file, and delete a new untracked one. The restore undoes only your own run, so it is not an edit to the artifact.
-- When a hook denies a run or its restore, you may follow the deny message's own remedy and retry once. Never rephrase the command to get around it, because the gate is a guard the challenge has no standing to weaken.
+- When a hook denies a run or its restore, read each doc the deny names and retry once, because the deny usually clears after that read. Report `not run (gate)` only when the retry is denied again. Never rephrase the command to get around it, because the gate is a guard the challenge has no standing to weaken.
 - Every finding a run produces quotes the exit code and, verbatim, the output line that decided it, such as `node --test`'s `pass N` or `fail N` summary line, so the plan stage sees what you observed rather than a claim.
 
-These are non-blocking: an aggregate proof left unrun (ask the planner to narrow it to the task's own test), a proof that wrote the tree (restored, and reported as one that writes), a proof that timed out (not run), and a run a hook denied (`not run (gate)`). Your return names how many proofs ran and how many were skipped.
+These are non-blocking: an aggregate proof left unrun (ask the planner to narrow it to the task's own test), a proof that wrote the tree (restored, and reported as one that writes), a proof that timed out (not run), and a run a hook denied again after the retry (`not run (gate)`). Your return names how many proofs ran and how many were skipped.
 
 A finding is **blocking** when the plan cannot be built or graded as written:
 
