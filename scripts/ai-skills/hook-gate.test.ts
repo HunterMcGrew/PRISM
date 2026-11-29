@@ -3883,6 +3883,38 @@ test("runPreToolUseArm: a NotebookEdit on a routed notebook is denied until the 
 	});
 });
 
+test("runPreToolUseArm: a MultiEdit on a routed path is denied until the docs are read, and an unrouted one passes", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+		const multiEditPayload = (filePath: string) =>
+			JSON.stringify({
+				session_id: "session-1",
+				cwd: repoRoot,
+				tool_name: "MultiEdit",
+				tool_input: { file_path: filePath, edits: [{ old_string: "a", new_string: "b" }] },
+			});
+		const routed = path.join(repoRoot, "src", "index.ts");
+
+		assert.ok(
+			denyReason(await runPreToolUseArm("claude", HARNESSES.claude, multiEditPayload(routed)))?.includes(
+				"`src/index.ts`"
+			)
+		);
+		assert.equal(
+			await runPreToolUseArm("claude", HARNESSES.claude, multiEditPayload(path.join(repoRoot, "notes", "a.ts"))),
+			null,
+			"an unrouted MultiEdit passes"
+		);
+
+		await saveRouteState(repoRoot, "session-1", { read: [GATE_DOC], announced: [] });
+		assert.equal(
+			await runPreToolUseArm("claude", HARNESSES.claude, multiEditPayload(routed)),
+			null,
+			"after the read, the routed MultiEdit passes"
+		);
+	});
+});
+
 test("runPreToolUseArm: a Codex argv write to a routed path is denied, as the same text sent as one string is", async () => {
 	await withTempRepo(async (repoRoot) => {
 		await seedGateRepo(repoRoot);
