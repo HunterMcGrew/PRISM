@@ -21,7 +21,7 @@ Group 5: T5 (after T2, T3, T4)
 - depends on: none
 - behavior change: the hook-harnesses.test.ts deepEqual cases "reads a Claude Bash call" and "reads a null cwd when the payload carries none" gain the new `dialect: "posix"` field in their expected result
 
-Spec requirements 1, 2, and 5 and the readShellCall design: `toolKinds` entries, `notebook_path` fallback, the exact three-word unwrap, `dialect`, and `SHELL_TOOLS` replaced by a `toolKinds` shell lookup. Derive `dialect` from the existing backslash-rewrite branch, so the tool name `PowerShell` is tested in one place.
+Spec requirements 1, 2, and 5 and the readShellCall design: `toolKinds` entries, `notebook_path` fallback, the exact three-word unwrap, `dialect`, and `SHELL_TOOLS` replaced by a `toolKinds` shell lookup. Derive `dialect` from the existing backslash-rewrite branch, so the tool name `PowerShell` is tested in one place, and add hook-harnesses.test.ts cases for the PowerShell and NotebookEdit `toolKinds` entries and the `notebook_path` fallback, because once T1 lands hook.mjs already denies both.
 Leave secrets-gate.test.ts and commit-gate.test.ts untouched; AC-8 reads their diff for removed lines, and the proof runs them as the regression check for the unwrap.
 
 ### T2: Route the write gate's deny arm and credit channel through readShellCall
@@ -32,7 +32,7 @@ Leave secrets-gate.test.ts and commit-gate.test.ts untouched; AC-8 reads their d
 - depends on: T1, T4
 - behavior change: the consumer-delivery assertions in hook-gate.test.ts move to the new matchers, so the PreToolUse loop also checks NotebookEdit and PowerShell and the git-gates matcher assertion expects Bash|PowerShell
 
-Write the AC-1 to AC-4 cases from spec.md Tests first and see each fail before touching hook.mjs; it depends on T4 because the consumer-delivery assertions read the install template's matchers.
+Write the AC-1 to AC-4 cases from spec.md Tests first and see the PowerShell no-proof `cat`, the argv write, and the credit cases fail before touching hook.mjs (the PowerShell and NotebookEdit denies already pass after T1); qualify the `formatDenyMessage` comment, since a PowerShell deny clears only through the closing note's `Read`.
 Make each new consumer-delivery matcher check exact, by splitting on `|` or anchoring `^(?:...)$` as the approve-guard check does, because the unanchored `new RegExp(matcher)` lets `Edit` match `NotebookEdit`.
 
 ### T3: Route the git gates through readShellCall
@@ -63,7 +63,7 @@ Keep update.test.ts's older-PRISM fixture ("a settings file from an older PRISM 
 - depends on: T2, T3, T4
 
 Edit only the three `.prism/` and `templates/` sources by hand, then run `pnpm prism:build` to write the six generated copies; the proof pins AC-9's grep to exactly one hit, the update.test.ts older-PRISM fixture, and the negated grep covers the backticked prose form.
-Source-verify every changed claim against the T1-T4 code per `.prism/rules/architect-doc-verification.md`, including the PowerShell no-proof, no-credit sentence and the exact argv form.
+Source-verify every changed claim against the T1-T4 code per `.prism/rules/architect-doc-verification.md`, including the PowerShell no-proof, no-credit sentence and the exact argv form, and qualify ADR-0072's reachable-remedy paragraph and the matching hook-runtime.md claim for PowerShell, where only a `Read` clears the deny.
 
 ## Challenge
 
@@ -74,6 +74,9 @@ round 1: blocking 1
   - T5 (non-blocking): the first grep in the proof passes with any number of remaining hits, because the pipeline's status is `grep -v`'s, so it cannot tell the one expected `update.test.ts` hit from a leftover `doctor.test.ts` or `hook-registrations.test.ts` fixture. Pin it, for example `grep -rln ... | grep -v ... | grep -qx scripts/ai-skills/update.test.ts` with a line-count check of one.
   - spec requirement 13 (non-blocking): "no gate allows a call it denies today" is slightly too strong. After the unwrap a quoted glob in the script, such as `["bash","-lc","ls '.env*'"]`, reads as a top-level quoted word, so the secrets gate's documented false deny on `bash -c "ls '.env*'"` goes away for argv. That is the intended direction, but AC-8 should not be read as proving the strong form.
   - spec.md's readShellCall design (non-blocking): the unwrap takes bare `sh`, `bash`, and `zsh` only, so `/bin/bash -lc ...` keeps the quoted join and the credit deadlock stays for that shape. The cost of accepting `/bin/` and `/usr/bin/` prefixes is nil, since the script is still the third word. Recommend it, or say in hook-runtime.md that the deadlock survives for a path-spelled shell.
+round 2: resolved 1
+  - T1, T2 (non-blocking): AC-1's PowerShell deny and AC-2's NotebookEdit deny can never be seen failing in T2. Once T1 adds the `toolKinds` entries and the `notebook_path` fallback, `hook.mjs` already denies both unchanged, and spec.md's T1 test list has no case for either. So T2's "see each fail before touching hook.mjs" is untrue for them. Add a table entry and `notebook_path` case to `hook-harnesses.test.ts` in T1, and narrow T2's gotcha to the cases that do fail first: the PowerShell no-proof `cat`, the argv write, and the credit cases.
+  - T2, T5 (non-blocking): ADR-0072's Decision says the remedy is reachable from inside every gated tool, and the `formatDenyMessage` comment in `hook.mjs` says the same. With no proof for PowerShell, the `cat <doc>` lines in a PowerShell deny are themselves gated candidates that earn no credit, so only the closing note's `Read` clears it. Qualify that paragraph in the ADR and the same claim in `hook-runtime.md` in T5, and the comment in T2, instead of only adding a Consequences bullet.
 
 ## Decisions
 
