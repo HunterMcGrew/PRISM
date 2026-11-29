@@ -3927,6 +3927,23 @@ test("runPreToolUseArm: a PowerShell command whose moves overflow the directory 
 	});
 });
 
+test("runPreToolUseArm: a walked PowerShell command keeps the working directory as a base for its first move", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedManifestAndDoc(repoRoot, { "src/lib/**": GATE_DOC }, GATE_DOC, "Library constraints go here.");
+
+		assert.ok(
+			denyReason(
+				await runPreToolUseArm(
+					"claude",
+					HARNESSES.claude,
+					shellCallPayload(repoRoot, "PowerShell", "sl a; sl src; sl lib; Set-Content index.ts x")
+				)
+			)?.includes("`src/lib/index.ts`"),
+			"`a` may be a parameter value, so the write can land in src/lib"
+		);
+	});
+});
+
 test("runPreToolUseArm: a PowerShell move whose only word may be a parameter value keeps the earlier directory", async () => {
 	await withTempRepo(async (repoRoot) => {
 		await seedGateRepo(repoRoot);
