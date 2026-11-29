@@ -1114,7 +1114,7 @@ function removeDataHeredocBodies(command) {
  * file a segment writes, and resolved inside a routed directory every bare
  * word would match the route and fill the deny with paths like `src/tee`. A
  * flag contributes only the value after its `=`. A `cd` the hook cannot
- * resolve (`resolveCdTarget`) leaves the last known directory in place, which
+ * resolve (`readCdMove`) leaves the last known directory in place, which
  * keeps this reading over-wide rather than empty.
  *
  * Only a `cd` at the top level moves the directory. One inside a
