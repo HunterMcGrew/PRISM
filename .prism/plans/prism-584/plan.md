@@ -2,7 +2,9 @@
 title: Catch reversed tests and already-passing proofs at plan time
 ticket: PRISM-584
 stage: plan
-status: draft
+status: approved
+approved_by: auto
+approved_at: 2026-11-29
 ---
 
 ## Tasks
