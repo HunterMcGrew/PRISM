@@ -93,6 +93,24 @@ round 2: resolved 1
 
 ## Verification
 
+verdict: done
+base: d2af0122
+head: ae75e5dc
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.MR0pEqvWVJ/typecheck.log |
+| test | pass | /tmp/tmp.MR0pEqvWVJ/test.log |
+| lint | pass | /tmp/tmp.MR0pEqvWVJ/lint.log |
+| format | n/a: not configured | none |
+| build | pass | /tmp/tmp.MR0pEqvWVJ/build.log |
+| spec | pass | /tmp/tmp.MR0pEqvWVJ/spec.log |
+| t5-grep-proof-gnu-grep | pass | /tmp/tmp.MR0pEqvWVJ/t5-grep.log |
+
+### Failures
+
+- none
+
 ## Review
 
 ## PR Readiness
