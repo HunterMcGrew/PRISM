@@ -18,6 +18,9 @@ Start from `.prism/templates/plan.md`, at `status: draft`. You own `## Tasks` an
 - Each task meets the bar in `.prism/rules/implementation-task-detail.md`, and every acceptance criterion in the intent is covered by at least one task's proof.
 - For an epic child, write `## Acceptance Criteria` in `plan.md`, derived from its `## Children` row and its spec, each with an ID and an Evidence line, as an intent's criteria carry them. The review reads them there, and the coverage check above reads these in place of the intent's.
 - Write proofs test-first, per `tdd`. A bug's failing test is its own earlier task.
+- When a requirement reverses or renames a behavior, search the tests for its old value and list each matching test file in the task that changes it, with `behavior change:`, because the commit gate denies a commit that removes a test line no task lists that way.
+- A task that rewords a routing or table row has a proof that also checks the row's unchanged cases still hold, because a proof that reads only the new text still passes when an unchanged case is dropped.
+- A task whose text states measured output, such as a count or a timing, `depends on` the task that measures it, because a figure written before the measurement is a guess.
 - Each `files` entry is one repo path with forward slashes, because the parser rejects a backslash, a glob character, a space, and a trailing slash. Each sits inside an Affected systems glob and belongs to one task.
 - Docs are their own task when the plan changes user-facing behavior, a public contract, or an architect-owned area.
 - A ticket shipped as a stack of PRs gets Part lines above the first task, `Part <k> of <m>: <task IDs>`, with each task in one part, because `bundles.mjs` then offers only the current part and waits for each part to merge.
