@@ -2,7 +2,9 @@
 title: Fix doc drift and process gaps from the 2026-11-28 audit
 ticket: PRISM-597
 stage: plan
-status: draft
+status: approved
+approved_by: auto
+approved_at: 2026-11-29
 ---
 
 ## Tasks
