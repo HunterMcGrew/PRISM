@@ -28,6 +28,25 @@ interface Repo {
 	writePlan: (reviewLines: string[]) => string;
 }
 
+const FILLED_READINESS = ["Retro: .prism/retros/x.md"];
+
+function readinessText(readiness: string[] | null): string {
+	return readiness === null ? "" : ["## PR Readiness", "", ...readiness, ""].join("\n");
+}
+
+/** Writes the plan with the given `## PR Readiness` lines, or with no such section for null. */
+function writePlanAt(root: string, reviewLines: string[], readiness: string[] | null): string {
+	const planPath = path.join(root, PLAN_DIR, "plan.md");
+	mkdirSync(path.dirname(planPath), { recursive: true });
+	writeFileSync(
+		planPath,
+		["---", "status: approved", "---", "", "## Review", "", ...reviewLines, ""].join("\n") +
+			readinessText(readiness)
+	);
+
+	return planPath;
+}
+
 function withRepo(run: (repo: Repo) => void): void {
 	const root = mkdtempSync(path.join(os.tmpdir(), "merge-bar-"));
 
@@ -55,6 +74,7 @@ function withRepo(run: (repo: Repo) => void): void {
 			planPath,
 			["---", "status: approved", "---", "", "## Review", "", ...reviewLines, ""].join("\n")
 		);
+		writeFileSync(planPath, readinessText(FILLED_READINESS), { flag: "a" });
 
 		return planPath;
 	};
@@ -261,6 +281,118 @@ test("checks against --head instead of HEAD", () => {
 
 		assert.equal(runBar([plan]).status, 1);
 		assert.equal(runBar([plan, "--head", reviewed]).status, 0);
+	});
+});
+
+test("fails an empty Retro line and passes once it is filled", () => {
+	withRepo(({ root, commit }) => {
+		const head = commit("T1: Add a", { "src/a.ts": "a\n" });
+		const review = [`- review round 1 at ${short(head)}: clean`];
+
+		const empty = runBar([writePlanAt(root, review, ["Retro:"])]);
+
+		assert.equal(empty.status, 1);
+		assert.equal(empty.stdout.trim().split("\n").length, 1);
+		assert.match(empty.stdout, /Retro:/);
+
+		const filled = runBar([writePlanAt(root, review, ["Retro: none — no trigger"])]);
+
+		assert.equal(filled.status, 0, filled.stdout + filled.stderr);
+		assert.equal(filled.stdout, "");
+	});
+});
+
+test("fails a plan whose PR Readiness section holds no Retro line", () => {
+	withRepo(({ root, commit }) => {
+		const head = commit("T1: Add a", { "src/a.ts": "a\n" });
+		const plan = writePlanAt(root, [`- review round 1 at ${short(head)}: clean`], ["Notes only."]);
+
+		const result = runBar([plan]);
+
+		assert.equal(result.status, 1);
+		assert.match(result.stdout, /Retro:/);
+	});
+});
+
+test("fails a plan with no PR Readiness section", () => {
+	withRepo(({ root, commit }) => {
+		const head = commit("T1: Add a", { "src/a.ts": "a\n" });
+		const plan = writePlanAt(root, [`- review round 1 at ${short(head)}: clean`], null);
+
+		const result = runBar([plan]);
+
+		assert.equal(result.status, 1);
+		assert.match(result.stdout, /Retro:/);
+	});
+});
+
+test("reads a Retro value inside an HTML comment as absent", () => {
+	withRepo(({ root, commit }) => {
+		const head = commit("T1: Add a", { "src/a.ts": "a\n" });
+		const plan = writePlanAt(root, 
+			[`- review round 1 at ${short(head)}: clean`],
+			["<!--", "Retro: x", "-->"]
+		);
+
+		const result = runBar([plan]);
+
+		assert.equal(result.status, 1);
+		assert.match(result.stdout, /Retro:/);
+	});
+});
+
+test("skips the Retro check when the last review line marks a part before the last", () => {
+	withRepo(({ root, commit }) => {
+		const head = commit("T1: Add a", { "src/a.ts": "a\n" });
+		const plan = writePlanAt(root, [`- review round 1 at ${short(head)} (part 1 of 2): clean`], ["Retro:"]);
+
+		const result = runBar([plan]);
+
+		assert.equal(result.status, 0, result.stdout + result.stderr);
+		assert.equal(result.stdout, "");
+	});
+});
+
+test("checks the Retro line when the last review line marks the last part", () => {
+	withRepo(({ root, commit }) => {
+		const head = commit("T1: Add a", { "src/a.ts": "a\n" });
+		const plan = writePlanAt(root, [`- review round 1 at ${short(head)} (part 2 of 2): clean`], ["Retro:"]);
+
+		const result = runBar([plan]);
+
+		assert.equal(result.status, 1);
+		assert.match(result.stdout, /Retro:/);
+	});
+});
+
+test("prints only the missing review line reason when the Retro line is empty too", () => {
+	withRepo(({ root, commit }) => {
+		commit("T1: Add a", { "src/a.ts": "a\n" });
+		const plan = writePlanAt(root, ["Some prose, no record line."], ["Retro:"]);
+
+		const result = runBar([plan]);
+
+		assert.equal(result.status, 1);
+		assert.equal(result.stdout.trim().split("\n").length, 1);
+		assert.match(result.stdout, /no review record line/);
+	});
+});
+
+test("prints a failing verdict and an empty Retro line as two reasons", () => {
+	withRepo(({ root, commit }) => {
+		const head = commit("T1: Add a", { "src/a.ts": "a\n" });
+		const plan = writePlanAt(root, 
+			[`- review round 1 at ${short(head)}: 0 critical, 1 major, 0 minor, 0 nit`],
+			["Retro:"]
+		);
+
+		const result = runBar([plan]);
+		const lines = result.stdout.trim().split("\n");
+
+		assert.equal(result.status, 1);
+		assert.equal(lines.length, 2);
+		assert.equal(lines.filter((line) => /1 major/.test(line)).length, 1);
+		assert.equal(lines.filter((line) => /Retro:/.test(line)).length, 1);
 	});
 });
 

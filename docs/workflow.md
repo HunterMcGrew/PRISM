@@ -15,7 +15,7 @@ A ticket runs through a plan folder at `.prism/plans/<ticket>/`. You approve the
 ## Your two touches
 
 1. **Approve `intent.md`.** Say `approve` in chat, or run the approval script in a terminal (`node .claude/hooks/plan/approve.mjs <path to the file>`) and press `y`. The intent sets the run's goal, so once you approve it the stages after it start without asking again.
-2. **Read the draft PR, flip it ready, and merge.** The run ends with a reviewed draft PR. CI ran on its last push, and any failure is fixed or listed on the PR. Merging stays a human step unless your repo sets `features.mainSessionMayMerge: true` in `.ai-skills/config.json`, which lets the main session merge once the merge bar holds at the PR head, meaning the last review line is a bare `clean` that still holds there, and CI is green on that head.
+2. **Read the draft PR, flip it ready, and merge.** The run ends with a reviewed draft PR. CI ran on its last push, and any failure is fixed or listed on the PR. Merging stays a human step unless your repo sets `features.mainSessionMayMerge: true` in `.ai-skills/config.json`, which lets the main session merge once the merge bar holds at the PR head, meaning the last review line is a bare `clean` that still holds there and the retro has filled the plan's `Retro:` line, and CI is green on that head.
 
 A few things add a touch:
 

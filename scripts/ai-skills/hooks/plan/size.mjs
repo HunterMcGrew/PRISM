@@ -15,9 +15,9 @@
  * product file, keeps every product file in one area, and touches no stop
  * path. Only added lines count: a deleted line adds no code to review. A file
  * is product code unless it is a test (`testGlobs`), a doc (under
- * `documentation.location`, or any `.md`), a lockfile, a config file, or any
- * path under `.prism/`, which holds plans and records. A stop path counts
- * before those classes, so a manifest edit is never small. A product file
+ * `documentation.location`, or any `.md` or `.mdc`), a lockfile, a config
+ * file, or any path under `.prism/`, which holds plans and records. A stop
+ * path counts before those classes, so a manifest edit is never small. A product file
  * that adds no line, such as a deleted file, counts toward no limit, and a
  * binary product file is over the line limit because its size is unknown.
  */
@@ -231,7 +231,7 @@ function normalizeDocsRoot(location) {
  * @param {string | null} docsRoot
  */
 function isDoc(file, docsRoot) {
-	if (file.toLowerCase().endsWith(".md")) return true;
+	if (/\.mdc?$/i.test(file)) return true;
 
 	return docsRoot !== null && (file === docsRoot || file.startsWith(`${docsRoot}/`));
 }
