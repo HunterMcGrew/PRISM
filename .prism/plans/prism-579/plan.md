@@ -175,7 +175,25 @@ On the branch, `pnpm prism:verify-pack` printed `all 11 runtime-read path(s) pre
 
 ## Verification
 
-<!-- What was run to prove the work, and what it showed. -->
+verdict: done
+base: c8b843dd
+head: 902caa18
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.E8PWmRXXtR/typecheck.log |
+| lint | pass | /tmp/tmp.E8PWmRXXtR/lint.log |
+| test | pass | /tmp/tmp.E8PWmRXXtR/test.log |
+| build | pass | /tmp/tmp.E8PWmRXXtR/build.log |
+| format | n/a: not configured | commands.format is empty in .ai-skills/config.json |
+| spec | pass | /tmp/tmp.E8PWmRXXtR/spec.log |
+| proofs-T1-T11 | pass | /tmp/tmp.E8PWmRXXtR/proofs.log |
+| proof-T4-schema-test | pass | /tmp/tmp.E8PWmRXXtR/t4-schema-test.log |
+| proof-T8-loaded-lines-test | pass | /tmp/tmp.E8PWmRXXtR/t8-loaded-lines-test.log |
+
+### Failures
+
+- none
 
 ## Review
 
