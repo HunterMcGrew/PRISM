@@ -4,7 +4,7 @@ PRISM uses semantic versioning; this file tracks evolution by phase and epic, mo
 
 ---
 
-## [1.0.0] — 2026-11-20
+## [1.0.0] — 2026-11-28
 
 ### Who this is for
 
@@ -13,18 +13,19 @@ PRISM 1.0.0 is a clean break. Run `npx @huntermcgrew/prism@1.0.0 update`, then `
 - Anyone on 0.10.0 or earlier should read this entry before updating.
 - Left alone: flat plans, your own skills and plans, and a `core.hooksPath` that isn't PRISM's.
 - Upgrading from 0.10.0 may leave `.prism/architect/guides/writing-a-skill.md.bak` and `.prism/architect/guides/writing-an-architect-doc.md.bak` behind. If you never edited those two guides, delete the `.bak` files.
+- A repo that already ran `update` from the unpublished 1.0.0 tree: `prism update` removes `prism-self-review`, `prism-pr-review`, their agent files, the removed reconcile gate (backed up first as `.claude/hooks/reconcile-gate.mjs.bak`, which you can delete), and that gate's `SubagentStop` registration, and keeps your own `SubagentStop` entries.
 - Versions 0.7.0 to 0.10.0 are not recorded in this file.
 
 ### New hooks stop agents on day one
 
 Claude Code and Codex get the agent hooks on `prism update`. Codex runs them only once you trust the project's `.codex/` layer. Cursor gets no agent hooks, so none of them deny there. The git hooks below run under any tool.
 
-- The commit gate denies a commit with `-a`, `--no-verify`, or no paths named, and more than one commit in a command.
+- The commit gate denies a commit with `-a`, `--no-verify`, or no paths named, and more than one commit in a command. On a branch whose intent says `size: small`, it also denies a commit that takes the branch past the small limits.
 - The secrets gate denies reading a `.env` file other than `.env.example`, a `.pem` or `.key` file, or anything under a `secrets` folder. Its remedy is `node .claude/hooks/env-keys.mjs <file>`, which prints the key names without values.
 - The brief gate denies a subagent brief to a workflow stage over 15 non-blank lines. On Codex it only logs.
 - The approve guard denies an agent editing a chain file's approval lines, and running the approval script. The one exception: after the person approves in chat, the agent may run the approval command once, as a bare `node <repo's approve.mjs> <path>` with nothing else on the line.
-- The reconcile gate holds a PR-review subagent from stopping while reconcile still reports unanswered or unlogged comments.
 - `PRISM_HOOK_DENY_DISABLE=1` turns off every deny except the secrets gate's and the approve guard's. `PRISM_HOOK_DISABLE=1` stops every hook except those two. The secrets gate and the approve guard ignore both switches. The git hooks read neither.
+- The review labels are removed: nothing writes or reads `effort:*`, `confidence:*`, or `review:has-minors`, or the `<!-- prism-verdict -->` marker the 0.10.0 PR review put in its summary comment. Labels already on your PRs stay until you delete them.
 
 A deny message names what clears it. The [troubleshooting page](https://github.com/HunterMcGrew/PRISM/blob/main/docs/troubleshooting.md#a-prism-hook-denied-an-agents-command) lists what clears each one.
 
@@ -38,54 +39,73 @@ A deny message names what clears it. The [troubleshooting page](https://github.c
 
 `prism update` removes the old skill directories, and the persona names still route to their new skills.
 
-| Old skill                | Now                  | Persona |
-| ------------------------ | -------------------- | ------- |
-| `devils-advocate`        | `prism-challenge`    | none    |
-| `prism-code-dev`         | `prism-implement`    | Clove   |
-| `prism-code-review-pr`   | `prism-pr-review`    | Eric    |
-| `prism-code-review-self` | `prism-self-review`  | Briar   |
-| `prism-data`             | `prism-metrics`      | Tess    |
-| `prism-debugger`         | `prism-debug`        | Sasha   |
-| `prism-documentation`    | `prism-docs`         | Eli     |
-| `prism-founder`          | `prism-strategy`     | Vera    |
-| `prism-onboarding`       | `prism-onboard`      | Atlas   |
-| `prism-qa-test-plan`     | `prism-qa-plan`      | Reese   |
-| `prism-skill-forge`      | `prism-forge-skill`  | none    |
-| `prism-standup-summary`  | `prism-standup`      | Lilac   |
-| `prism-surface-audit`    | `prism-audit`        | Zoe     |
-| `prism-ticket-start`     | `prism-start-ticket` | Nora    |
-| `prism-user-stories`     | `prism-intent`       | Mira    |
+| Old skill                | Now                  | Persona               |
+| ------------------------ | -------------------- | --------------------- |
+| `devils-advocate`        | `prism-challenge`    | none                  |
+| `prism-code-dev`         | `prism-implement`    | Clove                 |
+| `prism-code-review-pr`   | `prism-review`       | Briar (Eric routes here) |
+| `prism-code-review-self` | `prism-review`       | Briar                 |
+| `prism-data`             | `prism-metrics`      | Tess                  |
+| `prism-debugger`         | `prism-debug`        | Sasha                 |
+| `prism-documentation`    | `prism-docs`         | Eli                   |
+| `prism-founder`          | `prism-strategy`     | Vera                  |
+| `prism-onboarding`       | `prism-onboard`      | Atlas                 |
+| `prism-qa-test-plan`     | `prism-qa-plan`      | Reese                 |
+| `prism-skill-forge`      | `prism-forge-skill`  | none                  |
+| `prism-standup-summary`  | `prism-standup`      | Lilac                 |
+| `prism-surface-audit`    | `prism-audit`        | Zoe                   |
+| `prism-ticket-start`     | `prism-start-ticket` | Nora                  |
+| `prism-user-stories`     | `prism-intent`       | Mira                  |
 
+- One review skill replaces both 0.10.0 reviewers. `prism-pr-review` is retired: its source sits in `.ai-skills/deprecated/`, which the build does not read, and "Eric", "review pr", and a PR URL all route to `prism-review`.
 - Retired with no replacement: `prism-conductor` (Sol), `prism-refactor-scout` (Ren), `prism-doc-walker` (Theo), and `prism-review-loop`. Sol, Ren, and Theo no longer route.
 - New with no predecessor: `prism-plan`, `prism-spec`, and `prism-verify`.
 - Winston (`prism-architect`) planned work at 0.10.0 and is now a consult that answers approach questions. "Plan this out" now routes to `prism-plan`.
 
 ### The new workflow
 
-Work runs through a plan folder at `.prism/plans/<ticket>/`: intent, design when needed, spec, plan, two challenge rounds, implement, verify, review, draft PR, PR review, and retro.
+Work runs through a plan folder at `.prism/plans/<ticket>/`: intent, design when needed, spec, plan, two challenge rounds, implement, verify, review, draft PR, and retro.
 
+- A ticket runs one of three sizes. Standard is the default. A small ticket is code-only work within the limits `size.mjs` checks, and it skips the spec, plan, and challenge stages. An epic splits work into child folders under one tracker parent.
 - You usually touch it twice: approve the intent, then read the PR. Approval is `approve` in chat, or the approval script run in a terminal.
-- A few things add a touch: a design marked for approval, a plan that fails auto-approve, a `blocked` report or a second `needs-replan` on one task, a change the architect confirms is intent-level, and a review pause. `REVIEW.md` lists the four review pause triggers.
+- A few things add a touch: a design marked for approval, a plan that fails auto-approve, a `blocked` report or a second `needs-replan` on one task, a change the architect confirms is intent-level, and a review pause. A review pauses on three things only: a new dependency, a change to a shared type or public API, and destructive git.
+- A question after the intent goes to `prism-architect` first. Only one the architect finds would change the approved intent reaches you.
 - Stages commit their own work. The session pushes and opens the PR.
 - Flat plans keep working and are not migrated.
+
+Plans are leaner:
+
+- A new folder plan has no `## History` or `## Sessions` section. A task is its field list plus at most two gotcha lines, and `## Decisions` holds only scope changes and open questions.
+- The intent carries three Approach lines, Chosen, Rejected, and Unknown, and the approval script refuses to stamp an intent without them.
+- A plan cut into a stack of PRs lists `Part <k> of <m>` lines under `## Tasks`, and `bundles.mjs` builds one part at a time.
+
+Stages run lighter:
+
+- Each stage skill declares its tool list. On Claude Code, verify and review get no `Edit` or `Write`, so `verify/record.mjs` writes `## Verification`.
+- `prism-implement` runs on the session's model.
+- The always-on rules are cut to at most 5,000 words, which PRISM's own build checks. `branch-plan.md`, `code-comments.md`, `code-standards.md`, `lazy-artifacts.md`, and `writing-voice.md` moved to path loading, a short always-on `writing-voice-summary.md` stands in for the last, and `AGENTS.md` is smaller.
 
 [`docs/workflow.md`](https://github.com/HunterMcGrew/PRISM/blob/main/docs/workflow.md) walks through each stage.
 
 ### Review and verify
 
-- `REVIEW.md` sits at the repo root and is the rulebook every review stage reads. While its first line starts with `<!-- prism:review`, `prism update` keeps it current. Delete that line and the file is yours.
-- Reviews log what a human caught that the agent missed in `.prism/metrics/review-misses.jsonl`. `prism adopt` and `prism update` add `.prism/metrics/review-misses.jsonl merge=union` to `.gitattributes`, so two branches that each append a row merge cleanly.
+- One review replaces the 0.10.0 self-review and PR review. The session dispatches `prism-review` as a fresh subagent after verify and before the draft PR opens. It runs at most two rounds and exits at zero Critical and zero Major findings. What's left after round 2 goes in the PR body.
+- The review writes each round's one line under `## Review` through `review/record.mjs`. The session posts a decision item, or a Critical or Major still open, as a marked inline comment through `review/post.mjs`.
+- `reviewIgnore` names paths the review never raises a finding on. Unset, it skips PRISM's own files and the operational records, such as plans and lessons.
+- `REVIEW.md` sits at the repo root and is the rulebook every review reads. While its first line starts with `<!-- prism:review`, `prism update` keeps it current. Delete that line and the file is yours.
+- After each push, the session runs `reconcile.mjs` and logs each human comment the agent review missed in `.prism/metrics/review-misses.jsonl`. `prism adopt` and `prism update` add `.prism/metrics/review-misses.jsonl merge=union` to `.gitattributes`, so two branches that each append a row merge cleanly.
 - `prism-verify` runs every automated check the repo configures and records the results under `## Verification` in the plan.
-- The retro (`prism-retro`) is a fixed last stage of a plan folder.
+- The retro (`prism-retro`) is a fixed last stage of a plan folder. Its close step always runs, and the full report runs only when `retro-trigger.mjs` finds a trigger: a review line that isn't a bare `clean`, a third challenge round, or an amended task.
 
 ### New optional config keys
 
-`stopPaths`, `testGlobs`, `secretPaths`, `importAliases`, `ci.requiredCheck`, `gitHooks`, and `hooks` are new in `.ai-skills/config.json`. None of them were in the schema at 0.10.0, and an existing config stays valid.
+`stopPaths`, `testGlobs`, `secretPaths`, `importAliases`, `reviewIgnore`, `ci.requiredCheck`, `gitHooks`, and `hooks` are new in `.ai-skills/config.json`. None of them were in the schema at 0.10.0, and an existing config stays valid.
 
-Two keys changed:
+Three keys changed:
 
-- `features.conductorMayMerge` is now `features.mainSessionMayMerge`. Rename the key to keep the setting. It lets the main session merge once the final review is clean, and it stays off unless you set it.
-- `modelTiers.top` and `modelTiers.worker` are gone and can be deleted. `modelTiers.overrides` stays, and only its `eric` entry is read.
+- `features.conductorMayMerge` is now `features.mainSessionMayMerge`. Rename the key to keep the setting. It lets the main session merge only when `merge-bar.mjs` passes at the PR head, meaning the last review line is a bare `clean` that still holds there, and CI is green on that head. It stays off unless you set it.
+- `modelTiers.top` and `modelTiers.worker` are gone and can be deleted.
+- `modelTiers.overrides` reads only its `briar` entry, for the `prism-review` dispatch. A 0.10.0 `eric` entry does nothing now, and `prism update` does not migrate it, so rename it to `modelTiers.overrides.briar` by hand to keep the setting.
 
 ### Codex
 
@@ -94,7 +114,8 @@ PRISM sets `project_doc_max_bytes` in `.codex/config.toml` so Codex reads past t
 ### Also since 0.10.0
 
 - On Claude Code, compaction keeps its place: a summary template runs before a compact, and a note after it sends the session back to its plan. Codex gets neither.
-- An umbrella speed bump denies, once, a new heading in a doc on the manifest's `umbrellas` list, so a section about one subsystem gets its own routed doc. New installs get a list that names the rule files too. `prism update` never rewrites `.prism/architect/manifest.json`, so an existing install adds an `umbrellas` key by hand, and lists the rule files in it to cover them. Copy the other new routes from `templates/install/.prism/architect/manifest.stub.json` in the same pass, such as `REVIEW.md`, `.prism/review/**`, and `.githooks/**`. Replace the `prism-qa-test-plan` route with `prism-qa-plan`, and drop `.prism/skills/**`, which routes nothing now.
+- An umbrella speed bump denies, once, a new heading in a doc on the manifest's `umbrellas` list, so a section about one subsystem gets its own routed doc. New installs get a list that names the rule files too. `prism update` never rewrites `.prism/architect/manifest.json`, so an existing install adds an `umbrellas` key by hand, and lists the rule files in it to cover them. Copy the other new routes from `templates/install/.prism/architect/manifest.stub.json` in the same pass, such as `REVIEW.md`, `.prism/review/**`, and `.githooks/**`. Replace the `prism-qa-test-plan` route with `prism-qa-plan`, and drop `.prism/skills/**`, which routes nothing now. Drop a `.claude/skills/prism-pr-review/**` route if your manifest has one, because its target, `_toolkit/eric-review-modes.md`, no longer ships.
+- The `<project>.pauseBeforeCommit` git config preference is removed, so the authoring skills never pause before a commit. You can unset it.
 - Atlas offers to draft architect docs for the main areas of your code during onboarding, and you can decline.
 - `prism doctor` runs more checks than it did at 0.10.0. [`docs/adopt-prism.md`](https://github.com/HunterMcGrew/PRISM/blob/main/docs/adopt-prism.md#check-install-health-with-prism-doctor) lists them in run order.
 
