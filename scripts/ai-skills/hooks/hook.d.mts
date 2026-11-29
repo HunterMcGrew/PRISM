@@ -25,6 +25,7 @@ export function parseUnprovenShellPaths(command: string | undefined): string[];
 export function resolveArgumentsAfterCd(command: string, cwd: string): string[];
 
 export function resolveTargets(
+	tool: string,
 	spec: HarnessSpec,
 	payload: HookPayload
 ): RouteTarget[];

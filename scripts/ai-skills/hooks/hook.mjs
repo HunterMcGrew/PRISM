@@ -54,6 +54,7 @@ import { runPreCompactArm, runSessionStartArm } from "./compact-handoff.mjs";
 import { runSessionStartInstall } from "./git-hooks/install.mjs";
 import {
 	HARNESSES,
+	readShellCall,
 	resolveListedToolKind,
 	resolveToolKind,
 } from "./harnesses.mjs";
@@ -1272,26 +1273,34 @@ function checkCommandWritesNoFile(command) {
  *   `limit`. A `Read(limit: 1)` names the doc and delivers one line of it,
  *   which is exactly the over-credit that would make a write gate
  *   satisfiable without reading anything.
- * - `shell`: whatever `parseShellReadTargets` recovers, on its own terms,
- *   with each operand resolved against the command's own working directory.
+ * - `shell`: whatever `parseShellReadTargets` recovers from the command
+ *   `readShellCall` reads, on its own terms, with each operand resolved
+ *   against the command's own working directory. A PowerShell command
+ *   credits nothing, because the parser's command and flag lists are POSIX.
  * - Everything else, `search` included: announce, never credit. A `Grep`
  *   whose results quote a routed doc has not delivered that doc.
  *
+ * @param {string} tool
  * @param {import("./harnesses.mjs").HarnessSpec} spec
  * @param {import("./harnesses.mjs").HookPayload} payload
  * @returns {{filePath: string, credit: boolean}[]}
  */
-export function resolveTargets(spec, payload) {
+export function resolveTargets(tool, spec, payload) {
 	const kind = resolveToolKind(spec, payload.tool_name);
 
 	if (kind === "shell") {
+		const call = readShellCall(tool, payload);
+		if (call === null || call.dialect === "powershell") {
+			return [];
+		}
+
 		// A shell operand is relative to the command's own working directory,
 		// unlike every other channel's path, which arrives absolute. Resolving
 		// it here rather than downstream against the repo root is what keeps a
 		// repo-root-relative `cat` issued from a subdirectory — a command that
 		// fails — from crediting the doc it names.
 		const cwd = payload.cwd ?? process.cwd();
-		return parseShellReadTargets(payload.tool_input?.command).map(
+		return parseShellReadTargets(call.command).map(
 			(target) => ({ ...target, filePath: path.resolve(cwd, target.filePath) })
 		);
 	}
@@ -1387,7 +1396,7 @@ export async function runPostToolUseArm(tool, spec, rawStdin) {
 		}
 
 		const scopeId = spec.scopeId(payload);
-		const targets = resolveTargets(spec, payload);
+		const targets = resolveTargets(tool, spec, payload);
 		if (!scopeId || targets.length === 0) {
 			return emitNoneOutput(spec);
 		}
@@ -1460,7 +1469,9 @@ export async function runPostToolUseArm(tool, spec, rawStdin) {
  * using: a flagless `cat` is exempt on the shell arm, and a rangeless `Read`
  * is not a gated kind on the write arm. That is what keeps the gate from
  * prescribing a tool, and a gate that prescribed one would loop against a
- * host reminder prescribing the other.
+ * host reminder prescribing the other. A PowerShell call is the exception: it
+ * gets no read-only proof and earns no credit, so its `cat` lines are gated
+ * like any other command, and only the closing line's `Read` clears it.
  *
  * The closing line names what counts, because the near misses look like
  * reads to the model. A redirected or piped `cat` delivers nothing to the
@@ -1576,7 +1587,7 @@ export async function runPreToolUseArm(tool, spec, rawStdin) {
 
 		const candidatePaths =
 			kind === "shell"
-				? resolveShellCandidatePaths(cwd, payload)
+				? resolveShellCandidatePaths(cwd, readShellCall(tool, payload))
 				: spec.filePaths(payload);
 		const gateTargets = await resolveGateTargets(cwdRoot, cwd, candidatePaths);
 		const routedTargets =
@@ -1793,13 +1804,24 @@ async function resolveSpeedBumpPerRoot(cwdRoot, scopeId, targets, readEditText) 
  * to (`resolveArgumentsAfterCd`). Without that, `cd scripts && tee
  * hooks/x.mjs` resolves its target to `hooks/x.mjs`, which no route matches.
  *
+ * A PowerShell command skips the proof and the heredoc cut, both of which
+ * read POSIX syntax, so every path-shaped token it names is a candidate. The
+ * `cd` additions only add candidates, so they can never clear one.
+ *
  * @param {string} cwd
- * @param {import("./harnesses.mjs").HookPayload} payload
+ * @param {{ command: string, dialect: "posix" | "powershell" } | null} call
  * @returns {string[]}
  */
-function resolveShellCandidatePaths(cwd, payload) {
-	const command = payload.tool_input?.command;
-	const unproven = parseUnprovenShellPaths(command);
+function resolveShellCandidatePaths(cwd, call) {
+	if (call === null) {
+		return [];
+	}
+
+	const normalized = normalizeShellSeparators(call.command);
+	const unproven =
+		call.dialect === "powershell"
+			? scanPathShapedTokens(normalized)
+			: parseUnprovenShellPaths(call.command);
 	if (unproven.length === 0) {
 		return [];
 	}
@@ -1807,7 +1829,7 @@ function resolveShellCandidatePaths(cwd, payload) {
 	return [
 		...new Set([
 			...unproven.map((target) => path.resolve(cwd, target)),
-			...resolveArgumentsAfterCd(normalizeShellSeparators(command ?? ""), cwd),
+			...resolveArgumentsAfterCd(normalized, cwd),
 		]),
 	];
 }

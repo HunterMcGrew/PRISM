@@ -566,10 +566,10 @@ async function assertAdoptedConsumerState(consumerRoot: string): Promise<void> {
 	// on the wrong tool names delivers a hook that never sees a write.
 	const preToolUse = settings.hooks.PreToolUse?.[0];
 	assert.ok(preToolUse, "PreToolUse registration delivered");
-	for (const toolName of ["Write", "Edit", "Bash"]) {
+	for (const toolName of ["Write", "Edit", "NotebookEdit", "Bash", "PowerShell"]) {
 		assert.match(
 			toolName,
-			new RegExp(preToolUse.matcher),
+			new RegExp(`^(?:${preToolUse.matcher})$`),
 			`the PreToolUse matcher selects ${toolName}`
 		);
 	}
@@ -591,7 +591,7 @@ async function assertAdoptedConsumerState(consumerRoot: string): Promise<void> {
 		entry.hooks[0].command.includes("git-gates.mjs")
 	);
 	assert.ok(gitGates, "git-gates PreToolUse registration delivered");
-	assert.equal(gitGates.matcher, "Bash");
+	assert.equal(gitGates.matcher, "Bash|PowerShell");
 
 	// The approval guard is a third entry point: its own PreToolUse group for
 	// the shell and file-edit tools, and a UserPromptSubmit entry that records
@@ -3668,4 +3668,154 @@ test("resolveListedToolKind: only a name the table states resolves, so the deny 
 		"write",
 		"the announce fallback is unchanged — only the deny narrows"
 	);
+});
+
+// --- PowerShell, NotebookEdit, and Codex argv calls ---
+
+function shellCallPayload(
+	repoRoot: string,
+	toolName: string,
+	command: unknown
+): string {
+	return JSON.stringify({
+		session_id: "session-1",
+		cwd: repoRoot,
+		tool_name: toolName,
+		tool_input: { command },
+	});
+}
+
+test("runPreToolUseArm: a PowerShell write to a routed path is denied until the docs are read, like the same Bash call", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+		const command = "Set-Content src/index.ts x";
+
+		assert.ok(
+			denyReason(
+				await runPreToolUseArm("claude", HARNESSES.claude, shellCallPayload(repoRoot, "PowerShell", command))
+			)?.includes("`src/index.ts`"),
+			"the PowerShell write is denied"
+		);
+		assert.ok(
+			denyReason(
+				await runPreToolUseArm("claude", HARNESSES.claude, shellCallPayload(repoRoot, "Bash", command))
+			),
+			"the same command through Bash is denied too"
+		);
+
+		await saveRouteState(repoRoot, "session-1", { read: [GATE_DOC], announced: [] });
+		assert.equal(
+			await runPreToolUseArm("claude", HARNESSES.claude, shellCallPayload(repoRoot, "PowerShell", command)),
+			null,
+			"after the read, the PowerShell write passes"
+		);
+	});
+});
+
+test("runPreToolUseArm: a PowerShell call naming only an unrouted path is allowed", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+
+		assert.equal(
+			await runPreToolUseArm(
+				"claude",
+				HARNESSES.claude,
+				shellCallPayload(repoRoot, "PowerShell", "Set-Content README.md x")
+			),
+			null
+		);
+	});
+});
+
+test("runPreToolUseArm: a PowerShell cat of a routed path gets no read-only proof and is denied", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+
+		assert.equal(
+			await runPreToolUseArm("claude", HARNESSES.claude, shellCallPayload(repoRoot, "Bash", "cat src/index.ts")),
+			null,
+			"the Bash cat is proven read-only"
+		);
+		assert.ok(
+			denyReason(
+				await runPreToolUseArm(
+					"claude",
+					HARNESSES.claude,
+					shellCallPayload(repoRoot, "PowerShell", "cat src/index.ts")
+				)
+			),
+			"the proof's lists are POSIX, so the PowerShell cat is a candidate"
+		);
+	});
+});
+
+test("runPreToolUseArm: a PowerShell path spelled with backslashes is gated on its slash spelling", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+
+		assert.ok(
+			denyReason(
+				await runPreToolUseArm(
+					"claude",
+					HARNESSES.claude,
+					shellCallPayload(repoRoot, "PowerShell", "Remove-Item src\\index.ts")
+				)
+			)?.includes("`src/index.ts`")
+		);
+	});
+});
+
+test("runPreToolUseArm: a NotebookEdit on a routed notebook is denied until the docs are read, and an unrouted one passes", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+		const notebookPayload = (notebookPath: string) =>
+			JSON.stringify({
+				session_id: "session-1",
+				cwd: repoRoot,
+				tool_name: "NotebookEdit",
+				tool_input: { notebook_path: notebookPath, new_source: "x = 1" },
+			});
+		const routed = path.join(repoRoot, "src", "analysis.ipynb");
+
+		assert.ok(
+			denyReason(await runPreToolUseArm("claude", HARNESSES.claude, notebookPayload(routed)))?.includes(
+				"`src/analysis.ipynb`"
+			)
+		);
+		assert.equal(
+			await runPreToolUseArm(
+				"claude",
+				HARNESSES.claude,
+				notebookPayload(path.join(repoRoot, "notebooks", "scratch.ipynb"))
+			),
+			null,
+			"an unrouted notebook passes"
+		);
+
+		await saveRouteState(repoRoot, "session-1", { read: [GATE_DOC], announced: [] });
+		assert.equal(
+			await runPreToolUseArm("claude", HARNESSES.claude, notebookPayload(routed)),
+			null,
+			"after the read, the routed notebook edit passes"
+		);
+	});
+});
+
+test("runPreToolUseArm: a Codex argv write to a routed path is denied, as the same text sent as one string is", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+
+		for (const command of [
+			["bash", "-lc", "echo x > src/index.ts"],
+			"bash -lc 'echo x > src/index.ts'",
+			["bash", "-c", "echo x > \"$1\"", "_", "src/index.ts"],
+		]) {
+			assert.ok(
+				denyReason(
+					await runPreToolUseArm("codex", HARNESSES.codex, shellCallPayload(repoRoot, "Bash", command))
+				)?.includes("`src/index.ts`"),
+				JSON.stringify(command)
+			);
+		}
+	});
 });

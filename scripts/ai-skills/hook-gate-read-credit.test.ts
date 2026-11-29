@@ -412,3 +412,63 @@ test("the deny says a redirected or piped read does not count", async () => {
 		assert.match(reason, /Read tool with no offset or limit/);
 	});
 });
+
+// --- Codex argv and PowerShell reads ---
+
+function toolPayload(repoRoot: string, toolName: string, command: unknown): string {
+	return JSON.stringify({
+		session_id: "session-1",
+		cwd: repoRoot,
+		tool_name: toolName,
+		tool_input: { command },
+	});
+}
+
+async function runCodexGate(repoRoot: string, command: unknown): Promise<string | null> {
+	return runPreToolUseArm("codex", HARNESSES.codex, toolPayload(repoRoot, "Bash", command));
+}
+
+test("a Codex argv cat of the named doc credits it, so the denied argv write passes on retry", async () => {
+	await withGateRepo(async (repoRoot) => {
+		const write = ["bash", "-lc", "echo x > src/index.ts"];
+		assert.notEqual(await runCodexGate(repoRoot, write), null, "the write is denied first");
+
+		await runPostToolUseArm(
+			"codex",
+			HARNESSES.codex,
+			toolPayload(repoRoot, "Bash", ["bash", "-lc", `cat .prism/architect/${GATE_DOC}`])
+		);
+
+		assert.deepEqual((await loadRouteState(repoRoot, "session-1")).read, [GATE_DOC]);
+		assert.equal(await runCodexGate(repoRoot, write), null, "the retry passes");
+	});
+});
+
+test("a Codex argv cat whose path rides in a trailing positional argument earns no credit", async () => {
+	await withGateRepo(async (repoRoot) => {
+		await runPostToolUseArm(
+			"codex",
+			HARNESSES.codex,
+			toolPayload(repoRoot, "Bash", ["bash", "-c", 'cat "$1"', "_", `.prism/architect/${GATE_DOC}`])
+		);
+
+		assert.deepEqual((await loadRouteState(repoRoot, "session-1")).read, []);
+		assert.notEqual(
+			await runCodexGate(repoRoot, ["bash", "-lc", "echo x > src/index.ts"]),
+			null,
+			"the write stays denied"
+		);
+	});
+});
+
+test("a PowerShell cat of the named doc earns no credit", async () => {
+	await withGateRepo(async (repoRoot) => {
+		await runPostToolUseArm(
+			"claude",
+			HARNESSES.claude,
+			toolPayload(repoRoot, "PowerShell", `cat .prism/architect/${GATE_DOC}`)
+		);
+
+		assert.deepEqual((await loadRouteState(repoRoot, "session-1")).read, []);
+	});
+});
