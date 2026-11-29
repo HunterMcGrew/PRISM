@@ -30,14 +30,14 @@ Where the exact text was never recorded, rebuild its real shape (apostrophes and
 ### T2: Name the script by the same-piece rule in every approve-guard glob and fallback check
 
 - files: scripts/ai-skills/approve-guard.test.ts, scripts/ai-skills/hooks/approve-guard.mjs
-- proof: npx tsx --test scripts/ai-skills/approve-guard.test.ts && grep -n 'body=@' scripts/ai-skills/hooks/approve-guard.mjs && ! grep -n 'approve\.m\*' scripts/ai-skills/hooks/approve-guard.mjs
+- proof: npx tsx --test scripts/ai-skills/approve-guard.test.ts && grep -n 'body=@' scripts/ai-skills/hooks/approve-guard.mjs && ! grep -n 'contains `approve`, and allowed otherwise' scripts/ai-skills/hooks/approve-guard.mjs
 - proof fails on main: yes
 - depends on: T1
 - amended: scripts/ai-skills/hooks/approve-guard.mjs: T1 returned needs-replan, because the recorded denies fire in the depth-0 glob test and the nested catch in `namesApprove`, never the top-level fallback, and Hunter ruled the same-piece rule replaces all three checks.
 - amended: scripts/ai-skills/approve-guard.test.ts: the red cases are now the seven replay commands, and glob adjacency gave way to the same-piece rule because adjacency let `approve.m*s x` and `approve.mj? x` through.
 
-One named predicate (a word names the script when `SCRIPT_WORD` matches, or one whitespace-free piece holds both a `GLOB_CHARS` character and `approve`) runs at every depth of `namesApprove`, in its nested catch, and in the top-level fallback after stripping `"`, `'`, and `\`; red: the seven replay commands (572 heredocs 1 to 3, the 575 T10 builder edit and plan edit, the 572 memory append, `echo "don't approve" >> mem.md`), each pasted into the test as literal text, because the scratchpad payloads are not durable.
-Controls: leave the existing `approve.m*s` and `approve.mj?` tests untouched, add `node .../approve.[m]js x`, keep the PRISM-550 assignment, the `bash -c`, quote, and backslash cases denying; header drops the `approve.m*` known miss, lists the 550 assignment under accepted false denies (workaround `gh api ... -F body=@file`), and lists interpreter code that builds the path across whitespace under names built at run time.
+One named predicate (a word names the script when `SCRIPT_WORD` matches, or one whitespace-free piece holds both a `GLOB_CHARS` character and `approve`) runs at every depth of `namesApprove`, in its nested catch, and in the top-level fallback after stripping `"`, `'`, and `\`; red: the seven replay commands (572 heredocs 1 to 3, the 575 T10 builder edit and plan edit, the 572 memory append, `echo "don't approve" >> mem.md`), each pasted into the test as literal text, because the scratchpad payloads are not durable; also red, `bash -c "node appr\"o\"ve.mjs 'y"` (allows on the base guard, must deny), the only case that fails if the nested catch returns false. Controls: existing `approve.m*s` and `approve.mj?` tests untouched, add `node .../approve.[m]js x`, and keep the PRISM-550 assignment, `bash -c`, quote, and backslash cases denying.
+Header: rewrite the word rule (lines 57 to 60), the unreadable-command sentence (line 98 to 99), and "it denies when the command holds `approve`" (lines 131 to 133), keeping the carriage-return sentence, which stays broad; list the 550 assignment (workaround `gh api ... -F body=@file`), plus spec requirement 4's unreadable comment only if a test shows it still denies, under accepted false denies; list interpreter code building the path across whitespace, and `$X` or `$A` spliced into the name in an unreadable command, under names built at run time.
 
 ### T3: Spell every remedy `cat` absolute
 
@@ -97,6 +97,11 @@ round 3: resolved 1
   - plan (resolved): `spec.md` requirements 2 and 3 and its Design now carry the nested-fallback ruling, so spec, T2, and the Decisions agree
   - T2 (non-blocking): no listed control reaches the deny side of the nested `catch` in `namesApprove`; every control matches `SCRIPT_WORD` on the raw word first, so a `catch { return false }` passes them all; add `bash -c "node appr\"o\"ve.mjs 'y"` (allows on the base guard, must deny after) as the nested-arm control
   - T4 (non-blocking): add controls with the other quote kind inside a quoted region, `echo "'" > f "'"` and `echo '"' > f '"'`, which must still gate, so the scan's quote state cannot drift from the shell's
+
+round 4: clean
+  - T2 (non-blocking): the round 3 nested-arm control is still not in the task; with the nested `catch` set to `return false`, all 530 existing guard tests and every listed control still pass, so add `bash -c "node appr\"o\"ve.mjs 'y"` (allows on the base guard, must deny after) to T2's controls; it is also a readable-command deny the adjusted AC-3 wording ("unchanged except those the same-piece rule narrows") does not cover, though Hunter's ruling does
+  - T2 (non-blocking): the header has no `approve.m*` known miss to drop (lines 138 to 147 list `plan/a*` and `appr?ve.mjs`), so the proof's `! grep -n 'approve\.m\*'` already passes on main; name the header lines that do change: the word rule at lines 57 to 60 (a glob character and `approve` anywhere in a word) and the two fail-closed sentences at lines 97 to 99 and 131 to 133 ("denied when it contains `approve`")
+  - T2 (non-blocking): spec requirement 4 names an unreadable `gh` or `post.mjs` comment as the new accepted false deny, but T2 lists only the PRISM-550 assignment, a readable-command deny; list both or amend the spec line, so the builder and the spec agree
 
 ## Decisions
 
