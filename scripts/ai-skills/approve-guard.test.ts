@@ -1348,6 +1348,29 @@ for (const command of SAME_PIECE_DENIES) {
 		});
 	}
 }
+
+// Bash reads `$''` and `$""` as empty strings, so a `$` spliced before a quote
+// into the name still runs the script once the shell has read the word.
+const DOLLAR_QUOTE_DENIES: string[] = [
+	"node scripts/ai-skills/hooks/plan/approve$''.mjs x\necho '",
+	"node scripts/ai-skills/hooks/plan/approve$\"\".mjs x\necho '",
+	"bash -c \"node scripts/ai-skills/hooks/plan/approve\\$''.mjs x 'y\"",
+];
+
+for (const command of DOLLAR_QUOTE_DENIES) {
+	for (const tool of TOOLS) {
+		test(`execution arm denies a script name split by a dollar quote in ${tool}: ${JSON.stringify(command)}`, () => {
+			assertExecDenied(tool, shell[tool](command, makeRepo()));
+		});
+	}
+}
+
+test("an unreadable command that mentions approve without naming the script passes", () => {
+	const child = runHook("claude", shell.claude("echo \"it's approve time", makeRepo()));
+	assert.equal(child.stdout, "");
+	assert.match(child.stderr, /unbalanced double quote, allowing/);
+});
+
 test("a non-chain path under an epic folder passes", () => {
 	const cwd = makeRepo();
 	assertPasses(

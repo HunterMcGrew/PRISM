@@ -331,7 +331,9 @@ const TOKEN_FILE_WORD = new RegExp(TOKEN_FILE.replace(/[.]/g, "\\."), "i");
 // token. The token form never matches the bare word `submit`, which commit
 // messages use.
 const APPROVE_UNREADABLE = /approve/i;
-const SHELL_QUOTING = /["'\\]/g;
+// A `$` before a quote goes too, because bash reads `$''` and `$""` as empty
+// strings that can split the name.
+const SHELL_QUOTING = /\$(?=["'])|["'\\]/g;
 const TOKEN_UNREADABLE = /promptsubmit|submitprompt|chat-approval/i;
 // One bare command, with no shell syntax for an assignment, a second command,
 // or an expansion to hide in. A word may open with a drive letter, so an
