@@ -1159,6 +1159,68 @@ test("runDoctor reports an approve-guard runtime on disk that .codex/hooks.json 
 	});
 });
 
+for (const gate of ["secrets-gate", "commit-gate", "brief-gate"]) {
+	test(`runDoctor reports a ${gate} runtime on disk that settings.json never registers`, async () => {
+		await withTempRoots(async ({ prismSourceRoot, consumerRepoRoot }) => {
+			await writeFile(
+				consumerRepoRoot,
+				".ai-skills/config.json",
+				`${JSON.stringify({ ...CONSUMER_CONFIG_JSON, hosts: ["claude"] }, null, "\t")}\n`
+			);
+			await writeFile(consumerRepoRoot, ".claude/hooks/hook.mjs", "// runtime\n");
+			await writeFile(consumerRepoRoot, `.claude/hooks/${gate}.mjs`, "// runtime\n");
+			await writeFile(
+				consumerRepoRoot,
+				".claude/settings.json",
+				`${JSON.stringify(SETTINGS_WITH_HOOK, null, "\t")}\n`
+			);
+
+			const report = await runDoctor({
+				consumerRepoRoot,
+				prismSourceRoot,
+				npmVersionFetcher: NEVER_FETCH,
+			});
+
+			const messages = hookFindings(report.findings);
+			assert.equal(messages.length, 1, "the warning replaces the installed-and-registered line");
+			assert.match(
+				messages[0],
+				new RegExp(`${gate}\\.mjs is present but \\.claude/settings\\.json registers no hook command`)
+			);
+		});
+	});
+
+	test(`runDoctor reports a ${gate} runtime on disk that .codex/hooks.json never registers`, async () => {
+		await withTempRoots(async ({ prismSourceRoot, consumerRepoRoot }) => {
+			await writeFile(
+				consumerRepoRoot,
+				".ai-skills/config.json",
+				`${JSON.stringify({ ...CONSUMER_CONFIG_JSON, hosts: ["codex"] }, null, "\t")}\n`
+			);
+			await writeFile(consumerRepoRoot, ".claude/hooks/hook.mjs", "// runtime\n");
+			await writeFile(consumerRepoRoot, `.claude/hooks/${gate}.mjs`, "// runtime\n");
+			await writeFile(
+				consumerRepoRoot,
+				".codex/hooks.json",
+				`${JSON.stringify({ hooks: { PreToolUse: [{ matcher: "^(Bash|apply_patch|Edit|Write)$", hooks: [{ type: "command", command: 'node ".claude/hooks/hook.mjs" --tool=codex --event=PreToolUse' }] }] } }, null, "\t")}\n`
+			);
+
+			const report = await runDoctor({
+				consumerRepoRoot,
+				prismSourceRoot,
+				npmVersionFetcher: NEVER_FETCH,
+			});
+
+			const messages = hookFindings(report.findings);
+			assert.equal(messages.length, 1, "the warning replaces the installed-and-registered line");
+			assert.match(
+				messages[0],
+				new RegExp(`${gate}\\.mjs is present but \\.codex/hooks\\.json registers no hook command`)
+			);
+		});
+	});
+}
+
 test("runDoctor reports an approve-guard registration pointing at a file that is not on disk", async () => {
 	await withTempRoots(async ({ prismSourceRoot, consumerRepoRoot }) => {
 		await writeFile(

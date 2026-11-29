@@ -898,6 +898,18 @@ async function checkGitHooks(consumerRepoRoot: string): Promise<DoctorFinding[]>
 }
 
 /**
+ * The hook entry points both hosts register, each with what goes inert when
+ * its registration is missing. `hook.mjs` and `git-gates.mjs` stay outside the
+ * list because their findings differ per host.
+ */
+const GATE_ENTRY_POINTS = [
+	{ file: "approve-guard.mjs", disables: "chat approval and the approval guard are" },
+	{ file: "secrets-gate.mjs", disables: "the secrets gate is" },
+	{ file: "commit-gate.mjs", disables: "the commit gate is" },
+	{ file: "brief-gate.mjs", disables: "the brief gate is" },
+] as const;
+
+/**
  * Reports a hook runtime that is present but unregistered, and a registration
  * that points at a file which is not there — the dead-registration half runs
  * regardless of the consumer's `hosts`, since a command naming a missing
@@ -924,12 +936,10 @@ async function checkGitHooks(consumerRepoRoot: string): Promise<DoctorFinding[]>
 async function checkHookRegistration(consumerRepoRoot: string): Promise<DoctorFinding[]> {
 	const hookRuntimePath = path.join(consumerRepoRoot, ".claude", "hooks", "hook.mjs");
 	const gitGatesRuntimePath = path.join(consumerRepoRoot, ".claude", "hooks", "git-gates.mjs");
-	const approveGuardRuntimePath = path.join(
-		consumerRepoRoot,
-		".claude",
-		"hooks",
-		"approve-guard.mjs"
-	);
+	const gateRuntimes = GATE_ENTRY_POINTS.map((gate) => ({
+		...gate,
+		runtimePath: path.join(consumerRepoRoot, ".claude", "hooks", gate.file),
+	}));
 	const settingsPath = path.join(consumerRepoRoot, ".claude", "settings.json");
 	const codexHooksPath = path.join(consumerRepoRoot, ".codex", "hooks.json");
 	const settingsRaw = await readFileIfExists(settingsPath);
@@ -1093,25 +1103,25 @@ async function checkHookRegistration(consumerRepoRoot: string): Promise<DoctorFi
 			});
 		}
 
-		const approveGuardInert =
-			(await pathExists(approveGuardRuntimePath)) &&
-			!claudeRegisteredPaths.has(approveGuardRuntimePath);
-		if (approveGuardInert) {
-			findings.push({
-				check: "hook-registration",
-				severity: "warning",
-				message:
-					".claude/hooks/approve-guard.mjs is present but .claude/settings.json registers no hook command pointing at it — chat approval and the approval guard are inert. Repair: re-run npx @huntermcgrew/prism update, or restore the hooks block in .claude/settings.json.",
-			});
+		let anyGateInert = false;
+		for (const gate of gateRuntimes) {
+			if ((await pathExists(gate.runtimePath)) && !claudeRegisteredPaths.has(gate.runtimePath)) {
+				anyGateInert = true;
+				findings.push({
+					check: "hook-registration",
+					severity: "warning",
+					message: `.claude/hooks/${gate.file} is present but .claude/settings.json registers no hook command pointing at it — ${gate.disables} inert. Repair: re-run npx @huntermcgrew/prism update, or restore the hooks block in .claude/settings.json.`,
+				});
+			}
 		}
 
-		// Gated on `gitGatesInert` and `approveGuardInert` too — the runtime
+		// Gated on `gitGatesInert` and `anyGateInert` too — the runtime
 		// being installed and registered is not a clean bill of health when
 		// another entry point of the same delivery is inert, so the messages
 		// never coexist.
 		if (
 			!gitGatesInert &&
-			!approveGuardInert &&
+			!anyGateInert &&
 			runtimePresent &&
 			claudeRegisteredPaths.has(hookRuntimePath)
 		) {
@@ -1142,26 +1152,26 @@ async function checkHookRegistration(consumerRepoRoot: string): Promise<DoctorFi
 		const codexGitGatesInert =
 			(await pathExists(gitGatesRuntimePath)) && !codexRegisteredPaths.has(gitGatesRuntimePath);
 
-		const codexApproveGuardInert =
-			(await pathExists(approveGuardRuntimePath)) &&
-			!codexRegisteredPaths.has(approveGuardRuntimePath);
-		if (codexApproveGuardInert) {
-			findings.push({
-				check: "hook-registration",
-				severity: "warning",
-				message:
-					".claude/hooks/approve-guard.mjs is present but .codex/hooks.json registers no hook command pointing at it — chat approval and the approval guard are inert for Codex. Repair: re-run npx @huntermcgrew/prism update, or restore the hooks block in .codex/hooks.json.",
-			});
+		let anyCodexGateInert = false;
+		for (const gate of gateRuntimes) {
+			if ((await pathExists(gate.runtimePath)) && !codexRegisteredPaths.has(gate.runtimePath)) {
+				anyCodexGateInert = true;
+				findings.push({
+					check: "hook-registration",
+					severity: "warning",
+					message: `.claude/hooks/${gate.file} is present but .codex/hooks.json registers no hook command pointing at it — ${gate.disables} inert for Codex. Repair: re-run npx @huntermcgrew/prism update, or restore the hooks block in .codex/hooks.json.`,
+				});
+			}
 		}
 
-		// Gated on `codexGitGatesInert` and `codexApproveGuardInert` too,
+		// Gated on `codexGitGatesInert` and `anyCodexGateInert` too,
 		// mirroring the Claude arm above — installed-and-registered is not a
 		// clean bill of health when another Codex entry point is inert. No
 		// Codex git-gates info/warning message exists yet (issue-488 B4), so
 		// that half only withholds the false-clean claim rather than adding one.
 		if (
 			!codexGitGatesInert &&
-			!codexApproveGuardInert &&
+			!anyCodexGateInert &&
 			runtimePresent &&
 			codexRegisteredPaths.has(hookRuntimePath)
 		) {
