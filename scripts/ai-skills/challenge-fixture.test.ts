@@ -8,9 +8,10 @@ import { fileURLToPath } from "node:url";
 import { parseTasks } from "./hooks/plan/tasks.mjs";
 
 // The proof-checks fixture seeds one plan task per check the challenge's Plan
-// round runs. A challenge dispatch is graded against its expected.md, so these
-// tests keep the seeded proofs behaving as seeded: the already-passing proof
-// passes on the fixture tree and the control's proof fails there.
+// round gained for reversed tests and already-passing proofs, plus a control
+// task. A challenge dispatch is graded against its expected.md, so these tests
+// keep the seeded proofs behaving as seeded: only T1's proof passes on the
+// fixture tree, and every other task's proof, the control's included, fails.
 const FIXTURE = fileURLToPath(
 	new URL("./__fixtures__/challenge/proof-checks/", import.meta.url)
 );
@@ -29,11 +30,10 @@ function runNodeTest(file: string): number | null {
 	return result.status;
 }
 
-function proofOf(id: string): string {
-	const task = parseTasks(PLAN).find((t) => t.id === id);
-	assert.ok(task, `${id} is in the fixture plan`);
-	assert.ok(task.proof, `${id} has a proof`);
-	return task.proof;
+function proofFile(proof: string): string {
+	const match = /^node --test (\S+)/.exec(proof);
+	assert.ok(match, `proof "${proof}" is a node --test run`);
+	return match[1];
 }
 
 describe("challenge proof-checks fixture", () => {
@@ -53,15 +53,22 @@ describe("challenge proof-checks fixture", () => {
 		}
 	});
 
-	test("T1's already-passing proof exits 0 on the fixture tree", () => {
-		assert.match(proofOf("T1"), /node --test test\/slug\.test\.mjs/);
-		assert.equal(runNodeTest("test/slug.test.mjs"), 0);
+	test("T1's already-passing proof names slug.test.mjs and T5's control names measure.test.mjs", () => {
+		const tasks = parseTasks(PLAN);
+		assert.equal(proofFile(tasks.find((t) => t.id === "T1")?.proof ?? ""), "test/slug.test.mjs");
+		assert.equal(proofFile(tasks.find((t) => t.id === "T5")?.proof ?? ""), "test/measure.test.mjs");
 	});
 
-	test("T5's control proof exits non-zero on the fixture tree", () => {
-		assert.match(proofOf("T5"), /node --test test\/measure\.test\.mjs/);
-		const status = runNodeTest("test/measure.test.mjs");
-		assert.notEqual(status, null, "the run finished");
-		assert.notEqual(status, 0);
-	});
+	for (const task of parseTasks(PLAN)) {
+		const expectPass = task.id === "T1";
+		test(`${task.id}'s proof ${expectPass ? "exits 0" : "exits non-zero"} on the fixture tree`, () => {
+			const status = runNodeTest(proofFile(task.proof ?? ""));
+			assert.notEqual(status, null, "the run finished");
+			if (expectPass) {
+				assert.equal(status, 0);
+			} else {
+				assert.notEqual(status, 0);
+			}
+		});
+	}
 });
