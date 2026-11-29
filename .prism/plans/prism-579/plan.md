@@ -178,19 +178,21 @@ On the branch, `pnpm prism:verify-pack` printed `all 11 runtime-read path(s) pre
 
 verdict: done
 base: c8b843dd
-head: 902caa18
+head: 6f73329f
 
 | check | result | evidence |
 | --- | --- | --- |
-| typecheck | pass | /tmp/tmp.E8PWmRXXtR/typecheck.log |
-| lint | pass | /tmp/tmp.E8PWmRXXtR/lint.log |
-| test | pass | /tmp/tmp.E8PWmRXXtR/test.log |
-| build | pass | /tmp/tmp.E8PWmRXXtR/build.log |
+| typecheck | pass | /tmp/tmp.ofVSLgrc2v/typecheck.log |
+| lint | pass | /tmp/tmp.ofVSLgrc2v/lint.log |
+| test | pass | /tmp/tmp.ofVSLgrc2v/test.log |
+| build | pass | /tmp/tmp.ofVSLgrc2v/build.log |
 | format | n/a: not configured | commands.format is empty in .ai-skills/config.json |
-| spec | pass | /tmp/tmp.E8PWmRXXtR/spec.log |
-| proofs-T1-T11 | pass | /tmp/tmp.E8PWmRXXtR/proofs.log |
-| proof-T4-schema-test | pass | /tmp/tmp.E8PWmRXXtR/t4-schema-test.log |
-| proof-T8-loaded-lines-test | pass | /tmp/tmp.E8PWmRXXtR/t8-loaded-lines-test.log |
+| spec | pass | /tmp/tmp.ofVSLgrc2v/spec.log |
+| proofs-T1-T2-T3-T4-T6-T8 | pass | /tmp/tmp.ofVSLgrc2v/proofs.log |
+| proof-T11-greps | pass | /tmp/tmp.ofVSLgrc2v/t11.log |
+| proofs-T5-T7-T9-T10 | pass | /tmp/tmp.E8PWmRXXtR/proofs.log |
+| proof-T4-schema-test | pass | /tmp/tmp.ofVSLgrc2v/t4-schema-test.log |
+| proof-T8-loaded-lines-test | pass | /tmp/tmp.ofVSLgrc2v/t8-loaded-lines-test.log |
 
 ### Failures
 
