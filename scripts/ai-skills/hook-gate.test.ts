@@ -3242,6 +3242,37 @@ test("parseUnprovenShellPaths: a plus operand to less or more gates, because the
 	);
 });
 
+test("parseUnprovenShellPaths: a backslash that starts a word before a plus or a dash gates, because the shell drops it and the program sees the flag", () => {
+	// Unquoted, `\+v` reaches the program as `+v` and `\--pre=x` as `--pre=x`.
+	// Rewritten to `/+v`, the word would pass the plus and flag checks.
+	const commands = [
+		`less \\+'|.touch out.txt' ${SHELL_ROUTED_PATH}`,
+		`less \\+v ${SHELL_ROUTED_PATH}`,
+		`more \\+v ${SHELL_ROUTED_PATH}`,
+		`rg \\--pre=./pre.sh x ${SHELL_ROUTED_PATH}`,
+	];
+
+	for (const command of commands) {
+		assert.ok(
+			parseUnprovenShellPaths(command).includes(SHELL_ROUTED_PATH),
+			`${JSON.stringify(command)} is not provably a read, so its path stays a candidate`
+		);
+	}
+
+	for (const command of [
+		`less ${SHELL_ROUTED_PATH}`,
+		`cat src\\nested\\index.ts`,
+	]) {
+		assert.deepEqual(
+			parseUnprovenShellPaths(command).filter(
+				(candidate) => candidate === SHELL_ROUTED_PATH
+			),
+			[],
+			`${JSON.stringify(command)} is still a proven read`
+		);
+	}
+});
+
 test("runPreToolUseArm: a shell command that names a routed path it cannot prove it reads is denied while the docs are unread", async () => {
 	// The end-to-end half of the generator above: the same shapes, driven
 	// through the arm, so a candidate list that is right cannot pair with a
