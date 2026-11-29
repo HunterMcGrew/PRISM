@@ -4132,7 +4132,10 @@ test("runPreToolUseArm: a MultiEdit on a routed path is denied until the docs ar
 			"an unrouted MultiEdit passes"
 		);
 
-		await saveRouteState(repoRoot, "session-1", { read: [GATE_DOC], announced: [] });
+		await saveRouteState(repoRoot, "session-1", {
+			read: [await buildCredit(repoRoot, GATE_DOC)],
+			announced: [],
+		});
 		assert.equal(
 			await runPreToolUseArm("claude", HARNESSES.claude, multiEditPayload(routed)),
 			null,
