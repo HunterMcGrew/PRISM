@@ -24,24 +24,45 @@ import { formatDoctorReport, runDoctor } from "./doctor";
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 /**
- * Packs the repo into `destination` and returns the tarball path, or null when
- * `npm pack` cannot run. Windows resolves `npm` to `npm.cmd`, which only runs
+ * Packs the repo into `destination` and returns the tarball path, or the text
+ * of the failure when `npm pack` cannot run: the spawn error, or the exit
+ * status with stderr. Windows resolves `npm` to `npm.cmd`, which only runs
  * through a shell; the arguments are a fixed list, so the shell adds no risk.
  */
-function packRepo(destination: string): string | null {
+function packRepo(destination: string): { tarball: string } | { failure: string } {
 	const result = spawnSync(
 		"npm",
 		["pack", "--ignore-scripts", "--pack-destination", destination],
 		{ cwd: repoRoot, encoding: "utf8", shell: process.platform === "win32" }
 	);
 
-	if (result.error || result.status !== 0) {
-		return null;
+	if (result.error) {
+		return { failure: result.error.message };
+	}
+
+	if (result.status !== 0) {
+		return { failure: `exit ${result.status}\n${result.stderr}` };
 	}
 
 	const tarball = result.stdout.trim().split(/\r?\n/).pop();
 
-	return tarball ? path.join(destination, tarball) : null;
+	return tarball
+		? { tarball: path.join(destination, tarball) }
+		: { failure: "npm pack printed no tarball name" };
+}
+
+/**
+ * Decides what a failed `npm pack` does to the run. In CI, where npm is always
+ * installed, a failed pack is a broken package and fails the test; on a local
+ * machine without npm it skips. Any non-empty `CI` value counts as set.
+ */
+function choosePackFailureAction(
+	output: string,
+	ci: string | undefined
+): { action: "fail" | "skip"; message: string } {
+	return ci
+		? { action: "fail", message: `npm pack failed in CI: ${output}` }
+		: { action: "skip", message: `npm pack is unavailable: ${output}` };
 }
 
 function runCli(cliPath: string, args: string[], cwd: string): void {
@@ -54,18 +75,41 @@ function runCli(cliPath: string, args: string[], cwd: string): void {
 	);
 }
 
+test("a failed npm pack fails the run, with the pack output, when CI is set", () => {
+	assert.deepEqual(choosePackFailureAction("npm ERR! code E404", "true"), {
+		action: "fail",
+		message: "npm pack failed in CI: npm ERR! code E404",
+	});
+	assert.equal(choosePackFailureAction("spawn npm ENOENT", "1").action, "fail");
+});
+
+test("a failed npm pack skips the run when CI is unset or empty", () => {
+	assert.deepEqual(choosePackFailureAction("spawn npm ENOENT", undefined), {
+		action: "skip",
+		message: "npm pack is unavailable: spawn npm ENOENT",
+	});
+	assert.equal(choosePackFailureAction("spawn npm ENOENT", "").action, "skip");
+});
+
 test("a packed and adopted install passes prism doctor with no errors", async (t) => {
 	// The canonical path keeps self-location stable on macOS, where the temp
 	// dir is a symlink into /private.
 	const tempRoot = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), "prism-pack-e2e-"));
 
 	try {
-		const tarball = packRepo(tempRoot);
-		if (tarball === null) {
-			t.skip("npm pack is unavailable");
+		const packed = packRepo(tempRoot);
+		if ("failure" in packed) {
+			const { action, message } = choosePackFailureAction(packed.failure, process.env.CI);
+			if (action === "fail") {
+				assert.fail(message);
+			}
+
+			t.skip(message);
 
 			return;
 		}
+
+		const { tarball } = packed;
 
 		execFileSync("tar", ["-xzf", tarball, "-C", tempRoot]);
 		const packageRoot = path.join(tempRoot, "package");
