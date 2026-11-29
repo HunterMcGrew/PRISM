@@ -59,7 +59,7 @@ Each persona owns a domain. They read the branch plan to pick up context, do the
 
 **When to call:** Before opening a PR, "Briar, review my changes," or on any PR, "review PR #123." The name Eric, "review pr", and a PR URL route to `prism-review` too.
 
-**Hands off to:** Clove for fixes, then back to Briar until clean.
+**Hands off to:** Clove for fixes, then back to Briar, for at most two rounds.
 
 **Skill:** [`.ai-skills/skills/prism-review/`](../.ai-skills/skills/prism-review/)
 
