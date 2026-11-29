@@ -33,8 +33,8 @@ A blind Sonnet-vs-Opus review test on 2026-11-28 re-ran round 1 of PRISM-575 (b2
 
 **`docs/troubleshooting.md`'s commit-gate row gives the wrong remedy on a small branch, and an incomplete outgrowing step.**
 
-- For a removed test line it says to list the file under a task with `behavior change:`. A small plan has no tasks, and the gate's deny on a small branch gives the size remedy instead (`.prism/architect/_toolkit/hook-runtime.md` § Commit gate).
-- For the size deny it says to set `size: standard` and get a fresh `approve`. It leaves out deleting the small `plan.md` and committing that deletion as a `plan:` commit, which `.prism/architect/_toolkit/plan-chain-scripts.md` § Size (Outgrowing) requires before the spec stage can run.
+- For a removed test line it says to list the file under a task with `behavior change:`. A small plan has no tasks, and the gate's deny on a small branch gives the size remedy instead (the Commit gate section of `.prism/architect/_toolkit/hook-runtime.md`).
+- For the size deny it says to set `size: standard` and get a fresh `approve`. It leaves out deleting the small `plan.md` and committing that deletion as a `plan:` commit, which the Size (Outgrowing) section of `.prism/architect/_toolkit/plan-chain-scripts.md` requires before the spec stage can run.
 
 **`docs/parameterization.md`'s `testGlobs` row says an empty list "turns the check off" and stops there.** `size.mjs` reads the same list. With it empty, no file is a test, so every test file counts as product lines toward a small ticket's limits.
 
@@ -102,11 +102,11 @@ not needed — no UI. The change is generator config, skill and rule prose, and 
 - [ ] **AC-6** Given a dispatched build returns `blocked` naming an architect question, When the session follows `workflow.md`, Then it routes the question through Scope changes and re-dispatches with the verdict, without counting toward the 2 environment re-dispatches, and an environment `blocked` still counts and still stops after 2.
   - Evidence (human): read `.prism/rules/workflow.md`'s Advancing, Scope changes, and Build report sections → both paths are stated and neither contradicts `prism-implement` · UNMET looks like: `blocked` still reads as environment-only, or the run still stops on an architect-question `blocked`.
 - [ ] **AC-7** Given the commit-gate row in `docs/troubleshooting.md`, When a reader on a small branch looks up a removed-test-line deny or a size deny, Then the remedy is to go on as a standard ticket, and the outgrowing step includes deleting the small `plan.md` and committing that as a `plan:` commit.
-  - Evidence (human): compare the row with `hook-runtime.md` § Commit gate and `plan-chain-scripts.md` § Size → every step matches · UNMET looks like: the small-branch remedy still says to add a task, or the plan deletion is missing.
+  - Evidence (human): compare the row with the Commit gate section of `hook-runtime.md` and the Size section of `plan-chain-scripts.md` → every step matches · UNMET looks like: the small-branch remedy still says to add a task, or the plan deletion is missing.
 - [ ] **AC-8** Given the `testGlobs` row in `docs/parameterization.md`, When it describes an empty list, Then it says the weakened-test check turns off and every test file counts toward a small ticket's product lines.
-  - Evidence (human): read the row against `plan-chain-scripts.md` § Size → both effects named · UNMET looks like: only the check is mentioned.
+  - Evidence (human): read the row against the Size section of `plan-chain-scripts.md` → both effects named · UNMET looks like: only the check is mentioned.
 - [ ] **AC-9** Given `spec-editing.md`'s Codex sentence, When a reader reads it, Then Codex's case (only the summary, unless a skill cites the full rule) is stated apart from the list-miss case on hosts that load path-tier rules.
-  - Evidence (human): read § Why this file exists → `.prism/architect/manifest.json` is no longer given as a Codex-specific case · UNMET looks like: the list-miss example still sits under "on Codex".
+  - Evidence (human): read the Why this file exists section of `spec-editing.md` → `.prism/architect/manifest.json` is no longer given as a Codex-specific case · UNMET looks like: the list-miss example still sits under "on Codex".
 - [ ] **AC-10** Given `docs/ai-skills/compatibility.md`'s `.codex/` section, When it explains why the mirrors are committed, Then it no longer claims Codex auto-loads them, and agrees that Codex reads `AGENTS.md`.
   - Evidence (machine): `grep -n "auto-load mechanism surfaces" docs/ai-skills/compatibility.md` → no match on the `.codex/` section; the same grep on main → a hit at line 46 (positive control) · UNMET looks like: the claim remains or moves to another line of that section.
 - [ ] **AC-12** Given a folder plan, When a bug's root cause is confirmed mid-ticket, Then the workflow doc, `prism-implement`, and `prism-handoff` send it to a `## Decisions` entry, and on a flat plan they still send it to `## Debugged Issues`.
