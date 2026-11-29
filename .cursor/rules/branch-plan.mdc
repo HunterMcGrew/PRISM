@@ -27,7 +27,7 @@ Plan files live in `.prism/plans/`, named for the ticket or epic identifier in l
 
 When looking for an existing plan:
 
-1. Extract a ticket ID from the current context: branch name (`thr-NNNN` pattern), PR title, user input, or task description.
+1. Extract a ticket ID from the current context: branch name (`prism-NNNN` pattern), PR title, user input, or task description.
 2. Look for `.prism/plans/<ticket-id>/` holding a chain file (`intent.md`, `design.md`, `spec.md`, or `plan.md`), then `.prism/plans/<ticket-id>.md`.
 3. If not found, look for `.prism/plans/epic-<ticket-id>/` the same way, then `.prism/plans/epic-<ticket-id>.md`.
 4. If not found, scan all plan files for a matching `## Ticket` field, and each plan folder's chain files for a matching `ticket:` frontmatter line.

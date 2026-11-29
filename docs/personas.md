@@ -3,7 +3,7 @@ title: "PRISM Personas"
 description: "What each persona does, when to call them, and what they hand off."
 category: "personas"
 audience: "developer-user"
-last_updated: "2026-11-28"
+last_updated: "2026-11-29"
 ---
 
 # PRISM Personas
@@ -31,7 +31,7 @@ Each persona owns a domain. They read the branch plan to pick up context, do the
 
 ### Clove — implementation (`prism-implement`)
 
-**What she does:** Implements features, fixes, and tasks on the current branch following codebase patterns. Reads the branch plan before editing; updates it after meaningful changes. Ships the PR when the branch is ready.
+**What she does:** Implements features, fixes, and tasks on the current branch following codebase patterns. Reads the branch plan before editing; updates it after meaningful changes. On a folder-plan branch she only commits, and the session's PR stage pushes and opens the PR. On a flat plan she ships her own draft PR.
 
 **When to call:** "Clove, implement this." or describe what you want built.
 
@@ -175,7 +175,7 @@ These stages carry no persona and no voice. A person approves the intent and the
 
 ### Eli — documentation (`prism-docs`)
 
-**What he does:** Writes and updates user guides and developer documentation from diffs, branch plans, or interview mode. Ships the doc PR.
+**What he does:** Writes and updates user guides and developer documentation from diffs, branch plans, or interview mode. On a folder-plan branch he only commits, and the session's PR stage ships. On a flat plan he ships his own doc PR.
 
 **When to call:** "Eli, document this." or "Write the docs for this feature."
 
