@@ -3,7 +3,7 @@ title: "Adopt PRISM into your repo"
 description: "How to adopt PRISM into a consumer repo — via npx (recommended), or via a local checkout for air-gapped environments and contributors."
 category: "getting-started"
 audience: "developer-user"
-last_updated: "2026-11-20"
+last_updated: "2026-11-28"
 ---
 
 # Adopt PRISM into your repo
@@ -169,7 +169,7 @@ npx @huntermcgrew/prism doctor
 - **Seed delivery.** For an already-adopted repo, confirms `.prism/architect/manifest.json` and `.prism/SPEC.md` are actually on disk under those names rather than their seed names (`manifest.stub.json`, `SPEC.md.tmpl`). A repo that adopted before this check existed gets an error with the exact `mv` command to fix it; a repo that hasn't adopted yet is skipped, since it was never delivered a renamed file to be missing.
 - **Rule load declarations.** Warns on each rule in `.prism/rules/` or the `.prism/custom/` overlay that has no valid `load:` declaration, labeling overlay rules `custom/<name>`.
 - **Architect routes.** Warns on an architect doc no route names, a route that names a missing doc, and a routed doc that holds only headings. Errors on a catch-all route (one that matches every path), on a route written with a brace glob (such as `src/{a,b}/**`), and on a `manifest.json` or `_toolkit/manifest.base.json` that isn't valid JSON. The catch-all and brace-glob checks run on both manifests.
-- **Hook registration.** Per host, whether the hook runtime is installed and registered. It flags a runtime with no registration, a registration pointing at a missing file, and a dropped host's registration still on disk.
+- **Hook registration.** Per host, whether the hook runtime is installed and registered. It flags a runtime with no registration, a registration pointing at a missing file, and a dropped host's registration still on disk. The runtime-with-no-registration check covers `hook.mjs` and the approval guard, secrets gate, commit gate, and brief gate on both hosts, and `git-gates.mjs` on Claude Code only.
 - **Git hooks.** Whether PRISM's git hooks are installed in this clone, delivered but not installed, or left alone because another hooks setup is in force (reported as info). Its findings print under the `hook-registration` label.
 - **Codex doc limit.** For adopted repos whose `hosts` includes `codex`: warns when `AGENTS.md` is larger than the `project_doc_max_bytes` Codex will read.
 - **`REVIEW.md`.** For adopted repos only: reports whether the root rulebook is absent, current, behind PRISM's copy, or unmarked (your own, which `update` leaves alone).
