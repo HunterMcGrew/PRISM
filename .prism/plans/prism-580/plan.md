@@ -21,7 +21,22 @@ A small ticket has no tasks and no challenge. The session builds it from the int
 
 ## Verification
 
-<!-- What was run to prove the work, and what it showed. -->
+verdict: done
+base: e7e415f5
+head: c02aeed1
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.XlFYSZNMJN/typecheck.log |
+| test | pass | /tmp/tmp.XlFYSZNMJN/test.log |
+| lint | pass | /tmp/tmp.XlFYSZNMJN/lint.log |
+| format | n/a: not configured | none |
+| build | pass | /tmp/tmp.XlFYSZNMJN/build.log |
+| spec | pass | /tmp/tmp.XlFYSZNMJN/spec.log |
+
+### Failures
+
+- none
 
 ## Review
 
