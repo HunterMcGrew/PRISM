@@ -2,7 +2,9 @@
 title: Close the write gate's PowerShell, NotebookEdit, and Codex argv leaks
 ticket: PRISM-593
 stage: plan
-status: draft
+status: approved
+approved_by: auto
+approved_at: 2026-11-29
 ---
 
 ## Tasks
