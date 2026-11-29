@@ -2,7 +2,10 @@
 title: Merge bar refuses a folder plan with an empty Retro line
 ticket: PRISM-580
 stage: intent
-status: draft
+status: approved
+approved_by: Hunter McGrew
+approved_at: 2026-11-28
+approved_via: chat
 size: small
 ---
 
