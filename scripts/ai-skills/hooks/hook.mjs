@@ -100,6 +100,11 @@ import { containsSubstitution, walkSegments } from "./lib/segments.mjs";
  * lone `&` stays out, because it backgrounds a command whose output may never
  * reach the transcript.
  *
+ * The write gate's proof runs the class over a copy with `|;&<>()` blanked
+ * inside quotes (`blankQuotedSeparators`), because a quoted separator reaches
+ * its program as text and splits nothing. Read credit keeps the raw class, so
+ * a quoted separator earns no credit.
+ *
  * @type {RegExp}
  */
 const SHELL_READ_SAFE_CHARACTERS = /^[\w./@+=,:~"' \t;\r\n-]*$/;
@@ -136,14 +141,53 @@ function checkShellReadSafe(command) {
 
 /**
  * True when a command is inside the read-safe class once each `&&` is read as
- * a separator. The proof asks only whether any segment could write, never
- * whether a segment ran, so `&&` needs no further condition here.
+ * a separator and each quoted separator is blanked. The proof asks only
+ * whether any segment could write, never whether a segment ran, so `&&` needs
+ * no further condition here.
+ *
+ * A quoted `|;&<>()` passes because the shell hands it to the program as part
+ * of one word, and `walkCommand` still reads the original command, so the
+ * word reaches the head and flag checks unchanged. `$` and backtick stay in
+ * the copy, so an expansion inside double quotes still fails the class.
  *
  * @param {string} command
  * @returns {boolean}
  */
 function checkShellProofSafe(command) {
-	return SHELL_READ_SAFE_CHARACTERS.test(command.replace(/&&/g, ";"));
+	return SHELL_READ_SAFE_CHARACTERS.test(
+		blankQuotedSeparators(command).replace(/&&/g, ";")
+	);
+}
+
+/**
+ * The command with each `|;&<>()` inside single or double quotes replaced by a
+ * space, or the command unchanged when its quotes don't balance.
+ *
+ * Inside one quote kind the other kind is literal, as in the shell, so
+ * `echo "'" > f "'"` keeps its `>`. A backslash is never blanked and is
+ * outside the class, so an escaped quote this scan misreads still fails the
+ * class test.
+ *
+ * @param {string} command
+ * @returns {string}
+ */
+function blankQuotedSeparators(command) {
+	let quote = "";
+	let blanked = "";
+	for (const character of command) {
+		if (quote === "" && (character === '"' || character === "'")) {
+			quote = character;
+		} else if (character === quote) {
+			quote = "";
+		} else if (quote !== "" && "|;&<>()".includes(character)) {
+			blanked += " ";
+			continue;
+		}
+
+		blanked += character;
+	}
+
+	return quote === "" ? blanked : command;
 }
 
 /** Flags `cd` accepts that change how it resolves a symlink, never where it goes. @type {Set<string>} */
@@ -247,6 +291,13 @@ const SHELL_READ_COMMANDS = new Set(["cat", "head", "tail", "sed", "less", "more
  * withholds credit from any command this rewrite changed. The alternative of
  * stripping every `\` is what produced the bypass above.
  *
+ * A `\` before `+` or `-` stays when it starts a word or follows a quote,
+ * because the shell drops it and the program sees `+v` or `--pre`, and an
+ * empty `""` or `''` before it still leaves it first in the word. Rewritten
+ * to `/+v`, the word would slip past the pager and flag checks, while kept
+ * it fails the class and the command gates. No path starts a word with `\+`
+ * or `\-`, and a quote before one only costs a doc read.
+ *
  * Nothing here keys on `path.sep`. Node reports `\` on Windows whatever shell
  * is in front of it, so a platform branch would mis-parse Git Bash — where the
  * escape reading is the right one — and would be a branch only the Windows CI
@@ -257,7 +308,11 @@ const SHELL_READ_COMMANDS = new Set(["cat", "head", "tail", "sed", "less", "more
  * @returns {string}
  */
 function normalizeShellSeparators(command) {
-	return command.replace(/\\(?=[\w.@~+-])/g, "/");
+	return command.replace(/(^|[\s"'])?\\(?=([\w.@~+-]))/g, (match, before, next) =>
+		before !== undefined && (next === "+" || next === "-")
+			? match
+			: match.replace("\\", "/")
+	);
 }
 
 /** @type {{ text: string, walk: ReturnType<typeof walkSegments> } | null} */
@@ -1060,6 +1115,16 @@ function checkSegmentWritesNoFile(tokens) {
 		);
 	}
 
+	// less runs a `+` operand as a command, and `more` is less on some systems.
+	// `+v` opens an editor and `+|` pipes to a shell, so it counts as an
+	// unlisted flag.
+	if (
+		(name === "less" || name === "more") &&
+		args.some((arg) => arg.startsWith("+"))
+	) {
+		return false;
+	}
+
 	const inertFlags = SHELL_INSPECTION_COMMANDS.get(name);
 	return inertFlags !== undefined && checkFlagsAreInert(args, inertFlags);
 }
@@ -1134,7 +1199,9 @@ function checkFlagsAreInert(args, inertFlags) {
  * shapes this arm used to miss unreachable rather than handled — an
  * interpreter write, a `cp`, a process substitution, an `exec` redirect, and
  * an expansion carrying a separator each fail the class test or the head-token
- * test, so none of them can produce a proof.
+ * test, so none of them can produce a proof. The class test runs after
+ * `|;&<>()` inside quotes is blanked, so `grep "a|b" <path>` proves while an
+ * unquoted `| head` and a `$` or backtick inside double quotes do not.
  *
  * Two gaps survive. A write whose target path never appears in the command
  * text — assembled from a variable, or reached through a `cd` whose target is
@@ -1402,8 +1469,9 @@ export async function runPostToolUseArm(tool, spec, rawStdin) {
  *
  * @param {string} relativePath
  * @param {string[]} unreadDocs
- * @param {string} [docPrefix] the architect directory as a `cat` run from the
- *   session's cwd spells it, ending in `/`
+ * @param {string} [docPrefix] the architect directory each doc is joined to,
+ *   ending in `/`. The gate passes the doc root's absolute directory; the
+ *   default is the repo-relative `ARCHITECT_DIR_PREFIX`
  * @returns {string}
  */
 export function formatDenyMessage(
@@ -1517,7 +1585,7 @@ export async function runPreToolUseArm(tool, spec, rawStdin) {
 				: gateTargets;
 
 		const reason =
-			(await resolveDenyReason(cwd, cwdRoot, scopeId, routedTargets)) ??
+			(await resolveDenyReason(cwdRoot, scopeId, routedTargets)) ??
 			(kind === "write"
 				? await resolveSpeedBumpPerRoot(
 						cwdRoot,
@@ -1649,17 +1717,18 @@ async function filterRoutedTargets(cwdRoot, targets) {
  * reading, so naming one path's docs is what it can act on, and a multi-path
  * call surfaces its next gate on the next attempt.
  *
- * Every doc is spelled from the working directory, because that is where the
- * `cat` remedy runs, and its credit lands in the state of the root the doc
- * sits in.
+ * Every doc is spelled absolute, because a relative operand resolves against
+ * whatever directory the remedy runs in. A remedy run after a `cd` into a
+ * nested worktree, or from a shell whose directory differs from the payload's
+ * `cwd`, would read another root's copy and credit that root instead. An
+ * absolute operand credits the root it sits under from any directory.
  *
- * @param {string} cwd
  * @param {string | null} cwdRoot
  * @param {string} scopeId
  * @param {{root: string, filePath: string}[]} targets
  * @returns {Promise<string | null>}
  */
-async function resolveDenyReason(cwd, cwdRoot, scopeId, targets) {
+async function resolveDenyReason(cwdRoot, scopeId, targets) {
 	for (const { root, filePath } of targets) {
 		const unreadDocs = await judgeRoot(root, cwdRoot, [], () =>
 			resolveUnreadDocs(root, filePath, scopeId)
@@ -1673,7 +1742,7 @@ async function resolveDenyReason(cwd, cwdRoot, scopeId, targets) {
 		return formatDenyMessage(
 			relativePath,
 			unreadDocs,
-			spellDocPrefixFrom(cwd, root)
+			spellDocPrefix(root)
 		);
 	}
 
@@ -1681,22 +1750,13 @@ async function resolveDenyReason(cwd, cwdRoot, scopeId, targets) {
 }
 
 /**
- * The architect directory of `root` as a `cat` run in `cwd` spells it,
- * `/`-joined: relative when `root` sits under `cwd`, absolute otherwise.
+ * The absolute architect directory of `root`, `/`-joined and ending in `/`.
  *
- * @param {string} cwd
  * @param {string} root
  * @returns {string}
  */
-function spellDocPrefixFrom(cwd, root) {
-	const architectDir = path.resolve(root, ARCHITECT_DIR_PREFIX);
-	const relative = path.relative(cwd, architectDir);
-	const spelled =
-		relative.startsWith("..") || path.isAbsolute(relative)
-			? architectDir
-			: relative;
-
-	return `${spelled.split(path.sep).join("/")}/`;
+function spellDocPrefix(root) {
+	return `${path.resolve(root, ARCHITECT_DIR_PREFIX).split(path.sep).join("/")}/`;
 }
 
 /**

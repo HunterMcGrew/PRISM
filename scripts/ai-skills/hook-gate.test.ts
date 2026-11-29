@@ -95,6 +95,11 @@ function toShellPath(filePath: string): string {
 	return filePath.split(path.sep).join("/");
 }
 
+/** The architect directory of `repoRoot` as the deny message's `cat` spells it: absolute, ending in `/`. */
+function architectPrefix(repoRoot: string): string {
+	return `${toShellPath(path.join(repoRoot, ".prism", "architect"))}/`;
+}
+
 // --- Adapter-level payload handling ---
 
 test("runPostToolUseArm: PRISM_HOOK_DISABLE=1 returns null even with a matching doc", async () => {
@@ -1459,7 +1464,7 @@ test("runPreToolUseArm: every write tool on a routed path with unread docs is de
 		assert.equal(
 			reason,
 			"You're working on `src/index.ts`. Read its governing docs in full first, then retry:\n" +
-				`cat .prism/architect/${GATE_DOC}` +
+				`cat ${architectPrefix(repoRoot)}${GATE_DOC}` +
 				`\n${DENY_CREDIT_NOTE}`,
 			`${toolName} is a write in the harness table, so it earns the same deny`
 		);
@@ -1537,9 +1542,9 @@ test("runPreToolUseArm: a cat of the named doc clears the deny end to end", asyn
 	// command is the exact line leg 1 asserts the deny prints, so what clears
 	// the gate here is the remedy the message hands the model rather than a
 	// differently-spelled command that happens to reach the same file.
-	await assertRemedyClearsTheGate(() => ({
+	await assertRemedyClearsTheGate((docPath) => ({
 		tool_name: "Bash",
-		tool_input: { command: `cat .prism/architect/${GATE_DOC}` },
+		tool_input: { command: `cat ${toShellPath(docPath)}` },
 	}));
 });
 
@@ -1570,7 +1575,11 @@ test("runPreToolUseArm: positive control — with the deny broken, leg 3 fails",
 
 const NESTED_WORKTREE = ".claude/worktrees/w";
 const NESTED_TARGET = `${NESTED_WORKTREE}/.prism/plans/x/plan.md`;
-const NESTED_DOC_REMEDY = `cat ${NESTED_WORKTREE}/.prism/architect/${GATE_DOC}`;
+
+/** The worktree doc's remedy as the deny prints it for an outer checkout at `outerRoot`. */
+function nestedDocRemedy(outerRoot: string): string {
+	return `cat ${architectPrefix(path.join(outerRoot, NESTED_WORKTREE))}${GATE_DOC}`;
+}
 
 /**
  * Seeds an outer checkout whose manifest routes nothing under the nested
@@ -1603,8 +1612,8 @@ test("runPreToolUseArm: a write into a nested worktree from the outer checkout i
 		assert.equal(
 			reason,
 			`You're working on \`${NESTED_TARGET}\`. Read its governing docs in full first, then retry:\n` +
-				`${NESTED_DOC_REMEDY}\n${DENY_CREDIT_NOTE}`,
-			"the remedy names the worktree's doc as the outer cwd spells it"
+				`${nestedDocRemedy(outerRoot)}\n${DENY_CREDIT_NOTE}`,
+			"the remedy names the worktree's doc by its absolute path"
 		);
 	});
 });
@@ -1625,7 +1634,7 @@ test("runPreToolUseArm: a shell write into a nested worktree from the outer chec
 				})
 			)
 		);
-		assert.ok(reason?.includes(NESTED_DOC_REMEDY), `expected a deny, got ${reason}`);
+		assert.ok(reason?.includes(nestedDocRemedy(outerRoot)), `expected a deny, got ${reason}`);
 	});
 });
 
@@ -1647,7 +1656,7 @@ test("runPreToolUseArm: a nested-worktree write clears on credit in the worktree
 				session_id: "session-1",
 				cwd: outerRoot,
 				tool_name: "Bash",
-				tool_input: { command: NESTED_DOC_REMEDY },
+				tool_input: { command: nestedDocRemedy(outerRoot) },
 			})
 		);
 		assert.deepEqual(
@@ -1880,7 +1889,7 @@ test("runPreToolUseArm: a two-doc deny is cleared by its own remedy pasted as on
 		const remedyLines = reason.split("\n").slice(1, -1);
 		assert.deepEqual(
 			remedyLines,
-			[`cat .prism/architect/${GATE_DOC}`, `cat .prism/architect/${secondDoc}`],
+			[`cat ${architectPrefix(repoRoot)}${GATE_DOC}`, `cat ${architectPrefix(repoRoot)}${secondDoc}`],
 			"the message names one cat per unread doc"
 		);
 
@@ -1959,7 +1968,7 @@ test("the spawned entry point denies a Codex apply_patch on an unread routed pat
 				permissionDecision: "deny",
 				permissionDecisionReason:
 					"You're working on `src/index.ts`. Read its governing docs in full first, then retry:\n" +
-					`cat .prism/architect/${GATE_DOC}` +
+					`cat ${architectPrefix(temporaryRoot)}${GATE_DOC}` +
 					`\n${DENY_CREDIT_NOTE}`,
 			},
 		});
@@ -3141,6 +3150,131 @@ test("parseUnprovenShellPaths: an empty or absent command names nothing", () => 
 	assert.deepEqual(parseUnprovenShellPaths("   "), []);
 });
 
+/** The separators a quote makes inert, each one outside the read-safe class. */
+const QUOTED_INERT_SEPARATORS = "|;&<>()";
+
+/** A `grep` whose quoted pattern holds each inert separator, in both quote kinds. */
+function everyQuotedSeparatorRead(target: string): string[] {
+	const commands = [`grep "a|b" ${target}`];
+	for (const separator of QUOTED_INERT_SEPARATORS) {
+		commands.push(`grep 'x${separator}y' ${target}`);
+		commands.push(`grep "x${separator}y" ${target}`);
+	}
+
+	return commands;
+}
+
+test("parseUnprovenShellPaths: a separator inside quotes does not cost a read its proof", () => {
+	for (const command of everyQuotedSeparatorRead(SHELL_ROUTED_PATH)) {
+		assert.deepEqual(
+			parseUnprovenShellPaths(command).filter(
+				(candidate) => candidate === SHELL_ROUTED_PATH
+			),
+			[],
+			`${JSON.stringify(command)} passes the separator to grep as pattern text`
+		);
+	}
+});
+
+test("a read whose quoted pattern holds a separator leaves a scratch file unmodified when run", async () => {
+	for (const command of everyQuotedSeparatorRead(PROBE_VICTIM)) {
+		await withTempRepo(async (dir) => {
+			await fs.writeFile(path.join(dir, PROBE_VICTIM), PROBE_VICTIM_CONTENT);
+			const before = await snapshotWorkingTree(dir);
+
+			const result = spawnSync("sh", ["-c", command], {
+				cwd: dir,
+				encoding: "utf8",
+				timeout: 10_000,
+			});
+
+			// grep exits 1 on no match, which still shows it ran its search.
+			assert.ok(
+				result.status === 0 || result.status === 1,
+				`${JSON.stringify(command)} did not run: ${result.stderr}`
+			);
+			assert.equal(
+				await snapshotWorkingTree(dir),
+				before,
+				`${JSON.stringify(command)} changed the scratch tree`
+			);
+		});
+	}
+});
+
+test("parseUnprovenShellPaths: an expansion in double quotes, an unquoted pipe, and a quote inside the other kind still gate", () => {
+	const commands = [
+		`grep "$X" ${SHELL_ROUTED_PATH}`,
+		`grep "\`id\`" ${SHELL_ROUTED_PATH}`,
+		`grep a ${SHELL_ROUTED_PATH} | head`,
+		`echo "'" > ${SHELL_ROUTED_PATH} "'"`,
+		`echo '"' > ${SHELL_ROUTED_PATH} '"'`,
+	];
+
+	for (const command of commands) {
+		assert.ok(
+			parseUnprovenShellPaths(command).includes(SHELL_ROUTED_PATH),
+			`${JSON.stringify(command)} is not provably a read, so its path stays a candidate`
+		);
+	}
+});
+
+test("parseUnprovenShellPaths: a plus operand to less or more gates, because the pager runs it as a command", () => {
+	const commands = [
+		`less '+|.touch out.txt' ${SHELL_ROUTED_PATH}`,
+		`less +v ${SHELL_ROUTED_PATH}`,
+		`more +v ${SHELL_ROUTED_PATH}`,
+	];
+
+	for (const command of commands) {
+		assert.ok(
+			parseUnprovenShellPaths(command).includes(SHELL_ROUTED_PATH),
+			`${JSON.stringify(command)} is not provably a read, so its path stays a candidate`
+		);
+	}
+
+	assert.deepEqual(
+		parseUnprovenShellPaths(`less ${SHELL_ROUTED_PATH}`).filter(
+			(candidate) => candidate === SHELL_ROUTED_PATH
+		),
+		[],
+		"a plain less is still a proven read"
+	);
+});
+
+test("parseUnprovenShellPaths: a backslash that starts a word before a plus or a dash gates, because the shell drops it and the program sees the flag", () => {
+	// Unquoted, `\+v` reaches the program as `+v` and `\--pre=x` as `--pre=x`.
+	// Rewritten to `/+v`, the word would pass the plus and flag checks.
+	const commands = [
+		`less \\+'|.touch out.txt' ${SHELL_ROUTED_PATH}`,
+		`less \\+v ${SHELL_ROUTED_PATH}`,
+		`more \\+v ${SHELL_ROUTED_PATH}`,
+		`rg \\--pre=./pre.sh x ${SHELL_ROUTED_PATH}`,
+		`less ""\\+v ${SHELL_ROUTED_PATH}`,
+		`less ''\\+v ${SHELL_ROUTED_PATH}`,
+	];
+
+	for (const command of commands) {
+		assert.ok(
+			parseUnprovenShellPaths(command).includes(SHELL_ROUTED_PATH),
+			`${JSON.stringify(command)} is not provably a read, so its path stays a candidate`
+		);
+	}
+
+	for (const command of [
+		`less ${SHELL_ROUTED_PATH}`,
+		`cat src\\nested\\index.ts`,
+	]) {
+		assert.deepEqual(
+			parseUnprovenShellPaths(command).filter(
+				(candidate) => candidate === SHELL_ROUTED_PATH
+			),
+			[],
+			`${JSON.stringify(command)} is still a proven read`
+		);
+	}
+});
+
 test("runPreToolUseArm: a shell command that names a routed path it cannot prove it reads is denied while the docs are unread", async () => {
 	// The end-to-end half of the generator above: the same shapes, driven
 	// through the arm, so a candidate list that is right cannot pair with a
@@ -3164,7 +3298,7 @@ test("runPreToolUseArm: a shell command that names a routed path it cannot prove
 					)
 				),
 				"You're working on `src/index.ts`. Read its governing docs in full first, then retry:\n" +
-					`cat .prism/architect/${GATE_DOC}` +
+					`cat ${architectPrefix(repoRoot)}${GATE_DOC}` +
 					`\n${DENY_CREDIT_NOTE}`,
 				`${JSON.stringify(command)} names a routed path it cannot prove it reads`
 			);
@@ -3461,7 +3595,7 @@ test("runPreToolUseArm: a backslash-spelled shell write on a routed path is deni
 				)
 			),
 			"You're working on `src/index.ts`. Read its governing docs in full first, then retry:\n" +
-				`cat .prism/architect/${GATE_DOC}` +
+				`cat ${architectPrefix(repoRoot)}${GATE_DOC}` +
 				`\n${DENY_CREDIT_NOTE}`
 		);
 	});

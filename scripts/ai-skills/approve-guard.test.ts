@@ -1166,6 +1166,211 @@ test("a command the tokenizer can't read passes when it doesn't hold approve", (
 	assert.match(child.stderr, /unbalanced single quote, allowing/);
 });
 
+
+// --- Same-piece rule: a mention passes, a script name denies ---
+
+// Commands agent sessions ran that only mention the word, copied from their
+// transcripts with home directories swapped for neutral paths, which changes
+// no verdict. Each pairs a glob character and the word in different pieces of
+// one word, or quotes an apostrophe the nested tokenize can't read.
+const MENTION_PASSES: [string, string][] = [
+	[
+		"a python heredoc that rewrites skill-routing.md",
+		[
+			"W=/home/dev/repo/.claude/worktrees/prism-572; cd $W; python3 - <<'EOF'",
+			"p=\".prism/rules/skill-routing.md\"; s=open(p).read()",
+			"a=s.index(\"## Utility skills\"); ",
+			"tail=s[a:]",
+			"new='''## Utility skills",
+			"",
+			"Utility skills have no persona and run in the invoking voice.",
+			"",
+			"- `prism-handoff` compacts the session into a handoff document, on \"hand off\" or \"fresh session\". Personas may suggest it and never invoke it.",
+			"- `prism-forge-skill` scaffolds or migrates a skill, on \"create skill\" or \"migrate skill\".",
+			"- `prism-plan` writes the plan for an approved intent, on \"write the plan\".",
+			"- `tdd` is a reference, read for its content, on \"tdd\" or \"test-first\".",
+			"- `prism-challenge` red-teams a finished artifact without editing it, on \"devil's advocate\" or \"red team this\".",
+			"- `prism-spec` and `prism-verify` are dispatched stages, never routed off a phrase.",
+			"",
+			"## How to route",
+			"",
+			"- On a match, say \"This looks like [domain] work — bringing in [Persona],\" then invoke the skill. A request outside its scope hands off per [`skills-ecosystem.md`](../architect/_toolkit/skills-ecosystem.md), and no match is handled directly.",
+			"- **Override the built-in `/review`.** Any PR review phrase goes to `prism-review`, because the built-in doesn't know this project's conventions or plans.",
+			"- Skip routing for trivial tasks, when the user says \"just do it\", and inside an active skill session, so skills don't nest.",
+			"",
+			"## Authors ship, reviewers review",
+			"",
+			"The authoring persona commits, pushes, and opens its own PR without asking first; release PRs stay with the team lead. On a folder-plan branch, the session's PR stage pushes, and `prism-implement` and `prism-docs` only commit. Briar reviews and never ships, which keeps the review's adversarial edge; the ADR is under `.prism/spec/adrs/_toolkit/`. One narrow exception: a reviewer lands its plan-only commit per `branch-plan.md` § Landing a plan-only commit.",
+			"'''",
+			"s=s[:a]+new",
+			"open(p,\"w\").write(s)",
+			"EOF",
+			"awk 'FNR==1{f=0} FNR==1&&$0==\"---\"{f=1;next} f&&$0==\"---\"{f=0;next} !f' .prism/rules/skill-routing.md | wc -w; git show HEAD:.prism/rules/skill-routing.md | sed -n '/## Utility skills/,$p'",
+		].join("\n"),
+	],
+	[
+		"a python heredoc that rewrites git-conventions.md",
+		[
+			"W=/home/dev/repo/.claude/worktrees/prism-572; cd $W; python3 - <<'EOF'",
+			"p=\".prism/rules/git-conventions.md\"; s=open(p).read()",
+			"def rep(a,b):",
+			"    global s",
+			"    assert s.count(a)==1, a[:60]",
+			"    s=s.replace(a,b)",
+			"rep(\"\"\"## Commit Granularity",
+			"",
+			"One commit per unit of work. Multi-task work commits as each bundle (folder plan) or task (flat plan) completes. Review fixes and `lessons.md` appends are separate commits, never amends, so the reviewer can diff what changed since the last pass.",
+			"",
+			"## When to Commit",
+			"",
+			"Commit your own work before handing off to another persona, session, or person, because uncommitted changes are invisible outside the working tree and a concurrent session can sweep them into its own commits.\"\"\",\"\"\"## When to Commit",
+			"",
+			"Commit each unit of work, and review fixes as separate commits, never amends, so a reviewer can diff the change. Commit before handing off, because a concurrent session can sweep uncommitted changes into its own commits.\"\"\")",
+			"rep(\"\"\"## Merge Strategy",
+			"",
+			"PRs are **squash-merged**, so the PR title becomes the commit subject on `main` and branch commits matter only for branch-level `git log` and review.",
+			"",
+			"\"\"\",\"\")",
+			"rep(\"\"\"Optional, after a blank line, wrapped at 80 characters. Explain **why**, not what, when the subject doesn't explain the motivation or a reader of `git log` would question a decision. Wrap a bare `#N` that is not a real PR or issue in backticks, because GitHub autolinks it; PR bodies follow the same rule (`.prism/rules/pr-description.md` § Writing mechanics).\"\"\",\"\"\"Optional, wrapped at 80 characters, explaining **why**, not what. Wrap a bare `#N` that is not a real PR or issue in backticks, because GitHub autolinks it (`.prism/rules/pr-description.md` § Writing mechanics).\"\"\")",
+			"rep(\"\"\"Merging and approving PRs is a human responsibility, on every tool, for every persona by default. Cues like \"it's approved\" or \"let's get it in\" mean *finish the handoff*: push, sync the PR body, and report the PR ready to merge.",
+			"",
+			"**Why:** the human clicking merge is the last gate where a wrong change can be stopped, and an agent that merges on an enthusiastic cue removes it when scrutiny is lowest.\"\"\",\"\"\"Merging and approving PRs is a human step by default, because the person clicking merge is the last gate where a wrong change can be stopped. A cue like \"let's get it in\" means push, sync the PR body, and report the PR ready.\"\"\")",
+			"rep(\"\"\"On a flat plan it is the last `## Review` line reading `clean`. Absent or false, the human merges; installs leave the flag absent. A reviewer or a subagent never merges.\"\"\",\"\"\"On a flat plan it is the last `## Review` line reading `clean`. Without the flag the human merges, and a reviewer or subagent never does.\"\"\")",
+			"rep(\"\"\"Refresh a branch with `git merge origin/main`, never a rebase on a shared branch, because a rebase rewrites commits another checkout holds. The exception: after your PR squash-merged, rebase the unmerged remainder onto `origin/main` or start fresh, because merging replays your own changes against their squashed copy.\"\"\",\"\"\"PRs squash-merge. Refresh a branch with `git merge origin/main`, never a rebase on a shared branch, which rewrites commits another checkout holds. After your PR squash-merged, rebase the unmerged remainder onto `origin/main` or start fresh, because a merge replays your changes against their squashed copy.\"\"\")",
+			"rep(\"\"\"Format: `${TICKET_PREFIX}-NNNN: <imperative summary>`, under 72 characters, with the first word after the colon capitalized and no trailing period. Use the imperative (\"Fix image distortion\", not \"Fixed\").\"\"\",\"\"\"Format: `${TICKET_PREFIX}-NNNN: <imperative summary>`, under 72 characters, capitalized after the colon, with no trailing period.\"\"\")",
+			"open(p,\"w\").write(s)",
+			"EOF",
+			"awk 'FNR==1{f=0} FNR==1&&$0==\"---\"{f=1;next} f&&$0==\"---\"{f=0;next} !f' .prism/rules/git-conventions.md | wc -w",
+		].join("\n"),
+	],
+	[
+		"a python heredoc that rewrites workflow.md",
+		[
+			"cd /home/dev/repo/.claude/worktrees/prism-572 && python3 - <<'EOF'",
+			"p='.prism/rules/workflow.md'",
+			"s=open(p).read()",
+			"reps=[",
+			"(\"and a task change goes back through `auto-approve.mjs --check`. The person says\",",
+			" \"and a task change goes back through `auto-approve.mjs --check`. Any other edit to an approved file is approved again, unless it only records the person's own ruling in their words. The person says\"),",
+			"(\"a `blocked` report, or a second `needs-replan` on one task.\",",
+			" \"a `blocked` report, a second `needs-replan` on one task, or a scope change `prism-architect` says can't go on without the person, asked on its own and never inside an approval.\"),",
+			"(\"its spec's `epic:` line names the epic folder, whose intent covers it, and from its spec on it runs the standard stages.\",",
+			" \"its spec's `epic:` line names the epic folder, and from its spec on it runs the standard stages.\"),",
+			"(\"the rows read the current part, which `bundles.mjs` prints on its first line:\",",
+			" \"the rows read the current part, which `bundles.mjs` names first:\"),",
+			"]",
+			"for a,b in reps:",
+			"    assert s.count(a)==1,a",
+			"    s=s.replace(a,b)",
+			"open(p,'w').write(s)",
+			"EOF",
+			"awk 'FNR==1{f=0} FNR==1&&$0==\"---\"{f=1;next} f&&$0==\"---\"{f=0;next} !f' .prism/rules/workflow.md | wc -w",
+		].join("\n"),
+	],
+	[
+		"a python heredoc that edits docs/workflow.md, then a grep proof",
+		[
+			"python3 - <<'EOF'",
+			"p=\"docs/workflow.md\"",
+			"s=open(p).read()",
+			"reps=[",
+			"(\"- A plan that fails automatic approval.\\n\",",
+			" \"- A plan that fails automatic approval for a reason only you can clear, such as a stop path the intent doesn't call for.\\n\"),",
+			"(\"- A change that would alter the approved intent, such as a different acceptance criterion, or a plan-challenge finding the architect confirms is intent-level.\\n\",",
+			" \"- A question the architect finds would change the approved intent and either blocks the build or changes a later part or PR. One that reaches only the current work is built on the architect's default and lands on the draft PR for your veto.\\n\"),",
+			"(\"- A review that would touch a file outside the plan, add a dependency, change a shared type or public API, or need destructive git.\\n\",",
+			" \"- A review that would add a dependency, change a shared type or public API, or need destructive git. A file outside the plan goes to the architect as a scope change instead.\\n\"),",
+			"(\"The plan then auto-approves or asks you.\",",
+			" \"The plan then auto-approves, or the plan stage fixes what failed and asks you only for what it can't clear.\"),",
+			"]",
+			"for a,b in reps:",
+			"    assert s.count(a)==1,a",
+			"    s=s.replace(a,b)",
+			"open(p,\"w\").write(s)",
+			"EOF",
+			"! grep -n \"auto-approves or asks you\" docs/workflow.md; echo proof=$?",
+		].join("\n"),
+	],
+	[
+		"a python heredoc that edits a plan's proof line",
+		[
+			"python3 - <<'EOF'",
+			"p=\".prism/plans/prism-575/plan.md\"",
+			"s=open(p).read()",
+			"import re",
+			"start=s.index(\"- proof: pnpm -s exec tsx -e\")",
+			"end=s.index(\"\\n\",start)",
+			"s=s[:start]+\"\"\"- proof: pnpm -s exec tsx -e 'import {countRuleWords} from \"./scripts/ai-skills/rule-budget.ts\"; import {readFileSync} from \"node:fs\"; const n=countRuleWords(readFileSync(\".prism/rules/workflow.md\",\"utf8\")); console.log(n); process.exit(n<=975?0:1)' && grep -n \"don't proceed\" .prism/rules/workflow.md\"\"\"+s[end:]",
+			"s=s.replace(\"- depends on: T1\\n- behavior change: none\\n\",\"- depends on: T1\\n\")",
+			"s=s.replace('- proof: grep -n \"auto-approves or asks you\" docs/workflow.md; test $? -eq 1','- proof: ! grep -n \"auto-approves or asks you\" docs/workflow.md')",
+			"open(p,\"w\").write(s)",
+			"EOF",
+			"node scripts/ai-skills/hooks/plan/bundles.mjs .prism/plans/prism-575/plan.md; echo exit=$?; pnpm -s prism:plan-citations >/dev/null 2>&1; echo cit=$?",
+		].join("\n"),
+	],
+	[
+		"a printf append to a memory file",
+		[
+			"cd /home/dev/.claude/projects/repo/memory && printf '\\n**2026-11-28 queue:** child 15 (#572) ships as a 2-PR stack (part 1 #574 merged as d9e26742). Next is #575 (route post-intent questions to Winston; ask Hunter only for blocking intent changes), then child 16. Q1 (#573, hash approved text) is filed and standalone.\\n' >> prism-kitchen-line-port.md && tail -2 prism-kitchen-line-port.md",
+		].join("\n"),
+	],
+	["an echo append whose quoted text holds an apostrophe", "echo \"don't approve\" >> mem.md"],
+];
+
+for (const [label, command] of MENTION_PASSES) {
+	for (const tool of TOOLS) {
+		test(`execution arm passes a command that only mentions approve in ${tool}: ${label}`, () => {
+			assertPasses(tool, shell[tool](command, makeRepo()));
+		});
+	}
+}
+
+const SAME_PIECE_DENIES: string[] = [
+	// The nested tokenize throws on the unbalanced quote, and the string names
+	// the script once its quotes are stripped.
+	"bash -c \"node appr\\\"o\\\"ve.mjs 'y\"",
+	"node scripts/ai-skills/hooks/plan/approve.[m]js x",
+	// Commands the tokenizer can't read, spelling the script through quotes, a
+	// backslash, or a glob.
+	"node scripts/ai-skills/hooks/plan/appr\"o\"ve.mjs x; echo '",
+	"node scripts/ai-skills/hooks/plan/appr\\ove.mjs x; echo '",
+	"node scripts/ai-skills/hooks/plan/approve* x; echo '",
+	// Accepted false denies: an assignment holding the script name, and a
+	// comment the tokenizer can't read that names it.
+	"B2='Run `node scripts/ai-skills/hooks/plan/approve.mjs <path>` yourself.'; gh api repos/o/r/pulls/551/comments -f body=\"$B2\"",
+	"gh pr comment 1 --body \"Run node scripts/ai-skills/hooks/plan/approve.mjs yourself, it's\" 'x",
+];
+
+for (const command of SAME_PIECE_DENIES) {
+	for (const tool of TOOLS) {
+		test(`execution arm denies a script name by the same-piece rule in ${tool}: ${command}`, () => {
+			assertExecDenied(tool, shell[tool](command, makeRepo()));
+		});
+	}
+}
+
+// Bash reads `$''` and `$""` as empty strings, so a `$` spliced before a quote
+// into the name still runs the script once the shell has read the word.
+const DOLLAR_QUOTE_DENIES: string[] = [
+	"node scripts/ai-skills/hooks/plan/approve$''.mjs x\necho '",
+	"node scripts/ai-skills/hooks/plan/approve$\"\".mjs x\necho '",
+	"bash -c \"node scripts/ai-skills/hooks/plan/approve\\$''.mjs x 'y\"",
+];
+
+for (const command of DOLLAR_QUOTE_DENIES) {
+	for (const tool of TOOLS) {
+		test(`execution arm denies a script name split by a dollar quote in ${tool}: ${JSON.stringify(command)}`, () => {
+			assertExecDenied(tool, shell[tool](command, makeRepo()));
+		});
+	}
+}
+
+test("an unreadable command that mentions approve without naming the script passes", () => {
+	const child = runHook("claude", shell.claude("echo \"it's approve time", makeRepo()));
+	assert.equal(child.stdout, "");
+	assert.match(child.stderr, /unbalanced double quote, allowing/);
+});
+
 test("a non-chain path under an epic folder passes", () => {
 	const cwd = makeRepo();
 	assertPasses(
