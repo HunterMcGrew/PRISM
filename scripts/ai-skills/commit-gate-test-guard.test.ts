@@ -172,6 +172,20 @@ function createRepo({
 	return repo;
 }
 
+/**
+ * Writes `header` into the plan before its `anchor` heading and commits it on the
+ * branch. With `ship`, `origin/main` moves to that commit too, as if the plan's
+ * closing retro had merged and a follow-up branch had been cut from it.
+ */
+function writePlanHeader(
+	repo: string,
+	{ header, anchor, ship }: { header: string; anchor: string; ship: boolean }
+): void {
+	write(repo, PLAN, read(repo, PLAN).replace(anchor, `${header}${anchor}`));
+	git(repo, "commit", "-q", "-m", "retro: Close the plan", "--", PLAN);
+	if (ship) git(repo, "update-ref", "refs/remotes/origin/main", "HEAD");
+}
+
 function removeLine(repo: string, file: string, line: string): void {
 	const text = read(repo, file);
 	assert.ok(text.includes(`${line}\n`), `${file} lacks ${line}`);
@@ -386,6 +400,84 @@ test("on a branch whose only plan is archived, skips the check", () => {
 	removeLine(repo, TEST_FILE, "\t\tassert.ok(true);");
 
 	assert.equal(runCheck(repo, FLAT_COMMIT), null);
+});
+
+// --- A plan closed on the default branch ---
+
+const CLOSED_HEADER = "> Closed: 2026-11-20\n\n";
+const FOLLOWUP_COMMIT = commitMjs(
+	"PRISM-9 followup: Drop a stale assertion",
+	TEST_FILE
+);
+const NO_TASK_DENY =
+	/src\/a\.test\.mjs loses 1 line, and the commit's subject names no task the plan holds/;
+
+test("on a follow-up branch whose plan is closed on the default branch, skips the check", () => {
+	const repo = createRepo();
+	writePlanHeader(repo, { header: CLOSED_HEADER, anchor: "## Tasks", ship: true });
+	removeLine(repo, TEST_FILE, "\t\tassert.ok(true);");
+
+	assert.equal(runCheck(repo, FOLLOWUP_COMMIT), null);
+});
+
+test("on a branch whose plan has no Closed line, denies the same follow-up removal", () => {
+	const repo = createRepo();
+	removeLine(repo, TEST_FILE, "\t\tassert.ok(true);");
+
+	assertDeny(runCheck(repo, FOLLOWUP_COMMIT), NO_TASK_DENY);
+});
+
+test("on the ticket branch after its retro commit, a Closed line the default branch lacks still leaves the check on", () => {
+	const repo = createRepo();
+	writePlanHeader(repo, { header: CLOSED_HEADER, anchor: "## Tasks", ship: false });
+	removeLine(repo, TEST_FILE, "\t\tassert.ok(true);");
+
+	assertDeny(runCheck(repo, FOLLOWUP_COMMIT), NO_TASK_DENY);
+});
+
+test("an undated Closed line, or one after the plan's first heading, leaves the plan open", () => {
+	for (const [header, anchor] of [
+		["> Closed:\n\n", "## Tasks"],
+		[CLOSED_HEADER, "## Review"],
+	]) {
+		const repo = createRepo();
+		writePlanHeader(repo, { header, anchor, ship: true });
+		removeLine(repo, TEST_FILE, "\t\tassert.ok(true);");
+
+		assertDeny(runCheck(repo, FOLLOWUP_COMMIT), NO_TASK_DENY);
+	}
+});
+
+test("with no origin/<defaultBranch> ref, reads the Closed line from HEAD's copy of the plan", () => {
+	for (const closed of [true, false]) {
+		const repo = createRepo();
+		if (closed) writePlanHeader(repo, { header: CLOSED_HEADER, anchor: "## Tasks", ship: true });
+		git(repo, "update-ref", "-d", "refs/remotes/origin/main");
+		removeLine(repo, TEST_FILE, "\t\tassert.ok(true);");
+
+		const result = runCheck(repo, FOLLOWUP_COMMIT);
+		if (closed) assert.equal(result, null);
+		else assertDeny(result, NO_TASK_DENY);
+	}
+});
+
+test("an origin/<defaultBranch> that predates the plan folder leaves the plan open, whatever HEAD's copy says", () => {
+	const repo = createRepo();
+	writePlanHeader(repo, { header: CLOSED_HEADER, anchor: "## Tasks", ship: false });
+	const emptyTree = git(repo, "hash-object", "-t", "tree", "--stdin");
+	git(repo, "update-ref", "refs/remotes/origin/main", git(repo, "commit-tree", emptyTree, "-m", "Before the plan"));
+	removeLine(repo, TEST_FILE, "\t\tassert.ok(true);");
+
+	assertDeny(runCheck(repo, FOLLOWUP_COMMIT), NO_TASK_DENY);
+});
+
+test("an origin/<defaultBranch> ref that can't be read leaves the plan open, whatever HEAD's copy says", () => {
+	const repo = createRepo();
+	writePlanHeader(repo, { header: CLOSED_HEADER, anchor: "## Tasks", ship: true });
+	write(repo, ".git/refs/remotes/origin/main", "not a sha\n");
+	removeLine(repo, TEST_FILE, "\t\tassert.ok(true);");
+
+	assertDeny(runCheck(repo, FOLLOWUP_COMMIT), NO_TASK_DENY);
 });
 
 test("passes a pure rename of a test file", () => {

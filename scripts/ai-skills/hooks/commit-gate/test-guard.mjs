@@ -29,7 +29,8 @@
  * - a test file outside the `testGlobs` set
  * - a task's `behavior change:` permits any removal in a file it lists,
  *   whatever the removed line held
- * - an archived plan counts as no plan, so its branch skips the check
+ * - an archived plan, and a plan closed on the default branch, count as no
+ *   plan, so their branches skip the check
  * - on a stacked branch, a line a parent PR added is one the default branch
  *   lacks, so removing it isn't counted
  */
