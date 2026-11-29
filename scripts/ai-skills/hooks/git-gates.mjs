@@ -36,7 +36,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { MAX_EMISSION_BYTES, pruneStaleRouteState } from "./architect-route.mjs";
-import { resolveListedToolKind } from "./harnesses.mjs";
+import { readShellCall } from "./harnesses.mjs";
 import {
 	isForeignPayload,
 	parseEventFlag,
@@ -685,7 +685,8 @@ export async function runGitGatesArm(tool, spec, rawStdin, env = process.env) {
 			return null;
 		}
 
-		if (resolveListedToolKind(spec, payload.tool_name) !== "shell") {
+		const call = readShellCall(tool, payload);
+		if (call === null) {
 			return null;
 		}
 
@@ -694,7 +695,7 @@ export async function runGitGatesArm(tool, spec, rawStdin, env = process.env) {
 			return null;
 		}
 
-		const segments = detectGitSegments(payload.tool_input?.command);
+		const segments = detectGitSegments(call.command);
 		const commit = segments.find((segment) => segment.subcommand === "commit");
 		const push = segments.find((segment) => segment.subcommand === "push");
 		if (commit === undefined && push === undefined) {
