@@ -153,6 +153,26 @@ round 3: resolved 1
 - **One PR, not a stack.** The reviewer checks the release notes against the docs in one pass, and the adopting page's AGENTS.md sentence depends on the proof's measurement; a cut between the docs sweep and the changelog plus proof was rejected because neither half reads true alone. Ruled by prism-architect in place of Hunter.
 - **Fold in the always-loaded rule count on docs/adopting-into-existing-repos.md line 88.** The "one always-loaded rule" error predates children 10 to 15 and sits on the page requirement 18 already edits; leaving it for a follow-up was rejected because the PR would ship a page it knowingly left wrong.
 
+## Release proof
+
+Run 2026-11-28 at 6:24 PM Central. Three tarballs: `huntermcgrew-prism-1.0.0.tgz` packed with `pnpm pack` from this branch at `f760f248` (sha256 `7e28804d…`), the same name packed from a worktree at `37cdbd28` (sha256 `e045aa45…`, the hash PRISM-553 recorded for that tree), and `huntermcgrew-prism-0.10.0.tgz` from `npm pack @huntermcgrew/prism@0.10.0`. The two `1.0.0` tarballs share a name, so each was installed with `npm install --prefix` into its own directory. The branch tarball holds no path matching `prism-(pr|self)-review`, and the `37cdbd28` one holds 10.
+
+Each consumer ran `git init -q -b main` and an empty commit, then `prism init --project Acme --ticket-prefix ACME --ticket-system github-issues --github-owner acme --github-repo app`, which sets no `hosts`, so all three hosts are on.
+
+- **`fresh`**, all from the branch pack. `prism init` exited 0. `prism adopt --seed-agents-md` exited 0 (`91 no-op, 45 written`) and seeded a 541-byte `AGENTS.md`. `prism update` exited 0 (`136 no-op`) and filled its rules block: `AGENTS.md` is 30,938 bytes, under Codex's 32,768-byte default window, so update wrote no `.codex/config.toml`. `prism doctor` exited 0, printed `No issues found.` and `prism doctor: healthy.`
+- **`up1`**, from the `37cdbd28` pack. `prism init` and `prism adopt` exited 0 (`91 no-op, 38 written`). `prism update` from the branch pack exited 0 (`64 no-op, 62 overwritten, 10 written, 2 removed, 1 removed-with-backup`), the backup at `.claude/hooks/reconcile-gate.mjs.bak`. `prism doctor` exited 0 and printed `prism doctor: healthy.` with one WARN: `1 manifest route(s) name an architect doc that is not on disk: _toolkit/eric-review-modes.md`. Its cause is the consumer's own `.prism/architect/manifest.json` line 13, `".claude/skills/prism-pr-review/**": "_toolkit/eric-review-modes.md"`, which update never rewrites, so it is recorded, not failed.
+- **`up010`**, from the `0.10.0` pack. `prism init` and `prism adopt` exited 0 (`119 no-op, 4 written`). `prism update` from the branch pack exited 0 (`9 no-op, 55 overwritten, 68 written, 4 backed-up, 60 removed`). The four `.bak` files are `writing-a-plan.md`, `writing-a-rule.md`, `writing-a-skill.md`, and `writing-an-architect-doc.md` under `.prism/architect/guides/`, and `cmp` shows each byte-identical to the `0.10.0` tarball's seed copy, so no consumer edit was lost. `prism doctor` exited 0, printed `No issues found.` and `prism doctor: healthy.`
+
+In all three consumers after update:
+
+- `ls .claude/skills .cursor/skills .agents/skills .claude/agents .codex/agents | grep -cE 'prism-(pr|self)-review'` printed 0, and `prism-review` is in all five.
+- `grep -c reconcile-gate` over `.claude/settings.json` and `.codex/hooks.json` printed 0.
+- `.prism/.sync-manifest.json` records `"prismVersion": "1.0.0"`.
+
+Every `prism doctor` run also printed `Version: 1.0.0 installed, 0.10.0 latest on npm.`, because `1.0.0` is not published, and the same INFO lines: the hook runtime registered for Claude Code and for Codex, git gates delivered and off with no `hooks` block, git hooks installed at `.githooks` with both `gitHooks` commands unset, and `REVIEW.md` current.
+
+On the branch, `pnpm prism:verify-pack` printed `all 11 runtime-read path(s) present in the tarball.` and exited 0, `pnpm prism:check` exited 0, `package.json` reads `"version": "1.0.0"`, and `git diff origin/main -- package.json` prints nothing. The `37cdbd28` worktree and the scratch directory were removed after the run.
+
 ## Verification
 
 <!-- What was run to prove the work, and what it showed. -->
