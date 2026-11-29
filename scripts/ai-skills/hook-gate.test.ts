@@ -3150,6 +3150,75 @@ test("parseUnprovenShellPaths: an empty or absent command names nothing", () => 
 	assert.deepEqual(parseUnprovenShellPaths("   "), []);
 });
 
+/** The separators a quote makes inert, each one outside the read-safe class. */
+const QUOTED_INERT_SEPARATORS = "|;&<>()";
+
+/** A `grep` whose quoted pattern holds each inert separator, in both quote kinds. */
+function everyQuotedSeparatorRead(target: string): string[] {
+	const commands = [`grep "a|b" ${target}`];
+	for (const separator of QUOTED_INERT_SEPARATORS) {
+		commands.push(`grep 'x${separator}y' ${target}`);
+		commands.push(`grep "x${separator}y" ${target}`);
+	}
+
+	return commands;
+}
+
+test("parseUnprovenShellPaths: a separator inside quotes does not cost a read its proof", () => {
+	for (const command of everyQuotedSeparatorRead(SHELL_ROUTED_PATH)) {
+		assert.deepEqual(
+			parseUnprovenShellPaths(command).filter(
+				(candidate) => candidate === SHELL_ROUTED_PATH
+			),
+			[],
+			`${JSON.stringify(command)} passes the separator to grep as pattern text`
+		);
+	}
+});
+
+test("a read whose quoted pattern holds a separator leaves a scratch file unmodified when run", async () => {
+	for (const command of everyQuotedSeparatorRead(PROBE_VICTIM)) {
+		await withTempRepo(async (dir) => {
+			await fs.writeFile(path.join(dir, PROBE_VICTIM), PROBE_VICTIM_CONTENT);
+			const before = await snapshotWorkingTree(dir);
+
+			const result = spawnSync("sh", ["-c", command], {
+				cwd: dir,
+				encoding: "utf8",
+				timeout: 10_000,
+			});
+
+			// grep exits 1 on no match, which still shows it ran its search.
+			assert.ok(
+				result.status === 0 || result.status === 1,
+				`${JSON.stringify(command)} did not run: ${result.stderr}`
+			);
+			assert.equal(
+				await snapshotWorkingTree(dir),
+				before,
+				`${JSON.stringify(command)} changed the scratch tree`
+			);
+		});
+	}
+});
+
+test("parseUnprovenShellPaths: an expansion in double quotes, an unquoted pipe, and a quote inside the other kind still gate", () => {
+	const commands = [
+		`grep "$X" ${SHELL_ROUTED_PATH}`,
+		`grep "\`id\`" ${SHELL_ROUTED_PATH}`,
+		`grep a ${SHELL_ROUTED_PATH} | head`,
+		`echo "'" > ${SHELL_ROUTED_PATH} "'"`,
+		`echo '"' > ${SHELL_ROUTED_PATH} '"'`,
+	];
+
+	for (const command of commands) {
+		assert.ok(
+			parseUnprovenShellPaths(command).includes(SHELL_ROUTED_PATH),
+			`${JSON.stringify(command)} is not provably a read, so its path stays a candidate`
+		);
+	}
+});
+
 test("runPreToolUseArm: a shell command that names a routed path it cannot prove it reads is denied while the docs are unread", async () => {
 	// The end-to-end half of the generator above: the same shapes, driven
 	// through the arm, so a candidate list that is right cannot pair with a

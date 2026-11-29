@@ -100,6 +100,11 @@ import { containsSubstitution, walkSegments } from "./lib/segments.mjs";
  * lone `&` stays out, because it backgrounds a command whose output may never
  * reach the transcript.
  *
+ * The write gate's proof runs the class over a copy with `|;&<>()` blanked
+ * inside quotes (`blankQuotedSeparators`), because a quoted separator reaches
+ * its program as text and splits nothing. Read credit keeps the raw class, so
+ * a quoted separator earns no credit.
+ *
  * @type {RegExp}
  */
 const SHELL_READ_SAFE_CHARACTERS = /^[\w./@+=,:~"' \t;\r\n-]*$/;
@@ -136,14 +141,53 @@ function checkShellReadSafe(command) {
 
 /**
  * True when a command is inside the read-safe class once each `&&` is read as
- * a separator. The proof asks only whether any segment could write, never
- * whether a segment ran, so `&&` needs no further condition here.
+ * a separator and each quoted separator is blanked. The proof asks only
+ * whether any segment could write, never whether a segment ran, so `&&` needs
+ * no further condition here.
+ *
+ * A quoted `|;&<>()` passes because the shell hands it to the program as part
+ * of one word, and `walkCommand` still reads the original command, so the
+ * word reaches the head and flag checks unchanged. `$` and backtick stay in
+ * the copy, so an expansion inside double quotes still fails the class.
  *
  * @param {string} command
  * @returns {boolean}
  */
 function checkShellProofSafe(command) {
-	return SHELL_READ_SAFE_CHARACTERS.test(command.replace(/&&/g, ";"));
+	return SHELL_READ_SAFE_CHARACTERS.test(
+		blankQuotedSeparators(command).replace(/&&/g, ";")
+	);
+}
+
+/**
+ * The command with each `|;&<>()` inside single or double quotes replaced by a
+ * space, or the command unchanged when its quotes don't balance.
+ *
+ * Inside one quote kind the other kind is literal, as in the shell, so
+ * `echo "'" > f "'"` keeps its `>`. A backslash is never blanked and is
+ * outside the class, so an escaped quote this scan misreads still fails the
+ * class test.
+ *
+ * @param {string} command
+ * @returns {string}
+ */
+function blankQuotedSeparators(command) {
+	let quote = "";
+	let blanked = "";
+	for (const character of command) {
+		if (quote === "" && (character === '"' || character === "'")) {
+			quote = character;
+		} else if (character === quote) {
+			quote = "";
+		} else if (quote !== "" && "|;&<>()".includes(character)) {
+			blanked += " ";
+			continue;
+		}
+
+		blanked += character;
+	}
+
+	return quote === "" ? blanked : command;
 }
 
 /** Flags `cd` accepts that change how it resolves a symlink, never where it goes. @type {Set<string>} */
@@ -1134,7 +1178,9 @@ function checkFlagsAreInert(args, inertFlags) {
  * shapes this arm used to miss unreachable rather than handled — an
  * interpreter write, a `cp`, a process substitution, an `exec` redirect, and
  * an expansion carrying a separator each fail the class test or the head-token
- * test, so none of them can produce a proof.
+ * test, so none of them can produce a proof. The class test runs after
+ * `|;&<>()` inside quotes is blanked, so `grep "a|b" <path>` proves while an
+ * unquoted `| head` and a `$` or backtick inside double quotes do not.
  *
  * Two gaps survive. A write whose target path never appears in the command
  * text — assembled from a variable, or reached through a `cd` whose target is
