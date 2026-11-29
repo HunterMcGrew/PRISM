@@ -8,6 +8,7 @@
  * delivery path, so its test asserts the edit passes.
  */
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -21,6 +22,7 @@ import {
 	loadRouteState,
 	saveRouteState,
 } from "./hooks/architect-route.mjs";
+import type { RouteCredit } from "./hooks/architect-route.mjs";
 import { runPostToolUseArm, runPreToolUseArm } from "./hooks/hook.mjs";
 import { extractPatchAddedText, HARNESSES } from "./hooks/harnesses.mjs";
 import {
@@ -61,6 +63,24 @@ async function writeRepoFile(repoRoot: string, relativePath: string, body: strin
 }
 
 /**
+ * The credits a full read of every governing doc under `repoRoot` records:
+ * the root's realpath and the sha256 of that root's copy of each doc.
+ *
+ * A seeded credit with any other root or hash clears nothing, and on macOS
+ * the temp dir sits behind a symlink, so the root has to be the realpath the
+ * hook itself records.
+ */
+async function buildGoverningCredits(repoRoot: string): Promise<RouteCredit[]> {
+	const root = await fs.realpath(repoRoot);
+	return Promise.all(
+		GOVERNING_DOCS.map(async (doc) => {
+			const bytes = await fs.readFile(path.join(root, ".prism", "architect", ...doc.split("/")));
+			return { doc, root, hash: createHash("sha256").update(bytes).digest("hex") };
+		})
+	);
+}
+
+/**
  * Seeds a repo with one rule file and one umbrella doc, both on the
  * `umbrellas` list, and an off-list doc. When `credited` is true the scope
  * has already read every governing doc, so only the speed bump can deny.
@@ -90,7 +110,10 @@ async function seedUmbrellaRepo(
 	await writeRepoFile(repoRoot, RULE_PATH, RULE_BODY);
 
 	if (credited) {
-		await saveRouteState(repoRoot, scopeId, { read: [...GOVERNING_DOCS], announced: [] });
+		await saveRouteState(repoRoot, scopeId, {
+			read: await buildGoverningCredits(repoRoot),
+			announced: [],
+		});
 	}
 }
 
@@ -263,7 +286,7 @@ for (const { host, payload } of DENYING_HOSTS) {
 		await withTempRepo(async (repoRoot) => {
 			await seedUmbrellaRepo(repoRoot);
 			await saveRouteState(repoRoot, "session-1", {
-				read: [...GOVERNING_DOCS],
+				read: await buildGoverningCredits(repoRoot),
 				announced: [],
 				umbrellaAcks: [`${RULE_PATH}\n## Brand new`],
 			});
@@ -294,7 +317,10 @@ for (const { host, payload } of DENYING_HOSTS) {
 				})
 			);
 			const state = await loadRouteState(repoRoot, "session-1");
-			assert.ok(state.read.includes(UMBRELLA_DOC), "the read in between saved state");
+			assert.ok(
+				state.read.some((credit) => credit.doc === UMBRELLA_DOC),
+				"the read in between saved state"
+			);
 
 			assert.equal(
 				await runPreToolUseArm(host, HARNESSES[host], payload(repoRoot)),
