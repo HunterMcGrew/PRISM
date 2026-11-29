@@ -643,6 +643,42 @@ test(
 	}
 );
 
+test("a path git add refuses but the commit would take is denied with git's stderr", () => {
+	const repo = createRepo();
+	write(repo, ".gitignore", "ignored.txt\n");
+	write(repo, "ignored.txt", "x\n");
+	git(repo, "add", "-f", "ignored.txt");
+
+	for (const command of [
+		'git commit -m "T1: x" -- ignored.txt',
+		commitMjs("T1: x", "ignored.txt"),
+	]) {
+		assertDeny(
+			gate(repo, command),
+			"index",
+			/The following paths are ignored[\s\S]*ignored\.txt/
+		);
+	}
+
+	const spawned = runCli(
+		repo,
+		claudePayload(repo, 'git commit -m "T1: x" -- ignored.txt')
+	);
+	assert.equal(spawned.status, 0, spawned.stderr);
+	assert.match(spawned.stdout, /Commit gate \(index\)/);
+});
+
+test("a path git add refuses and the commit would refuse too passes", () => {
+	const repo = createRepo();
+	write(repo, ".gitignore", "ignored.txt\n");
+	write(repo, "ignored.txt", "x\n");
+	change(repo, "a.txt");
+
+	assert.deepEqual(gate(repo, 'git commit -m "T1: x" -- ignored.txt'), PASS);
+	assert.deepEqual(gate(repo, "git commit -m x -- a.txt missing.txt"), PASS);
+	assert.deepEqual(gate(repo, commitMjs("T1: x", "ignored.txt")), PASS);
+});
+
 // --- Pushes ---
 
 test("a push that skips the pre-push hook is denied", () => {

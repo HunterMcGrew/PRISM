@@ -4,6 +4,11 @@ export interface WouldBeIndex {
 	cleanup: () => void;
 }
 
+export class GitAddError extends Error {
+	constructor(cause: unknown);
+	stderr: string;
+}
+
 export function buildWouldBeIndex(
 	repoRoot: string,
 	paths: string[],
