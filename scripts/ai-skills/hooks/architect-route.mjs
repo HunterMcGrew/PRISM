@@ -30,6 +30,9 @@
  * `verify-manifest-coverage.ts` and any other TypeScript importer resolve
  * its types.
  */
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -296,14 +299,184 @@ async function filterDocsOnDisk(repoRoot, docs) {
 	return checked.filter((doc) => doc !== null);
 }
 
+/** How long the state-directory lookup waits on `git` before falling back, the same limit the commit gate gives each git call. */
+const GIT_LOOKUP_TIMEOUT_MS = 5_000;
+
+/** @type {Map<string, Promise<string>>} */
+const routeStateDirCache = new Map();
+
+/**
+ * Returns the directory that holds `repoRoot`'s route state: the repo's git
+ * common dir, or `<repoRoot>/.prism` when there is none to use.
+ *
+ * Every worktree of one repo shares the common dir, so keeping the state
+ * there lets a doc read in one worktree clear a gate in another (see
+ * `checkDocCredited`). A root outside any git repo, a `git` call that fails
+ * or outlives `GIT_LOOKUP_TIMEOUT_MS`, or a common dir that fails a `W_OK`
+ * check falls back to `.prism`, because a host sandbox that keeps `.git`
+ * read-only would otherwise drop every credit and deny the same doc forever.
+ *
+ * Cached per root for the life of the process, so a hook call spawns `git`
+ * at most once per root it judges.
+ *
+ * @param {string} repoRoot
+ * @returns {Promise<string>}
+ */
+export function resolveRouteStateDir(repoRoot) {
+	let stateDir = routeStateDirCache.get(repoRoot);
+	if (stateDir === undefined) {
+		stateDir = findRouteStateDir(repoRoot);
+		routeStateDirCache.set(repoRoot, stateDir);
+	}
+
+	return stateDir;
+}
+
+/** @param {string} repoRoot @returns {Promise<string>} */
+async function findRouteStateDir(repoRoot) {
+	// An inherited `GIT_DIR`, such as from a hook run inside a git hook, would
+	// point git at another repo than the one `repoRoot` sits in.
+	const env = { ...process.env };
+	delete env.GIT_DIR;
+	delete env.GIT_WORK_TREE;
+	delete env.GIT_COMMON_DIR;
+
+	try {
+		const stdout = await new Promise((resolve, reject) => {
+			execFile(
+				"git",
+				["-C", repoRoot, "rev-parse", "--path-format=absolute", "--git-common-dir"],
+				{ env, timeout: GIT_LOOKUP_TIMEOUT_MS },
+				(error, out) => (error ? reject(error) : resolve(out))
+			);
+		});
+		const commonDir = await fs.realpath(String(stdout).trim());
+		await fs.access(commonDir, fsConstants.W_OK);
+		return commonDir;
+	} catch {
+		return path.join(repoRoot, ".prism");
+	}
+}
+
 /**
  * @param {string} repoRoot
  * @param {string} scopeId
- * @returns {string}
+ * @returns {Promise<string>}
  */
-function buildStateFilePath(repoRoot, scopeId) {
+async function buildStateFilePath(repoRoot, scopeId) {
 	const safeScopeId = scopeId.replace(/[^a-zA-Z0-9._-]/g, "_");
-	return path.join(repoRoot, ".prism", `architect-route-state.${safeScopeId}.json`);
+	return path.join(
+		await resolveRouteStateDir(repoRoot),
+		`architect-route-state.${safeScopeId}.json`
+	);
+}
+
+/** @type {Map<string, Promise<string>>} */
+const realRootCache = new Map();
+
+/**
+ * The realpath a credit records and compares roots by, so a worktree reached
+ * through a symlink is still one root.
+ *
+ * @param {string} repoRoot
+ * @returns {Promise<string>}
+ */
+function resolveRealRoot(repoRoot) {
+	let realRoot = realRootCache.get(repoRoot);
+	if (realRoot === undefined) {
+		realRoot = fs.realpath(repoRoot).catch(() => path.resolve(repoRoot));
+		realRootCache.set(repoRoot, realRoot);
+	}
+
+	return realRoot;
+}
+
+/**
+ * The sha256 hex of `repoRoot`'s copy of `doc`, or `null` when it cannot be
+ * read.
+ *
+ * @param {string} repoRoot
+ * @param {string} doc
+ * @returns {Promise<string | null>}
+ */
+async function hashDoc(repoRoot, doc) {
+	try {
+		const bytes = await fs.readFile(path.join(repoRoot, ARCHITECT_DIR_PREFIX, doc));
+		return createHash("sha256").update(bytes).digest("hex");
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Whether a `read` entry is a credit this version recognizes. A bare doc
+ * string from an older runtime is not, so it clears nothing and costs one
+ * re-read rather than an unchecked allow.
+ *
+ * @param {unknown} entry
+ * @returns {entry is {doc: string, root: string, hash: string}}
+ */
+function isRouteCredit(entry) {
+	if (entry === null || typeof entry !== "object") {
+		return false;
+	}
+
+	const { doc, root, hash } = /** @type {Record<string, unknown>} */ (entry);
+	return typeof doc === "string" && typeof root === "string" && typeof hash === "string";
+}
+
+/**
+ * Builds the one test both the deny arm and the announce arm use to decide
+ * whether this scope has read `doc` for `repoRoot`.
+ *
+ * A credit clears its doc at the root it was read under whatever the doc's
+ * text is now, so a scope that edits a doc it read is not sent back to read
+ * it again. At any other root it clears only when that root's copy hashes to
+ * the bytes that were read, so a worktree whose copy differs still gates. A
+ * doc with no credit at all is never hashed.
+ *
+ * Hashes are cached for the life of the returned function only, so a caller
+ * that edits a doc and asks again in the same process never sees a stale one.
+ *
+ * @param {{doc: string, root: string, hash: string}[]} credits
+ * @param {string} repoRoot
+ * @returns {Promise<(doc: string) => Promise<boolean>>}
+ */
+async function checkDocCredited(credits, repoRoot) {
+	const realRoot = await resolveRealRoot(repoRoot);
+	/** @type {Map<string, Promise<string | null>>} */
+	const hashes = new Map();
+
+	return async (doc) => {
+		const docCredits = credits.filter((credit) => credit.doc === doc);
+		if (docCredits.length === 0) {
+			return false;
+		}
+		if (docCredits.some((credit) => credit.root === realRoot)) {
+			return true;
+		}
+
+		let hash = hashes.get(doc);
+		if (hash === undefined) {
+			hash = hashDoc(repoRoot, doc);
+			hashes.set(doc, hash);
+		}
+		const currentHash = await hash;
+
+		return currentHash !== null && docCredits.some((credit) => credit.hash === currentHash);
+	};
+}
+
+/**
+ * The docs in `docs` that `isCredited` does not clear, in input order.
+ *
+ * @param {string[]} docs
+ * @param {(doc: string) => Promise<boolean>} isCredited
+ * @returns {Promise<string[]>}
+ */
+async function filterUncreditedDocs(docs, isCredited) {
+	const credited = await Promise.all(docs.map(isCredited));
+	return docs.filter((_, index) => !credited[index]);
 }
 
 /**
@@ -317,6 +490,9 @@ function buildStateFilePath(repoRoot, scopeId) {
  * is one doc getting re-nagged, versus re-throwing and bricking the hook for
  * the rest of the session with no repair path.
  *
+ * `read` keeps only `{doc, root, hash}` credits (`isRouteCredit`), so the
+ * next save drops any entry an older runtime wrote.
+ *
  * `umbrellaAcks` holds the `<doc>\n<heading>` keys the umbrella speed bump
  * has already stopped once. Every save rewrites the whole file, so a load
  * that dropped the list would make the next save erase it and re-deny the
@@ -324,14 +500,14 @@ function buildStateFilePath(repoRoot, scopeId) {
  *
  * @param {string} repoRoot
  * @param {string} scopeId
- * @returns {Promise<{read: string[], announced: string[], umbrellaAcks: string[]}>}
+ * @returns {Promise<{read: {doc: string, root: string, hash: string}[], announced: string[], umbrellaAcks: string[]}>}
  */
 export async function loadRouteState(repoRoot, scopeId) {
 	try {
-		const raw = await fs.readFile(buildStateFilePath(repoRoot, scopeId), "utf8");
+		const raw = await fs.readFile(await buildStateFilePath(repoRoot, scopeId), "utf8");
 		const parsed = JSON.parse(raw);
 		return {
-			read: Array.isArray(parsed.read) ? parsed.read : [],
+			read: Array.isArray(parsed.read) ? parsed.read.filter(isRouteCredit) : [],
 			announced: Array.isArray(parsed.announced) ? parsed.announced : [],
 			umbrellaAcks: Array.isArray(parsed.umbrellaAcks) ? parsed.umbrellaAcks : [],
 		};
@@ -403,20 +579,62 @@ export async function pruneStaleRouteState(
 }
 
 /**
+ * The 24-hour sweep of `pruneStaleRouteState`, run over a state directory
+ * other than `<repoRoot>/.prism`, such as the git common dir. It repeats the
+ * loop rather than sharing one with `pruneStaleRouteState`, because that
+ * function's signature and body are also used by `git-gates.mjs`.
+ *
+ * @param {string} stateDir
+ * @returns {Promise<void>}
+ */
+async function pruneStaleRouteStateDir(stateDir) {
+	const now = Date.now();
+
+	let entries;
+	try {
+		entries = await fs.readdir(stateDir);
+	} catch {
+		return;
+	}
+
+	for (const entry of entries) {
+		const isLock = entry.endsWith(".json.lock");
+		if (
+			!entry.startsWith("architect-route-state.") ||
+			!(entry.endsWith(".json") || entry.endsWith(".json.tmp") || isLock)
+		) {
+			continue;
+		}
+
+		const entryPath = path.join(stateDir, entry);
+		try {
+			const stats = await fs.stat(entryPath);
+			if (now - stats.mtimeMs > STALE_STATE_FILE_AGE_MS) {
+				await (isLock ? fs.rmdir(entryPath) : fs.rm(entryPath, { force: true }));
+			}
+		} catch {
+			// Best-effort, as in `pruneStaleRouteState`.
+		}
+	}
+}
+
+/**
  * Persists the per-scope read-tracking state atomically — a tmp file in
  * the same directory followed by `rename`, so a hook process killed
  * mid-write leaves either the prior state or the new one, never a
  * half-written file the next `Read` would choke on. Also prunes stale
- * sibling state files from past sessions (`pruneStaleRouteState`).
+ * sibling state files from past sessions, in the state directory and in
+ * `<repoRoot>/.prism`, where files from before the common-dir move age out.
  *
  * @param {string} repoRoot
  * @param {string} scopeId
- * @param {{read: string[], announced: string[], umbrellaAcks?: string[]}} state
+ * @param {{read: {doc: string, root: string, hash: string}[], announced: string[], umbrellaAcks?: string[]}} state
  * @returns {Promise<void>}
  */
 export async function saveRouteState(repoRoot, scopeId, state) {
-	const targetPath = buildStateFilePath(repoRoot, scopeId);
-	await fs.mkdir(path.dirname(targetPath), { recursive: true });
+	const targetPath = await buildStateFilePath(repoRoot, scopeId);
+	const stateDir = path.dirname(targetPath);
+	await fs.mkdir(stateDir, { recursive: true });
 
 	const tmpPath = `${targetPath}.tmp`;
 	await fs.writeFile(tmpPath, `${JSON.stringify(state, null, "\t")}\n`, "utf8");
@@ -428,6 +646,9 @@ export async function saveRouteState(repoRoot, scopeId, state) {
 		throw error;
 	}
 
+	if (stateDir !== path.join(repoRoot, ".prism")) {
+		await pruneStaleRouteStateDir(stateDir);
+	}
 	await pruneStaleRouteState(repoRoot);
 }
 
@@ -464,7 +685,7 @@ const STATE_LOCK_RETRY_MS = 10;
  * @returns {Promise<T>}
  */
 export async function withRouteStateLock(repoRoot, scopeId, update) {
-	const lockPath = `${buildStateFilePath(repoRoot, scopeId)}.lock`;
+	const lockPath = `${await buildStateFilePath(repoRoot, scopeId)}.lock`;
 	await fs.mkdir(path.dirname(lockPath), { recursive: true });
 
 	const held = await acquireStateLock(lockPath);
@@ -523,8 +744,9 @@ async function acquireStateLock(lockPath) {
 
 /**
  * Returns the docs a write to `filePath` is gated on — every doc a manifest
- * route names for that path that this scope has not read and that still
- * exists on disk — or an empty array when the write is clear. Values are
+ * route names for that path that this scope's credits do not clear at
+ * `repoRoot` (`checkDocCredited`) and that still exists on disk — or an
+ * empty array when the write is clear. Values are
  * relative to `ARCHITECT_DIR_PREFIX`, the same shape the `read` array and the
  * routes themselves use.
  *
@@ -553,8 +775,10 @@ export async function resolveUnreadDocs(repoRoot, filePath, scopeId) {
 	}
 
 	const state = await loadRouteState(repoRoot, scopeId);
-	const readSet = new Set(state.read);
-	const unreadDocs = matchedDocs.filter((doc) => !readSet.has(doc));
+	const unreadDocs = await filterUncreditedDocs(
+		matchedDocs,
+		await checkDocCredited(state.read, repoRoot)
+	);
 	if (unreadDocs.length === 0) {
 		return [];
 	}
@@ -604,7 +828,10 @@ export async function filterRoutedPaths(repoRoot, filePaths) {
  *
  * 1. **Credit a read.** If `filePath` is itself a doc under
  *    `.prism/architect/` *and* the caller passed `credit: true`, that doc is
- *    marked read — an observed effect, not an assumption. A doc counts as
+ *    marked read — an observed effect, not an assumption. The credit records
+ *    the root's realpath and the sha256 of the bytes on disk, replacing any
+ *    earlier credit for the same doc and root, so a re-read after an edit
+ *    refreshes the hash other roots compare against. A doc counts as
  *    delivered only once its own path is actually read; naming it in a nag
  *    is not delivery, so an unread doc keeps being named until this fires
  *    for it. `read` is the only array a write-time deny gate ever clears
@@ -614,8 +841,9 @@ export async function filterRoutedPaths(repoRoot, filePaths) {
  *    Under-crediting costs one re-read, while over-crediting silently
  *    defeats the gate, so `credit` defaults to `false`.
  * 2. **Announce the unannounced.** If `filePath` matches one or more
- *    manifest routes, every matched doc that is neither already `read` nor
- *    already `announced` this session, and confirmed to still exist on disk
+ *    manifest routes, every matched doc that is neither credited at this
+ *    root, by the deny arm's rule (`checkDocCredited`), nor already
+ *    `announced` this session, and confirmed to still exist on disk
  *    (`filterDocsOnDisk`), is named by path in a single payload — no doc
  *    bodies are ever injected. Excluding `read` docs here matters for the
  *    same-call case: step 1 may have just credited the doc this very read
@@ -666,24 +894,34 @@ export async function resolveArchitectNag(
  */
 async function creditAndAnnounce(repoRoot, relativePath, scopeId, credit) {
 	const state = await loadRouteState(repoRoot, scopeId);
-	const readSet = new Set(state.read);
+	let read = state.read;
 	const announcedSet = new Set(state.announced);
 
 	const docJustRead = credit ? extractArchitectDocPath(relativePath) : null;
-	if (docJustRead !== null && !readSet.has(docJustRead)) {
-		readSet.add(docJustRead);
-		await saveRouteState(repoRoot, scopeId, {
-			...state,
-			read: [...readSet],
-			announced: [...announcedSet],
-		});
+	// A doc that cannot be read back, such as one deleted since the `Read`,
+	// earns no credit, because a credit with no hash could never be checked.
+	const hash = docJustRead === null ? null : await hashDoc(repoRoot, docJustRead);
+	if (docJustRead !== null && hash !== null) {
+		const root = await resolveRealRoot(repoRoot);
+		const isSameCredit = (/** @type {{doc: string, root: string}} */ entry) =>
+			entry.doc === docJustRead && entry.root === root;
+		if (read.find(isSameCredit)?.hash !== hash) {
+			read = [...read.filter((entry) => !isSameCredit(entry)), { doc: docJustRead, root, hash }];
+			await saveRouteState(repoRoot, scopeId, {
+				...state,
+				read,
+				announced: [...announcedSet],
+			});
+		}
 	}
 
 	const manifest = await loadManifest(repoRoot);
 	const matchedDocs = matchDocsForPath(manifest, relativePath);
-	const unannouncedDocs = matchedDocs.filter(
-		(doc) => !readSet.has(doc) && !announcedSet.has(doc)
+	const unreadDocs = await filterUncreditedDocs(
+		matchedDocs,
+		await checkDocCredited(read, repoRoot)
 	);
+	const unannouncedDocs = unreadDocs.filter((doc) => !announcedSet.has(doc));
 	if (unannouncedDocs.length === 0) {
 		return null;
 	}
@@ -699,7 +937,7 @@ async function creditAndAnnounce(repoRoot, relativePath, scopeId, credit) {
 	}
 	await saveRouteState(repoRoot, scopeId, {
 		...state,
-		read: [...readSet],
+		read,
 		announced: [...announcedSet],
 	});
 

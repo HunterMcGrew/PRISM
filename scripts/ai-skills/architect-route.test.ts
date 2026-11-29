@@ -12,6 +12,7 @@
  * emission actually named: a doc dropped behind the truncation tail is
  * still owed a mention.
  */
+import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -184,7 +185,7 @@ test("resolveArchitectNag: a doc that is actually read is credited, independent 
 
 		const state = await loadRouteState(repoRoot, "session-1");
 		assert.deepEqual(
-			state.read,
+			state.read.map((entry) => entry.doc),
 			["_toolkit/spec-editing.md"],
 			"the doc's own path was read, so it is credited in `read` — the only array a write-time deny gate clears against"
 		);
@@ -496,6 +497,30 @@ test("saveRouteState: prunes a stale orphaned .json.tmp left by a killed mid-wri
 		await saveRouteState(repoRoot, "current-session", { read: [], announced: [] });
 
 		await assert.rejects(fs.access(orphanedTmpFile));
+	});
+});
+
+test("saveRouteState: prunes route-state files older than the staleness window from the git common dir", async () => {
+	await withTempRepo(async (repoRoot) => {
+		const env = Object.fromEntries(
+			Object.entries(process.env).filter(
+				([key]) => !["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR"].includes(key)
+			)
+		);
+		execFileSync("git", ["-C", repoRoot, "init", "-q"], { env });
+		const commonDir = await fs.realpath(path.join(repoRoot, ".git"));
+
+		const staleFile = path.join(commonDir, "architect-route-state.old-session.json");
+		await fs.writeFile(staleFile, JSON.stringify({ read: [], announced: [] }), "utf8");
+		const staleTimestamp = new Date(Date.now() - 48 * 60 * 60 * 1000);
+		await fs.utimes(staleFile, staleTimestamp, staleTimestamp);
+
+		await saveRouteState(repoRoot, "current-session", { read: [], announced: [] });
+
+		await assert.rejects(fs.access(staleFile));
+		await assert.doesNotReject(
+			fs.access(path.join(commonDir, "architect-route-state.current-session.json"))
+		);
 	});
 });
 

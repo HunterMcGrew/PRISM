@@ -11,6 +11,7 @@
  * its own negative control, which breaks real delivered state and asserts
  * the leg's own checks reject it.
  */
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -26,6 +27,7 @@ import {
 	matchDocsForPath,
 	saveRouteState,
 } from "./hooks/architect-route.mjs";
+import type { RouteCredit } from "./hooks/architect-route.mjs";
 import {
 	DENY_CREDIT_NOTE,
 	GIT_INSPECTION_SUBCOMMANDS,
@@ -78,6 +80,25 @@ async function seedManifestAndDoc(
 	const docPath = path.join(architectDir, docRelativePath);
 	await fs.mkdir(path.dirname(docPath), { recursive: true });
 	await fs.writeFile(docPath, docBody, "utf8");
+}
+
+/**
+ * The credit a full read of `doc` under `repoRoot` records: the root's
+ * realpath and the sha256 of that root's copy of the doc.
+ *
+ * A seeded credit with any other root or hash clears nothing, and on macOS
+ * the temp dir sits behind a symlink, so the root has to be the realpath the
+ * hook itself records.
+ */
+async function buildCredit(repoRoot: string, doc: string): Promise<RouteCredit> {
+	const root = await fs.realpath(repoRoot);
+	const bytes = await fs.readFile(path.join(root, ".prism", "architect", doc));
+	return { doc, root, hash: createHash("sha256").update(bytes).digest("hex") };
+}
+
+/** The doc each credit names, in order, which is what these cases assert on. */
+function listCreditedDocs(credits: RouteCredit[]): string[] {
+	return credits.map((credit) => credit.doc);
 }
 
 /**
@@ -329,7 +350,11 @@ test("runPostToolUseArm: a subagent's read of an architect doc does not credit t
 		);
 
 		const childState = await loadRouteState(repoRoot, "session-1.agent-1");
-		assert.deepEqual(childState.read, ["_toolkit/spec-editing.md"], "the child's own read is credited");
+		assert.deepEqual(
+			listCreditedDocs(childState.read),
+			["_toolkit/spec-editing.md"],
+			"the child's own read is credited"
+		);
 	});
 });
 
@@ -1046,7 +1071,7 @@ async function readCreditedDocs(
 	scopeId: string
 ): Promise<string[]> {
 	const state = await loadRouteState(repoRoot, scopeId);
-	return state.read;
+	return listCreditedDocs(state.read);
 }
 
 /** Seeds one routed doc and returns its absolute path. */
@@ -1478,7 +1503,10 @@ test("runPreToolUseArm: every write tool on a routed path with unread docs is de
 test("runPreToolUseArm: the same write is allowed once the doc is in the read array", async () => {
 	await withTempRepo(async (repoRoot) => {
 		const { target } = await seedGateRepo(repoRoot);
-		await saveRouteState(repoRoot, "session-1", { read: [GATE_DOC], announced: [] });
+		await saveRouteState(repoRoot, "session-1", {
+			read: [await buildCredit(repoRoot, GATE_DOC)],
+			announced: [],
+		});
 
 		const result = await runPreToolUseArm(
 			"claude",
@@ -1643,9 +1671,18 @@ test("runPreToolUseArm: a shell write into a nested worktree from the outer chec
 test("runPreToolUseArm: a nested-worktree write clears on credit in the worktree's state, not the outer checkout's", async () => {
 	await withTempRepo(async (outerRoot) => {
 		const worktreeRoot = await seedNestedWorktree(outerRoot);
+		// Differing text keeps the outer credit from clearing the worktree by
+		// hash, so the deny holds whether the two roots share a state file or not.
+		await fs.writeFile(
+			path.join(worktreeRoot, ".prism", "architect", GATE_DOC),
+			"Worktree-edited constraints."
+		);
 		const payload = writePayload(outerRoot, path.join(outerRoot, NESTED_TARGET));
 
-		await saveRouteState(outerRoot, "session-1", { read: [GATE_DOC], announced: [] });
+		await saveRouteState(outerRoot, "session-1", {
+			read: [await buildCredit(outerRoot, GATE_DOC)],
+			announced: [],
+		});
 		assert.ok(
 			await runPreToolUseArm("claude", HARNESSES.claude, payload),
 			"reading the outer checkout's copy of the doc does not clear the worktree's gate"
@@ -1662,7 +1699,7 @@ test("runPreToolUseArm: a nested-worktree write clears on credit in the worktree
 			})
 		);
 		assert.deepEqual(
-			(await loadRouteState(worktreeRoot, "session-1")).read,
+			listCreditedDocs((await loadRouteState(worktreeRoot, "session-1")).read),
 			[GATE_DOC],
 			"the printed remedy credits the worktree's state"
 		);
@@ -1691,7 +1728,10 @@ test("runPostToolUseArm: a cd into a nested worktree before the cat credits the 
 			})
 		);
 
-		assert.deepEqual((await loadRouteState(worktreeRoot, "session-1")).read, [GATE_DOC]);
+		assert.deepEqual(
+			listCreditedDocs((await loadRouteState(worktreeRoot, "session-1")).read),
+			[GATE_DOC]
+		);
 		assert.equal(
 			await runPreToolUseArm(
 				"claude",
@@ -2043,7 +2083,10 @@ test("runPreToolUseArm: a subagent's deny consults its own state, not its parent
 		const childPayload = writePayload(repoRoot, target, { agent_id: "agent-1" });
 
 		// Direction 1: the parent read the doc; the child did not.
-		await saveRouteState(repoRoot, "session-1", { read: [GATE_DOC], announced: [] });
+		await saveRouteState(repoRoot, "session-1", {
+			read: [await buildCredit(repoRoot, GATE_DOC)],
+			announced: [],
+		});
 		assert.ok(
 			await runPreToolUseArm("claude", HARNESSES.claude, childPayload),
 			"a doc the parent read does not satisfy the child's gate"
@@ -2053,7 +2096,7 @@ test("runPreToolUseArm: a subagent's deny consults its own state, not its parent
 		// first — direction 1 alone also passes if the deny never finds any
 		// state file at all.
 		await saveRouteState(repoRoot, "session-1.agent-1", {
-			read: [GATE_DOC],
+			read: [await buildCredit(repoRoot, GATE_DOC)],
 			announced: [],
 		});
 		assert.equal(
@@ -3376,7 +3419,7 @@ test("runPreToolUseArm: an unproven shell command on a routed path runs once the
 			);
 
 			await saveRouteState(repoRoot, "session-1", {
-				read: [GATE_DOC],
+				read: [await buildCredit(repoRoot, GATE_DOC)],
 				announced: [],
 			});
 
@@ -3705,7 +3748,10 @@ test("runPreToolUseArm: a PowerShell write to a routed path is denied until the 
 			"the same command through Bash is denied too"
 		);
 
-		await saveRouteState(repoRoot, "session-1", { read: [GATE_DOC], announced: [] });
+		await saveRouteState(repoRoot, "session-1", {
+			read: [await buildCredit(repoRoot, GATE_DOC)],
+			announced: [],
+		});
 		assert.equal(
 			await runPreToolUseArm("claude", HARNESSES.claude, shellCallPayload(repoRoot, "PowerShell", command)),
 			null,
@@ -4051,7 +4097,10 @@ test("runPreToolUseArm: a NotebookEdit on a routed notebook is denied until the 
 			"an unrouted notebook passes"
 		);
 
-		await saveRouteState(repoRoot, "session-1", { read: [GATE_DOC], announced: [] });
+		await saveRouteState(repoRoot, "session-1", {
+			read: [await buildCredit(repoRoot, GATE_DOC)],
+			announced: [],
+		});
 		assert.equal(
 			await runPreToolUseArm("claude", HARNESSES.claude, notebookPayload(routed)),
 			null,
@@ -4083,7 +4132,10 @@ test("runPreToolUseArm: a MultiEdit on a routed path is denied until the docs ar
 			"an unrouted MultiEdit passes"
 		);
 
-		await saveRouteState(repoRoot, "session-1", { read: [GATE_DOC], announced: [] });
+		await saveRouteState(repoRoot, "session-1", {
+			read: [await buildCredit(repoRoot, GATE_DOC)],
+			announced: [],
+		});
 		assert.equal(
 			await runPreToolUseArm("claude", HARNESSES.claude, multiEditPayload(routed)),
 			null,

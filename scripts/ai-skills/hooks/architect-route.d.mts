@@ -1,11 +1,25 @@
+/**
+ * One observed read of a doc's own path. It clears the doc at `root` whatever
+ * the doc's text is now, and at any other root only when that root's copy
+ * hashes to `hash`.
+ */
+export interface RouteCredit {
+	/** The doc path relative to `.prism/architect/`. */
+	doc: string;
+	/** The realpath of the repo root the doc was read under. */
+	root: string;
+	/** The sha256 hex of that root's copy of the doc when it was read. */
+	hash: string;
+}
+
 export interface ArchitectRouteState {
 	/**
-	 * Doc paths (relative to `.prism/architect/`) whose own path has been
-	 * read this session — the observed-effect signal that a doc actually
-	 * reached the model, as opposed to merely being named in an announcement.
-	 * The only array a write-time deny gate clears against.
+	 * Credits for docs whose own path has been read this session — the
+	 * observed-effect signal that a doc actually reached the model, as opposed
+	 * to merely being named in an announcement. The only array a write-time
+	 * deny gate clears against.
 	 */
-	read: string[];
+	read: RouteCredit[];
 	/**
 	 * Doc paths named in an announcement this session, regardless of whether
 	 * they were ever actually read. Suppresses repeat emission — each doc is
@@ -42,6 +56,8 @@ export function matchDocsForPath(
 	manifest: Manifest,
 	relativePath: string
 ): string[];
+
+export function resolveRouteStateDir(repoRoot: string): Promise<string>;
 
 export function loadRouteState(
 	repoRoot: string,

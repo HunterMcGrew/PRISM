@@ -132,6 +132,8 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 
 **How to apply:** After writing plan text, run `pnpm run prism:plan-citations` (or the full `pnpm run prism:check`) before landing it. A section sign in a plan folder fails CI.
 
+**Also:** 2026-11-29 (PRISM-598 retro): `prism-intent` let three section-sign citations into an intent the person then approved, so `prism:check` could never pass, and fixing them meant a fresh approval and two blocking challenge rounds. Run the check on an intent before asking for `approve`, because an approved intent can't be edited without approving it again.
+
 ## A reworded architect-doc sentence that fixes one half can narrow the other
 
 **Why:** 2026-11-18 (PRISM-522, PR #531) — Eric's first review found the Token bullet claimed too much about the prompt-event half, and the fix probed that half only. The same sentence's file-edit half was reworded to "whose target is the token file", which understated the Codex `apply_patch` case, where the target is the whole patch text. A second review caught it by probing the guard.
