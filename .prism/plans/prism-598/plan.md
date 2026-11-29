@@ -25,20 +25,20 @@ Give the resolver's `git rev-parse` a 5-second timeout that falls back to `<root
 ### T3: Move the remaining hook test fixtures to the new credit shape
 
 - files: scripts/ai-skills/hook-gate.test.ts, scripts/ai-skills/umbrella-speed-bump.test.ts
-- proof: pnpm exec tsx --test scripts/ai-skills/hook-gate.test.ts scripts/ai-skills/umbrella-speed-bump.test.ts && pnpm prism:test && ! git diff "$(git merge-base origin/main HEAD)" -- scripts/ai-skills/architect-route.test.ts scripts/ai-skills/hook-gate.test.ts scripts/ai-skills/hook-gate-read-credit.test.ts scripts/ai-skills/umbrella-speed-bump.test.ts | grep -E '^-\s*(it|test)\('
+- proof: pnpm exec tsx --test scripts/ai-skills/hook-gate.test.ts scripts/ai-skills/umbrella-speed-bump.test.ts && pnpm prism:test && pnpm run prism:check-types && ! git diff "$(git merge-base origin/main HEAD)" -- scripts/ai-skills/architect-route.test.ts scripts/ai-skills/hook-gate.test.ts scripts/ai-skills/hook-gate-read-credit.test.ts scripts/ai-skills/umbrella-speed-bump.test.ts | grep -E '^-\s*(it|test)\('
 - depends on: T2
 - behavior change: cases that seed `read` with bare doc strings, or assert `.read` as doc strings, move to `{doc, root, hash}` entries and compare `doc` fields, because spec requirement 6 makes a bare string clear nothing; the cold-start leg and its `.gitignore` assertions stay as they are
 
 AC-9 for the whole suite: the last proof command shows no removed `it(` or `test(` line in any of the four test files. Build each seeded credit's `root` from the realpath of the repo root and its `hash` from the sha256 of that root's doc copy, the same values the hook writes, or the seeded credit clears nothing on macOS, where the temp dir sits behind a symlink.
 
-### T4: Document the common-dir state location and the credit rule in hook-runtime.md
+### T4: [HITL] Document the common-dir state location and the credit rule in hook-runtime.md
 
 - files: .prism/architect/_toolkit/hook-runtime.md, templates/install/.prism/architect/_toolkit/hook-runtime.md, .claude/architect/_toolkit/hook-runtime.md, .codex/architect/_toolkit/hook-runtime.md, .cursor/architect/_toolkit/hook-runtime.md
-- proof: pnpm prism:build && pnpm prism:check && ! grep -rln "\.prism/architect-route-state" --exclude-dir=node_modules --exclude-dir=.git . | grep -vE '^\./(\.prism/(plans|archived)/|scripts/ai-skills/|\.gitignore$)'
+- proof: pnpm prism:build && pnpm prism:check && ! grep -rln "\.prism/architect-route-state" --exclude-dir=node_modules --exclude-dir=.git . | grep -vE '^(\./)?(\.prism/(plans|archived)/|scripts/ai-skills/|\.gitignore$)'
 - depends on: T2, T3
 
 Spec requirement 12 and AC-8: edit the canonical doc first and walk each changed claim against architect-route.mjs and hook.mjs; the curated install twin has only a State file paragraph, so update that paragraph by hand, its `.gitignore` sentence saying the lines stay for the fallback location and leftover pre-598 files, and let `pnpm prism:build` write the three host copies.
-The grep fails on any hit outside `.prism/plans`, `.prism/archived`, `scripts/ai-skills/` (the fallback and legacy-sweep code and the fallback-location tests), and the root `.gitignore` lines.
+Start only after `approve.mjs` has recorded the person's approval of the reworded `intent.md` (the OPEN entry under Decisions), because `pnpm prism:check` fails on its citations until then; spell the fallback location in the new text without the literal `.prism/architect-route-state` path, since the grep fails on any hit outside `.prism/plans`, `.prism/archived`, `scripts/ai-skills/`, and the root `.gitignore`.
 
 ## Challenge
 
@@ -58,6 +58,12 @@ round 2: blocking 2
   - T2 (minor): the plan says hunks stay inside `runPostCompactArm`, but its JSDoc sits above the function and claims `pruneStaleRouteState` is the one owner of state hygiene
   - T2 (minor): the per-process hash cache must key on the doc path and not outlive a save, or an in-process test that edits a doc and re-reads it records a stale hash
 
+round 3: blocking 1
+  - T4 (blocking, major): the approved intent.md holds three section-sign citations (lines 41, 71, 91, the last inside AC-8), so `pnpm run prism:plan-citations` exits 1 and the T4 proof's `pnpm prism:check` can never pass, nor can CI; reword them in intent.md and get a fresh `approve`, ideally in the same edit that strikes AC-6 and the sixth outcome bullet
+  - plan (minor): intent.md still lists AC-6 and the sixth outcome bullet, and the review's intent-conformance pass grades criteria from intent.md and not from `## Decisions`, so every review round will find AC-6 unmet or ungradeable
+  - T3 (minor): neither T2's nor T3's proof runs `pnpm run prism:check-types`, which type-checks the tests and the `.mjs` runtime (checkJs), so a type error in T2 or in T3's migrated fixtures first shows in T4's docs-only proof; add it to T3's proof
+  - T4 (minor): the proof's `grep -vE '^\./(...)'` filter assumes `./` path prefixes, which GNU grep prints and the ugrep wrapper in the Claude shell does not, so there the filter excludes nothing and the proof fails on `.gitignore` and `scripts/ai-skills/` hits; use `^(\./)?(...)`
+
 ## Decisions
 
 - **Existing test fixtures move to the new credit shape.** The intent's regression surface says the existing cases pass with only the location changed, but many seed `read` with bare doc strings or assert `.read` as strings, and the approved old-format Decision makes a bare string clear nothing, so those fixtures and assertions change shape while every case and its contract stay (T2, T3). Accepting bare strings in `saveRouteState` lost, because it adds a credit path only tests would call.
@@ -70,6 +76,8 @@ round 2: blocking 2
 
 - **AC-6 and the intent's sixth outcome bullet are withdrawn, and the `.gitignore` lines stay.** `prism-architect` ruled (2026-11-29) that the `<root>/.prism/` fallback still writes `architect-route-state.*` files, their `.tmp`, and their `.lock` in the working tree, in exactly the sandboxed case where an agent runs `git add -A` unwatched, so `prism update` keeps delivering all four hook-state lines; the lines also cover leftover pre-598 files. Shipping the fallback unignored lost, because a line that matches nothing costs nothing. The verdict found it intent-level but neither build-blocking nor changing a later PR, so it went ahead without the person: spec.md requirements 10, 12, and 13 and its Affected systems were amended, `intent.md` stays as approved, the old T1 was dropped before any build, and the PR body lists it for Hunter's veto.
 - **The hash cache lives for one resolve call.** The spec caches each computed hash per process, which in a one-call hook process is the same thing, but an in-process test that edits a doc and resolves again would read a stale hash. Scoping the cache to one `resolveUnreadDocs`, `creditAndAnnounce`, or umbrella call keeps the shell arm's many-token case to one hash per doc and never outlives a save.
+
+- **OPEN — TBD, needs Hunter's approve on an `intent.md` edit.** `pnpm run prism:plan-citations`, which `pnpm prism:check` and CI run, fails on three section-sign citations in the approved `intent.md` (lines 41, 71, and 91, the last inside AC-8). `prism-architect` ruled (2026-11-29) `proceed with changes`, intent-level, blocking only T4: reword the three citations in plain words with AC-8's claims and evidence unchanged, replace AC-6 with a one-line withdrawn marker without renumbering, and replace the sixth outcome bullet with the rule that ships (`prism update` keeps delivering the route-state ignore lines because the fallback still writes those files), confirm `prism:plan-citations` exits 0, then ask Hunter for `approve`. Allowlisting the intent in `plan-folder-citations.ts` lost, because that list only shrinks and the file is outside Affected systems. **Default path (used until resolved):** T2 and T3 build; T4 is tagged `[HITL]` and waits, and the run stops after T3 if the approval has not landed. The plan stage edits no intent and asks no person, so the session makes the edit and the ask.
 
 ## Verification
 
