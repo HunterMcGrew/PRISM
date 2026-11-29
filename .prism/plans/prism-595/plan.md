@@ -18,16 +18,16 @@ A small ticket has no tasks and no challenge. The session builds it from the int
 
 verdict: done
 base: d2af0122
-head: 9cbf2099
+head: 0e5bd632
 
 | check | result | evidence |
 | --- | --- | --- |
-| typecheck | pass | /tmp/tmp.H6tVGzExd2/typecheck.log |
-| test | pass | /tmp/tmp.H6tVGzExd2/test.log |
-| lint | pass | /tmp/tmp.H6tVGzExd2/lint.log |
+| typecheck | pass | /tmp/tmp.s7ZwFoCbA9/typecheck.log |
+| test | pass | /tmp/tmp.s7ZwFoCbA9/test.log |
+| lint | pass | /tmp/tmp.s7ZwFoCbA9/lint.log |
 | format | n/a: not configured | none |
-| build | pass | /tmp/tmp.H6tVGzExd2/build.log |
-| spec | pass | /tmp/tmp.H6tVGzExd2/spec.log |
+| build | pass | /tmp/tmp.s7ZwFoCbA9/build.log |
+| spec | pass | /tmp/tmp.s7ZwFoCbA9/spec.log |
 
 ### Failures
 
