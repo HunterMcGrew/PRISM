@@ -546,7 +546,7 @@ function consumeCommandSubstitution(command, start, trace) {
 	let i = start + 2;
 	let depth = 1;
 	while (i < command.length) {
-		const heredocEnd = matchHeredocStart(command, i);
+		const heredocEnd = matchHeredocStart(command, i, trace);
 		if (heredocEnd !== null) {
 			trace?.unsure.push([i, heredocEnd]);
 			i = heredocEnd;
@@ -573,8 +573,9 @@ function consumeCommandSubstitution(command, start, trace) {
  *
  * @param {string} command
  * @param {number} i
+ * @param {{ unsure: [number, number][] }} [trace]
  */
-function matchHeredocStart(command, i) {
+function matchHeredocStart(command, i, trace) {
 	if (command[i] !== "<" || command[i + 1] !== "<") return null;
 	let j = i + 2;
 	const dashed = command[j] === "-";
@@ -608,7 +609,13 @@ function matchHeredocStart(command, i) {
 		const line = dashed ? rawLine.replace(/^\t+/, "") : rawLine;
 		if (line === delimiter)
 			return nextNewline === -1 ? command.length : nextNewline + 1;
-		if (nextNewline === -1) return null;
+		if (nextNewline === -1) {
+			// A prefix ending in a newline gives an empty delimiter the empty
+			// line after that newline, so the prefix finds a terminator here.
+			if (delimiter === "") trace?.unsure.push([i, command.length]);
+
+			return null;
+		}
 		pos = nextNewline + 1;
 	}
 	return null;

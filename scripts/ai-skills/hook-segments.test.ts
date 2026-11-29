@@ -560,6 +560,7 @@ test("the unreadable text starts after the longest readable run of lines", () =>
 		],
 		["echo \"$(cat <<'EOF'\n1) a \"\nEOF\n)", ["EOF\n)"]],
 		["((cat <<EOF\nx'\nEOF\n) \"", ["x'\nEOF\n) \""]],
+		["echo $(cat <<''\nx)\nfoo '", ["echo $(cat <<''\nx)\nfoo '"]],
 		["(( x = 1\n))\necho a\n((cat <<EOF\nhi\nEOF\n) )\necho 'open", ["echo 'open"]],
 		["echo a \\\n  b\necho 'open", ["echo 'open"]],
 		["# a comment with ' in it\necho a\necho $'open\\n", ["echo $'open\\n"]],
@@ -571,7 +572,7 @@ test("the unreadable text starts after the longest readable run of lines", () =>
 test("the unreadable text matches the definition on generated commands", () => {
 	const pieces = [
 		"'", '"', "`", "$(", "<(", ")", "(", "((", "))", "<<EOF", "<<'EOF'",
-		"<<-EOF", "EOF", "\tEOF", "\n", "\n", "\n", "\\", "#", ";", " ", "echo",
+		"<<-EOF", "<<''", "<<-\"\"", "EOF", "\tEOF", "\n", "\n", "\n", "\\", "#", ";", " ", "echo",
 		"a", "$'", "|", "&&", "1)", "\\\n", "$\"", "it's",
 	];
 	// A fixed-seed generator, so a failure reproduces.
