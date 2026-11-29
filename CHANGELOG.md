@@ -12,8 +12,8 @@ PRISM 1.0.0 is a clean break. Run `npx @huntermcgrew/prism@1.0.0 update`, then `
 
 - Anyone on 0.10.0 or earlier should read this entry before updating.
 - Left alone: flat plans, your own skills and plans, and a `core.hooksPath` that isn't PRISM's.
-- Upgrading from 0.10.0 may leave `.prism/architect/guides/writing-a-skill.md.bak` and `.prism/architect/guides/writing-an-architect-doc.md.bak` behind. If you never edited those two guides, delete the `.bak` files.
-- A repo that already ran `update` from the unpublished 1.0.0 tree: `prism update` removes `prism-self-review`, `prism-pr-review`, their agent files, the removed reconcile gate (backed up first as `.claude/hooks/reconcile-gate.mjs.bak`, which you can delete), and that gate's `SubagentStop` registration, and keeps your own `SubagentStop` entries.
+- Upgrading from 0.10.0 may leave `.bak` copies of the four guides in `.prism/architect/guides/` behind: `writing-a-plan.md`, `writing-a-rule.md`, `writing-a-skill.md`, and `writing-an-architect-doc.md`. If you never edited those guides, delete the `.bak` files.
+- A repo that already ran `update` from the unpublished 1.0.0 tree: `prism update` removes `prism-self-review`, `prism-pr-review`, their agent files, the removed reconcile gate (backed up first as `.claude/hooks/reconcile-gate.mjs.bak`, which you can delete), and that gate's `SubagentStop` registration, and keeps your own `SubagentStop` entries. That tree's PR review also put a `<!-- prism-verdict -->` marker in its summary comment, and nothing writes or reads it now.
 - Versions 0.7.0 to 0.10.0 are not recorded in this file.
 
 ### New hooks stop agents on day one
@@ -25,7 +25,7 @@ Claude Code and Codex get the agent hooks on `prism update`. Codex runs them onl
 - The brief gate denies a subagent brief to a workflow stage over 15 non-blank lines. On Codex it only logs.
 - The approve guard denies an agent editing a chain file's approval lines, and running the approval script. The one exception: after the person approves in chat, the agent may run the approval command once, as a bare `node <repo's approve.mjs> <path>` with nothing else on the line.
 - `PRISM_HOOK_DENY_DISABLE=1` turns off every deny except the secrets gate's and the approve guard's. `PRISM_HOOK_DISABLE=1` stops every hook except those two. The secrets gate and the approve guard ignore both switches. The git hooks read neither.
-- The review labels are removed: nothing writes or reads `effort:*`, `confidence:*`, or `review:has-minors`, or the `<!-- prism-verdict -->` marker the 0.10.0 PR review put in its summary comment. Labels already on your PRs stay until you delete them.
+- The review labels are removed: nothing writes or reads `effort:*`, `confidence:*`, or `review:has-minors`. Labels already on your PRs stay until you delete them.
 
 A deny message names what clears it. The [troubleshooting page](https://github.com/HunterMcGrew/PRISM/blob/main/docs/troubleshooting.md#a-prism-hook-denied-an-agents-command) lists what clears each one.
 
@@ -109,7 +109,7 @@ Three keys changed:
 
 ### Codex
 
-PRISM sets `project_doc_max_bytes` in `.codex/config.toml` so Codex reads past the default 32 KiB of `AGENTS.md`. The repo-level key is not yet verified in a live Codex run. `prism doctor` warns when `AGENTS.md` is over the limit.
+`prism update` sets `project_doc_max_bytes` in `.codex/config.toml` so Codex reads past the default 32 KiB of `AGENTS.md`. It writes the key only when `AGENTS.md` is over that limit or `.codex/config.toml` already exists, and keeps a larger value you set. The repo-level key is not yet verified in a live Codex run. `prism doctor` warns when `AGENTS.md` is over the limit.
 
 ### Also since 0.10.0
 
