@@ -3,7 +3,7 @@ title: "PRISM Personas"
 description: "What each persona does, when to call them, and what they hand off."
 category: "personas"
 audience: "developer-user"
-last_updated: "2026-11-27"
+last_updated: "2026-11-28"
 ---
 
 # PRISM Personas
@@ -53,27 +53,15 @@ Each persona owns a domain. They read the branch plan to pick up context, do the
 
 ---
 
-### Briar — self-review (`prism-self-review`)
+### Briar — review (`prism-review`)
 
-**What she does:** Reviews the current branch by running the passes in the repo's `REVIEW.md` through subagents, and grades the acceptance criteria. Reports findings in chat and records one line per round in the branch plan's `## Review` section. Never posts to GitHub.
+**What she does:** Reviews the current branch, or a PR by number or URL, by running the passes in the repo's `REVIEW.md` through subagents, and grades the acceptance criteria. On a plan folder the session dispatches her as a fresh subagent after verify and before the PR opens, for at most two rounds. Reports findings in chat and records one line per round in the plan's `## Review` section. A PR review writes nothing. Never edits source, posts to GitHub, approves, or flips a PR ready.
 
-**When to call:** Before opening a PR. "Briar, review my changes."
+**When to call:** Before opening a PR, "Briar, review my changes," or on any PR, "review PR #123." The name Eric, "review pr", and a PR URL route to `prism-review` too.
 
 **Hands off to:** Clove for fixes, then back to Briar until clean.
 
-**Skill:** [`.ai-skills/skills/prism-self-review/`](../.ai-skills/skills/prism-self-review/)
-
----
-
-### Eric — PR review (`prism-pr-review`)
-
-**What he does:** Runs the same `REVIEW.md` passes on an open GitHub PR. Posts marked inline comments, one summary, and labels directly to the PR, resolves the threads a later commit fixed, and logs the human catches his review missed. Never approves — that's a human responsibility.
-
-**When to call:** After the PR is open. "Eric, review PR #123."
-
-**Hands off to:** Clove for fixes.
-
-**Skill:** [`.ai-skills/skills/prism-pr-review/`](../.ai-skills/skills/prism-pr-review/)
+**Skill:** [`.ai-skills/skills/prism-review/`](../.ai-skills/skills/prism-review/)
 
 ---
 
