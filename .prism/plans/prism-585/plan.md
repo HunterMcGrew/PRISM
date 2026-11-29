@@ -9,7 +9,7 @@ status: draft
 
 Three independent fixes, then one doc task and one build task. The approve guard (T2) shares no file with the write gate. The remedy spelling (T3) and the quoted-character proof (T4) both edit `hook.mjs` and `hook-gate.test.ts`, so T4 waits on T3.
 
-Each fix task writes its failing cases first, per the `tdd` reference, and commits them with the fix. A case that fails before the fix carries `[red]` in its name and a control that already passes carries `[control]`, so the builder can show the red run with `--test-name-pattern` before touching source. The tags stay, so a later reader can find the cases this ticket added.
+Each fix task writes its failing cases first, per the `tdd` reference, and commits them with the fix. In the task lists below, "red" marks a case that fails before the fix and "control" one that already passes. The builder runs the new cases before touching source and reports which failed. Test names state the contract and carry no red or control tag, because a tag describes the session that wrote the test, not the behavior it pins.
 
 Bundle groups (from `node scripts/ai-skills/hooks/plan/bundles.mjs .prism/plans/prism-585/plan.md`):
 
@@ -24,7 +24,7 @@ Every other task waits on one of these, so later groups print as tasks finish.
 - depends on: none
 
 Find each command in `.prism/retros/prism-499/prism-575.md`, `prism-550.md`, `prism-572.md`, and the matching plan folders; feed it to the guard at this plan's base commit as a JSON payload on stdin with `--tool=claude`, and write one `**Replay: <ticket> <what>**` Decision per deny naming the arm: the top-level fallback when stderr carries `approve-guard hook: ... denying`, else the arm that fired, such as the nested catch in `namesApprove`.
-Where the exact text was never recorded, rebuild its real shape from the retro, apostrophes and heredoc bodies included rather than an unbalanced top-level quote, and say "reconstructed" in the line; build the payload in a file, because a command that holds the word trips the guard under test.
+Where the exact text was never recorded, rebuild its real shape (apostrophes and heredoc bodies, not an unbalanced top-level quote), say "reconstructed", and build the payload in a file; a deny that no longer reproduces, or that comes from an arm T2 leaves alone (such as the execution arm on a `bash -c` wrapper naming the script), is recorded as such, and if no recorded deny comes from either fallback T2 changes, report `needs-replan`.
 
 ### T2: Narrow the approve guard's unreadable fallbacks to the script-name shape
 
@@ -33,8 +33,8 @@ Where the exact text was never recorded, rebuild its real shape from the retro, 
 - proof fails on main: yes
 - depends on: T1
 
-Call the named predicate from both the top-level `catch` (only when `context.unreadable` is unset) and the `catch` in `namesApprove`, leaving `holdsTokenWord` alone; `[red]` readable shapes `echo "don't approve" >> mem.md` and a `python3 - <<'EOF'` body line `# it's approve time` allow. Tests are appended only (AC-3), and `[control]` keeps unreadable `approve.mjs`, `appr"o"ve.mjs`, `appr\ove.mjs`, `approve*`, a carriage-return command holding the word, `bash -c "node scripts/ai-skills/hooks/plan/approve.mjs x 'y"`, and `bash -c "node appr'ove.mjs x"` denied.
-Header: word the accepted false deny from what the replay shows fires (a `gh` comment quoting the script name already passes), and list the known miss as every glob past the dot (`approve.*`, `approve.m*`, `approve.[m]js`, `approve.{m,x}js`); `grep -n 'approve\.m\*'` is the proof's check for that line.
+Call the named predicate from both the top-level `catch` (only when `context.unreadable` is unset) and the `catch` in `namesApprove`, leaving `holdsTokenWord` alone; red: `echo "don't approve" >> mem.md` and the heredoc shapes T1's replay shows denying today allow (a shape that already allows on the base guard is a control, not red). Tests are appended only (AC-3), and the controls keep unreadable `approve.mjs`, `appr"o"ve.mjs`, `appr\ove.mjs`, `approve*`, a carriage-return command holding the word, `bash -c "node scripts/ai-skills/hooks/plan/approve.mjs x 'y"`, and `bash -c "node appr'ove.mjs x"` denied.
+Header: word the accepted false deny from what the replay shows fires (a `gh` comment quoting the script name already passes; a `bash -c` wrapper naming the script stays denied by the execution arm), and list the known miss as every glob past the dot (`approve.*`, `approve.m*`, `approve.[m]js`, `approve.{m,x}js`); `grep -n 'approve\.m\*'` is the proof's check for that line.
 
 ### T3: Spell every remedy `cat` absolute
 
@@ -44,7 +44,7 @@ Header: word the accepted false deny from what the replay shows fires (a `gh` co
 - depends on: none
 - behavior change: assertions in both test files that the deny message spells a doc's `cat` relative to the payload `cwd` now expect the absolute `/`-joined path, because REQ-5 spells every remedy absolute.
 
-Read-credit tests: `[red]` AC-4 (deny text absolute, then `cd <nested worktree> && <remedy>` credits the session root and the retry passes), AC-5 (payload `cwd` at the main checkout, target under the worktree, deny text absolute), AC-6 (`commit.mjs` passes after the remedy); `[control]` the old relative spelling from the nested worktree, and a worktree-relative `cat` before `commit.mjs`, still deny.
+Read-credit tests: red: AC-4 (deny text absolute, then `cd <nested worktree> && <remedy>` credits the session root and the retry passes), AC-5 (payload `cwd` at the main checkout, target under the worktree, deny text absolute), AC-6 (`commit.mjs` passes after the remedy); control: the old relative spelling from the nested worktree, and a worktree-relative `cat` before `commit.mjs`, still deny.
 Drop `cwd` from `resolveDenyReason` too when nothing else reads it; if AC-6 still denies after the absolute spelling, report `needs-replan` so the session records a `proposed` AC adjustment instead of building around it.
 
 ### T4: Blank quoted separators before the read-only proof's class test
@@ -54,7 +54,7 @@ Drop `cwd` from `resolveDenyReason` too when nothing else reads it; if AC-6 stil
 - proof fails on main: yes
 - depends on: T3
 
-Tests: `[red]` `grep "a|b"` and one case each for `;&<>()` inside single and double quotes prove read-only and leave the scratch file unmodified; `[control]` `"$X"`, a backtick in double quotes, and an unquoted `| head` still gate.
+Tests: red: `grep "a|b"` and one case each for `;&<>()` inside single and double quotes prove read-only and leave the scratch file unmodified; control: `"$X"`, a backtick in double quotes, and an unquoted `| head` still gate.
 Only `checkShellProofSafe` changes (`checkShellReadSafe` keeps the raw class, unbalanced quotes go to the class test unchanged); update the JSDoc of `SHELL_READ_SAFE_CHARACTERS`, `checkShellProofSafe`, and the class-test sentence in `parseUnprovenShellPaths`.
 
 ### T5: Bring hook-runtime.md and its consumer copy in line with the code
@@ -83,6 +83,12 @@ round 1: blocking 2
   - T2 (non-blocking): the accepted false deny is described as an unreadable command, but `gh ... --body "approve.mjs"` already passes and `post.mjs` is denied by a readable-command arm, so the header and doc text would diverge from the code
   - T2 (non-blocking): the header names `approve.m*` as the new known miss, but adjacency-only also passes `approve.*`, `approve.[m]js`, and `approve.{m,x}js` in an unreadable command
 
+round 2: blocking 1
+  - plan (blocking, major): `spec.md` still says the nested fallbacks in `namesApprove` stay unchanged (requirement 3, and Design's "Only the `catch` branch after `tokenize(command)`" and "That arm stays out of scope"), and intent AC-1/AC-3 say every deny on a command the tokenizer reads is unchanged, while T2 and the ruling change the nested arm; the person already ruled, so the fix is to record it in those spec lines and in AC-3's wording through `prism-spec`, not a new decision
+  - T2 (non-blocking): the `[red]` `python3 - <<'EOF'` body line `# it's approve time` already allows on main (probed against the guard), so it is not red; only `echo "don't approve" >> mem.md` denies today, and T1's replay should supply the real PRISM-572 heredoc shapes
+  - T1 (non-blocking): the PRISM-575 T10 proof `! grep -n "auto-approves or asks you" docs/workflow.md` allows as written, also inside `bash -c '...'`, so the arm that denied it is unknown and may be neither arm T2 narrows; T1/T2 name no branch for a replay that points elsewhere, so add one (T1 reports `needs-replan`)
+  - T2/T3/T4 (non-blocking): `[red]` and `[control]` tags kept in test names after the fix describe the session, not the contract, against the Tests section of `code-standards.md` and `writing-voice.md` § session-context leakage; keep the tags in the red run only
+
 ## Decisions
 
 - **The remedy is spelled absolute always.** The intent's open item defaults to absolute in every case, because it is the one spelling that credits the right root from any directory with no condition to get wrong; a conditional spelling lost because Problem 2's doc sits under the cwd's own root, so the condition never fires for the case it fixes. prism-architect verdict (2026-11-28): default holds, not intent-level. Hunter may still veto it.
@@ -90,7 +96,7 @@ round 1: blocking 2
 - **The carriage-return check keeps the broad match.** `holdsCarriageReturn` still uses `APPROVE_UNREADABLE`, because a command holding `\r` may still tokenize and so falls under the readable-command rule; only the `catch` branch switches to the predicate, and only when `context.unreadable` is unset, so the token arm keeps `TOKEN_UNREADABLE`. prism-architect verdict (2026-11-28): default holds, not blocking.
 - **Glob adjacency only, with a new known miss.** `approve` counts as the script name when a glob character sits directly beside it; a glob past the dot, such as `approve.m*`, now passes in an unreadable command, and the `approve-guard.mjs` header lists it as a known miss. Matching a glob anywhere in the word lost because it re-admits mention-only shapes such as a grep pattern. prism-architect verdict (2026-11-28): default holds, and the header line is in T2.
 - **The absolute remedy can deadlock under an unusual repo path.** `SHELL_READ_SAFE_CHARACTERS` admits ASCII word characters only, so a repo whose absolute path holds `(`, `#`, `[`, or a non-ASCII letter yields a remedy `cat` that cannot earn credit, where the relative spelling sometimes worked. T5 documents it beside the existing deadlock gap in hook-runtime.md. A relative fallback when the absolute spelling fails the class lost because spec requirement 5 spells every doc absolute, and the conditional spelling is the shape the intent rejected.
-- **Each failing test rides in its fix task.** The `prism-plan` skill asks for a bug's failing test as its own earlier task, but `bundles.mjs` adds an import edge from a test file to the source task it imports, so a red-test task over `hook-gate.test.ts` and its `hook.mjs` fix form a cycle. Each fix task writes its `[red]` cases first and shows them failing before the source edit, which keeps the test-first order inside one commit.
+- **Each failing test rides in its fix task.** The `prism-plan` skill asks for a bug's failing test as its own earlier task, but `bundles.mjs` adds an import edge from a test file to the source task it imports, so a red-test task over `hook-gate.test.ts` and its `hook.mjs` fix form a cycle. Each fix task writes its red cases first and shows them failing before the source edit, which keeps the test-first order inside one commit.
 
 ## Verification
 
