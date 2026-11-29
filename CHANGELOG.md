@@ -83,6 +83,7 @@ Stages run lighter:
 
 - Each stage skill declares its tool list. On Claude Code, verify and review get no `Edit` or `Write`, so `verify/record.mjs` writes `## Verification`.
 - `prism-implement` runs on the session's model.
+- `prism-review`, `prism-spec`, and `prism-intent` run on Opus, joining `prism-architect`, because each one sets or checks what every later stage is bound by.
 - The always-on rules are cut to at most 5,000 words, which PRISM's own build checks. `branch-plan.md`, `code-comments.md`, `code-standards.md`, `lazy-artifacts.md`, and `writing-voice.md` moved to path loading, a short always-on `writing-voice-summary.md` stands in for the last, and `AGENTS.md` is smaller.
 
 [`docs/workflow.md`](https://github.com/HunterMcGrew/PRISM/blob/main/docs/workflow.md) walks through each stage.
