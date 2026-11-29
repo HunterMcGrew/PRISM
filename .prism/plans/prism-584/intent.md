@@ -2,7 +2,10 @@
 title: Catch reversed tests and already-passing proofs at plan time
 ticket: PRISM-584
 stage: intent
-status: draft
+status: approved
+approved_by: Hunter McGrew
+approved_at: 2026-11-29
+approved_via: chat
 size: standard
 ---
 
