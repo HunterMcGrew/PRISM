@@ -3886,6 +3886,29 @@ test("runPreToolUseArm: a PowerShell command the walk cannot read resolves its p
 	});
 });
 
+test("runPreToolUseArm: a PowerShell move whose only word may be a parameter value keeps the earlier directory", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+
+		for (const move of [
+			"Push-Location -StackName saved",
+			"Push-Location -StackName:saved",
+			"Set-Location -StackName saved",
+		]) {
+			assert.ok(
+				denyReason(
+					await runPreToolUseArm(
+						"claude",
+						HARNESSES.claude,
+						shellCallPayload(repoRoot, "PowerShell", `Set-Location src; ${move}; Set-Content index.ts x`)
+					)
+				)?.includes("`src/index.ts`"),
+				`after ${move}, the write still resolves to src/index.ts`
+			);
+		}
+	});
+});
+
 test("runPreToolUseArm: a Bash write after an uppercase CD stays resolved against cwd, because bash has no CD command", async () => {
 	await withTempRepo(async (repoRoot) => {
 		await seedGateRepo(repoRoot);

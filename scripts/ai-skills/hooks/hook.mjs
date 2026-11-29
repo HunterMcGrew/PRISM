@@ -293,10 +293,11 @@ function resolveCdTarget(tokens, substitutions = []) {
  * a switch such as `-PassThru` sit anywhere, so no fixed list of parameter
  * names can say which word is the target. So every dash word is dropped,
  * a `-<name>:<value>` word gives its value, and every other word is a
- * possible target. More than one possible target, as in `Push-Location
- * -StackName saved src`, is `ambiguous`, and the caller resolves later
- * arguments under each, because guessing one could place a write where no
- * route sees it.
+ * possible target. Any of those words can still be the value of a parameter
+ * that names no directory, as `saved` is in `Push-Location -StackName saved`,
+ * so every PowerShell move is `ambiguous`: the caller adds its targets to the
+ * directories from before the move and never replaces them, because a
+ * replaced directory could place a write where no route sees it.
  *
  * @param {string[]} args The words after the command name.
  * @param {string[]} substitutions
@@ -317,7 +318,7 @@ function readPowerShellCdArguments(args, substitutions) {
 
 	return {
 		targets: operands.filter((operand) => checkCdTargetKnowable(operand, substitutions)),
-		ambiguous: operands.length > 1,
+		ambiguous: true,
 	};
 }
 
@@ -1129,8 +1130,8 @@ function removeDataHeredocBodies(command) {
  * `sl`, `chdir`, `Push-Location`, and an uppercase `CD` move the directory
  * too (`readCdMove`). Without that, `Set-Location src; Set-Content
  * index.ts x` resolves its target to `index.ts`, which no route matches.
- * A PowerShell move whose target is ambiguous resolves the arguments after
- * it under every directory it could name, and under the ones before it too.
+ * A PowerShell move is always ambiguous, so the arguments after it resolve
+ * under every directory it could name and under the ones before it too.
  *
  * @param {string} command
  * @param {string} cwd
