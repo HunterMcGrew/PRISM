@@ -52,6 +52,6 @@ At close, add a verdict line under each entry: "→ promoted to <path>" or "→ 
 
 ## PR Readiness
 
-<!-- Fill the Retro line with the retro report's path. The retro always runs. -->
+<!-- The retro's close step always runs and fills the Retro line with the report's path, or with `none — no trigger` when retro-trigger.mjs finds no trigger and no report runs. -->
 
 Retro:
