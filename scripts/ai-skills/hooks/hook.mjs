@@ -332,29 +332,43 @@ function readPowerShellCdArguments(args, substitutions) {
 const MAX_CD_DIRECTORIES = 256;
 
 /**
+ * The deny reason for a PowerShell command whose moves overflow
+ * `MAX_CD_DIRECTORIES`. Past the limit the hook can no longer say where the
+ * command's paths land, so it denies rather than guess, the same direction
+ * the heredoc rule takes.
+ *
+ * @type {string}
+ */
+const CD_OVERFLOW_DENY_REASON =
+	"too many directory changes in one command to place its paths; split the moves across calls, or name the target by a repo-relative or absolute path.";
+
+/**
  * The directories a shell may be in after an ambiguous move: every one it may
- * have been in before, plus each target resolved under each of them. Nothing
- * is dropped, so a wrong guess about which word is the target adds a doc read
- * and never hides a write. The set stops growing at `MAX_CD_DIRECTORIES`.
+ * have been in before, plus each target resolved under each of them, so a
+ * wrong guess about which word is the target adds a doc read and never hides
+ * a write. When the full set would pass `MAX_CD_DIRECTORIES`, the result is
+ * `overflow` and its `directories` are incomplete, so the caller denies
+ * instead of placing paths.
  *
  * @param {Iterable<string>} directories
  * @param {string[]} targets
- * @returns {Set<string>}
+ * @returns {{ directories: Set<string>, overflow: boolean }}
  */
 function addCdTargets(directories, targets) {
 	const before = [...directories];
 	const next = new Set(before);
 	for (const base of before) {
 		for (const target of targets) {
-			if (next.size >= MAX_CD_DIRECTORIES) {
-				return next;
+			const moved = path.resolve(base, target);
+			if (!next.has(moved) && next.size >= MAX_CD_DIRECTORIES) {
+				return { directories: next, overflow: true };
 			}
 
-			next.add(path.resolve(base, target));
+			next.add(moved);
 		}
 	}
 
-	return next;
+	return { directories: next, overflow: false };
 }
 
 /**
@@ -1174,23 +1188,42 @@ function removeDataHeredocBodies(command) {
  * @returns {string[]}
  */
 export function resolveArgumentsAfterCd(command, cwd, dialect = "posix") {
+	return readArgumentsAfterCd(command, cwd, dialect).paths;
+}
+
+/**
+ * `resolveArgumentsAfterCd` with the overflow flag the write gate needs:
+ * `overflow` is true when a PowerShell command's moves pass
+ * `MAX_CD_DIRECTORIES`, and its `paths` are then incomplete.
+ *
+ * @param {string} command
+ * @param {string} cwd
+ * @param {"posix" | "powershell"} dialect
+ * @returns {{ paths: string[], overflow: boolean }}
+ */
+function readArgumentsAfterCd(command, cwd, dialect) {
 	const walk = walkCommand(command);
 	if (walk.unreadable.length > 0) {
 		return resolveArgumentsUnderEveryCd(command, cwd, dialect);
 	}
 
 	const resolved = [];
+	let overflow = false;
 	/** @type {string[] | null} */
 	let current = null;
 	for (const { words: tokens, depth, substitutions } of walk.segments) {
 		const move = readCdMove(tokens, substitutions, dialect);
 		if (move !== null) {
 			if (move.targets.length > 0 && depth === 0) {
-				current = move.ambiguous
-					? [...addCdTargets(current ?? [cwd], move.targets)]
-					: (current ?? [cwd]).flatMap((base) =>
-							move.targets.map((target) => path.resolve(base, target))
-						);
+				if (move.ambiguous) {
+					const added = addCdTargets(current ?? [cwd], move.targets);
+					overflow ||= added.overflow;
+					current = [...added.directories];
+				} else {
+					current = (current ?? [cwd]).flatMap((base) =>
+						move.targets.map((target) => path.resolve(base, target))
+					);
+				}
 			}
 			continue;
 		}
@@ -1209,7 +1242,7 @@ export function resolveArgumentsAfterCd(command, cwd, dialect = "posix") {
 		}
 	}
 
-	return resolved;
+	return { paths: resolved, overflow };
 }
 
 /**
@@ -1226,11 +1259,12 @@ export function resolveArgumentsAfterCd(command, cwd, dialect = "posix") {
  * @param {string} command
  * @param {string} cwd
  * @param {"posix" | "powershell"} dialect
- * @returns {string[]}
+ * @returns {{ paths: string[], overflow: boolean }}
  */
 function resolveArgumentsUnderEveryCd(command, cwd, dialect) {
 	/** @type {Set<string>} */
 	let directories = new Set();
+	let overflow = false;
 	if (dialect === "powershell") {
 		directories.add(cwd);
 		const moves = command.matchAll(
@@ -1241,7 +1275,9 @@ function resolveArgumentsUnderEveryCd(command, cwd, dialect) {
 				rest.replace(/["']/g, "").trim().split(/\s+/),
 				[]
 			);
-			directories = addCdTargets(directories, targets);
+			const added = addCdTargets(directories, targets);
+			overflow ||= added.overflow;
+			directories = added.directories;
 		}
 	} else {
 		let chained = cwd;
@@ -1252,9 +1288,11 @@ function resolveArgumentsUnderEveryCd(command, cwd, dialect) {
 		}
 	}
 
-	return scanPathShapedTokens(command).flatMap((run) =>
+	const paths = scanPathShapedTokens(command).flatMap((run) =>
 		[...directories].map((directory) => path.resolve(directory, run))
 	);
+
+	return { paths, overflow };
 }
 
 /**
@@ -1781,10 +1819,14 @@ export async function runPreToolUseArm(tool, spec, rawStdin) {
 		const cwdRoot = await findRepoRoot(cwd);
 
 		const call = kind === "shell" ? readShellCall(tool, payload) : null;
-		const candidatePaths =
-			kind === "shell"
-				? resolveShellCandidatePaths(cwd, call)
-				: spec.filePaths(payload);
+		const shellCandidates =
+			kind === "shell" ? resolveShellCandidatePaths(cwd, call) : null;
+		if (shellCandidates?.overflow && cwdRoot !== null) {
+			const envelope = spec.emitDeny(CD_OVERFLOW_DENY_REASON);
+			return envelope === null ? null : JSON.stringify(envelope);
+		}
+
+		const candidatePaths = shellCandidates?.paths ?? spec.filePaths(payload);
 		const gateTargets = await resolveGateTargets(cwdRoot, cwd, candidatePaths);
 		const routedTargets =
 			kind === "shell"
@@ -2010,15 +2052,16 @@ async function resolveSpeedBumpPerRoot(cwdRoot, scopeId, targets, readEditText) 
  * A PowerShell command skips the proof and the heredoc cut, both of which
  * read POSIX syntax, so every path-shaped token it names is a candidate. The
  * `cd` additions, read in the call's dialect, only add candidates, so they
- * can never clear one.
+ * can never clear one. `overflow` is true when a PowerShell command's moves
+ * pass `MAX_CD_DIRECTORIES`, and the caller denies on it.
  *
  * @param {string} cwd
  * @param {{ command: string, dialect: "posix" | "powershell" } | null} call
- * @returns {string[]}
+ * @returns {{ paths: string[], overflow: boolean }}
  */
 function resolveShellCandidatePaths(cwd, call) {
 	if (call === null) {
-		return [];
+		return { paths: [], overflow: false };
 	}
 
 	const normalized = normalizeShellSeparators(call.command);
@@ -2027,15 +2070,15 @@ function resolveShellCandidatePaths(cwd, call) {
 			? scanPathShapedTokens(normalized)
 			: parseUnprovenShellPaths(call.command);
 	if (unproven.length === 0) {
-		return [];
+		return { paths: [], overflow: false };
 	}
 
-	return [
-		...new Set([
-			...unproven.map((target) => path.resolve(cwd, target)),
-			...resolveArgumentsAfterCd(normalized, cwd, call.dialect),
-		]),
-	];
+	const afterCd = readArgumentsAfterCd(normalized, cwd, call.dialect);
+
+	return {
+		paths: [...new Set([...unproven.map((target) => path.resolve(cwd, target)), ...afterCd.paths])],
+		overflow: afterCd.overflow,
+	};
 }
 
 /**

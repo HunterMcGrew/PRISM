@@ -3907,6 +3907,26 @@ test("runPreToolUseArm: a PowerShell command the walk cannot read keeps every ea
 	});
 });
 
+test("runPreToolUseArm: a PowerShell command whose moves overflow the directory limit is denied, walked or not", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedManifestAndDoc(repoRoot, { "src/lib/**": GATE_DOC }, GATE_DOC, "Library constraints go here.");
+		const moves = "sl a; sl b; sl c; sl d; sl e; sl f; sl g; sl src; sl lib";
+
+		for (const write of ["Set-Content index.ts x", 'Set-Content index.ts "a`nb"']) {
+			assert.ok(
+				denyReason(
+					await runPreToolUseArm(
+						"claude",
+						HARNESSES.claude,
+						shellCallPayload(repoRoot, "PowerShell", `${moves}; ${write}`)
+					)
+				)?.includes("too many directory changes in one command to place its paths"),
+				`${write} after nine moves gets the overflow deny`
+			);
+		}
+	});
+});
+
 test("runPreToolUseArm: a PowerShell move whose only word may be a parameter value keeps the earlier directory", async () => {
 	await withTempRepo(async (repoRoot) => {
 		await seedGateRepo(repoRoot);
