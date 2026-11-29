@@ -324,3 +324,20 @@ test("the hook.mjs PreToolUse matcher in both Claude files names every write and
 		}
 	}
 });
+
+test("the git-gates.mjs PreToolUse matcher in both Claude files names every shell tool Claude's toolKinds lists", async () => {
+	const shells = Object.entries(HARNESSES.claude.toolKinds)
+		.filter(([, kind]) => kind === "shell")
+		.map(([name]) => name);
+
+	for (const file of ["templates/install/.claude/settings.json", ".claude/settings.json"]) {
+		const row = (await readRows(file)).find(
+			(r) => r.event === "PreToolUse" && r.command.includes("/git-gates.mjs"),
+		);
+		const names = (row?.matcher ?? "").split("|");
+
+		for (const name of shells) {
+			assert.ok(names.includes(name), `${file} git-gates.mjs matcher lacks ${name}`);
+		}
+	}
+});
