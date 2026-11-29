@@ -7,9 +7,9 @@ status: draft
 
 ## Requirements
 
-1. `CLAUDE_AGENT_MODEL_DEFAULTS` in `scripts/ai-skills/generate-skills.ts` maps `prism-review` and `prism-spec` to `opus`, keeps `prism-architect` at `opus` and `prism-implement` at `inherit`, and its JSDoc gives the reason for each entry. (AC-1)
-2. After `pnpm prism:build`, the first `^model:` line of `.claude/agents/prism-{review,spec,architect,implement,challenge,docs,verify}.md` reads `opus`, `opus`, `opus`, `inherit`, `sonnet`, `sonnet`, `sonnet`. No other agent file's model changes. (AC-1)
-3. `scripts/ai-skills/claude-agent-def.test.ts` asserts the `prism-review` and `prism-spec` map entries and that `prism-challenge`, `prism-docs`, and `prism-verify` render `sonnet`. Removing the `prism-review` entry makes the suite fail. (AC-2)
+1. `CLAUDE_AGENT_MODEL_DEFAULTS` in `scripts/ai-skills/generate-skills.ts` maps `prism-review`, `prism-spec`, and `prism-intent` to `opus`, keeps `prism-architect` at `opus` and `prism-implement` at `inherit`, and its JSDoc gives the reason for each entry. (AC-1)
+2. After `pnpm prism:build`, the first `^model:` line of `.claude/agents/prism-{review,spec,intent,architect,implement,challenge,docs,verify}.md` reads `opus`, `opus`, `opus`, `opus`, `inherit`, `sonnet`, `sonnet`, `sonnet`. No other agent file's model changes. (AC-1, extended to `prism-intent` by a scope change under Design)
+3. `scripts/ai-skills/claude-agent-def.test.ts` asserts the `prism-review`, `prism-spec`, and `prism-intent` map entries and that `prism-challenge`, `prism-docs`, and `prism-verify` render `sonnet`. Removing the `prism-review` entry makes the suite fail. (AC-2, extended to `prism-intent` by a scope change under Design)
 4. `prism-challenge`'s confirm-round carry rule uses `prism-plan`'s test: a finding `prism-architect` ruled on, whose ruling did not go to the person, is not major. A finding ruled intent-level and blocking the build or changing a later part or PR still goes to the person through `prism-plan`. (AC-3)
 5. `prism-challenge`'s non-blocking line no longer says a stop-path match always reaches a person. It says an intent-named stop path goes to `prism-spec` for an exact Affected systems line and an unnamed one goes to the person, matching `prism-plan`'s `stop paths` bullet. (AC-4)
 6. On a flat plan, `prism-implement` gives one outcome for a default that would change an acceptance criterion: the AC Adjustment route, built only after the person accepts. On a plan folder it is still built on the default and named in the build report with its Original and Proposed. (AC-5)
@@ -19,9 +19,15 @@ status: draft
 10. `.prism/architect/_toolkit/spec-editing.md`'s Codex sentence states Codex's case (only the summary, unless a skill cites the full rule) apart from the list-miss case, which applies on hosts that load path-tier rules. (AC-9)
 11. `docs/ai-skills/compatibility.md`'s `.codex/` section no longer claims Codex auto-loads the committed mirrors, and agrees that Codex reads `AGENTS.md`. (AC-10)
 12. On a folder plan, a bug confirmed mid-ticket goes to a `## Decisions` entry in `ticket-workflows.md` (Bug workflow step 2 and Bug Report Lifecycle step 4), `prism-implement`, and `prism-handoff`. On a flat plan each still sends it to `## Debugged Issues`. No new plan section is added. (AC-12)
-13. `pnpm prism:check` and `pnpm run prism:test` exit 0 on the final head: mirrors in sync, the always-on rules under 5,000 words, the `workflow.md` lead rule inside the AGENTS.md byte window, and each edited skill under its 120-line loaded cap. (AC-11)
+13. `CHANGELOG.md`'s unpublished 1.0.0 entry has a line saying `prism-review`, `prism-spec`, and `prism-intent` now run on Opus, next to its existing line that `prism-implement` runs on the session's model. (scope change under Design)
+14. `pnpm prism:check` and `pnpm run prism:test` exit 0 on the final head: mirrors in sync, the always-on rules under 5,000 words, the `workflow.md` lead rule inside the AGENTS.md byte window, and each edited skill under its 120-line loaded cap. (AC-11)
 
 ## Design
+
+**Scope changes beyond the intent.** Both follow from the intent's outcome (review and spec on Opus before the 1.0.0 publish), so each goes ahead as a `## Decisions` entry in `plan.md` rather than a new intent, and both are listed in the PR body so Hunter can veto either.
+
+- **`prism-intent` on Opus.** Hunter's model-tier call on 2026-11-28, the same call that put spec on Opus, says intent runs on Opus at minimum, and the generated `.claude/agents/prism-intent.md` reads `model: sonnet`. The map gains a `prism-intent` entry, whose JSDoc reason is that the intent sets the scope every later stage builds against. `.codex/agents/prism-intent.toml` has no model line, so the build leaves it unchanged. `prism-plan` is a utility with no agent file, so it needs no change.
+- **Changelog line.** 1.0.0 is unpublished, and consumers read its entry to learn what changed, so it gets one line for the three roles that move to Opus.
 
 **Model map.** Add two entries to `CLAUDE_AGENT_MODEL_DEFAULTS`. `buildClaudeAgentMarkdown` already reads the map and falls back to `DEFAULT_CLAUDE_AGENT_MODEL`, so no resolver change is needed. Rewrite the JSDoc above the map so each entry carries its reason: the review is the last gate before the PR and the blind test showed Sonnet passing Majors, and the spec sets the Affected systems globs that bound every later stage. A consumer's `prism update` renders agent files through the same `buildClaudeAgentMarkdown`, so consumers get the change with no config. `prism-review`'s `frontmatter.yml` `model: opus` line stays; it only reaches the rendered body. `scripts/ai-skills/stage-tools.test.ts` builds `prism-test` and keeps expecting `sonnet`, so it needs no edit.
 
@@ -54,6 +60,7 @@ scripts/ai-skills/generate-skills.ts
 scripts/ai-skills/claude-agent-def.test.ts
 .claude/agents/prism-review.md
 .claude/agents/prism-spec.md
+.claude/agents/prism-intent.md
 .claude/agents/prism-challenge.md
 .claude/agents/prism-implement.md
 .codex/agents/prism-challenge.toml
@@ -89,4 +96,5 @@ templates/install/.prism/architect/_toolkit/ticket-workflows.md
 docs/troubleshooting.md
 docs/parameterization.md
 docs/ai-skills/compatibility.md
+CHANGELOG.md
 ```
