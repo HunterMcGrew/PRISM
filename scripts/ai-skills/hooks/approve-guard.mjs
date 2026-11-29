@@ -100,7 +100,8 @@
 // word and a mismatch there hides the next command. A command the tokenizer
 // can't read, or a word inside one it can that fails to tokenize again, is
 // denied when it names approve.mjs by the same-piece rule once every `"`,
-// `'`, and `\` is removed, so `appr"o"ve.mjs` and `appr\ove.mjs` still count.
+// `'`, and `\` is removed, along with a `$` just before a quote, so
+// `appr"o"ve.mjs`, `appr\ove.mjs`, and `approve$''.mjs` still count.
 // Codex's `apply_patch` reached through its shell runs nothing, so its patch
 // text goes to the frontmatter arm instead, and only the patch body is exempt
 // from the name check. In Claude Code `apply_patch` is an ordinary command
@@ -148,8 +149,9 @@
 //
 // Known misses: a script name built at run time, from a variable, `$( … )`
 // output, `base64 -d`, or an interpreter's own string operations, including
-// interpreter code that builds the path across whitespace and a `$X` or `$A`
-// spliced into the name in a command the tokenizer can't read; a glob that
+// interpreter code that builds the path across whitespace, and a `$X`, a `$A`,
+// or an ANSI-C escape such as `approve$'\x2e'mjs` spliced into the name in a
+// command the tokenizer can't read; a glob that
 // leaves out `approve` (`plan/a*`, `appr?ve.mjs`); a file that names the script
 // written through a heredoc and run later (`cat > w.mjs <<'EOF'`), left open
 // because PR bodies are written the same way; a link or copy of the script made
