@@ -207,3 +207,9 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 **Why:** 2026-11-28 (PRISM-572 part 2): the always-on cut kept every cited heading and pinned string green, yet review round 1 found `workflow.md` had lost the sentence that re-asks for any other edit to an accepted file and the scope-change stop, which nothing cited by heading.
 
 **How to apply:** When cutting a rule, list each "only when" or "any other" sentence the cut removes and name where it lives afterward; heading and pinned-string checks miss rules nothing cites.
+
+## Scope a false-deny fix from recorded commands, testing each arm on its own
+
+**Why:** 2026-11-28 (PRISM-585): the intent narrowed the approve guard's top-level unreadable fallback, which no recorded deny ever reached; the recorded heredoc denies came from two arms at once (the readable glob test and the nested catch in `namesApprove`), so narrowing either alone changed no verdict, and a single replay that stopped at the first arm to fire named only one of them.
+
+**How to apply:** Before scoping a fix, replay the recorded failing commands verbatim and rerun each one with every candidate arm disabled in turn; a test made unreadable by an artificial unbalanced quote proves the arm you picked, not the one users hit.
