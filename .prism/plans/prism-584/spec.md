@@ -53,15 +53,17 @@ Three layout constraints, each verified against the source:
 
 **Generated outputs.** `pnpm prism:build` renders `prism-plan` into the Claude and Cursor skill copies, and `prism-challenge` into those plus the Claude and Codex agent files, the full set of tracked files that embed either body.
 
-### Pending architect verdicts
+### Architect verdicts
 
-The intent's five OPEN entries go to `prism-architect` through the session. The design above follows each entry's default path, with these refinements found reading the code:
+`prism-architect` ruled on the intent's five OPEN entries on 2026-11-29, and none is intent-level. The design above follows each default with these refinements:
 
 - **Severity.** The already-passing exemption keys on the existing `proof fails on main` field as well as the gotcha line, so a task that claims a failing proof can't be exempted by prose.
 - **Which test edits.** The test-file definition is the commit gate's `testGlobs`, so the challenge and the gate agree on what a test file is.
-- **Full suite.** Unchanged from the default.
+- **Full suite.** An aggregate command, one that runs every test or chains every check (`pnpm prism:test`, `pnpm prism:check`, `pnpm test`), is not run. A single-purpose check such as `pnpm prism:build --check` or `pnpm prism:spec-scope-lint` is run, because those are fast and the likeliest to already pass.
 - **Writes and hangs.** A proof that writes to a path already dirty before its run doesn't change `git status --porcelain`, so the restore misses it. Accepted, because the plan worktree is normally clean apart from `plan.md`.
-- **Fixture grading.** Flat layout and `.test.mjs` files, per the constraints above.
+- **Gate denies.** A proof run, or its restore, that a hook denies is reported non-blocking as "not run (gate)". The challenger may follow the deny message's own remedy and retry once, and never rephrases the command to get around it, because grep-shaped proofs on routed paths hit the write gate.
+- **Fixture grading.** Flat layout and `.test.mjs` files, per the constraints above. `challenge-fixture.test.ts` also asserts that the fixture's `plan.md` parses with `parseTasks` and every task reads as open, so a broken fixture fails before a dispatch runs on it.
+- **Changelog.** One line in the unpublished 1.0.0 entry of `CHANGELOG.md` says challenge rounds now run proofs, because the change reaches every consumer's plan and challenge stages.
 
 ## Affected systems
 
@@ -76,4 +78,5 @@ The intent's five OPEN entries go to `prism-architect` through the session. The 
 .codex/agents/prism-challenge.toml
 scripts/ai-skills/__fixtures__/challenge/**
 scripts/ai-skills/challenge-fixture.test.ts
+CHANGELOG.md
 ```
