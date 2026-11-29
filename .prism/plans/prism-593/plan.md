@@ -7,6 +7,8 @@ approved_by: auto
 approved_at: 2026-11-29
 ---
 
+> Closed: 2026-11-29
+
 ## Tasks
 
 Group 1: T1
@@ -83,14 +85,23 @@ round 2: resolved 1
 ## Decisions
 
 - **readShellCall changes shape and replaces SHELL_TOOLS with a toolKinds shell lookup (prism-architect, 2026-11-29).** Proceed as spec.md designs: an additive `dialect` field, and a shell call is any name `toolKinds` lists as `shell`, which also makes Cursor's `Shell` readable. `dialect` comes from `readShellCall`'s existing backslash-rewrite branch, so the tool name is tested in one place, and AC-8 (no removed lines in secrets-gate.test.ts or commit-gate.test.ts) guards the other gates. Keeping `SHELL_TOOLS` and testing `tool_name === "PowerShell"` in hook.mjs lost, because it breaks the harnesses.mjs header's promise that hook.mjs never inspects a host field.
+  - → promoted to .prism/architect/_toolkit/hook-runtime.md (the Write gate section, the PowerShell and Codex argv paragraph: the write gate's deny arm and read credit, the git gates, the commit gate, and the secrets gate read a shell call through `readShellCall`; the `dialect` field's reason stays in the `readShellCall` comment in harnesses.mjs)
 - **AC-9 keeps update.test.ts's older-PRISM fixture on the old matcher (prism-architect, 2026-11-29).** That fixture models an install from an older PRISM, so its `Write|Edit|Bash"` hit is the one expected hit of AC-9's grep. Verify and review also grep the hook-runtime.md copies and ADR-0072 for the backticked prose form `Write|Edit|Bash`, because AC-9's grep keys on the trailing double quote and misses prose. Rewriting the fixture lost, because the test would stop modeling an older install.
+  - → no promotion needed (the older-install fixture's own test name says what it models, and the one expected grep hit is a plan-time proof detail; the retro re-ran AC-9's grep at the PR head and it returns only that fixture)
 - **MultiEdit goes in a follow-up PR after this one merges (Hunter, 2026-11-29).** Hunter ruled yes to a follow-up PR off `main`, once PRISM-593 merges, that adds a `MultiEdit: "write"` entry to Claude's `toolKinds` and the matching alternative to the hook.mjs matcher. That ruling resolves the open question this entry held. This PR adds no `MultiEdit` entry, per the intent's Decision. The follow-up is worth making because the installed Claude Code binary (2.1.332) still lists `MultiEdit` in its permission and display tables (spec.md Unknowns), and a listed name the host never sends costs nothing while an unlisted one it does send is a silent leak.
+  - → no promotion needed (the follow-up PR adds the `MultiEdit` entry and its doc line together, and neither hook-runtime.md nor ADR-0072 names `MultiEdit` as ungated today, so no durable text is wrong until then)
 - **Review round 1 fixes touch two paths outside spec.md's Affected systems (2026-11-29).** `docs/troubleshooting.md`'s Write gate row is reworded because the PowerShell deny now names a `Read` per doc, so the old row became false. `scripts/ai-skills/secrets-gate.test.ts` gains added lines only, pinning that an unwrapped Codex argv `ls -la .env` passes and `cat < .env` denies, so AC-8 still holds. Both follow from the approved outcome, so they ride as this Decision and stay off the task file lists, because listing them fails `auto-approve.mjs --check` without a spec amendment.
+  - → no promotion needed (a scope record for this PR; the reworded troubleshooting row and the added secrets-gate test lines are the durable result)
 - **Ships as one PR, not a stack.** The change crosses 23 files, past the point where a stack is proposed, but six of those are build-generated doc copies and the rest form one feature. The code without the docs would leave hook-runtime.md describing the old matchers on main, and the docs without the code would describe gates that do not exist, so neither part has value alone. A two-part stack (code, then docs) lost for that reason.
+  - → no promotion needed (a sizing call for this PR; the stack rule it applied is Hunter's global one and lives outside the repo)
 - **Each leak test rides with the code it imports, not in an earlier task.** hook-gate.test.ts, hook-gate-read-credit.test.ts, and git-gates.test.ts import the modules they test, so a separate failing-test task forms an import cycle with the fix task in `bundles.mjs`. Each task writes its failing cases first and records `proof fails on main: yes`, which keeps the test-first order inside one task.
+  - → no promotion needed (the import-edge cycle is already described in plan-chain-scripts.md under Bundle check, and the red-first order is the tdd reference's)
 - **commit-gate.mjs's header keeps its Cursor sentence.** Its header says a host with no shell call to read, "such as Cursor", passes; once the `toolKinds` lookup reads Cursor's `Shell`, that example is wrong for a manual `--tool=cursor` run, though no registration passes that flag, so no live call changes. The file is outside spec.md's Affected systems, and widening scope for one comment costs a spec amendment, so the reword goes in a follow-up PR. hook-runtime.md's Commit gate sentence names no host and stays true.
+  - → no promotion needed (a stale comment in one source file, to be reworded in the follow-up PR; hook-runtime.md's Commit gate sentence "a host with no shell call to read passes" names no host, which the retro confirmed, and the header at commit-gate.mjs lines 16-17 still names Cursor)
 - **The unwrap accepts bare `sh`, `bash`, and `zsh` only.** A path-spelled shell such as `/bin/bash -lc` keeps the quoted join, so the credit deadlock survives for that shape and over-denies. This follows the intent's exact-form default while the live Codex argv shape is unprobed, and T5 documents that any other argv is judged on its quoted join. Accepting a `/bin/` prefix lost for now, because no probe shows Codex sends one.
+  - → promoted to .prism/architect/_toolkit/hook-runtime.md (the Write gate section, the PowerShell and Codex argv paragraph: the exact `[sh|bash|zsh, -<flags>, <script>]` form, with a path-spelled shell such as `/bin/bash` judged on its quoted join and over-denying)
 - **The unwrap can drop one secrets-gate false deny.** A quoted glob inside an unwrapped argv script, as in `bash -c "ls '.env*'"`, now reads as a top-level quoted word, so that documented false deny goes away for argv. It allows nothing the gate means to stop, so spec requirement 13 ("no gate allows a call it denies today") holds in intent, and AC-8 proves only that existing cases are unchanged.
+  - → no promotion needed (the retro replayed both forms through secrets-gate.mjs: the argv `["bash","-lc","ls '.env*'"]` passes and the string `bash -c "ls '.env*'"` still denies, so the claim holds, and hook-runtime.md's backstop paragraph names only the string form, which stays true)
 
 ## Verification
 
@@ -119,4 +130,4 @@ head: 0406b616
 
 ## PR Readiness
 
-Retro:
+Retro: .prism/retros/per-pr/prism-593.md
