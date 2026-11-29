@@ -48,7 +48,7 @@ export class GitAddError extends Error {
  * working tree leaves the index and a `git mv` pair named on both sides
  * commits as a rename. Throws when git can't build the index, after removing
  * the temporary index, and throws a `GitAddError` carrying git's stderr when
- * the failing step is `git add`. The caller runs `cleanup()` once it is done
+ * `git add` exits non-zero. The caller runs `cleanup()` once it is done
  * with the index.
  *
  * @param {string} repoRoot
@@ -70,7 +70,14 @@ export function buildWouldBeIndex(repoRoot, paths, { literal = false } = {}) {
 					env,
 				});
 			} catch (error) {
-				throw new GitAddError(error);
+				// Only a git that ran and exited non-zero refused the paths. A timeout or
+				// a git that never started stays a hook error, which fails open.
+				const exited =
+					error instanceof Error &&
+					"status" in error &&
+					typeof error.status === "number" &&
+					!("signal" in error && error.signal);
+				throw exited ? new GitAddError(error) : error;
 			}
 		}
 

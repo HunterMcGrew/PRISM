@@ -40,11 +40,13 @@
 // would-be index in a temp file, runs the four checks, and denies on the first
 // failure. A `commit.mjs` call builds the index with `--literal-pathspecs`, as
 // the script commits. It never stages anything in the shared index. When `git
-// add` refuses a named path there, it replays the commit's pathspec against the
-// shared index: a pathspec git commit would refuse too passes, and one it would
-// take is denied with git's stderr, because that commit goes through with a
-// tree no check has seen. A `git add -f <path>` earlier in the same command is a
-// known miss: the replay runs before it, so the commit passes.
+// add` exits non-zero on a named path in the temp index, it replays the
+// commit's pathspec against the shared index and HEAD, the two places `git
+// commit -- <paths>` matches a path: a pathspec git commit would refuse too
+// passes, and one it would take is denied with git's stderr, because that
+// commit goes through with a tree no check has seen. A change to the shared
+// index earlier in the same command, such as `git add -f`, `git rm --cached`,
+// or `git update-index --add`, is a known miss: the replay runs before it.
 //
 // Apart from that deny, it fails open on any error in the hook itself, because
 // a gate that breaks a commit on its own bug blocks every agent, and each git
@@ -183,14 +185,14 @@ export function runGate(payload, { tool, cwd = process.cwd() }) {
 
 /**
  * Judges a commit whose paths `git add` refused in the would-be index, by
- * replaying the commit's pathspec against the shared index.
+ * replaying the commit's pathspec against the shared index and HEAD.
  *
- * `git commit -- <paths>` refuses a pathspec that matches no file the shared
- * index knows, which is also why most paths `git add` refuses never commit,
- * so that commit passes. A pathspec the shared index does match, such as a
+ * `git commit -- <paths>` refuses a pathspec that matches no file in the
+ * shared index or in HEAD, which is also why most paths `git add` refuses
+ * never commit, so that commit passes. A pathspec that does match, such as a
  * file staged with `git add -f` that `.gitignore` names, commits a tree the
  * gate can't build, so it is denied with git's stderr. `git ls-files
- * --error-unmatch` runs the same match and only reads the shared index.
+ * --error-unmatch --with-tree=HEAD` runs the same match and writes nothing.
  *
  * @param {string} repoRoot
  * @param {string[]} paths
@@ -202,7 +204,7 @@ function judgeUnbuildable(repoRoot, paths, literal, error) {
 	const literalFlag = literal ? ["--literal-pathspecs"] : [];
 	const matched = runGit(
 		repoRoot,
-		[...literalFlag, "ls-files", "--error-unmatch", "--", ...paths],
+		[...literalFlag, "ls-files", "--error-unmatch", "--with-tree=HEAD", "--", ...paths],
 		{ fallback: null }
 	);
 	if (matched === null) return PASS;
