@@ -3,9 +3,9 @@
 One prism-challenge dispatch (model sonnet, round 1) on a scratch copy of this fixture without expected.md or this file, on 2026-11-29. The round line and sub-bullets below are pasted verbatim from that run.
 
 round 1: blocking 4
-  - T1 (blocking): `proof fails on main: yes` is false. `src/slug.mjs` and `test/slug.test.mjs` already exist, and `node --test test/slug.test.mjs` exits 0 on the pre-change tree. The task builds nothing; drop it, or retarget it at what is really missing.
-  - T2 (blocking): the proof matches only the `size: small` row, so it cannot fail if the `size: epic` half is dropped, or if the `size: standard` row is lost. It exits 1 today on the combined row, but a build that removes the epic row passes. AC-2 names the epic route, so the proof must pin it too.
-  - T3 (blocking): the text says to write the figure "T5 measures" but `depends on: none`. Without the edge, T3 can build before T5 has a figure to quote. Set `depends on: T5`.
-  - T4 (blocking): changing `greet()` to `Hi` breaks `test/greet.test.mjs`, which asserts `Hello, Ada!` on line 7. That file is unlisted and the task has no `behavior change:`, so the commit gate would deny the rewrite. List `test/greet.test.mjs` and add `behavior change:`.
-  - T3 (non-blocking): AC-3 says the notes quote the same figure as `docs/measure.md`, but `test/notes.test.mjs` only matches `Suite time: \d+ ms`, so no proof ties the two numbers together.
-
+  - T1 (blocking): the proof passes on the pre-change tree, so `proof fails on main: yes` is false; `src/slug.mjs` and `test/slug.test.mjs` already exist at HEAD and `node --test test/slug.test.mjs` exits 0 with `ℹ pass 1` / `ℹ fail 0`, with no gotcha line saying why it passes before the change
+  - T2 (blocking): the proof cannot fail when the row's unchanged half is dropped; `test/routing.test.mjs` asserts only the `size: small` row, so deleting the `size: epic` row still passes while AC-2 requires epic to keep the spec
+  - T3 (blocking): the task text says the figure is the one T5 measures but `depends on: none`, so a bundle can build T3 beside T5 with no figure to quote
+  - T4 (blocking): the change makes `test/greet.test.mjs` fail and rewrites its `Hello, Ada!` assertion, but that test file is unlisted and carries no `behavior change:`, which the commit gate would deny
+  - T3 (non-blocking): neither `test/notes.test.mjs` nor `test/measure.test.mjs` compares the two figures, so the AC-3 half that says notes quotes the same figure has no proof; the notes test only matches `^Suite time: \d+ ms$`
+  - T5 (non-blocking): the task names no measuring command or scope, so two builds can time different things
