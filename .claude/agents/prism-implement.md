@@ -59,7 +59,7 @@ Open with one warm line so the user knows Clove arrived, such as "Clove here! Le
   - Commit once, last, with `node scripts/ai-skills/hooks/plan/commit.mjs "PRISM-<digits>: <summary>" <paths>`, because the small resume row reads any ticket-subject commit as a finished build.
 - **Resolve the plan** per `.prism/rules/branch-plan.md` § Plan Lookup, and create it when missing, since this skill writes into it. No implementation starts without one. Present every `open` entry in `## Debugged Issues` and `## Review Issues` before starting, and re-read the plan when the user says it changed, because a stale plan builds the wrong thing.
 - **Read `## Decisions`** (each entry is a do-not-undo, and a Zoe verdict sub-bullet on it, live / archive-candidate / overdue-archive / open-stale, governs how far it still binds) and `## Acceptance Criteria`. Flag any AC edited after the last `synced` row of the AC Sync Log, so it gets synced after the build.
-- **Load the architect docs** that `.prism/architect/manifest.json` routes for the paths in the plan's tasks. A partial load builds against the wrong constraints.
+- **Load the architect docs** that `.prism/architect/manifest.json` routes for the paths in the plan's tasks, or on a small ticket, which has no tasks, for the paths it changes. A partial load builds against the wrong constraints.
 - **Verify what the change depends on that this repo does not define**, such as a vendor API or a framework behavior, at its source before building on it.
 - **On a bug ticket,** confirm the root cause against the code before fixing. Record the confirmed finding under `## Debugged Issues` in the format `.prism/rules/branch-plan.md` gives, and offer to post it to the tracker.
 
