@@ -123,16 +123,16 @@ round 5: clean
 
 verdict: done
 base: 68dfd3cb
-head: a9e94d16
+head: 6b066a0a
 
 | check | result | evidence |
 | --- | --- | --- |
-| typecheck | pass | /tmp/tmp.nWu5ons30h/typecheck.log |
-| test | pass | /tmp/tmp.nWu5ons30h/test.log |
-| lint | pass | /tmp/tmp.nWu5ons30h/lint.log |
+| typecheck | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify/check-types.log |
+| test | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify/test.log |
+| lint | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify/crossref-lint.log |
 | format | n/a: not configured | none |
-| build | pass | /tmp/tmp.nWu5ons30h/build.log |
-| spec | pass | /tmp/tmp.nWu5ons30h/spec.log |
+| build | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify/build.log |
+| spec | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify/check.log |
 
 ### Failures
 
