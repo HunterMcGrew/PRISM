@@ -213,3 +213,9 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 **Why:** 2026-11-28 (PRISM-585): the intent narrowed the approve guard's top-level unreadable fallback, which no recorded deny ever reached; the recorded heredoc denies came from two arms at once (the readable glob test and the nested catch in `namesApprove`), so narrowing either alone changed no verdict, and a single replay that stopped at the first arm to fire named only one of them.
 
 **How to apply:** Before scoping a fix, replay the recorded failing commands verbatim and rerun each one with every candidate arm disabled in turn; a test made unreadable by an artificial unbalanced quote proves the arm you picked, not the one users hit.
+
+## Review allows two recorded rounds, so a fix after round 2 forfeits the merge bar
+
+**Why:** 2026-11-29 (PRISM-585): the session read workflow.md's "a stage runs at most 3 rounds" as covering review, fixed round 2's Minors, and dispatched a round 3 that `record.mjs` refused, because REVIEW.md and `record.mjs` cap review at two; the source commits after round 2's clean line left `merge-bar.mjs` unable to pass.
+
+**How to apply:** Treat round 2 as the last recorded review. Fix a Minor between rounds 1 and 2, and after a clean round 2 list remaining findings in the PR body, or accept that a later fix hands the merge to the person.
