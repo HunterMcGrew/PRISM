@@ -81,7 +81,7 @@ Bump the page's `last_updated` frontmatter, and add no persona output such as `.
 ### T7: Part 1 — compatibility pages name the agent skill type (D8)
 
 - files: .ai-skills/docs/compatibility.md, docs/ai-skills/compatibility.md
-- proof: ! grep -n "persona skills only" .ai-skills/docs/compatibility.md docs/ai-skills/compatibility.md && grep -c 'type: "agent"' .ai-skills/docs/compatibility.md docs/ai-skills/compatibility.md
+- proof: ! grep -n "persona skills only" .ai-skills/docs/compatibility.md docs/ai-skills/compatibility.md && for f in .ai-skills/docs/compatibility.md docs/ai-skills/compatibility.md; do grep -q 'type: "agent"' "$f" || exit 1; done
 - depends on: none
 
 The two pages are written separately, not mirrored, so edit each in its own words against `roles.json` and the `utility` exclusion in `generate-skills.ts`.
@@ -199,6 +199,13 @@ round 1: blocking 3
   - T13 (non-blocking): one plan-wide `behavior change:` line lets a small ticket remove lines from any test file once a reason is written, where a task's line covers only the files the task lists; the gotcha should say the reviewer reads the line against the diff
   - T12 (non-blocking): `mergeHookEventEntries` is not exported, so the "positive control against the base function" has nothing to call, and a copy of the old logic in the test proves nothing; `proof fails on main: yes` is the real control. An edited import line in `update.test.ts` counts as a removed test line, so keep the change to added cases or add `behavior change:`
 
+round 2: resolved 3
+  - plan (non-blocking): the file has no `## Decisions` heading, so the eight Decision bullets sit inside `## Challenge` where the retro's verdict step and the PR-body scope-change list will not find them; the template puts the heading between `## Challenge` and `## Verification`
+  - T7 (non-blocking): `grep -c 'type: "agent"' a b` exits 0 when only one of the two compatibility pages matches, so the proof can pass with AC-8 half met; loop over each file as T3 does
+  - T3 (non-blocking): the architect doc for handoff routing, `.prism/architect/_toolkit/closing-messages.md`, still has the Eli row "Done (docs ship via author-ships flow)", which reads as Eli shipping on a folder plan; sweep it with D4 or record why it stays
+
+## Decisions
+
 - **The four curated seed twins are hand-edited.** `templates/install/` copies of `verification-commands.md`, `branch-plan.md`, `skills-ecosystem.md`, and `hook-runtime.md` are marked `curated` in `.ai-skills/definitions/seed-curation.json`, so the build skips them and they are edited by hand per `.prism/architect/_toolkit/install-layout.md`. This narrows the intent's line that `templates/install/` copies are regenerated and never hand-edited; leaving the twins stale was rejected because a curated twin carries no drift check, so the consumer copy would keep the false sentence.
 - **AC-5's grep also leaves out `.prism/plans`.** The criterion's own text scopes it to "no rule, skill, or architect doc", and closed plans such as `epic-prism-consumer-boundary.md` quote `thr-NNNN` as history. The intent is unchanged; rewriting closed plans' history was rejected because those lines are records, not lookup patterns.
 - **X3's closure names both matchers.** PRISM-593 changes only the Claude template, so the PR body says the git gates register on `Bash|PowerShell` on Claude Code and `^Bash$` on Codex. A one-matcher closure was rejected because it would be false for Codex.
@@ -206,6 +213,7 @@ round 1: blocking 3
 - **P3 scope additions.** The tdd skill and `docs/troubleshooting.md` name the new line, because both tell a reader what to do about an edited test. One plan-wide `behavior change:` line covers every test file the branch changes; a per-file form was rejected because the template and parser would both grow for a ticket capped near 100 product lines. That line is broader than a task's, which covers only the files the task lists, so the review reads it against every test file the diff changes. The existing remedy test's one assertion changes, so T13 carries `behavior change:`. D3's merge sentence also covers a source commit after round 2, the PRISM-595 case.
 - **D9(d) is doc-only.** Claude Code and Codex both default an unset hook `timeout` to 600 seconds today, per their hook pages read on 2026-11-29, above the gate's 240-second worst case, so no registration changes. Older Claude Code builds reportedly defaulted to 60 seconds (2.1.3 per a changelog line quoted in a GitHub issue, not yet checked against the official changelog), and a kill there lets the push run, the same fail-open the gate already chooses when its own budget runs out, so the doc names the older default rather than the registration pinning one. Adding a `timeout` key was rejected because it changes two installed templates and their tests to cover only old host builds, and Claude Code's `onFailure: "block"` was rejected because a slow lint would then block every push.
 - **`.prism/lessons.md` belongs to two tasks.** T9 (part 1) and T16 (part 2) both edit it, and T16 depends on T9, because P6's source retro exists only after PR #596 merges. Folding P5 into part 2 was rejected because nothing blocks it now.
+- **closing-messages.md's Eli row stays out of this ticket.** Its "Done (docs ship via author-ships flow)" reads as Eli shipping on a folder plan, the same drift as D4, but the intent's D4 names only `skills-ecosystem.md` and `docs/personas.md` and the spec's Affected systems leaves the file out. The PR body names it as a follow-up; widening the spec for one cell was rejected because the row is a routing suggestion, not a rule a session acts on.
 - **AC-16 is met by the PR stage, not a task.** The PR body closes X1, X2, X3, and P1 and lists every resolved entry and scope change, per `.prism/references/shipping-flow.md`, and a PR body is not a file a task can claim. Each part's PR body carries the list.
 
 ## Verification
