@@ -6,6 +6,7 @@ export interface HookPayload {
 	tool_name?: string;
 	tool_input?: {
 		file_path?: string;
+		notebook_path?: string;
 		path?: string;
 		command?: string;
 		offset?: number;
@@ -61,6 +62,10 @@ export function resolveToolKind(
 export function readShellCall(
 	tool: string,
 	payload: HookPayload | null | undefined
-): { command: string; cwd: string | null } | null;
+): {
+	command: string;
+	cwd: string | null;
+	dialect: "posix" | "powershell";
+} | null;
 
 export function writeStdout(body: unknown): void;

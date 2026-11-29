@@ -22,7 +22,7 @@
  * @property {string} [conversation_id]
  * @property {string} [cwd]
  * @property {string} [tool_name]
- * @property {{file_path?: string, path?: string, command?: string, offset?: number, limit?: number, new_string?: string, content?: string, contents?: string, subagent_type?: string, prompt?: string}} [tool_input]
+ * @property {{file_path?: string, notebook_path?: string, path?: string, command?: string, offset?: number, limit?: number, new_string?: string, content?: string, contents?: string, subagent_type?: string, prompt?: string}} [tool_input]
  * @property {string} [hook_event_name]
  * @property {string} [agent_type]
  * @property {string} [prompt]
@@ -67,6 +67,9 @@
  * share: the target path lives at `tool_input.file_path` on every one of
  * them.
  *
+ * Claude's `NotebookEdit` names its target at `tool_input.notebook_path`
+ * and carries no `file_path`, so it is the first fallback.
+ *
  * Any tool that names its target at `tool_input.path` instead reaches it
  * through the fallback — a `Grep` names its haystack there and carries no
  * `file_path` at all, and so does `Glob` and anything else of that shape.
@@ -81,7 +84,10 @@
  * @returns {string[]}
  */
 function filePathFromToolInput(payload) {
-	const filePath = payload.tool_input?.file_path ?? payload.tool_input?.path;
+	const filePath =
+		payload.tool_input?.file_path ??
+		payload.tool_input?.notebook_path ??
+		payload.tool_input?.path;
 	return filePath ? [filePath] : [];
 }
 
@@ -178,13 +184,15 @@ export const HARNESSES = {
 		// wrong for deny: the next read-shaped tool a vendor ships would be
 		// classified `write` and blocked, with the remedy unperformable through
 		// the very tool doing the blocking. This listing and the
-		// `Write|Edit|Bash` matcher in `.claude/settings.json` name the same
-		// three tools.
+		// `Write|Edit|NotebookEdit|Bash|PowerShell` matcher in
+		// `.claude/settings.json` name the same five tools.
 		toolKinds: {
 			Read: "read",
 			Write: "write",
 			Edit: "write",
+			NotebookEdit: "write",
 			Bash: "shell",
+			PowerShell: "shell",
 			Grep: "search",
 			// Claude Code dispatches a subagent as `Agent`, and older builds as
 			// `Task`. No registration of `hook.mjs` matches either tool, so the
@@ -362,16 +370,14 @@ export function resolveToolKind(spec, toolName) {
 }
 
 /**
- * The tool names each host sends for a shell call. `toolKinds` leaves
- * `PowerShell` out on purpose, so the write gate's shell arm keeps its
- * current reach, and this list is what lets a gate read a PowerShell call.
- *
- * @type {Record<string, string[]>}
+ * Together these match the one argv shape `joinArgv` unwraps,
+ * `[sh|bash|zsh, -<flags>, <script>]`. Every allowed flag letter takes no
+ * argument, so the third word is always the script, and with no fourth word
+ * the script has no positional parameters to expand, so its own text names
+ * every path it touches.
  */
-const SHELL_TOOLS = {
-	claude: ["Bash", "PowerShell"],
-	codex: ["Bash"],
-};
+const UNWRAPPABLE_SHELLS = new Set(["sh", "bash", "zsh"]);
+const UNWRAPPABLE_FLAGS = /^-[ceiluvx]*c[ceiluvx]*$/;
 
 /**
  * Quotes each argv word in single quotes, so the shared tokenizer reads the
@@ -387,26 +393,57 @@ function quoteArgv(argv) {
 }
 
 /**
- * Reads a shell call out of a hook payload as `{ command, cwd }`, or returns
- * `null` when the payload is not a shell call or carries no command.
+ * Turns an argv array into one command string: the script itself for the
+ * exact `[sh|bash|zsh, -<flags with c>, <script>]` form, and every other argv
+ * quoted word by word.
  *
+ * Unwrapping is what lets `bash -lc 'cat <doc>'` earn read credit, since the
+ * quoted join leaves an outer `bash` no proof can clear. Any other shape keeps
+ * the join, which over-denies and never under-denies.
+ *
+ * @param {unknown[]} argv
+ * @returns {string}
+ */
+function joinArgv(argv) {
+	const [shell, flags, script] = argv;
+	if (
+		argv.length === 3 &&
+		typeof shell === "string" &&
+		typeof flags === "string" &&
+		typeof script === "string" &&
+		UNWRAPPABLE_SHELLS.has(shell) &&
+		UNWRAPPABLE_FLAGS.test(flags)
+	) {
+		return script;
+	}
+
+	return quoteArgv(argv);
+}
+
+/**
+ * Reads a shell call out of a hook payload as `{ command, cwd, dialect }`, or
+ * returns `null` when the payload is not a shell call or carries no command.
+ *
+ * A shell call is any tool the host's `toolKinds` lists as `shell`.
  * `command` is one string the shared tokenizer reads. A Codex argv array is
- * quoted word by word, and a Claude `PowerShell` command has its backslashes
- * turned into slashes, because PowerShell escapes with a backtick and its
- * backslashes are path separators. `cwd` is the payload's `cwd`, or `null`
+ * unwrapped or quoted by `joinArgv`, and a Claude `PowerShell` command has its
+ * backslashes turned into slashes, because PowerShell escapes with a backtick
+ * and its backslashes are path separators. `dialect` is `"powershell"` for
+ * that call and `"posix"` otherwise, so a gate can skip POSIX-only parsing
+ * without reading a host's tool name. `cwd` is the payload's `cwd`, or `null`
  * when it is missing or empty.
  *
  * @param {string} tool the `--tool` value, a key of `HARNESSES`
  * @param {HookPayload | null | undefined} payload
- * @returns {{ command: string, cwd: string | null } | null}
+ * @returns {{ command: string, cwd: string | null, dialect: "posix" | "powershell" } | null}
  */
 export function readShellCall(tool, payload) {
-	if (!payload || !Object.hasOwn(SHELL_TOOLS, tool)) {
+	if (!payload || !Object.hasOwn(HARNESSES, tool)) {
 		return null;
 	}
 
 	const toolName = payload.tool_name;
-	if (!SHELL_TOOLS[tool]?.includes(toolName ?? "")) {
+	if (resolveListedToolKind(HARNESSES[tool], toolName) !== "shell") {
 		return null;
 	}
 
@@ -414,18 +451,17 @@ export function readShellCall(tool, payload) {
 	// type because every other reader wants a string.
 	/** @type {unknown} */
 	const rawCommand = payload.tool_input?.command;
-	const joined = Array.isArray(rawCommand) ? quoteArgv(rawCommand) : rawCommand;
+	const joined = Array.isArray(rawCommand) ? joinArgv(rawCommand) : rawCommand;
 	if (typeof joined !== "string") {
 		return null;
 	}
 
-	const command =
-		toolName === "PowerShell" ? joined.replaceAll("\\", "/") : joined;
+	const cwd = typeof payload.cwd === "string" && payload.cwd ? payload.cwd : null;
+	if (toolName === "PowerShell") {
+		return { command: joined.replaceAll("\\", "/"), cwd, dialect: "powershell" };
+	}
 
-	return {
-		command,
-		cwd: typeof payload.cwd === "string" && payload.cwd ? payload.cwd : null,
-	};
+	return { command: joined, cwd, dialect: "posix" };
 }
 
 /**
