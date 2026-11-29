@@ -7,6 +7,8 @@ approved_by: auto
 approved_at: 2026-11-29
 ---
 
+> Closed: 2026-11-29
+
 ## Tasks
 
 Group 1: T1
@@ -91,13 +93,18 @@ round 2: resolved 2
 ## Decisions
 
 - **The recorded dispatch is kept in a fixture file as well as the PR body.** AC-7 wants the round pasted in the PR body, but a task needs a file and a falsifiable proof, and `plan.md` sits outside the spec's Affected systems; `recorded-round.md` under the fixture folder is inside them and outlives the PR. Widening Affected systems to the plan folder lost because it needs a spec amendment for a record the fixture folder already holds.
+  - → no promotion needed (the fixture's `recorded-round.md` and the PR body hold the record, and no rule or doc states a new behavior)
 - **The scratch copy leaves out `expected.md` and the record.** The challenger reads its folder cold, and an answer key beside the plan would grade the reading, not the checks. Moving `expected.md` out of the fixture lost because spec.md places it at the fixture's top beside the plan it grades.
+  - → no promotion needed (the recorded-round header states which files the scratch copy left out, and the spec's Design covers the dispatch procedure)
 - **Proofs on routed paths that the write gate stops stay "not run (gate)".** Challenge round 1 noted that most proofs here name routed paths, so many runs may hit the write gate, which the scratch fixture (no manifest) can't show. spec.md's Architect verdicts already rule on it: the challenger follows the deny's own remedy and retries once, and otherwise reports the proof non-blocking as not run. Exempting proof runs from the gate lost because the gate is a guard the challenge has no standing to weaken.
+  - → promoted to .ai-skills/skills/prism-challenge/shared.md
 - **AC-7's control covers only the checks under test.** Hunter ruled on 2026-11-29, accepting the review's recommendation, that the control reads: "T5 draws no finding from the proof run or the three new checks; a note from the general passes on how the task reads is outside what the fixture checks." This is an AC-7 adjustment recorded here, and `intent.md` keeps the criterion's original wording.
   - Original: the sub-bullets "do not name the control task".
   - Reason: three challenger runs each gave T5 a different non-blocking note on how the task reads, and none was a proof-check finding, so the original wording graded the general passes rather than the checks this ticket adds.
   - Rejected: tightening T5's text until it draws nothing. Each tightening drew a new reading note on the next run, so it never settled.
+  - → no promotion needed (an adjustment to this ticket's AC-7 control, recorded here, while the intent keeps the original wording)
 - **No `docs/` page changes.** `docs/personas.md` describes `prism-challenge` at the level of its four passes and typed verdict, which this ticket leaves as is, so the consumer-visible change rides the CHANGELOG line in T4. A personas.md edit lost because it would restate the skill's check list in a page that names none of the existing checks.
+  - → no promotion needed (records a change not made, and the consumer-visible note rides the CHANGELOG line)
 
 ## Verification
 
@@ -125,4 +132,4 @@ head: db7e072b
 
 ## PR Readiness
 
-Retro:
+Retro: .prism/retros/per-pr/prism-584.md
