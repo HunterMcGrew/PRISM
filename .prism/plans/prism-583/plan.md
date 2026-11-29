@@ -53,7 +53,7 @@ The skill loads 114 of 120 lines, so the edit replaces text inside the existing 
 - proof fails on main: yes
 - depends on: none
 
-In the "Scope the intent didn't name" bullet, scope "A default that would change an acceptance criterion is built too" to a plan folder and send a flat plan to the AC Adjustment bullet (built only after the person accepts); in the Startup folder-plan bullet, write "on a plan folder, a bug root cause confirmed mid-ticket is recorded as a `## Decisions` entry, by the session, from the build report's paragraph" (on a small ticket, from the closing summary, per the open Decision below), and never call it a scope change.
+In the "Scope the intent didn't name" bullet, scope "A default that would change an acceptance criterion is built too" to a plan folder and send a flat plan to the AC Adjustment bullet (built only after the person accepts); in the Startup folder-plan bullet, write "on a plan folder, a bug root cause confirmed mid-ticket is recorded as a `## Decisions` entry, by the session, from the build report's paragraph" (on a small ticket, from the closing summary, per the open Decision below), reword that bullet's "no section for a root cause" clause to match, and never call it a scope change.
 Both other `## Debugged Issues` lines, the "Resolve the plan" bullet's open-entry list and the bug-ticket bullet, must say "flat plan" on the same physical line, since AC-12 and the proof grep every remaining hit; rewrite in place, adding no line.
 
 ### T5: Send prism-handoff's folder-plan bug flush to Decisions
@@ -83,7 +83,7 @@ About 298 always-on words remain, so spend at most two sentences' worth, and kee
 - depends on: none
 
 Edit ticket-workflows.md's Bug workflow step 2 and Bug Report Lifecycle step 4 only (flat plan keeps `## Debugged Issues`; on a plan folder a bug root cause confirmed mid-ticket is recorded as a `## Decisions` entry; a bug ticket's root cause stays in the intent's Problem), and change only plan-authoring.md's Plan Section Ownership `## Decisions` cell to "on a folder plan, scope changes, open questions, and bug root causes confirmed mid-ticket only; a routine implementation choice is a commit" (spec Requirement 13).
-Each claim must match `prism-implement` after T4, since a diverged architect-doc claim is Major.
+Each claim must match `prism-implement` after T4, since a diverged architect-doc claim is Major; the same row's "Written by" cell adds the session, which records the root cause from a build report.
 
 ### T8: Separate Codex's summary-only case from the paths-list miss in spec-editing.md
 
@@ -154,14 +154,22 @@ round 1: blocking 3
   - T4 (non-blocking): the proof never checks the AC-5 flat-plan rewrite.
   - plan (non-blocking): the write gate stopped me running `bundles.mjs`, and I did not re-count the always-on rule words, so both are unverified.
 
+round 2: resolved 3
+  - plan (non-blocking): the `prism-intent` Decision gives no `**Default path (used until resolved):**` clause, and `intent.md`'s AC-1 Evidence still lists seven files, so the review must read the Decision's Proposed text when it grades AC-1.
+  - T4 (non-blocking): the Startup folder-plan bullet (line 22) still says a folder plan has "no section for a root cause" and lists recording one as flat-plan-only, which the new `## Decisions` clause must reword to avoid contradicting it.
+  - T6 (non-blocking): an architect-question `blocked` re-dispatch is uncapped and the Limits sentence "a stage runs at most 3 rounds" doesn't say whether it counts.
+  - T7 (non-blocking): the `## Decisions` row's "Written by" cell omits the session that records a mid-ticket bug root cause.
+  - plan (non-blocking): the write gate again blocked `bundles.mjs` and the rule-budget test; a hand count of the `load: always` rules gave about 4,720 to 4,774 words, so the 4,702 figure and the 5,000 cap hold, but bundles stays unrun.
+
 ## Decisions
 
-- **OPEN — proposed AC adjustment: `prism-intent` runs on Opus too.** Hunter's model-tier call on 2026-11-28, the same one that put spec on Opus, sets intent at Opus minimum, and the generated `.claude/agents/prism-intent.md` reads `sonnet`. It follows from the approved outcome but changes two acceptance criteria, and agents propose while people decide on criteria, so T1, T12, and T13 build it and the PR body lists it for Hunter's veto. Leaving intent on `sonnet` lost because the ticket exists to fix model defaults before the 1.0.0 publish. prism-architect verdict: proceed with changes; intent-level, local, not blocking (one map line, one generated file, one changelog clause, no later part).
+- **OPEN — proposed AC adjustment: `prism-intent` runs on Opus too.** Hunter's model-tier call on 2026-11-28, the same one that put spec on Opus, sets intent at Opus minimum, and the generated `.claude/agents/prism-intent.md` reads `sonnet`. It follows from the approved outcome but changes two acceptance criteria, and agents propose while people decide on criteria, so T1, T12, and T13 build it and the PR body lists it for Hunter's veto. **Default path (used until resolved):** build the Proposed criteria below, and the review grades AC-1 and AC-2 against them as a decision item. Leaving intent on `sonnet` lost because the ticket exists to fix model defaults before the 1.0.0 publish. prism-architect verdict: proceed with changes; intent-level, local, not blocking (one map line, one generated file, one changelog clause, no later part).
   - AC-1 Original: review and spec on Opus, architect on Opus, implement inherits, challenge, docs, and verify on Sonnet, with seven files in its Evidence. Proposed: adds `prism-intent` on Opus, and its Evidence reads eight files, `.claude/agents/prism-{review,spec,intent,architect,implement,challenge,docs,verify}.md` → `opus`, `opus`, `opus`, `opus`, `inherit`, `sonnet`, `sonnet`, `sonnet`.
   - AC-2 Original: the suite pins the review and spec entries to Opus. Proposed: it also pins `prism-intent` to Opus.
 - **`plan-authoring.md`'s Decisions cell names mid-ticket bug root causes.** A confirmed root cause for an in-scope bug is neither a scope change nor an open question, so the cell is false once the four bug-home places change, and a diverged architect-doc claim is Major. Calling the root cause a scope change to fit the old cell lost, because it misnames it and the cell exists to keep routine choices out. prism-architect verdict: proceed with changes; not intent-level (a doc the change makes false), not blocking. `prism-spec` added the doc and its four mirrors to Affected systems (c1685417), and T7 carries the edit.
 - **OPEN — follow-up, not this ticket: the post-compact note drops mid-ticket bug root causes.** `.prism/architect/_toolkit/hook-runtime.md` (Compaction arms) and `scripts/ai-skills/hooks/compact-handoff.mjs` tell a folder plan to record only scope changes and open questions after a compaction. They sit outside the intent's four named places. **Default path (used until resolved):** a follow-up PR off `main` after this merges, per `.prism/rules/followup-scope.md`, listed in this PR body.
 - **T4's proof doesn't check the AC-5 flat-plan rewrite.** The AC-change clause shares one physical line with existing "plan folder" text, so no grep separates main from the branch; AC-5 is human-graded by the review instead.
+- **An architect-question `blocked` re-dispatch gets no cap of its own in T6.** Each one carries a new verdict, so it can't repeat on the same question, and adding a cap or a Limits clause spends always-on words the intent asked to keep for the route itself. Counting it toward the 2 environment re-dispatches lost because AC-6 says it doesn't count.
 - **The 1.0.0 changelog names the three roles moving to Opus.** 1.0.0 is unpublished and consumers read its entry to learn what changed, so one line follows from the outcome. A separate release note lost because the entry is where the existing model line already sits.
 - **OPEN — TBD, needs Hunter input.** A small ticket has no `## Debugged Issues` and its builder never edits `plan.md`, so the intent's folder-plan bug home doesn't say who writes a mid-ticket root cause there. **Default path (used until resolved):** `prism-implement` names it in its closing summary and the session records it as a `## Decisions` entry, the same route a standard build's report paragraph takes.
 
