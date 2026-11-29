@@ -13,8 +13,10 @@
 // `node <runtime>/plan/commit.mjs "<subject>" <paths>` call, which every
 // folder-plan stage commits through. One script serves Claude Code and Codex,
 // and each registration passes `--tool=<harness>`, which picks how
-// `readShellCall` reads the payload. A host with no shell call to read, such as
-// Cursor, passes.
+// `readShellCall` reads the payload. A call that is not a shell tool on its
+// host, or that carries no command, passes. `--tool=cursor` reads Cursor's
+// `Shell` calls like any other host's, but no registration passes it and
+// `HARNESSES.cursor.emitDeny` returns `null`, so a Cursor deny reaches no one.
 //
 // It judges, before any config read, a command that assigns or exports
 // `PRISM_HOOK_DISABLE` or `PRISM_HOOK_DENY_DISABLE`, then a push or commit's
