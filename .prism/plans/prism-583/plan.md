@@ -176,7 +176,7 @@ round 2: resolved 3
   - plan (non-blocking): the write gate again blocked `bundles.mjs` and the rule-budget test; a hand count of the `load: always` rules gave about 4,720 to 4,774 words, so the 4,702 figure and the 5,000 cap hold, but bundles stays unrun.
 
 round 3: clean
-  - plan (non-blocking): spec.md's Design § Mirrors still says the `templates/install` ticket-workflows twin "is a generated mirror too and gets no hand edit", but `seed-curation.json` lists it and the plan-authoring twin as `curated`, so T14's hand edit is right and the spec sentence is stale; a one-line `## Decisions` entry would keep a reviewer from reading T14 as a deviation.
+  - plan (non-blocking): the Mirrors part of spec.md's Design still says the `templates/install` ticket-workflows twin "is a generated mirror too and gets no hand edit", but `seed-curation.json` lists it and the plan-authoring twin as `curated`, so T14's hand edit is right and the spec sentence is stale; a one-line `## Decisions` entry would keep a reviewer from reading T14 as a deviation.
   - T14 (non-blocking): the proof greps the twin's `## Decisions` and "bug root causes confirmed mid-ticket" strings but not the plan-authoring "Written by" cell, where T7 added the session, so the copy of that cell is human-checked.
   - plan (non-blocking): the write gate stopped `bundles.mjs` a third time; I checked the parse by hand instead (`amended` values read `<path>: <why>`, T14 and T13 claim disjoint files, T14 depends on T7, T13 on T14, no cycle), so bundles stays unrun.
 
