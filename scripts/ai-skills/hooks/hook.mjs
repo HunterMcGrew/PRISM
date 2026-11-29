@@ -270,7 +270,8 @@ let lastWalk = null;
  *
  * The last command walked is kept, so every reader of the same command shares
  * one walk. That matters most for a command the tokenizer cannot read, which
- * costs a retokenize per newline (`readablePrefix` in `lib/segments.mjs`).
+ * takes another traced scan to find its readable lines (`readablePrefix` in
+ * `lib/segments.mjs`).
  *
  * @param {string} command
  * @returns {ReturnType<typeof walkSegments>}

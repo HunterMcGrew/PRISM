@@ -375,26 +375,75 @@ function walkString(command, ctx, out) {
  * Bash reads a command line by line and runs each line before reading the
  * next, so the lines before an unreadable one still run.
  *
+ * One traced scan judges every newline, so the search is linear in the
+ * command's length. A newline the trace marks unsure is judged by scanning
+ * the prefix it ends, and that scan's trace judges the newlines before it.
+ *
  * @param {string} command
  * @returns {string | null}
  */
 function readablePrefix(command) {
+	let judge = judgeNewlines(command);
 	for (
 		let end = command.lastIndexOf("\n");
 		end > 0;
 		end = command.lastIndexOf("\n", end - 1)
 	) {
-		const prefix = command.slice(0, end + 1);
-		try {
-			tokenize(prefix);
-			return prefix;
-		} catch {
-			// A quote, backtick, or substitution still open at this newline, so
-			// try an earlier one.
+		let readable = judge(end);
+		if (readable === null) {
+			judge = judgeNewlines(command.slice(0, end + 1));
+			readable = judge(end);
 		}
+		if (readable) return command.slice(0, end + 1);
 	}
 
 	return null;
+}
+
+/**
+ * Scans `text` once and returns a judge for each of its newlines: whether
+ * the prefix ending there tokenizes, or null when the trace can't tell. The
+ * newline that ends `text` is judged by the scan itself.
+ *
+ * @param {string} text
+ * @returns {(end: number) => boolean | null}
+ */
+function judgeNewlines(text) {
+	/** @type {{ readable: [number, number][], unsure: [number, number][] }} */
+	const trace = { readable: [], unsure: [] };
+	let tokenizes = true;
+	try {
+		tokenize(text, trace);
+	} catch {
+		tokenizes = false;
+	}
+	const readable = coverRanges(text.length, trace.readable);
+	const unsure = coverRanges(text.length, trace.unsure);
+
+	return (end) => {
+		if (end === text.length - 1) return tokenizes;
+		if (unsure[end] > 0) return null;
+
+		return readable[end] > 0;
+	};
+}
+
+/**
+ * How many of `ranges` cover each index below `length`, summed from a
+ * difference array so overlapping ranges cost no more than their count.
+ *
+ * @param {number} length
+ * @param {[number, number][]} ranges
+ */
+function coverRanges(length, ranges) {
+	const cover = new Int32Array(length + 1);
+	for (const [start, end] of ranges) {
+		cover[start] += 1;
+		cover[Math.min(end, length)] -= 1;
+	}
+	for (let i = 1; i < length; i += 1) cover[i] += cover[i - 1];
+
+	return cover;
 }
 
 /**
