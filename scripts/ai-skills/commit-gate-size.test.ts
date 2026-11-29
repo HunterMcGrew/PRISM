@@ -231,3 +231,19 @@ test("passes an over-limit diff on a small branch whose origin/<defaultBranch> c
 
 	assert.deepEqual(gate(repo, commitMjs(SUBJECT, BIG)), { decision: "pass" });
 });
+
+test("passes an over-limit diff on a follow-up branch whose small plan is closed on the default branch", () => {
+	const subject = "PRISM-9 followup: Grow the app";
+	const open = createRepo();
+	write(open, BIG, lines(120));
+	denyReason(gate(open, commitMjs(subject, BIG)), "size");
+
+	const closed = createRepo();
+	const plan = `${PLAN_DIR}/plan.md`;
+	write(closed, plan, read(closed, plan).replace("## Verification", "> Closed: 2026-11-20\n\n## Verification"));
+	git(closed, "commit", "-q", "-m", "retro: Close the plan", "--", plan);
+	git(closed, "update-ref", "refs/remotes/origin/main", "HEAD");
+	write(closed, BIG, lines(120));
+
+	assert.deepEqual(gate(closed, commitMjs(subject, BIG)), { decision: "pass" });
+});
