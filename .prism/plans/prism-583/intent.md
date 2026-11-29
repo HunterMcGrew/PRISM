@@ -7,7 +7,7 @@ size: standard
 ---
 
 <!--
-size: standard, not small. The change is not code-only: it edits three skill sources, an always-on rule, an architect doc, and three docs, plus the generator, its test, and every regenerated mirror. That spans many areas, and small allows one.
+size: standard, not small. The change is not code-only: it edits four skill sources, an always-on rule, two architect docs, and three docs, plus the generator, its test, and every regenerated mirror. That spans many areas, and small allows one.
 -->
 
 ## Problem
@@ -39,6 +39,14 @@ A blind Sonnet-vs-Opus review test on 2026-11-28 re-ran round 1 of PRISM-575 (b2
 
 **`docs/ai-skills/compatibility.md:46` says the committed `.codex/` mirrors exist "so Codex's auto-load mechanism surfaces them".** PRISM's own docs say Codex reads only `AGENTS.md` (`.prism/architect/guides/writing-a-rule.md`, `spec-editing.md`). From memory, not checked against Codex's documentation here: Codex auto-loads `AGENTS.md`, and nothing auto-loads a `.codex/rules/` folder.
 
+**Four places send a confirmed bug to `## Debugged Issues`, which a folder plan doesn't have.** The section exists only in the flat-plan template (`.prism/rules/branch-plan.md:186`). The four:
+
+- `.prism/architect/_toolkit/ticket-workflows.md:55` (Bug workflow step 2) and `:149` (Bug Report Lifecycle step 4).
+- `.ai-skills/skills/prism-implement/shared.md:35`. Line 22 already scopes this bullet out of folder plans, but it sends the root cause to the build report's paragraph, so no durable record holds it.
+- `.ai-skills/skills/prism-handoff/shared.md:13`.
+
+A bug ticket's root cause already lives in the intent's Problem. A bug confirmed mid-ticket has no home.
+
 All of this hurts the person running PRISM. A Sonnet review passes Majors through, the plan stage can spin with no exit, and the docs and rules hand agents and readers instructions that contradict the code. It ships before the 1.0.0 npm publish, so consumers don't start on these defaults.
 
 ## Proposed outcome
@@ -51,11 +59,12 @@ All of this hurts the person running PRISM. A Sonnet review passes Majors throug
 - `prism-implement` gives a flat plan one instruction for an AC-changing default.
 - `workflow.md` routes a builder's `blocked` that names an architect question through Scope changes, outside the 2 environment re-dispatches.
 - `docs/troubleshooting.md`, `docs/parameterization.md`, `spec-editing.md`, and `docs/ai-skills/compatibility.md` each match the source they describe.
+- On a folder plan, a bug confirmed mid-ticket becomes a `## Decisions` entry in `ticket-workflows.md`, `prism-implement`, and `prism-handoff`, with no new section. A bug ticket's root cause stays in the intent's Problem, and flat plans keep `## Debugged Issues`.
 - Constraints: `pnpm prism:check` passes, the always-on rule set stays under its 5,000-word cap, and each edited skill stays under its loaded-line cap.
 
 ## Approach
 
-Chosen: one ticket. Add the two map entries, rebuild, and extend the pin test. Make each prose fix the smallest edit that brings the text in line with the source it describes. For the loop, change `prism-challenge`'s carry rule to `prism-plan`'s test: a finding the architect ruled on, and whose ruling did not go to the person, is not major on a confirm round. For the flat-plan conflict, the AC Adjustment bullet governs a flat plan, where a person is present to accept, and build-on-default stays for a folder plan.
+Chosen: one ticket. Add the two map entries, rebuild, and extend the pin test. Make each prose fix the smallest edit that brings the text in line with the source it describes. For the loop, change `prism-challenge`'s carry rule to `prism-plan`'s test: a finding the architect ruled on, and whose ruling did not go to the person, is not major on a confirm round. For the flat-plan conflict, the AC Adjustment bullet governs a flat plan, where a person is present to accept, and build-on-default stays for a folder plan. For the bug home, each of the four places gains a folder-plan branch naming `## Decisions`, and the flat-plan text stays as it is.
 Rejected: reading `modelTiers` from config in the generator, so each consumer picks its tiers. It adds a config path and a test matrix for a choice nobody has asked to vary, while the generator default reaches every consumer today.
 Unknown: whether `workflow.md`'s new clause fits the always-on budget. A rough count put the always-on rules near 4,700 words, so about 300 remain, and the build's own count may differ. Also unchecked: whether `prism-challenge` and `prism-implement` have room under the 120-line loaded cap, and whether any seed twin under `templates/install/` is curated rather than mirrored, which would need a hand edit.
 
@@ -64,6 +73,7 @@ Unknown: whether `workflow.md`'s new clause fits the always-on budget. A rough c
 - **Agent model frontmatter.** A map typo or a wrong skill ID changes the model of a role nobody meant to touch. The pin test and a diff of every `.claude/agents/*.md` frontmatter catch it.
 - **Plan stage challenge loop.** Loosening the carry rule too far would let a finding through that should reach the person, such as one that blocks the build or changes a later part. The rule keeps that case going to the person, and the walk-through in AC-3 checks both branches.
 - **Run stopping.** The `workflow.md` change narrows when a `blocked` report stops the run. An environment `blocked` must still count toward the 2 re-dispatches and still stop after them.
+- **Flat-plan bug recording.** The folder-plan branch must leave a flat plan's `## Debugged Issues` instruction unchanged, since retros and audits read that section on flat plans.
 - **Generated mirrors and seed.** Every skill and rule edit regenerates `.claude/`, `.codex/`, `.cursor/`, `.agents/`, and the install seed. `pnpm prism:check` catches drift.
 
 ## Security surface
@@ -96,6 +106,8 @@ not needed — no UI. The change is generator config, skill and rule prose, and 
   - Evidence (human): read § Why this file exists → `.prism/architect/manifest.json` is no longer given as a Codex-specific case · UNMET looks like: the list-miss example still sits under "on Codex".
 - [ ] **AC-10** Given `docs/ai-skills/compatibility.md`'s `.codex/` section, When it explains why the mirrors are committed, Then it no longer claims Codex auto-loads them, and agrees that Codex reads `AGENTS.md`.
   - Evidence (machine): `grep -n "auto-load mechanism surfaces" docs/ai-skills/compatibility.md` → no match on the `.codex/` section; the same grep on main → a hit at line 46 (positive control) · UNMET looks like: the claim remains or moves to another line of that section.
+- [ ] **AC-12** Given a folder plan, When a bug's root cause is confirmed mid-ticket, Then the workflow doc, `prism-implement`, and `prism-handoff` send it to a `## Decisions` entry, and on a flat plan they still send it to `## Debugged Issues`.
+  - Evidence (machine): `grep -n "Debugged Issues" .prism/architect/_toolkit/ticket-workflows.md .ai-skills/skills/prism-implement/shared.md .ai-skills/skills/prism-handoff/shared.md` on main → hits at ticket-workflows.md:55 and :149, prism-implement:35, and prism-handoff:13 with no folder-plan branch (positive control). On the branch, every remaining hit sits in a sentence scoped to a flat plan, and each file names `## Decisions` for a folder plan · UNMET looks like: any of the four still sends a folder plan's bug to `## Debugged Issues`, or a flat plan loses its `## Debugged Issues` instruction.
 - [ ] **AC-11** The repo's checks pass on the final head.
   - Evidence (machine): `pnpm prism:check` and the repo's test command from `.prism/rules/verification-commands.md` → exit 0 · UNMET looks like: mirror drift, a rule-budget failure, a skill line-cap failure, or a failing test.
 
