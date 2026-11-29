@@ -200,7 +200,7 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 
 ## The approve guard and the write gate read a Bash command's whole text, heredoc bodies and grep patterns included
 
-**Why:** 2026-11-28 (PRISM-572 part 2): a `python3 - <<'EOF'` edit holding rule text with "approved intent" or "approving" was denied as an approval attempt, and a `git grep | grep -vE` filter naming `docs/changelog` and `.prism/lessons` tripped the write gate for those paths. 2026-11-29 (PRISM-598 retro): the write gate also read identifiers inside a heredoc body as routed paths.
+**Why:** 2026-11-28 (PRISM-572 part 2): a `python3 - <<'EOF'` edit holding rule text with "approved intent" or "approving" was denied as an approval attempt, and a `git grep | grep -vE` filter naming `docs/changelog` and `.prism/lessons` tripped the write gate for those paths.
 
 **How to apply:** Put prose that contains an approval word into a file with Write or Edit, or into a scratch script run by path, and keep path strings out of grep exclusion patterns.
 
