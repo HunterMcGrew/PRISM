@@ -123,16 +123,16 @@ round 5: clean
 
 verdict: done
 base: 68dfd3cb
-head: 6a6a8bd6
+head: a9e94d16
 
 | check | result | evidence |
 | --- | --- | --- |
-| typecheck | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify2/typecheck.log |
-| test | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify2/test.log |
-| lint | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify2/lint.log |
+| typecheck | pass | /tmp/tmp.nWu5ons30h/typecheck.log |
+| test | pass | /tmp/tmp.nWu5ons30h/test.log |
+| lint | pass | /tmp/tmp.nWu5ons30h/lint.log |
 | format | n/a: not configured | none |
-| build | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify2/build.log |
-| spec | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify2/spec.log |
+| build | pass | /tmp/tmp.nWu5ons30h/build.log |
+| spec | pass | /tmp/tmp.nWu5ons30h/spec.log |
 
 ### Failures
 
