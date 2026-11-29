@@ -17,7 +17,7 @@ T10 waits on T1 to T9, and T11 waits on T10.
 ### T1: Rewrite the 1.0.0 changelog entry for the tree that ships
 
 - files: CHANGELOG.md
-- proof: on the extract awk '/^## \[1\.0\.0\]/{f=1;next} /^## \[/{f=0} f' CHANGELOG.md: grep -nE 'prism-code-review-(pr|self).*prism-review' prints two rows; grep -c -E 'has-minors|reviewIgnore|record.mjs|post.mjs|retro-trigger|Part <k> of <m>|5,000|merge-bar|overrides.briar|pauseBeforeCommit' prints at least 10 (0 on main); grep -n -i 'reconcile' prints only lines calling the gate removed; grep -cE '\]\((\.|docs/|[A-Za-z_-]+\.md)' prints 0
+- proof: on the extract awk '/^## \[1\.0\.0\]/{f=1;next} /^## \[/{f=0} f' CHANGELOG.md: grep -nE 'prism-code-review-(pr|self).*prism-review' prints two rows; grep -c -E 'has-minors|reviewIgnore|record.mjs|post.mjs|retro-trigger|Part <k> of <m>|5,000|merge-bar|overrides.briar|pauseBeforeCommit' prints at least 10 (0 on main); grep -n -i 'reconcile' prints only lines calling the gate removed or naming the reconcile.mjs script; grep -n 'deprecated/' prints a line; grep -cE '\]\((\.|docs/|[A-Za-z_-]+\.md)' prints 0; grep -c 'https://github.com/HunterMcGrew/PRISM/blob/main/' prints at least 1
 - depends on: none
 
 Check each claim against the owning file named in the spec's "Source of truth" paragraph, and requirement 2's update line against `scripts/ai-skills/update.ts`, not against PR bodies.
@@ -42,10 +42,11 @@ The stage numbers after the merged review stage shift down; renumber every in-pa
 ### T4: Update the parameterization page and the testGlobs schema description
 
 - files: docs/parameterization.md, .ai-skills/config.schema.json
-- proof: node -e "JSON.parse(require('fs').readFileSync('.ai-skills/config.schema.json','utf8'))" exits 0; grep -n "size.mjs" .ai-skills/config.schema.json prints a line; grep -c reviewIgnore, grep -c overrides.briar, and grep -c merge-bar on docs/parameterization.md each print at least 1; npx tsx --test scripts/ai-skills/plan-config-schema.test.ts passes
+- proof: node -e "JSON.parse(require('fs').readFileSync('.ai-skills/config.schema.json','utf8'))" exits 0; grep -n "size.mjs" .ai-skills/config.schema.json prints a line; grep -c reviewIgnore, grep -c overrides.briar, and grep -c merge-bar on docs/parameterization.md each print at least 1; git grep -n -E "overrides\.eric|prism-pr-review|has-minors" -- docs/parameterization.md prints nothing; npx tsx --test scripts/ai-skills/plan-config-schema.test.ts passes
 - depends on: none
 
 The schema edit changes the `testGlobs` description string only; no key, type, or example changes.
+The persona-name list near line 128 keeps Eric only as a name that routes to `prism-review`.
 
 ### T5: Fix the troubleshooting rows for the retired gate, the size deny, and Windows stages
 
@@ -56,8 +57,10 @@ The schema edit changes the `testGlobs` description string only; no key, type, o
 ### T6: Bring docs/what-prism-writes.md up to the shipped review, verify, and plan scripts
 
 - files: docs/what-prism-writes.md
-- proof: grep -c -E "review/record.mjs|review/post.mjs|review/ignore.mjs|review/lines.mjs|review/merge-bar.mjs|verify/record.mjs|plan/size.mjs|plan/retro-trigger.mjs" docs/what-prism-writes.md prints at least 8; git grep -n -E "reconcile-gate|has-minors|label" -- docs/what-prism-writes.md prints no line about reconcile.mjs; grep -n "review-misses.jsonl" docs/what-prism-writes.md prints a row naming the session, not the PR review
+- proof: grep -c -E "review/record.mjs|review/post.mjs|review/ignore.mjs|review/lines.mjs|review/merge-bar.mjs|verify/record.mjs|plan/size.mjs|plan/retro-trigger.mjs" docs/what-prism-writes.md prints at least 8; git grep -n -E "reconcile-gate|has-minors|label" -- docs/what-prism-writes.md prints no line about reconcile.mjs; grep -n "review-misses.jsonl" docs/what-prism-writes.md prints a row naming the session, not the PR review; git grep -n -i -E "reconcile gate|SubagentStop" -- docs/what-prism-writes.md prints nothing
 - depends on: none
+
+Line 96's `.claude/settings.json` row drops the reconcile gate's `SubagentStop` registration and the reconcile gate from the switch sentence (check `templates/install/.claude/settings.json`).
 
 ### T7: Say writing-voice loads by path in spec-editing.md and its install twin
 
@@ -132,6 +135,9 @@ Child 16 of the Kitchen Line epic (#499), from its `## Children` row 16 and `spe
 round 1: blocking 2
   - plan (blocking): AC-2 (REQ-3 to REQ-10, the changelog's hooks, workflow, review, and config content) has no task proof; T1's proof covers only AC-1's rename rows and AC-3's links, and AC-2's `grep -c` count prints 0 on the current entry
   - T11 (blocking): AC-5's sweep grep over `docs README.md` is run by no task, and `docs/adopting-into-existing-repos.md` line 37 still names the reconcile gate and its `SubagentStop` registration, which no task or proof covers (`templates/install/.claude/settings.json` has neither)
+
+round 2: blocking 1
+  - T6 (blocking): `docs/what-prism-writes.md` line 96 names the reconcile gate's `SubagentStop` registration and says the brief, commit, and reconcile gates read both switches; spec requirement 17 and T6's proof name neither, and T11's sweep (`git grep ... -- docs README.md`) fails on it while T11 may not edit that file
 
 ## Decisions
 
