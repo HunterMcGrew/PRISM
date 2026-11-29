@@ -2,7 +2,10 @@
 title: Stop the approve guard and read gate from denying legitimate commands
 ticket: PRISM-585
 stage: intent
-status: draft
+status: approved
+approved_by: Hunter McGrew
+approved_at: 2026-11-28
+approved_via: chat
 size: standard
 ---
 
