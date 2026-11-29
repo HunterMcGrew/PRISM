@@ -1032,7 +1032,7 @@ const SETTINGS_WITH_BOTH_HOOKS = {
 	hooks: {
 		PreToolUse: [
 			{
-				matcher: "Write|Edit|Bash",
+				matcher: "Write|Edit|NotebookEdit|Bash|PowerShell",
 				hooks: [
 					{
 						type: "command",
@@ -1042,7 +1042,7 @@ const SETTINGS_WITH_BOTH_HOOKS = {
 				],
 			},
 			{
-				matcher: "Bash",
+				matcher: "Bash|PowerShell",
 				hooks: [
 					{
 						type: "command",
@@ -2004,7 +2004,7 @@ test("runDoctor does not credit Claude Code with a hook.mjs registration that on
 					hooks: {
 						PreToolUse: [
 							{
-								matcher: "Bash",
+								matcher: "Bash|PowerShell",
 								hooks: [
 									{
 										type: "command",

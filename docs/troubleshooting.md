@@ -3,7 +3,7 @@ title: "Troubleshooting"
 description: "Fixes for the most common prism adopt, update, and build failures, and for an agent command a PRISM hook denied — start with prism doctor."
 category: "getting-started"
 audience: "developer-user"
-last_updated: "2026-11-28"
+last_updated: "2026-11-29"
 ---
 
 # Troubleshooting
@@ -73,7 +73,7 @@ On Claude Code and Codex, PRISM's agent hooks stop some agent actions before the
 
 | Gate | What it stops | What clears it |
 | --- | --- | --- |
-| Write gate | An edit, delete, or command on a path a manifest route covers, before the route's docs are read | Run each `cat` the message names as its own command, or a `Read` with no offset or limit |
+| Write gate | An edit, delete, or command on a path a manifest route covers, before the route's docs are read | Run each `cat` the message names as its own command, or a `Read` with no offset or limit. A deny on a PowerShell command names a `Read` per doc instead, because a PowerShell command earns no read credit |
 | Umbrella speed bump | A new heading in a doc on the manifest's `umbrellas` list. A fresh install lists the rule files there, so a new heading in a rule file stops too | Retry the same edit, after asking whether the section belongs in its own routed doc |
 | Secrets gate | Reading a `.env` file other than `.env.example`, a `.pem` or `.key` file, or anything under a `secrets` folder | `node .claude/hooks/env-keys.mjs <file>` prints the key names without values, or read `.env.example` |
 | Commit gate | A commit with `-a`, `--no-verify`, or no paths named, or more than one commit in a command; a push with `--no-verify`; a `.ai-skills/config.json` that doesn't parse, or a rejected `stopPaths` or `testGlobs` value. On a folder-plan branch, also a removed test line, a contract-path change, or a dependency change with no task allowing it. On a branch whose intent says `size: small`, also a commit that takes the branch past the small limits | Name the paths after `--`, or commit through `node .claude/hooks/plan/commit.mjs "<subject>" <paths>`. For the task checks, list the file under a task with `behavior change:` or `new dependency:`, or under any task for a contract path, and give the commit a `T<n>:` subject, because a subject that names no task gets no allowance. On a small branch a removed test line takes the size remedy instead, because a small plan has no task to carry `behavior change:`. For the size deny, or that one, set `size: standard` in `intent.md`, ask the person for a fresh `approve` of the intent, and commit the intent. Then `rm` the small `plan.md` and commit the deletion through `commit.mjs` as a `plan:` commit, so the ticket goes on as a standard one and the plan stage writes a full `plan.md`. Fix `.ai-skills/config.json` when the gate names an unparsable file or a rejected `stopPaths` or `testGlobs` value |

@@ -68,7 +68,7 @@ test("readShellCall reads a Claude Bash call", () => {
 			cwd: "/repo",
 			tool_input: { command: "git status" },
 		}),
-		{ command: "git status", cwd: "/repo" }
+		{ command: "git status", cwd: "/repo", dialect: "posix" }
 	);
 });
 
@@ -161,8 +161,82 @@ test("readShellCall reads a null cwd when the payload carries none", () => {
 			tool_name: "Bash",
 			tool_input: { command: "ls" },
 		}),
-		{ command: "ls", cwd: null }
+		{ command: "ls", cwd: null, dialect: "posix" }
 	);
+});
+
+test("Claude lists PowerShell as a shell and NotebookEdit as a write", () => {
+	assert.equal(resolveListedToolKind(claude, "PowerShell"), "shell");
+	assert.equal(resolveListedToolKind(claude, "NotebookEdit"), "write");
+});
+
+test("a NotebookEdit call names its target through notebook_path", () => {
+	assert.deepEqual(
+		claude.filePaths({
+			tool_name: "NotebookEdit",
+			tool_input: { notebook_path: "/repo/a.ipynb" },
+		}),
+		["/repo/a.ipynb"]
+	);
+});
+
+test("readShellCall reports the powershell dialect for a Claude PowerShell call", () => {
+	assert.deepEqual(
+		readShellCall("claude", {
+			tool_name: "PowerShell",
+			cwd: "/repo",
+			tool_input: { command: "Get-Content a.md" },
+		}),
+		{ command: "Get-Content a.md", cwd: "/repo", dialect: "powershell" }
+	);
+});
+
+test("readShellCall reads a Cursor Shell call", () => {
+	assert.deepEqual(
+		readShellCall("cursor", {
+			tool_name: "Shell",
+			cwd: "/repo",
+			tool_input: { command: "ls" },
+		}),
+		{ command: "ls", cwd: "/repo", dialect: "posix" }
+	);
+});
+
+test("readShellCall unwraps a three-word sh, bash, or zsh -c argv into its script", () => {
+	for (const argv of [
+		["bash", "-c", "cat a.md"],
+		["bash", "-lc", "cat a.md"],
+		["sh", "-c", "cat a.md"],
+		["zsh", "-xce", "cat a.md"],
+	]) {
+		assert.equal(
+			readShellCall("codex", {
+				tool_name: "Bash",
+				tool_input: { command: argv as unknown as string },
+			})?.command,
+			"cat a.md",
+			argv.join(" ")
+		);
+	}
+});
+
+test("readShellCall keeps the quoted join for any argv outside the exact -c form", () => {
+	for (const argv of [
+		["bash", "-c", "cat \"$1\"", "_", "a.md"],
+		["bash", "-oc", "cat a.md"],
+		["bash", "--login", "cat a.md"],
+		["bash", "-l", "cat a.md"],
+		["/bin/bash", "-lc", "cat a.md"],
+		["bash", "+c", "cat a.md"],
+	]) {
+		const call = readShellCall("codex", {
+			tool_name: "Bash",
+			tool_input: { command: argv as unknown as string },
+		});
+
+		assert.ok(call);
+		assert.deepEqual(tokenize(call.command).tokens, argv, argv.join(" "));
+	}
 });
 
 test("writeStdout writes a string as is and an object as JSON", () => {

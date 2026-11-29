@@ -54,6 +54,7 @@ import { runPreCompactArm, runSessionStartArm } from "./compact-handoff.mjs";
 import { runSessionStartInstall } from "./git-hooks/install.mjs";
 import {
 	HARNESSES,
+	readShellCall,
 	resolveListedToolKind,
 	resolveToolKind,
 } from "./harnesses.mjs";
@@ -112,6 +113,15 @@ const SHELL_READ_SAFE_CHARACTERS = /^[\w./@+=,:~"' \t;\r\n-]*$/;
 /** The deny message's closing line; `formatDenyMessage` says why it is there. @type {string} */
 export const DENY_CREDIT_NOTE =
 	"Only a whole-file read counts: each `cat` above as its own command (a `cd <dir> &&` before it is fine), or the Read tool with no offset or limit. A redirected or piped `cat`, a flag, `head`, or a ranged Read counts as nothing.";
+
+/**
+ * The closing line of a deny on a PowerShell call, which earns no read credit
+ * (`resolveTargets`), so the only remedy is the Read tool.
+ *
+ * @type {string}
+ */
+export const POWERSHELL_DENY_CREDIT_NOTE =
+	"Only the Read tool with no offset or limit counts here: a PowerShell command earns no read credit, so `cat` or `Get-Content` of a doc counts as nothing.";
 
 /**
  * True when a command may earn read credit: inside the read-safe class, with
@@ -193,6 +203,24 @@ function blankQuotedSeparators(command) {
 /** Flags `cd` accepts that change how it resolves a symlink, never where it goes. @type {Set<string>} */
 const CD_INERT_FLAGS = new Set(["-L", "-P"]);
 
+/**
+ * PowerShell's directory-change commands, lowercased, because PowerShell
+ * matches a command name without regard to case.
+ *
+ * @type {Set<string>}
+ */
+const POWERSHELL_CD_HEADS = new Set([
+	"cd",
+	"chdir",
+	"sl",
+	"set-location",
+	"pushd",
+	"push-location",
+]);
+
+/** The parameters that name a PowerShell directory change's target, lowercased. @type {Set<string>} */
+const POWERSHELL_CD_PATH_FLAGS = new Set(["-path", "-literalpath"]);
+
 /** Words that can stand before a `cd` without changing where it goes. @type {Set<string>} */
 const CD_PREFIX_WORDS = new Set(["{", "(", "builtin", "command"]);
 
@@ -204,13 +232,17 @@ const CD_PREFIX_WORDS = new Set(["{", "(", "builtin", "command"]);
  * which the tokenizer flattens so the `$` is no longer in the word.
  *
  * `pushd` counts as a `cd`, and a leading `(`, `{`, `builtin`, or `command`
- * is looked through, because each still moves the commands after it.
+ * is looked through, because each still moves the commands after it. In the
+ * PowerShell dialect the name matches `POWERSHELL_CD_HEADS` in any case, and a
+ * `-Path` or `-LiteralPath` before the target is skipped, because that
+ * parameter only labels the target.
  *
  * @param {string[]} tokens
  * @param {string[]} [substitutions] The segment's `substitutions`.
+ * @param {"posix" | "powershell"} [dialect]
  * @returns {string | null | undefined}
  */
-function resolveCdTarget(tokens, substitutions = []) {
+function resolveCdTarget(tokens, substitutions = [], dialect = "posix") {
 	const words = [...tokens];
 	words[0] = words[0]?.replace(/^[({]+/, "") ?? "";
 	while (words[0] === "" || CD_PREFIX_WORDS.has(words[0])) {
@@ -218,11 +250,19 @@ function resolveCdTarget(tokens, substitutions = []) {
 	}
 
 	const [name, ...args] = words;
-	if (name !== "cd" && name !== "pushd") {
+	const isPowerShell = dialect === "powershell";
+	const isCd = isPowerShell
+		? POWERSHELL_CD_HEADS.has(name?.toLowerCase())
+		: name === "cd" || name === "pushd";
+	if (!isCd) {
 		return null;
 	}
 
-	const operands = args.filter((arg) => !CD_INERT_FLAGS.has(arg));
+	const operands = args.filter((arg) =>
+		isPowerShell
+			? !POWERSHELL_CD_PATH_FLAGS.has(arg.toLowerCase())
+			: !CD_INERT_FLAGS.has(arg)
+	);
 	if (operands.length !== 1 || operands[0].startsWith("-")) {
 		return undefined;
 	}
@@ -1009,21 +1049,27 @@ function removeDataHeredocBodies(command) {
  * cannot read is not placed at all: every path it names resolves under every
  * directory a `cd` in its text names (`resolveArgumentsUnderEveryCd`).
  *
+ * A PowerShell command passes `dialect: "powershell"`, so `Set-Location`,
+ * `sl`, `chdir`, `Push-Location`, and an uppercase `CD` move the directory
+ * too (`resolveCdTarget`). Without that, `Set-Location src; Set-Content
+ * index.ts x` resolves its target to `index.ts`, which no route matches.
+ *
  * @param {string} command
  * @param {string} cwd
+ * @param {"posix" | "powershell"} [dialect]
  * @returns {string[]}
  */
-export function resolveArgumentsAfterCd(command, cwd) {
+export function resolveArgumentsAfterCd(command, cwd, dialect = "posix") {
 	const walk = walkCommand(command);
 	if (walk.unreadable.length > 0) {
-		return resolveArgumentsUnderEveryCd(command, cwd);
+		return resolveArgumentsUnderEveryCd(command, cwd, dialect);
 	}
 
 	const resolved = [];
 	/** @type {string | null} */
 	let current = null;
 	for (const { words: tokens, depth, substitutions } of walk.segments) {
-		const target = resolveCdTarget(tokens, substitutions);
+		const target = resolveCdTarget(tokens, substitutions, dialect);
 		if (target !== null) {
 			if (target !== undefined && depth === 0) {
 				current = path.resolve(current ?? cwd, target);
@@ -1051,16 +1097,23 @@ export function resolveArgumentsAfterCd(command, cwd) {
  * each directory a `cd` in its text names: each one from `cwd`, and each one
  * chained from the one before it. The text is scanned for `cd <word>` and
  * nothing else, so the result is wide on purpose, and the write gate takes
- * the extra reads over a write it could not place.
+ * the extra reads over a write it could not place. The PowerShell dialect
+ * scans for every name in `POWERSHELL_CD_HEADS`, in any case, with an
+ * optional `-Path` or `-LiteralPath`.
  *
  * @param {string} command
  * @param {string} cwd
+ * @param {"posix" | "powershell"} dialect
  * @returns {string[]}
  */
-function resolveArgumentsUnderEveryCd(command, cwd) {
+function resolveArgumentsUnderEveryCd(command, cwd, dialect) {
+	const cdPattern =
+		dialect === "powershell"
+			? /(?<![\w-])(?:cd|chdir|sl|set-location|pushd|push-location)\s+(?:-(?:literal)?path\s+)?["']?([^\s;&|()"'`$]+)/gi
+			: /\bcd\s+(?:--\s+)?["']?([^\s;&|()"'`$]+)/g;
 	const directories = new Set();
 	let chained = cwd;
-	for (const [, target] of command.matchAll(/\bcd\s+(?:--\s+)?["']?([^\s;&|()"'`$]+)/g)) {
+	for (const [, target] of command.matchAll(cdPattern)) {
 		chained = path.resolve(chained, target);
 		directories.add(chained);
 		directories.add(path.resolve(cwd, target));
@@ -1272,26 +1325,34 @@ function checkCommandWritesNoFile(command) {
  *   `limit`. A `Read(limit: 1)` names the doc and delivers one line of it,
  *   which is exactly the over-credit that would make a write gate
  *   satisfiable without reading anything.
- * - `shell`: whatever `parseShellReadTargets` recovers, on its own terms,
- *   with each operand resolved against the command's own working directory.
+ * - `shell`: whatever `parseShellReadTargets` recovers from the command
+ *   `readShellCall` reads, on its own terms, with each operand resolved
+ *   against the command's own working directory. A PowerShell command
+ *   credits nothing, because the parser's command and flag lists are POSIX.
  * - Everything else, `search` included: announce, never credit. A `Grep`
  *   whose results quote a routed doc has not delivered that doc.
  *
+ * @param {string} tool
  * @param {import("./harnesses.mjs").HarnessSpec} spec
  * @param {import("./harnesses.mjs").HookPayload} payload
  * @returns {{filePath: string, credit: boolean}[]}
  */
-export function resolveTargets(spec, payload) {
+export function resolveTargets(tool, spec, payload) {
 	const kind = resolveToolKind(spec, payload.tool_name);
 
 	if (kind === "shell") {
+		const call = readShellCall(tool, payload);
+		if (call === null || call.dialect === "powershell") {
+			return [];
+		}
+
 		// A shell operand is relative to the command's own working directory,
 		// unlike every other channel's path, which arrives absolute. Resolving
 		// it here rather than downstream against the repo root is what keeps a
 		// repo-root-relative `cat` issued from a subdirectory — a command that
 		// fails — from crediting the doc it names.
 		const cwd = payload.cwd ?? process.cwd();
-		return parseShellReadTargets(payload.tool_input?.command).map(
+		return parseShellReadTargets(call.command).map(
 			(target) => ({ ...target, filePath: path.resolve(cwd, target.filePath) })
 		);
 	}
@@ -1387,7 +1448,7 @@ export async function runPostToolUseArm(tool, spec, rawStdin) {
 		}
 
 		const scopeId = spec.scopeId(payload);
-		const targets = resolveTargets(spec, payload);
+		const targets = resolveTargets(tool, spec, payload);
 		if (!scopeId || targets.length === 0) {
 			return emitNoneOutput(spec);
 		}
@@ -1460,7 +1521,10 @@ export async function runPostToolUseArm(tool, spec, rawStdin) {
  * using: a flagless `cat` is exempt on the shell arm, and a rangeless `Read`
  * is not a gated kind on the write arm. That is what keeps the gate from
  * prescribing a tool, and a gate that prescribed one would loop against a
- * host reminder prescribing the other.
+ * host reminder prescribing the other. A PowerShell call is the exception: it
+ * gets no read-only proof and earns no credit, so a `cat` run through it is
+ * gated like any other command. Its deny names a `Read` per doc and closes
+ * with `POWERSHELL_DENY_CREDIT_NOTE` instead.
  *
  * The closing line names what counts, because the near misses look like
  * reads to the model. A redirected or piped `cat` delivers nothing to the
@@ -1472,17 +1536,26 @@ export async function runPostToolUseArm(tool, spec, rawStdin) {
  * @param {string} [docPrefix] the architect directory each doc is joined to,
  *   ending in `/`. The gate passes the doc root's absolute directory; the
  *   default is the repo-relative `ARCHITECT_DIR_PREFIX`
+ * @param {"posix" | "powershell"} [dialect] the denied call's shell dialect;
+ *   a file-edit call passes the default
  * @returns {string}
  */
 export function formatDenyMessage(
 	relativePath,
 	unreadDocs,
-	docPrefix = ARCHITECT_DIR_PREFIX
+	docPrefix = ARCHITECT_DIR_PREFIX,
+	dialect = "posix"
 ) {
+	const isPowerShell = dialect === "powershell";
 	const remedies = unreadDocs
-		.map((doc) => `cat ${quoteShellWord(`${docPrefix}${doc}`)}`)
+		.map((doc) =>
+			isPowerShell
+				? `Read ${docPrefix}${doc}`
+				: `cat ${quoteShellWord(`${docPrefix}${doc}`)}`
+		)
 		.join("\n");
-	return `You're working on \`${relativePath}\`. Read its governing docs in full first, then retry:\n${remedies}\n${DENY_CREDIT_NOTE}`;
+	const note = isPowerShell ? POWERSHELL_DENY_CREDIT_NOTE : DENY_CREDIT_NOTE;
+	return `You're working on \`${relativePath}\`. Read its governing docs in full first, then retry:\n${remedies}\n${note}`;
 }
 
 /**
@@ -1574,9 +1647,10 @@ export async function runPreToolUseArm(tool, spec, rawStdin) {
 		const cwd = payload.cwd ?? process.cwd();
 		const cwdRoot = await findRepoRoot(cwd);
 
+		const call = kind === "shell" ? readShellCall(tool, payload) : null;
 		const candidatePaths =
 			kind === "shell"
-				? resolveShellCandidatePaths(cwd, payload)
+				? resolveShellCandidatePaths(cwd, call)
 				: spec.filePaths(payload);
 		const gateTargets = await resolveGateTargets(cwdRoot, cwd, candidatePaths);
 		const routedTargets =
@@ -1585,7 +1659,12 @@ export async function runPreToolUseArm(tool, spec, rawStdin) {
 				: gateTargets;
 
 		const reason =
-			(await resolveDenyReason(cwdRoot, scopeId, routedTargets)) ??
+			(await resolveDenyReason(
+				cwdRoot,
+				scopeId,
+				routedTargets,
+				call?.dialect ?? "posix"
+			)) ??
 			(kind === "write"
 				? await resolveSpeedBumpPerRoot(
 						cwdRoot,
@@ -1726,9 +1805,10 @@ async function filterRoutedTargets(cwdRoot, targets) {
  * @param {string | null} cwdRoot
  * @param {string} scopeId
  * @param {{root: string, filePath: string}[]} targets
+ * @param {"posix" | "powershell"} dialect
  * @returns {Promise<string | null>}
  */
-async function resolveDenyReason(cwdRoot, scopeId, targets) {
+async function resolveDenyReason(cwdRoot, scopeId, targets, dialect) {
 	for (const { root, filePath } of targets) {
 		const unreadDocs = await judgeRoot(root, cwdRoot, [], () =>
 			resolveUnreadDocs(root, filePath, scopeId)
@@ -1742,7 +1822,8 @@ async function resolveDenyReason(cwdRoot, scopeId, targets) {
 		return formatDenyMessage(
 			relativePath,
 			unreadDocs,
-			spellDocPrefix(root)
+			spellDocPrefix(root),
+			dialect
 		);
 	}
 
@@ -1793,13 +1874,25 @@ async function resolveSpeedBumpPerRoot(cwdRoot, scopeId, targets, readEditText) 
  * to (`resolveArgumentsAfterCd`). Without that, `cd scripts && tee
  * hooks/x.mjs` resolves its target to `hooks/x.mjs`, which no route matches.
  *
+ * A PowerShell command skips the proof and the heredoc cut, both of which
+ * read POSIX syntax, so every path-shaped token it names is a candidate. The
+ * `cd` additions, read in the call's dialect, only add candidates, so they
+ * can never clear one.
+ *
  * @param {string} cwd
- * @param {import("./harnesses.mjs").HookPayload} payload
+ * @param {{ command: string, dialect: "posix" | "powershell" } | null} call
  * @returns {string[]}
  */
-function resolveShellCandidatePaths(cwd, payload) {
-	const command = payload.tool_input?.command;
-	const unproven = parseUnprovenShellPaths(command);
+function resolveShellCandidatePaths(cwd, call) {
+	if (call === null) {
+		return [];
+	}
+
+	const normalized = normalizeShellSeparators(call.command);
+	const unproven =
+		call.dialect === "powershell"
+			? scanPathShapedTokens(normalized)
+			: parseUnprovenShellPaths(call.command);
 	if (unproven.length === 0) {
 		return [];
 	}
@@ -1807,7 +1900,7 @@ function resolveShellCandidatePaths(cwd, payload) {
 	return [
 		...new Set([
 			...unproven.map((target) => path.resolve(cwd, target)),
-			...resolveArgumentsAfterCd(normalizeShellSeparators(command ?? ""), cwd),
+			...resolveArgumentsAfterCd(normalized, cwd, call.dialect),
 		]),
 	];
 }

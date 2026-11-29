@@ -848,3 +848,46 @@ test("the spawned entry point dispatches only on --event=PreToolUse", async () =
 		assert.equal(announceOnly.stdout, "", "without the event flag nothing is written");
 	});
 });
+
+// --- shell calls beyond a Claude Bash string ---
+
+test("commit gate: holds the first commit sent as a Codex argv array, bare or through bash -lc", async () => {
+	for (const command of [
+		["git", "commit", "-m", "x"],
+		["bash", "-lc", 'git commit -m "x"'],
+	]) {
+		await withTempRepo(async (root) => {
+			await seedGitRepo(root, { commitCleanupPass: true });
+			const payload = JSON.stringify({
+				session_id: "s1",
+				cwd: root,
+				tool_name: "Bash",
+				tool_input: { command },
+			});
+
+			assert.match(
+				denyReason(await runGitGatesArm("codex", HARNESSES.codex, payload, CLEAN_ENV)) ?? "",
+				/cleanup-pass\.md/,
+				JSON.stringify(command)
+			);
+		});
+	}
+});
+
+test("commit gate: holds the first commit sent as a Claude PowerShell command", async () => {
+	await withTempRepo(async (root) => {
+		await seedGitRepo(root, { commitCleanupPass: true });
+
+		assert.match(
+			denyReason(
+				await runGitGatesArm(
+					"claude",
+					claude,
+					shellPayload(root, 'git commit -m "x"', { tool_name: "PowerShell" }),
+					CLEAN_ENV
+				)
+			) ?? "",
+			/cleanup-pass\.md/
+		);
+	});
+});

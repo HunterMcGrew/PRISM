@@ -20,11 +20,18 @@ export const GIT_TREE_SAFE_SUBCOMMANDS: Set<string>;
 
 export const DENY_CREDIT_NOTE: string;
 
+export const POWERSHELL_DENY_CREDIT_NOTE: string;
+
 export function parseUnprovenShellPaths(command: string | undefined): string[];
 
-export function resolveArgumentsAfterCd(command: string, cwd: string): string[];
+export function resolveArgumentsAfterCd(
+	command: string,
+	cwd: string,
+	dialect?: "posix" | "powershell"
+): string[];
 
 export function resolveTargets(
+	tool: string,
 	spec: HarnessSpec,
 	payload: HookPayload
 ): RouteTarget[];
@@ -32,7 +39,8 @@ export function resolveTargets(
 export function formatDenyMessage(
 	relativePath: string,
 	unreadDocs: string[],
-	docPrefix?: string
+	docPrefix?: string,
+	dialect?: "posix" | "powershell"
 ): string;
 
 export function runPreToolUseArm(
