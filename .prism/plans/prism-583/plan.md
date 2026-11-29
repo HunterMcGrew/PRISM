@@ -201,7 +201,22 @@ round 4: clean
 
 ## Verification
 
-<!-- What was run to prove the work, and what it showed. -->
+verdict: done
+base: 44276593
+head: cccdfe5c
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.fGYqyt6m8k/typecheck.log |
+| test | pass | /tmp/tmp.fGYqyt6m8k/test.log |
+| lint | pass | /tmp/tmp.fGYqyt6m8k/lint.log |
+| format | n/a: not configured | none |
+| build | pass | /tmp/tmp.fGYqyt6m8k/build.log |
+| spec | pass | /tmp/tmp.fGYqyt6m8k/spec.log |
+
+### Failures
+
+- none
 
 ## Review
 
