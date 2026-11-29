@@ -187,7 +187,7 @@ It exits 0 when clean, 1 with one line per problem, and 2 on a usage error or an
 - **A single token**, with no whitespace, is read as a path from the repo root once backticks are stripped, and fails unless it names a regular file.
 - **A value holding whitespace** passes and is not read as a path, so `none — no trigger` and the prose lines on older plans pass.
 
-**What it can't see.** It cannot tell whether `none — no trigger` is true, and a retro that never ran leaves no `> Closed:` line for it to key on. The resume table is what sends a session to the retro.
+**What it can't see.** It cannot tell whether `none — no trigger` is true, and a retro that never ran leaves no `> Closed:` line for it to key on. The resume table is what sends a session to the retro, and it does so only while the PR is open. `merge-bar.mjs` reads no `Retro:` line, so a session allowed to merge can merge a PR whose close step never ran, and the retro then has to ship as a follow-up PR.
 
 **Why only folder plans.** It reads `.prism/plans/<name>/plan.md` and skips epic folders, flat plans, and `.prism/archived/`. The retro of an epic or a flat plan stays declinable or lives in a different file, so an empty line there is not a defect.
 
