@@ -32,6 +32,7 @@ import {
 	GIT_TREE_SAFE_SUBCOMMANDS,
 	parseShellReadTargets,
 	parseUnprovenShellPaths,
+	POWERSHELL_DENY_CREDIT_NOTE,
 	SHELL_INSPECTION_COMMANDS,
 	resolveHarnessFromArgv,
 	runPostCompactArm,
@@ -3712,6 +3713,27 @@ test("runPreToolUseArm: a PowerShell write to a routed path is denied until the 
 	});
 });
 
+test("runPreToolUseArm: a PowerShell deny names a rangeless Read per doc and no cat, because no PowerShell command earns credit", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+
+		const reason = denyReason(
+			await runPreToolUseArm(
+				"claude",
+				HARNESSES.claude,
+				shellCallPayload(repoRoot, "PowerShell", "Set-Content src/index.ts x")
+			)
+		);
+		assert.equal(
+			reason,
+			"You're working on `src/index.ts`. Read its governing docs in full first, then retry:\n" +
+				`Read ${architectPrefix(repoRoot)}${GATE_DOC}\n` +
+				POWERSHELL_DENY_CREDIT_NOTE
+		);
+		assert.ok(!reason?.includes("cat "), "no cat line, since a PowerShell cat is itself gated");
+	});
+});
+
 test("runPreToolUseArm: a PowerShell call naming only an unrouted path is allowed", async () => {
 	await withTempRepo(async (repoRoot) => {
 		await seedGateRepo(repoRoot);
@@ -3761,6 +3783,66 @@ test("runPreToolUseArm: a PowerShell path spelled with backslashes is gated on i
 					shellCallPayload(repoRoot, "PowerShell", "Remove-Item src\\index.ts")
 				)
 			)?.includes("`src/index.ts`")
+		);
+	});
+});
+
+test("runPreToolUseArm: a PowerShell write after any directory-change cmdlet resolves against the directory it moved to", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+
+		for (const move of [
+			"Set-Location src",
+			"CD src",
+			"sl src",
+			"Push-Location src",
+			"chdir src",
+			"cd -Path src",
+			"set-location -LiteralPath src",
+			"PUSHD src",
+		]) {
+			assert.ok(
+				denyReason(
+					await runPreToolUseArm(
+						"claude",
+						HARNESSES.claude,
+						shellCallPayload(repoRoot, "PowerShell", `${move}; Set-Content index.ts x`)
+					)
+				)?.includes("`src/index.ts`"),
+				`${move} moves the write to src/index.ts`
+			);
+		}
+	});
+});
+
+test("runPreToolUseArm: a PowerShell command the walk cannot read still resolves its paths under a Set-Location target", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+
+		assert.ok(
+			denyReason(
+				await runPreToolUseArm(
+					"claude",
+					HARNESSES.claude,
+					shellCallPayload(repoRoot, "PowerShell", `Set-Location -Path src; Set-Content index.ts "x`)
+				)
+			),
+			"the fallback resolves every path under src, so the routed src/index.ts is a candidate"
+		);
+	});
+});
+
+test("runPreToolUseArm: a Bash write after an uppercase CD stays resolved against cwd, because bash has no CD command", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+
+		assert.equal(
+			await runPreToolUseArm(
+				"claude",
+				HARNESSES.claude,
+				shellCallPayload(repoRoot, "Bash", "CD src; tee index.ts")
+			),
+			null
 		);
 	});
 });
