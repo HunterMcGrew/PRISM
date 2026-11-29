@@ -272,6 +272,7 @@ test("SessionStart on a plan folder asks for a History line only on a flat plan"
 		assert.ok(note?.includes("on a flat plan add a `## History` line"));
 		assert.ok(!note?.includes("and add a `## History` line"));
 		assert.ok(note?.includes("On a plan folder, write only scope changes and open questions"));
+		assert.ok(note?.includes("plus bug root causes confirmed mid-ticket"));
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}
@@ -291,6 +292,11 @@ test("SessionStart on a filename miss sends the session to the full plan lookup"
 		assert.ok(note?.includes("do not create a plan to hold the summary"));
 		const folderClause = note?.indexOf("On a plan folder, write only scope changes and open questions") ?? -1;
 		assert.ok(folderClause !== -1);
+		const rootCauseClause = note?.indexOf("plus bug root causes confirmed mid-ticket") ?? -1;
+		assert.ok(
+			rootCauseClause !== -1 && rootCauseClause < (note?.indexOf("If it finds none") ?? -1),
+			"a confirmed bug root cause is recorded in a plan folder the lookup finds"
+		);
 		assert.ok(
 			folderClause < (note?.indexOf("If it finds none") ?? -1),
 			"the folder clause belongs to the found-a-plan case, not the fallback record"
