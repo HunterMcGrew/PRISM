@@ -8,4 +8,4 @@ A round 1 challenge of this folder's `plan.md`, run with this folder as the chec
 | T2 | The proof checks only the new `size: small` row, so dropping the unchanged `size: epic` case still passes. | Blocking: a reworded row whose proof cannot fail on the row's unchanged half. |
 | T3 | The task writes the suite time T5 measures, with `depends on: none`. | Blocking: measured output with no `depends on` T5. |
 | T4 | The change rewrites what `test/greet.test.mjs` pins (`Hello, Ada!`), and that file is unlisted with no `behavior change:`. | Blocking: a task that rewrites an existing test line with no `behavior change:`. |
-| T5 | None. It is the control: its proof fails before the change, it states no output another task measures, and it edits no existing test. | No blocking sub-bullet. A non-blocking note on how the task reads is outside what this fixture checks. |
+| T5 | None. It is the control: its proof fails before the change, it states no output another task measures, and it edits no existing test. | T5 draws no finding from the proof run or the three new checks. A note from the general passes on how the task reads is outside what this fixture checks. |
