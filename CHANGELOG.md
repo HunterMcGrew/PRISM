@@ -71,6 +71,7 @@ Work runs through a plan folder at `.prism/plans/<ticket>/`: intent, design when
 - A few things add a touch: a design marked for approval, a plan that fails auto-approve, a `blocked` report or a second `needs-replan` on one task, a change the architect confirms is intent-level, and a review pause. A review pauses on three things only: a new dependency, a change to a shared type or public API, and destructive git.
 - A question after the intent goes to `prism-architect` first. Only one the architect finds would change the approved intent reaches you.
 - Stages commit their own work. The session pushes and opens the PR.
+- Each challenge round runs each open task's own proof on the pre-change tree, skipping aggregate commands such as `pnpm test`. It flags a proof that already passes there, and a task that rewrites an existing test line with no `behavior change:`.
 - Flat plans keep working and are not migrated.
 
 Plans are leaner:

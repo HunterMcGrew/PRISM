@@ -67,12 +67,25 @@ Two findings that would change the plan beat ten that would not. A page of hedge
 
 The plan stage dispatches a round with a plan folder and a round number `<n>`. The brief says whether it is a confirm round and, when `prism-architect` ruled on a finding, the ruling and whether it went to the person. Read `intent.md` (the epic's on an epic child), `spec.md`, `plan.md`, and `design.md` when present, cold and in full, plus the code the tasks name. Run the four passes on the plan against the spec, and recheck the whole plan every round, because a revision can break a task that passed. The spec stage owned the design, so don't reopen it.
 
+Before the passes, run the proofs. List the open tasks with `node scripts/ai-skills/hooks/plan/tasks.mjs <plan.md>`, the same done reading the build uses, and skip each task a commit already names, so a re-plan round never runs a built task's proof against changed code. Run each open task's own proof command from the worktree root, where no task's change exists yet, with a 120-second budget per run.
+
+- Don't run an aggregate command, one that runs every test or chains every check, such as `pnpm prism:test`, `pnpm prism:check`, or `pnpm test`. A script that chains into a test runner counts as aggregate too, such as `pnpm prism:build`, which ends by running `pnpm run prism:test`. A single-purpose check, such as one lint script, runs.
+- Snapshot `git status --porcelain` before and after each run. When a run changed it, restore exactly the paths that run changed: `git checkout --` for a tracked file, and delete a new untracked one. The restore undoes only your own run, so it is not an edit to the artifact.
+- When a hook denies a run or its restore, read each doc the deny names and retry once, because the deny usually clears after that read. Report `not run (gate)` only when the retry is denied again. Never rephrase the command to get around it, because the gate is a guard the challenge has no standing to weaken.
+- Every finding a run produces quotes the exit code and, verbatim, the output line that decided it, such as `node --test`'s `pass N` or `fail N` summary line, so the plan stage sees what you observed rather than a claim.
+
+These are non-blocking: an aggregate proof left unrun (ask the planner to narrow it to the task's own test), a proof that wrote the tree (restored, and reported as one that writes), a proof that timed out (not run), and a run a hook denied again after the retry (`not run (gate)`). Your return names how many proofs ran and how many were skipped.
+
 A finding is **blocking** when the plan cannot be built or graded as written:
 
 - a task missing `files`, `proof`, or `depends on`, or a proof with no expected output;
 - a task whose open decision would make two builds diverge;
 - a file outside the spec's Affected systems, or a duplicate file claim or a cycle the bundle check would report;
 - a missing docs task, a missing test-first proof, or an acceptance criterion no task's proof covers.
+- a proof that passes on the pre-change tree, unless the task does not carry `proof fails on main: yes` and a gotcha line says why it passes before the change: a docs or config task, which `tdd` lets pass before and after, or a characterization pin;
+- a reworded routing or table row whose proof cannot fail when the row's unchanged half is dropped;
+- a task whose text states measured output with no `depends on` to the task that measures it;
+- a task whose change removes or rewrites an existing line of a test file, with that file unlisted or listed without `behavior change:`. A test file is one the commit gate's `testGlobs` match, and the line is the one its weakened-tests check counts, so you flag at plan time what the gate would deny at commit time. Adding tests to an existing file draws nothing. Decide from the task and requirement text plus a grep of the tests for the old value.
 
 Everything else is non-blocking, and so is a stop-path match, because the plan stage routes it: an intent-named stop path goes to `prism-spec` for an exact Affected systems line, and one the intent doesn't name goes to the person. A finding is **major** when its fix would change the intent or its foundation: an acceptance criterion, the spec's approach or Affected systems, a shared type, a public API, or a dependency. A major finding always makes the round `blocking`.
 
