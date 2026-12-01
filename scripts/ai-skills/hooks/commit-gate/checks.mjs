@@ -530,10 +530,14 @@ function findPlanFolder(repoRoot, prefix, defaultBranch) {
 }
 
 /**
- * The text of `file` on `origin/<defaultBranch>`, or on HEAD when git reports
- * that ref missing, since a repo with no remote has no merge to wait for. Null
+ * The text of `file` on `origin/<defaultBranch>`, or on HEAD when the repo has
+ * no `origin` remote, since a repo with no remote has no merge to wait for. Null
  * when the file is missing there or a read fails, which leaves the plan open and
  * its checks on.
+ *
+ * The fallback keys on the remote and not on the tracking ref, because a ref
+ * can be deleted locally: keying on it would let a branch close its own plan
+ * and switch its checks off.
  *
  * @param {string} repoRoot
  * @param {string} file The repo-relative plan file.
@@ -541,30 +545,28 @@ function findPlanFolder(repoRoot, prefix, defaultBranch) {
  * @returns {string | null}
  */
 function readDefaultBranchCopy(repoRoot, file, defaultBranch) {
-	const remote = `origin/${defaultBranch}`;
-	const text = runGit(repoRoot, ["show", `${remote}:${file}`], {
+	const text = runGit(repoRoot, ["show", `origin/${defaultBranch}:${file}`], {
 		fallback: null,
 		trim: false,
 	});
 	if (text !== null) return text;
 
-	return lacksRef(repoRoot, `refs/remotes/${remote}`)
+	return lacksOrigin(repoRoot)
 		? runGit(repoRoot, ["show", `HEAD:${file}`], { fallback: null, trim: false })
 		: null;
 }
 
 /**
- * True only when git says the ref does not exist: `show-ref --exists` exits 2
- * for a missing ref and 1 for one it can't read. Any other failure, a git older
- * than 2.43 without `--exists` included, reads as false, so a failed probe never
- * switches the plan checks off.
+ * True only when git says the repo has no `origin` remote:
+ * `git remote get-url origin` exits 2 for a missing remote. Any other failure,
+ * a timeout included, reads as false, so a failed probe never switches the plan
+ * checks off.
  *
  * @param {string} repoRoot
- * @param {string} ref
  */
-function lacksRef(repoRoot, ref) {
+function lacksOrigin(repoRoot) {
 	try {
-		runGit(repoRoot, ["show-ref", "--exists", ref]);
+		runGit(repoRoot, ["remote", "get-url", "origin"]);
 
 		return false;
 	} catch (error) {

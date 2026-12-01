@@ -537,7 +537,7 @@ test("an undated Closed line, or one after the plan's first heading, leaves the 
 	}
 });
 
-test("with no origin/<defaultBranch> ref, reads the Closed line from HEAD's copy of the plan", () => {
+test("in a repo with no origin remote, reads the Closed line from HEAD's copy of the plan", () => {
 	for (const closed of [true, false]) {
 		const repo = createRepo();
 		if (closed) writePlanHeader(repo, { header: CLOSED_HEADER, anchor: "## Tasks", ship: true });
@@ -550,8 +550,19 @@ test("with no origin/<defaultBranch> ref, reads the Closed line from HEAD's copy
 	}
 });
 
-test("an origin/<defaultBranch> that predates the plan folder leaves the plan open, whatever HEAD's copy says", () => {
+test("in a repo with an origin remote, a missing origin/<defaultBranch> ref leaves the plan open, whatever HEAD's copy says", () => {
 	const repo = createRepo();
+	git(repo, "remote", "add", "origin", repo);
+	writePlanHeader(repo, { header: CLOSED_HEADER, anchor: "## Tasks", ship: false });
+	git(repo, "update-ref", "-d", "refs/remotes/origin/main");
+	removeLine(repo, TEST_FILE, "\t\tassert.ok(true);");
+
+	assertDeny(runCheck(repo, FOLLOWUP_COMMIT), NO_TASK_DENY);
+});
+
+test("in a repo with an origin remote, an origin/<defaultBranch> that predates the plan folder leaves the plan open, whatever HEAD's copy says", () => {
+	const repo = createRepo();
+	git(repo, "remote", "add", "origin", repo);
 	writePlanHeader(repo, { header: CLOSED_HEADER, anchor: "## Tasks", ship: false });
 	const emptyTree = git(repo, "hash-object", "-t", "tree", "--stdin");
 	git(repo, "update-ref", "refs/remotes/origin/main", git(repo, "commit-tree", emptyTree, "-m", "Before the plan"));
@@ -560,8 +571,9 @@ test("an origin/<defaultBranch> that predates the plan folder leaves the plan op
 	assertDeny(runCheck(repo, FOLLOWUP_COMMIT), NO_TASK_DENY);
 });
 
-test("an origin/<defaultBranch> ref that can't be read leaves the plan open, whatever HEAD's copy says", () => {
+test("in a repo with an origin remote, an origin/<defaultBranch> ref that can't be read leaves the plan open, whatever HEAD's copy says", () => {
 	const repo = createRepo();
+	git(repo, "remote", "add", "origin", repo);
 	writePlanHeader(repo, { header: CLOSED_HEADER, anchor: "## Tasks", ship: true });
 	write(repo, ".git/refs/remotes/origin/main", "not a sha\n");
 	removeLine(repo, TEST_FILE, "\t\tassert.ok(true);");
