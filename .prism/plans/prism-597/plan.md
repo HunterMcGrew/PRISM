@@ -224,16 +224,16 @@ round 2: resolved 3
 
 verdict: done
 base: 87de7b42
-head: 54d9ecdb
+head: 91152501
 
 | check | result | evidence |
 | --- | --- | --- |
-| typecheck | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify/typecheck.log |
-| test | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify/test.log |
-| lint | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify/lint.log |
+| typecheck | pass | /tmp/tmp.7cFoDCHL2d/typecheck.log |
+| test | pass | /tmp/tmp.7cFoDCHL2d/test.log |
+| lint | pass | /tmp/tmp.7cFoDCHL2d/lint.log |
 | format | n/a: not configured | none |
-| build | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify/build.log |
-| spec | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify/spec.log |
+| build | pass | /tmp/tmp.7cFoDCHL2d/build.log |
+| spec | pass | /tmp/tmp.7cFoDCHL2d/spec.log |
 
 ### Failures
 
