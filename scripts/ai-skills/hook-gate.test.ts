@@ -4350,6 +4350,47 @@ test("PostToolUse in a worktree session writes the worktree copy's announcement 
 	assert.doesNotMatch(silent.stdout, /WT-NOTE/);
 });
 
+test("PostToolUse in a worktree session shows the worktree copy's own announcement wording, with real copies on both sides", async (t) => {
+	const { main, worktree } = await makeHookPair(t);
+	const route = path.join(worktree, "scripts/ai-skills/hooks/architect-route.mjs");
+	const original = readFileSync(route, "utf8");
+	const reworded = original.replace('"Architect context for this path is unread: "', '"WT-PREFIX: "');
+	assert.notEqual(reworded, original, "the announcement wording this case changes moved");
+	writeFileSync(route, reworded);
+
+	const run = runUnionHook(t, path.join(main, UNION_HOOK), null, {
+		session_id: "s1",
+		cwd: worktree,
+		tool_name: "Read",
+		tool_input: { file_path: path.join(worktree, "src", "index.ts") },
+	});
+	assert.match(run.stdout, /WT-PREFIX: .*spec-editing\.md/, run.stderr);
+	assert.doesNotMatch(run.stdout, /Architect context for this path is unread/);
+});
+
+test("a full Read of the routed doc through main's hook.mjs clears the write gate in a worktree session, with real copies on both sides", async (t) => {
+	const { main, worktree } = await makeHookPair(t);
+	const entry = path.join(main, UNION_HOOK);
+	const write = {
+		session_id: "s1",
+		cwd: worktree,
+		tool_name: "Write",
+		tool_input: { file_path: path.join(worktree, "src", "index.ts"), content: "x" },
+	};
+
+	const before = runUnionHook(t, entry, "PreToolUse", write);
+	assert.match(denyReason(before.stdout || null) ?? "", /spec-editing\.md/, "the control write was not denied");
+
+	runUnionHook(t, entry, null, {
+		session_id: "s1",
+		cwd: worktree,
+		tool_name: "Read",
+		tool_input: { file_path: path.join(worktree, ".prism", "architect", GATE_DOC) },
+	});
+	const after = runUnionHook(t, entry, "PreToolUse", write);
+	assert.equal(after.stdout, "", after.stderr);
+});
+
 test("PostToolUse skips a worktree copy of hook.mjs whose text never names the union module", async (t) => {
 	const { main, worktree } = await makeHookPair(t);
 	const entry = path.join(main, UNION_HOOK);
