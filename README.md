@@ -86,7 +86,7 @@ PRISM/
 │
 ├── .codex/                       # Codex adapter build copy
 │   ├── agents/                   # generated .toml per persona
-│   ├── codex-config.toml         # generated top-level Codex config
+│   ├── codex-config.toml         # generated top-level Codex config; gitignored (per-user file)
 │   └── ...                       # rules, architect, references (mirrored)
 │
 ├── .cursor/                      # Cursor build copy
