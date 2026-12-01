@@ -1547,7 +1547,7 @@ export async function refreshHookRuntime(
  * also claims a command that merely mentions it — a consumer's wrapper
  * (`bash -c 'my-lint && node .claude/hooks/hook.mjs --tool=claude'`) or a
  * registration pointed at a `hook.mjs.bak` twin — and `mergeHookEventEntries`
- * drops every entry it claims, so a loose match deletes consumer-authored
+ * drops every hook it claims, so a loose match deletes consumer-authored
  * registrations. Matching the invocation's whole shape rather than the exact
  * current command strings keeps repeat runs idempotent across versions: a
  * registration written by an older PRISM whose flags have since changed is
@@ -1571,35 +1571,57 @@ export const PRISM_CODEX_HOOK_COMMAND_PATTERN =
 	/^node "\.claude\/hooks\/(?:hook|git-gates|approve-guard|secrets-gate|commit-gate|brief-gate|reconcile-gate)\.mjs"(?: --[a-zA-Z]+=[\w.-]+)*$/;
 
 /**
- * Reports whether a `hooks[eventName]` array entry is one of PRISM's own
- * registrations, as opposed to a consumer-authored entry on the same event key.
+ * Reports whether one hook inside a matcher group's `hooks` array is one of
+ * PRISM's own commands, as opposed to a consumer-authored hook.
+ *
+ * Ownership is decided per hook, not per group, because a consumer may add
+ * its own hook inside a group PRISM registered.
  */
-function isPrismOwnedHookEntry(entry: unknown, pattern: RegExp): boolean {
-	if (typeof entry !== "object" || entry === null) {
-		return false;
-	}
-
-	const innerHooks = (entry as { hooks?: unknown }).hooks;
-	if (!Array.isArray(innerHooks)) {
-		return false;
-	}
-
-	return innerHooks.some(
-		(innerHook) =>
-			typeof innerHook === "object" &&
-			innerHook !== null &&
-			typeof (innerHook as { command?: unknown }).command === "string" &&
-			pattern.test((innerHook as { command: string }).command)
+function isPrismOwnedHook(hook: unknown, pattern: RegExp): boolean {
+	return (
+		typeof hook === "object" &&
+		hook !== null &&
+		typeof (hook as { command?: unknown }).command === "string" &&
+		pattern.test((hook as { command: string }).command)
 	);
 }
 
 /**
- * Composes one event key's registration array: the consumer's own entries
- * (anything that isn't a PRISM-owned entry per `isPrismOwnedHookEntry`),
- * followed by PRISM's current entries for that event. Dropping the prior
- * PRISM entries before appending the current ones is what keeps repeat runs
- * idempotent — a stale PRISM entry never survives alongside its replacement,
- * and no entry is appended twice.
+ * Removes PRISM's own hooks from one `hooks[eventName]` matcher group and
+ * returns what is left: the group unchanged when it holds no PRISM hook,
+ * nothing when every hook is PRISM's, and otherwise a copy that keeps the
+ * matcher and every other key with only the consumer's hooks inside.
+ */
+function withoutPrismHooks(entry: unknown, pattern: RegExp): unknown[] {
+	if (typeof entry !== "object" || entry === null) {
+		return [entry];
+	}
+
+	const innerHooks = (entry as { hooks?: unknown }).hooks;
+	if (!Array.isArray(innerHooks)) {
+		return [entry];
+	}
+
+	const consumerHooks = innerHooks.filter((hook) => !isPrismOwnedHook(hook, pattern));
+	if (consumerHooks.length === innerHooks.length) {
+		return [entry];
+	}
+
+	if (consumerHooks.length === 0) {
+		return [];
+	}
+
+	return [{ ...entry, hooks: consumerHooks }];
+}
+
+/**
+ * Composes one event key's registration array: the consumer's own entries,
+ * with PRISM's hooks removed from each per `withoutPrismHooks`, followed by
+ * PRISM's current entries for that event. Dropping the prior PRISM hooks
+ * before appending the current ones is what keeps repeat runs idempotent —
+ * a stale PRISM hook never survives alongside its replacement, no entry is
+ * appended twice, and a consumer hook that shared a group with a PRISM hook
+ * stays in that group's place under its old matcher.
  */
 function mergeHookEventEntries(
 	targetEntries: unknown,
@@ -1607,7 +1629,7 @@ function mergeHookEventEntries(
 	pattern: RegExp
 ): unknown[] {
 	const consumerEntries = Array.isArray(targetEntries)
-		? targetEntries.filter((entry) => !isPrismOwnedHookEntry(entry, pattern))
+		? targetEntries.flatMap((entry) => withoutPrismHooks(entry, pattern))
 		: [];
 
 	return [...consumerEntries, ...sourceEntries];
@@ -1622,10 +1644,11 @@ function mergeHookEventEntries(
  * registered is added outright, and an event name both sides register is
  * composed within its array via `mergeHookEventEntries` rather than replaced
  * — a consumer's own matcher group on that event survives the merge instead
- * of being overwritten by PRISM's. Re-running this merge is idempotent:
- * `mergeHookEventEntries` drops PRISM's own prior entries (matched by
- * `pattern`) before appending the current ones, so no entry is ever
- * duplicated.
+ * of being overwritten by PRISM's, and a consumer hook inside a PRISM group
+ * is kept in a group of its own under the old matcher. Re-running this merge
+ * is idempotent: `mergeHookEventEntries` drops PRISM's own prior hooks
+ * (matched by `pattern`) before appending the current entries, so no entry
+ * is ever duplicated.
  *
  * `deliver: false` composes each event key from the consumer's own entries
  * alone — the same `mergeHookEventEntries` call with an empty incoming set —
@@ -1635,7 +1658,7 @@ function mergeHookEventEntries(
  * in, no file is written — a repo that never received the hook stays
  * exactly as it was.
  *
- * PRISM-owned entries are also dropped from event keys only the target holds, so a registration the
+ * PRISM-owned hooks are also dropped from event keys only the target holds, so a registration the
  * source retired leaves the consumer's file.
  */
 export async function mergeHookRegistration(
