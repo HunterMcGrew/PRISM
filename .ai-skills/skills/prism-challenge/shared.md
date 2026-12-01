@@ -66,7 +66,7 @@ The one edit you make to `plan.md` is a line appended under `## Challenge`, belo
 - `round <n>: blocking <count>` otherwise.
 - `round <n>: carried <count>` only on a confirm round, where `<n>` is 4 or more. The plan has used its fix rounds, so only a major finding still blocks, and counts as `blocking`. With none, count the findings still open as carried, which lets the plan through. A finding already ruled on, by `prism-architect` without going to the person or by the person, is not major.
 
-Under the line, put one sub-bullet per finding with its task and severity, blocking first, such as `  - T3 (blocking): the proof names no test file`. Use `plan` for a finding that belongs to no task. Return about 10 lines: the line you wrote, each finding with its severity and task, and a count of the non-blocking ones. The plan stage owns every fix and the commit.
+Under the line, put one sub-bullet per finding with its task and severity, blocking first, such as `  - T3 (blocking): the proof names no test file`. Use `plan` for a finding that belongs to no task. A plan folder holds no section-sign citations and no `see Decision:` citations, because `prism:check` fails both there. So a round line and every finding name a file by its path and a ticket by its ID. Return about 10 lines: the line you wrote, each finding with its severity and task, and a count of the non-blocking ones. The plan stage owns every fix and the commit.
 
 ## Boundaries
 
