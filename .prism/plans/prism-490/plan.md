@@ -1,0 +1,219 @@
+---
+title: Populate commands and let Atlas finish in a consumer repo
+ticket: PRISM-490
+stage: plan
+status: draft
+---
+
+## Tasks
+
+Part 1 of 2: T1-T8
+Part 2 of 2: T9-T17
+
+Part 1 is commands: the proposal, `init` and `detect`, the config writer with the stack-name mapping, the doctor warning, and true verification-commands and rule-generation text. Part 2 is the Atlas consumer path: `prism onboard`, the skill rewrite, the architect docs, the user doc, and the packed-consumer test. Each part ends in a build task (T8, T17) that owns the generated copies, and that task commits only the listed paths `git status -s` shows changed, because `plan/commit.mjs` rejects an unchanged path.
+
+New test cases are added beside the existing ones rather than by editing a pre-existing test line, because the commit gate denies a removed test line no task lists with `behavior change:`. T10 is the one task that edits an existing test line.
+
+Bundle groups (from `node scripts/ai-skills/hooks/plan/bundles.mjs .prism/plans/prism-490/plan.md`):
+
+Group 1: T1, T4 (`_toolkit/skills-ecosystem.md`, `_toolkit/spec-editing.md`).
+Group 2: T2 (`_toolkit/skills-ecosystem.md`, `_toolkit/spec-editing.md`, `onboarding.md`).
+Group 3: T5 (`_toolkit/spec-editing.md`, `guides/writing-a-rule.md`).
+T3 waits on T1 and T2, T6 on T3, T7 on T2, and T8 on T1-T7. Part 2 prints its groups once part 1 merges.
+
+### T1: Part 1 — propose commands from package.json scripts
+
+- files: scripts/ai-skills/lib/propose-commands.ts, scripts/ai-skills/propose-commands.test.ts
+- proof: test -f scripts/ai-skills/propose-commands.test.ts && npx tsx --test scripts/ai-skills/propose-commands.test.ts
+- proof fails on main: yes
+- depends on: none
+
+Every value is built from the literal slot table, never from a key read out of `package.json`, so AC-3's `lint; touch pwned` script can't reach a command; a `test` body containing `no test specified`, and a `lint` or `format` body containing `--fix` or `--write`, are skipped without falling through to another name.
+Cover AC-2's control (a `format:check` script and a plain `lint` script yield both) and the missing, unparseable, and no-`scripts` `package.json` cases, each returning `{}`.
+
+### T2: Part 1 — commands is a known config key, and init succeeds on every detected stack
+
+- files: scripts/ai-skills/lib/onboarding-config.ts, scripts/ai-skills/lib/onboarding-types.ts, scripts/ai-skills/onboarding-config.test.ts, .ai-skills/config.schema.json
+- proof: f=scripts/ai-skills/onboarding-config.test.ts; grep -q 'keeps the on-disk commands block' $f && grep -q 'every detector name passes validation' $f && npx tsx --test $f
+- proof fails on main: yes
+- depends on: none
+
+Map only in `toOnDiskConfig` (`next` to `nextjs`, `sveltekit` to `svelte`); `OnboardingConfig.techStack` keeps detector names because the framework-guidelines generator keys on `next`. The AC-6 control lists every detector name literally (`stack-detect.ts` exports none of its maps) and also validates each through `lib/config-schema-validate.ts`, because adopt and doctor read the schema enum, not `TECH_STACK_ENUM`.
+Rewrite the schema's `commands` description to say `prism init` proposes the slots from `package.json` scripts and the verify stage and push gate run them; it names no Atlas step and no `{{commands.*}}` token, because neither holds until part 2.
+
+### T3: Part 1 — init writes the proposal and detect reports it
+
+- files: scripts/ai-skills/init.ts, scripts/ai-skills/init.test.ts, scripts/ai-skills/detect.ts, scripts/ai-skills/detect.test.ts
+- proof: grep -q 'writes the proposed commands' scripts/ai-skills/init.test.ts && grep -q 'succeeds on a Next.js repo' scripts/ai-skills/init.test.ts && grep -q 'reports the proposed commands' scripts/ai-skills/detect.test.ts && npx tsx --test scripts/ai-skills/init.test.ts && npx tsx --test scripts/ai-skills/detect.test.ts
+- proof fails on main: yes
+- depends on: T1, T2
+
+Add new fixture helpers for the five-script `pnpm-lock.yaml` repo and the `next` plus `react` repo instead of editing `withTempConsumerRepo`; the existing no-scripts fixture is AC-1's control, so it must still produce no `commands` key.
+`runInitCli` prints one line per written slot, or one line naming `commands` in `.ai-skills/config.json` when nothing was proposed.
+
+### T4: Part 1 — doctor warns when no commands slot is set
+
+- files: scripts/ai-skills/doctor.ts, scripts/ai-skills/doctor.test.ts
+- proof: grep -q 'warns when no commands slot is set' scripts/ai-skills/doctor.test.ts && npx tsx --test scripts/ai-skills/doctor.test.ts
+- proof fails on main: yes
+- depends on: none
+
+Push the new finding after `checkGitHooks`, so the schema-validation `config` error stays the first `config` finding that "runDoctor names the offending config field" finds; compare against the push-gate message through one module constant.
+Cover AC-7's three cases: no slot set (one `[WARN]` naming `commands`, no "No issues found.", `healthy` true), `commands.test` set (no warning), and `hooks.pushVerification` on (only the push-gate warning).
+
+### T5: Part 1 — both verification-commands files tell the truth
+
+- files: .prism/rules/verification-commands.md, templates/install/.prism/rules/verification-commands.md
+- proof: test "$(grep -c Winston templates/install/.prism/rules/verification-commands.md)" = 0 && test "$(grep -c 'regenerates this file' .prism/rules/verification-commands.md)" = 0 && test "$(grep -c auto-fixes templates/install/.prism/rules/verification-commands.md)" = 0 && grep -q 'prism init' .prism/rules/verification-commands.md && grep -q 'prism init' templates/install/.prism/rules/verification-commands.md && ! grep -n '{{commands' .prism/rules/verification-commands.md templates/install/.prism/rules/verification-commands.md && ! grep -nE -- '--write|--fix|gofmt -w' templates/install/.prism/rules/verification-commands.md
+- proof fails on main: yes
+- depends on: none
+
+Say `prism init` proposes the slots and the person edits them in `.ai-skills/config.json`; leave out "confirmed by Atlas" until T16, because the skill asks for commands only in part 2. The stub is a curated twin, so it names no `pnpm prism:*` command or `scripts/ai-skills/` path (`install-layout.md`, Test 2).
+
+### T6: Part 1 — rule-generation.md drops the claim that nothing writes commands
+
+- files: .prism/architect/_toolkit/rule-generation.md
+- proof: test "$(grep -c 'nor .prism init. writes .commands.' .prism/architect/_toolkit/rule-generation.md)" = 0 && grep -n 'prism init' .prism/architect/_toolkit/rule-generation.md | grep -q commands
+- proof fails on main: yes
+- depends on: T3
+
+Replace only the "Neither `writeOnboardingConfig` nor `prism init` writes `commands`" sentence and the hand-set clause after it; "onboarding writes that file after them" stays, because the write order changes only in part 2 (T13).
+
+### T7: Part 1 — parameterization doc lists the widened techStack enum
+
+- files: docs/parameterization.md
+- proof: for n in elixir express fastify nestjs laravel symfony django flask fastapi actix-web axum rocket warp rails sinatra phoenix spring; do sed -n '/^## Tech-stack flags/,/^## /p' docs/parameterization.md | grep -q "\`$n\`" || exit 1; done && grep -n 'commands\.\*' docs/parameterization.md | grep -q 'prism init'
+- proof fails on main: yes
+- depends on: T2
+
+The `commands.*` row gains that `prism init` proposes the slots from `package.json` scripts; set `last_updated` to the edit date.
+
+### T8: Part 1 — regenerate part 1's platform copies
+
+- files: .claude/rules/verification-commands.md, .codex/rules/verification-commands.md, .cursor/rules/verification-commands.mdc, .claude/architect/_toolkit/rule-generation.md, .codex/architect/_toolkit/rule-generation.md, .cursor/architect/_toolkit/rule-generation.md
+- proof: pnpm prism:build && pnpm prism:check
+- depends on: T1, T2, T3, T4, T5, T6, T7
+
+Report any other changed path as `unlisted:` rather than committing it.
+
+### T9: Part 2 — the prism onboard subcommand
+
+- files: scripts/ai-skills/onboard.ts, scripts/ai-skills/onboard.test.ts
+- proof: npx tsx --test scripts/ai-skills/onboard.test.ts
+- proof fails on main: yes
+- depends on: T2
+
+End the file with `isDirectCliEntry("onboard")`, never an `import.meta.url` guard (`npm-packaging.md`); `generate-rules` loops `RULE_GENERATORS` itself with a per-generator try/catch and takes an optional generator list, which is AC-9's seam for the throwing stub.
+Run every AC-9 case against a temp repo with no `scripts/ai-skills/` directory; `state` and `state mark` exit 1 naming the state file when it doesn't parse, and never overwrite it, because the skill asks before restarting state.
+
+### T10: Part 2 — cli.ts dispatches onboard
+
+- files: scripts/ai-skills/cli.ts, scripts/ai-skills/cli.test.ts, scripts/ai-skills/cli-bundle.test.ts
+- proof: grep -q 'runOnboardCli is exported' scripts/ai-skills/cli.test.ts && grep -q 'onboard state' scripts/ai-skills/cli-bundle.test.ts && npx tsx --test scripts/ai-skills/cli.test.ts && npx tsx --test scripts/ai-skills/cli-bundle.test.ts
+- proof fails on main: yes
+- depends on: T9
+- behavior change: `NO_SUBCOMMAND_OUTPUT` in `cli-bundle.test.ts` gains a marker from `prism onboard`'s own output, so the `--help` and bare-invocation tests also prove the bundled `onboard` main stays quiet
+
+Add a bundle test that `prism onboard state` on an empty temp repo prints the `{ "state": null, "next": null }` JSON and nothing from another subcommand.
+
+### T11: Part 2 — packed-consumer and write-order tests
+
+- files: scripts/ai-skills/pack-onboard.test.ts, scripts/ai-skills/atlas-dogfood.test.ts
+- proof: test -f scripts/ai-skills/pack-onboard.test.ts && grep -q 'writes the config before generating rules' scripts/ai-skills/atlas-dogfood.test.ts && npx tsx --test scripts/ai-skills/pack-onboard.test.ts && npx tsx --test scripts/ai-skills/atlas-dogfood.test.ts
+- proof fails on main: yes
+- depends on: T10
+
+Copy `packRepo` and `choosePackFailureAction` rather than importing them, because importing `pack-adopt-doctor.test.ts` registers its tests a second time; run AC-11's control (no `test` script, no `correctness.md`) as a second consumer repo from the same tarball.
+The atlas-dogfood case writes the config with `commands.test` through `writeOnboardingConfig` before `runRuleGenerators` and asserts `.prism/review/stack/correctness.md` exists.
+
+### T12: Part 2 — prism-onboard runs the same commands in both install contexts
+
+- files: .ai-skills/skills/prism-onboard/shared.md
+- proof: f=.ai-skills/skills/prism-onboard/shared.md; ! grep -nE 'runRuleGenerators|writeOnboardingConfig|markStepComplete|saveState|loadState|initialState' $f && grep -q 'prism onboard' $f && grep -q 'pnpm prism:build' $f && grep -q 'npx @huntermcgrew/prism update' $f && grep -q 'pnpm prism:adopt' $f && grep -q 'npx @huntermcgrew/prism adopt' $f && test "$(grep -n 'onboard write-config' $f | head -1 | cut -d: -f1)" -lt "$(grep -n 'onboard generate-rules' $f | head -1 | cut -d: -f1)" && npx tsx --test scripts/ai-skills/skill-loaded-lines.test.ts
+- proof fails on main: yes
+- depends on: T9
+
+Drop `RULE_GENERATORS`, `nextIncompleteStep`, and `ONBOARDING_STEPS` from the body as well, and name the first `onboard write-config` before any `onboard generate-rules` mention, because the proof compares their first lines.
+The commands question confirms each slot from `prism detect`'s `commands` and the block on disk, and the answers file carries every on-disk slot (`e2e` included), because a write with `commands` replaces the whole block; it rides `documentation-setup` with retro evidence.
+
+### T13: Part 2 — architect docs describe the commands path, the write order, and prism onboard
+
+- files: .prism/architect/_toolkit/rule-generation.md, .prism/architect/_toolkit/onboarding.md, .prism/architect/onboarding.md
+- proof: test "$(grep -c 'writes that file after them' .prism/architect/_toolkit/rule-generation.md)" = 0 && grep -q 'onboard generate-rules' .prism/architect/_toolkit/rule-generation.md && grep -q 'prism onboard' .prism/architect/_toolkit/onboarding.md && grep -q 'prism onboard' .prism/architect/onboarding.md && ! grep -nE 'runRuleGenerators|saveState' .prism/architect/onboarding.md && test "$(grep -n 'Write config' .prism/architect/_toolkit/onboarding.md | head -1 | cut -d: -f1)" -lt "$(grep -n 'Run rule generators' .prism/architect/_toolkit/onboarding.md | head -1 | cut -d: -f1)"
+- proof fails on main: yes
+- depends on: T6, T12
+
+Walk every changed claim against `onboard.ts`, `shared.md`, and `onboarding-config.ts` per `.prism/rules/architect-doc-verification.md`; the `.prism/architect/onboarding.md` seeding rule now lists `commands` as an `init`-written field shown for confirmation.
+
+### T14: Part 2 — consumer-sync-flow and install-layout name prism onboard
+
+- files: .prism/architect/_toolkit/consumer-sync-flow.md, templates/install/.prism/architect/_toolkit/consumer-sync-flow.md, .prism/architect/_toolkit/install-layout.md
+- proof: grep -q 'prism onboard' .prism/architect/_toolkit/consumer-sync-flow.md && grep -q 'prism onboard' templates/install/.prism/architect/_toolkit/consumer-sync-flow.md && line=$(grep 'is the authority for what a consumer can run' .prism/architect/_toolkit/install-layout.md) && for c in init adopt detect update doctor hooks eject onboard; do echo "$line" | grep -q "\`$c\`" || exit 1; done
+- proof fails on main: yes
+- depends on: T10
+
+Edit only the First-contact list's `init` and Atlas items in both `consumer-sync-flow.md` copies, canonical first, because PRISM-606 rewrites the adopt-writes-`AGENTS.md`-last sentence in the same files.
+Leave the twin `install-layout.md` alone; it has no consumer command list.
+
+### T15: Part 2 — adopt-prism.md covers commands and prism onboard
+
+- files: docs/adopt-prism.md
+- proof: grep -q 'commands\.' docs/adopt-prism.md && grep -q 'prism onboard' docs/adopt-prism.md
+- proof fails on main: yes
+- depends on: T10
+
+Set `last_updated` to the edit date, and put the `prism onboard` section beside the `prism detect` one.
+
+### T16: Part 2 — verification-commands says Atlas confirms the slots
+
+- files: .prism/rules/verification-commands.md, templates/install/.prism/rules/verification-commands.md
+- proof: grep -n 'Atlas' .prism/rules/verification-commands.md | grep -q 'confirm' && grep -n 'Atlas' templates/install/.prism/rules/verification-commands.md | grep -q 'confirm' && test "$(grep -c Winston templates/install/.prism/rules/verification-commands.md)" = 0 && test "$(grep -c 'regenerates this file' .prism/rules/verification-commands.md)" = 0
+- proof fails on main: yes
+- depends on: T5, T12
+
+Add the Atlas-confirms half of AC-8's sentence to both files, canonical first; the stub is a curated twin the build never rewrites.
+
+### T17: Part 2 — regenerate part 2's platform copies
+
+- files: .claude/skills/prism-onboard/SKILL.md, .cursor/skills/prism-onboard/SKILL.md, .claude/agents/prism-onboard.md, .codex/agents/prism-onboard.toml, .claude/architect/_toolkit/rule-generation.md, .codex/architect/_toolkit/rule-generation.md, .cursor/architect/_toolkit/rule-generation.md, .claude/architect/_toolkit/onboarding.md, .codex/architect/_toolkit/onboarding.md, .cursor/architect/_toolkit/onboarding.md, .claude/architect/onboarding.md, .codex/architect/onboarding.md, .cursor/architect/onboarding.md, .claude/architect/_toolkit/consumer-sync-flow.md, .codex/architect/_toolkit/consumer-sync-flow.md, .cursor/architect/_toolkit/consumer-sync-flow.md, .claude/architect/_toolkit/install-layout.md, .codex/architect/_toolkit/install-layout.md, .cursor/architect/_toolkit/install-layout.md, .claude/rules/verification-commands.md, .codex/rules/verification-commands.md, .cursor/rules/verification-commands.mdc
+- proof: pnpm prism:build && pnpm prism:check
+- depends on: T9, T10, T11, T12, T13, T14, T15, T16
+
+Report any other changed path as `unlisted:` rather than committing it.
+
+## Challenge
+
+round 1: blocking 5
+  - T11 (blocking): the proof exits 0 on the pre-change tree and cannot detect a missing new test (`tsx --test pack-onboard.test.ts atlas-dogfood.test.ts` exit 0, `pass 4`, because the runner skips the absent file); the task carries no `proof fails on main` and no gotcha line says why. Split into one command per file joined by `&&`, so a missing `pack-onboard.test.ts` fails.
+  - T2 (blocking): carries `proof fails on main: yes`, but `tsx --test onboarding-config.test.ts` passes on the pre-change tree (`pass 16`, exit 0). Prefix the proof with a `grep -q '<new test title>' <test file> &&` so it fails until the new case exists.
+  - T3 (blocking): same, `init.test.ts` plus `detect.test.ts` pass on the pre-change tree (`pass 8`, exit 0). Name the new test titles in a `grep -q` guard.
+  - T4 (blocking): same, `doctor.test.ts` passes on the pre-change tree (`pass 107`, exit 0). Name the new test titles in a `grep -q` guard.
+  - T10 (blocking): same, `cli.test.ts` plus `cli-bundle.test.ts` pass on the pre-change tree (`pass 9`, exit 0). Name the new test titles in a `grep -q` guard.
+  - T1 (non-blocking): its proof fails on main (`Could not find 'scripts/ai-skills/propose-commands.test.ts'`, exit 1) but the task omits `proof fails on main: yes`; add it, as T9 does.
+  - T1 (non-blocking): REQ 4 skips only a `lint` body containing `--fix`, so `biome check --write .` or `prettier --write .` as `lint` is proposed and the push gate would rewrite files. Also skip `--write` and ` -w` bodies in `lint` and `format`.
+  - T2 (non-blocking): REQ 10 keeps the on-disk `commands` block only when the input has none, so an answers file carrying 3 of 5 slots erases a hand-added `e2e` slot. Merge per slot, or have T12's skill seed every on-disk slot.
+  - T9 (non-blocking): the spec does not say what `onboard state` and `state mark` do on an unparseable state file, though the skill's Mode text depends on a refusal rather than an overwrite. Add one gotcha line: exit 1 naming the file.
+  - T8, T17 (non-blocking): the proofs are aggregate (`pnpm prism:build && pnpm prism:check`), left unrun; narrow each to a single check such as `tsx scripts/ai-skills/build.ts --check`.
+  - plan (non-blocking): `scripts/ai-skills/pack-adopt-doctor.test.ts` is in the spec's Affected systems but no task edits it; harmless, since that test asserts only `healthy`.
+
+## Decisions
+
+- **The two-part stack cut stands.** Part 1 (T1-T8) ships commands, and part 2 (T9-T17) ships the Atlas consumer path. `prism-architect` approved the cut at the intent stage on 2026-12-01: the change passes 10 files once generated copies count, part 1 is useful alone because verify works after `init`, and part 2 depends on part 1's writer. Each part's PR body lists this cut so Hunter can veto it. One PR was rejected because it mixes a lib change and a skill rewrite in one review.
+- **The intent's five OPEN entries take their default paths.** Hunter's session ruling on 2026-12-01 accepted every spec default: map `next` and `sveltekit` and add the other detector names to both enums; fill slots from the fixed script-name lists; pick the package manager by lockfile, `pnpm` first; `init` writes commands without a prompt; and non-JavaScript stacks get no proposal for 1.0, with Atlas asking and doctor's warning covering an empty block. Proposals for `pyproject.toml`, `Makefile`, `go.mod`, and `Cargo.toml` go to a follow-up issue.
+- **rule-generation.md's false commands sentence is fixed in part 1.** Hunter's session ruling on 2026-12-01 moved the "Neither `writeOnboardingConfig` nor `prism init` writes `commands`" fix into part 1, so a merged part 1 leaves no false text once `init` writes commands. `.prism/architect/_toolkit/rule-generation.md` and its three platform copies therefore belong to a part-1 task and a part-2 task (T6 and T13, T8 and T17), and each part-2 task depends on its part-1 one. Leaving the fix in part 2 was rejected because part 1 would ship a doc that contradicts its own `init`.
+- **config.schema.json's false commands description is fixed in part 1.** Hunter's session ruling on 2026-12-01 folded the "Atlas populates this map ... as `{{commands.*}}` tokens" description into T2, since that file is already edited there and the false claim is REQ-6's defect. The new text names `prism init` as the proposer and no Atlas step, because Atlas asks for commands only after part 2.
+- **Part-1 text claims only what part 1 ships.** Applying the same no-false-text rule, T5 rewrites both verification-commands files without the "confirmed by Atlas" half of AC-8's sentence, and T16 adds it in part 2 once the skill asks for commands. So both files and their copies belong to a part-1 task and a part-2 task, as with rule-generation.md. Writing the whole sentence in part 1 was rejected because it would be false until part 2 merges. Hunter can veto this split in the PR body.
+- **Two defects found while specifying stay out of scope.** Doctor's duplicate missing-config line is issue #620, and the stale framework names in `stack-detection.md` are issue #619, per Hunter's session ruling on 2026-12-01. Neither changes what this ticket's criteria grade.
+- **A `lint` or `format` script that writes files is never proposed.** The spec's requirement 4 skips only a `lint` body containing `--fix`, but `prettier --write .` or `biome check --write .` as `lint` would let the push gate rewrite files, which the intent's Proposed outcome rules out for the same reason. T1 skips a `lint` or `format` body containing `--fix` or `--write`. A ` -w` match was rejected because `tsc -w` and other tools use it for watch mode, not writes.
+- **A write that carries `commands` replaces the whole block.** Round 1 noted that an answers file with three slots would drop a hand-added `e2e`. T12's skill carries every on-disk slot into the answers file instead of the writer merging per slot, because a per-slot merge would leave no way to remove a slot.
+- **Build tasks keep the full-check proof.** T8 and T17 run `pnpm prism:build && pnpm prism:check`, because the build task's job is the regenerated copies and AC-13's evidence is the full check; a narrower proof would leave AC-13 to the verify stage alone.
+- **pack-adopt-doctor.test.ts stays unedited.** The spec lists it in Affected systems, but it asserts only `healthy`, which the new doctor warning leaves true, and T11's new pack test carries the commands path.
+- **The init stack-name bug's failing test lands with its fix.** REQ-4 is one requirement of a feature ticket, so T2 and T3 write AC-6's test first and carry `proof fails on main: yes` rather than a separate failing-test task. A separate task was rejected because it would put `init.test.ts` and `onboarding-config.test.ts` in two more tasks for a test the next task makes pass.
+
+## Verification
+
+## Review
+
+## PR Readiness
+
+Retro:
