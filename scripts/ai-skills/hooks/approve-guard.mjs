@@ -352,7 +352,11 @@ const TOKEN_UNREADABLE = /promptsubmit|submitprompt|chat-approval/i;
 const CHAT_APPROVE_COMMAND =
 	/^[ \t]*node[ \t]+((?:[A-Za-z]:)?[\w./-]+)[ \t]+((?:[A-Za-z]:)?[\w./-]+)[ \t]*$/;
 const PLAIN_WORD = /^(?:[A-Za-z]:)?[\w./-]+$/;
-const SELF = fileURLToPath(import.meta.url);
+// Node keeps a Windows 8.3 short name such as `RUNNER~1` in a main module's
+// URL, and git reports the long one. The native realpath expands it, so the
+// script path a prompt reply names holds no `~` that this guard's own
+// plain-word check would deny.
+const SELF = realpathSync.native(fileURLToPath(import.meta.url));
 // A union child accepts its parent's script, because the parent already names
 // that script in its prompt reply and accepts it, and the child's own would
 // deny every chat approval from a worktree.
@@ -381,7 +385,7 @@ function approveCommandPath(cwd) {
 			}).trim() || cwd;
 	} catch {
 		try {
-			base = realpathSync(cwd);
+			base = realpathSync.native(cwd);
 		} catch {
 			// a directory that doesn't exist reads as written
 		}

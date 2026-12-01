@@ -185,13 +185,13 @@ function approveCommandPath(cwd: string): string {
 				cwd,
 				encoding: "utf8",
 				stdio: ["ignore", "pipe", "ignore"],
-			}).trim() || realpathSync(cwd);
+			}).trim() || realpathSync.native(cwd);
 	} catch {
-		base = realpathSync(cwd);
+		base = realpathSync.native(cwd);
 	}
 
 	return path
-		.relative(base, realpathSync(APPROVE_PATH))
+		.relative(base, realpathSync.native(APPROVE_PATH))
 		.split(path.sep)
 		.join("/");
 }
@@ -1680,7 +1680,7 @@ test("execution arm in a worktree passes the main checkout's approve.mjs and den
 	const guard = path.join(main, GUARD_PATH);
 	placeWorktreeToken(worktree);
 
-	const mainApprove = path.join(main, LOCAL_APPROVE).split(path.sep).join("/");
+	const mainApprove = path.join(resolveFixtureRoot(main), LOCAL_APPROVE).split(path.sep).join("/");
 	const passed = runGuard(guard, "PreToolUse", sessionShell.claude(`node ${mainApprove} ${INTENT}`, worktree));
 	assert.equal(passed.stdout, "", passed.stderr);
 
@@ -1868,7 +1868,10 @@ test("a worktree session's bare commit.mjs commit of approve.mjs passes both cop
 test("a worktree session's bare commit of approve.mjs through the main checkout's commit.mjs passes both copies", () => {
 	const { main, worktree } = makeWorktreePair();
 	const guard = path.join(main, GUARD_PATH);
-	const mainCommit = path.join(main, "scripts/ai-skills/hooks/plan/commit.mjs").split(path.sep).join("/");
+	const mainCommit = path
+		.join(resolveFixtureRoot(main), "scripts/ai-skills/hooks/plan/commit.mjs")
+		.split(path.sep)
+		.join("/");
 	const commit = `node ${mainCommit} "x" ${LOCAL_APPROVE}`;
 
 	const result = runGuard(guard, "PreToolUse", sessionShell.claude(commit, worktree));
