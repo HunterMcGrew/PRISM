@@ -42,6 +42,9 @@
 // Known misses:
 // - every shape `lib/segments.mjs` lists as its own miss, such as `xargs`,
 //   `find -exec`, `sudo`, and git aliases
+// - a kill switch or the union's child flag set by a PowerShell `$env:`
+//   assignment, or under a name built at run time, which `readKillSwitch`
+//   never reads, because it knows only the bash forms
 // - `git revert`, `git cherry-pick`, `git merge`, `git am`, `git rebase -x`,
 //   and `git commit-tree`, which create commits without a `git commit`
 //   segment
