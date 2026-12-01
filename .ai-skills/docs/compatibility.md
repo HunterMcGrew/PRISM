@@ -24,7 +24,7 @@ Minimum tool versions are tracked in each tool's own setup docs; PRISM targets t
 | `.ai-skills/skills/<id>/` | `.cursor/skills/<id>/SKILL.md` |
 | Roles definition | `.codex/codex-config.toml` (Codex native config) |
 
-Plus the platform content copies — `.prism/{rules,architect,spec,templates,references}/` and `.prism/SPEC.md` mirror into each platform's namespace (`.claude/`, `.codex/`, `.cursor/`).
+Plus the platform content copies — `.prism/{rules,architect,spec,templates,references,review}/` and `.prism/SPEC.md` mirror into each platform's namespace (`.claude/`, `.codex/`, `.cursor/`).
 
 The `.codex/agents/<id>.toml` row applies to every skill except a utility one — see the subsection below.
 

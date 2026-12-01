@@ -23,6 +23,10 @@
 // config that doesn't parse, keeps the built-ins alone and writes one stderr
 // line.
 //
+// When this copy passes a call, it runs the worktree's own copy of this file
+// through `lib/worktree-union.mjs` and writes that copy's deny and nothing
+// else it prints, so a branch can add a secret shape but never drop one.
+//
 // Every registration passes `--tool=<claude|codex>`. Three arms judge a call:
 //
 // - Read: Claude's Read tool, on its `file_path`.
@@ -69,7 +73,9 @@
 //   after the format holds `=`. The one exempt command is exactly one segment
 //   of `node`, this runtime's `env-keys.mjs`, and one file word, with no
 //   redirect, pipe, assignment, or substitution. The script is matched by
-//   realpath, so a copy elsewhere is judged like any other command.
+//   realpath, so a copy elsewhere is judged like any other command. A worktree
+//   union child also accepts the parent's `env-keys.mjs`, the one the parent's
+//   deny names.
 //
 // It reads neither `PRISM_HOOK_DISABLE` nor `PRISM_HOOK_DENY_DISABLE`, because
 // a secrets path an agent can turn off is not a control.
@@ -167,6 +173,11 @@ import {
 import { compileMatcher } from "./lib/match.mjs";
 import { walkSegments } from "./lib/segments.mjs";
 import { flattenCommand, tokenize } from "./lib/tokenize.mjs";
+import {
+	judgeWorktreeCopy,
+	TIMED_GATE_DEADLINE_MS,
+	unionParentScript,
+} from "./lib/worktree-union.mjs";
 
 const ENV_KEYS_PATH = fileURLToPath(new URL("./env-keys.mjs", import.meta.url));
 const RUNTIME_DIR = path.dirname(ENV_KEYS_PATH);
@@ -867,7 +878,10 @@ function runGit(args, cwd) {
 /**
  * True when the command is exactly `node <script> <file>`: three bare words,
  * no operator, no substitution, and no heredoc, where the script is this
- * runtime's own `env-keys.mjs`.
+ * runtime's own `env-keys.mjs`, or in a union child the parent's.
+ *
+ * A child accepts the parent's because the parent's deny names its own
+ * script, and a child that denied it would deny the remedy it was handed.
  *
  * @param {string} command
  * @param {string} cwd
@@ -884,7 +898,11 @@ function runsEnvKeys(command, cwd) {
 	if (parsed.tokens[0] !== "node") return false;
 
 	const script = realPath(resolveFrom(cwd, parsed.tokens[1]));
-	return script !== null && script === realPath(ENV_KEYS_PATH);
+	if (script === null) return false;
+	if (script === realPath(ENV_KEYS_PATH)) return true;
+
+	const parentScript = unionParentScript(fileURLToPath(import.meta.url), "env-keys.mjs");
+	return parentScript !== null && script === realPath(parentScript);
 }
 
 /**
@@ -1337,7 +1355,15 @@ function main(argv, stdin) {
 	if (tool === "claude" && CURSOR_EVENT_NAMES.has(payload?.hook_event_name))
 		return;
 
-	const reason = judge(tool, payload);
+	const reason =
+		judge(tool, payload) ??
+		judgeWorktreeCopy({
+			self: fileURLToPath(import.meta.url),
+			cwd: typeof payload?.cwd === "string" ? payload.cwd : process.cwd(),
+			argv,
+			stdin,
+			deadlineMs: TIMED_GATE_DEADLINE_MS,
+		});
 	if (reason === null) return;
 
 	// A host with no observed deny envelope answers nothing.

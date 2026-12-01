@@ -267,7 +267,96 @@ test("on a small branch, a removed test line's deny names going on as a standard
 	assertDeny(denied, /src\/a\.test\.mjs loses 1 line/);
 	assert.match(denied.remedy, /size: standard/);
 	assert.match(denied.remedy, /approve/);
-	assert.doesNotMatch(denied.remedy, /behavior change/);
+	assert.match(denied.remedy, /behavior change:/);
+});
+
+/** Adds `line` to the end of the small plan, as the session would before a commit. */
+function appendToPlan(repo: string, line: string): void {
+	write(repo, PLAN, `${read(repo, PLAN)}\n${line}\n`);
+}
+
+/** Rewrites the test file's assertion, which diffs as one removed line and one added. */
+function editAssertion(repo: string): void {
+	write(repo, TEST_FILE, read(repo, TEST_FILE).replace("assert.ok(true);", "assert.ok(1);"));
+}
+
+test("on a small branch, passes an edited test line once plan.md holds a behavior change line", () => {
+	const repo = createRepo({ kind: "small" });
+	editAssertion(repo);
+	appendToPlan(repo, "- behavior change: the assertion now checks a number");
+
+	assert.equal(runCheck(repo, commitMjs("PRISM-9: Trim a", TEST_FILE)), null);
+});
+
+test("on a small branch, denies an edited test line with no behavior change line, naming the plan line and the standard route", () => {
+	const repo = createRepo({ kind: "small" });
+	editAssertion(repo);
+
+	const denied = runCheck(repo, commitMjs("PRISM-9: Trim a", TEST_FILE));
+	assertDeny(denied, /src\/a\.test\.mjs loses 1 line/);
+	assert.match(denied.remedy, /behavior change: <what and why>/);
+	assert.match(denied.remedy, /plan\.md/);
+	assert.match(denied.remedy, /above `## Verification`/);
+	assert.match(denied.remedy, /size: standard/);
+});
+
+test("on a small branch, a behavior change line inside an HTML comment permits nothing", () => {
+	const repo = createRepo({ kind: "small" });
+	editAssertion(repo);
+	appendToPlan(repo, "<!--\nbehavior change: the assertion now checks a number\n-->");
+
+	assertDeny(
+		runCheck(repo, commitMjs("PRISM-9: Trim a", TEST_FILE)),
+		/src\/a\.test\.mjs loses 1 line/
+	);
+});
+
+test("a commit that sets size: small on a plan with tasks gets no plan-wide allowance from a task's behavior change line", () => {
+	const repo = createRepo();
+	removeLine(repo, STORY_FILE, "export const Empty = {};");
+	const intent = `${PLAN_DIR}/intent.md`;
+	write(repo, intent, read(repo, intent).replace("size: standard", "size: small"));
+
+	assertDeny(
+		runCheck(repo, commitMjs("T1: Build a", STORY_FILE, intent)),
+		/Card\.test\.tsx loses 1 line/
+	);
+});
+
+test("a commit that sets size: small on a plan whose tasks don't parse gets no plan-wide allowance", () => {
+	const repo = createRepo();
+	removeLine(repo, STORY_FILE, "export const Empty = {};");
+	const intent = `${PLAN_DIR}/intent.md`;
+	write(repo, intent, read(repo, intent).replace("size: standard", "size: small"));
+	write(repo, PLAN, read(repo, PLAN).replace("### T2: Change a's tests", "### T1: Change a's tests"));
+
+	assertDeny(
+		runCheck(repo, commitMjs("T1: Build a", STORY_FILE, intent)),
+		/Card\.test\.tsx loses 1 line/
+	);
+});
+
+test("a deny on a plan with tasks gives the task remedy even when the commit sets size: small", () => {
+	const repo = createRepo();
+	removeLine(repo, STORY_FILE, "export const Empty = {};");
+	const intent = `${PLAN_DIR}/intent.md`;
+	write(repo, intent, read(repo, intent).replace("size: standard", "size: small"));
+
+	const denied = runCheck(repo, commitMjs("T1: Build a", STORY_FILE, intent));
+	assertDeny(denied, /Card\.test\.tsx loses 1 line/);
+	assert.match(denied.remedy, /under the task that lists frontend\/components\/Card\.test\.tsx/);
+	assert.doesNotMatch(denied.remedy, /plan\.md above `## Verification`/);
+});
+
+test("on a standard branch, a behavior change line outside every task permits nothing", () => {
+	const repo = createRepo();
+	removeLine(repo, TEST_FILE, "\t\tassert.ok(true);");
+	appendToPlan(repo, "behavior change: the assertion moved to a helper");
+
+	assertDeny(
+		runCheck(repo, commitMjs("T1: Build a", TEST_FILE)),
+		/src\/a\.test\.mjs loses 1 line/
+	);
 });
 
 test("passes the same removal on a task that lists the file with behavior change", () => {
@@ -448,7 +537,7 @@ test("an undated Closed line, or one after the plan's first heading, leaves the 
 	}
 });
 
-test("with no origin/<defaultBranch> ref, reads the Closed line from HEAD's copy of the plan", () => {
+test("in a repo with no origin remote, reads the Closed line from HEAD's copy of the plan", () => {
 	for (const closed of [true, false]) {
 		const repo = createRepo();
 		if (closed) writePlanHeader(repo, { header: CLOSED_HEADER, anchor: "## Tasks", ship: true });
@@ -461,8 +550,29 @@ test("with no origin/<defaultBranch> ref, reads the Closed line from HEAD's copy
 	}
 });
 
-test("an origin/<defaultBranch> that predates the plan folder leaves the plan open, whatever HEAD's copy says", () => {
+test("in a repo with an origin remote, a missing origin/<defaultBranch> ref leaves the plan open, whatever HEAD's copy says", () => {
 	const repo = createRepo();
+	git(repo, "remote", "add", "origin", repo);
+	writePlanHeader(repo, { header: CLOSED_HEADER, anchor: "## Tasks", ship: false });
+	git(repo, "update-ref", "-d", "refs/remotes/origin/main");
+	removeLine(repo, TEST_FILE, "\t\tassert.ok(true);");
+
+	assertDeny(runCheck(repo, FOLLOWUP_COMMIT), NO_TASK_DENY);
+});
+
+test("a remote probe that fails for a reason other than a missing remote leaves the plan open, whatever HEAD's copy says", () => {
+	const repo = createRepo();
+	write(repo, ".git/config", `${read(repo, ".git/config")}[remote "origin"]\n\turl\n`);
+	writePlanHeader(repo, { header: CLOSED_HEADER, anchor: "## Tasks", ship: false });
+	git(repo, "update-ref", "-d", "refs/remotes/origin/main");
+	removeLine(repo, TEST_FILE, "\t\tassert.ok(true);");
+
+	assertDeny(runCheck(repo, FOLLOWUP_COMMIT), NO_TASK_DENY);
+});
+
+test("in a repo with an origin remote, an origin/<defaultBranch> that predates the plan folder leaves the plan open, whatever HEAD's copy says", () => {
+	const repo = createRepo();
+	git(repo, "remote", "add", "origin", repo);
 	writePlanHeader(repo, { header: CLOSED_HEADER, anchor: "## Tasks", ship: false });
 	const emptyTree = git(repo, "hash-object", "-t", "tree", "--stdin");
 	git(repo, "update-ref", "refs/remotes/origin/main", git(repo, "commit-tree", emptyTree, "-m", "Before the plan"));
@@ -471,8 +581,9 @@ test("an origin/<defaultBranch> that predates the plan folder leaves the plan op
 	assertDeny(runCheck(repo, FOLLOWUP_COMMIT), NO_TASK_DENY);
 });
 
-test("an origin/<defaultBranch> ref that can't be read leaves the plan open, whatever HEAD's copy says", () => {
+test("in a repo with an origin remote, an origin/<defaultBranch> ref that can't be read leaves the plan open, whatever HEAD's copy says", () => {
 	const repo = createRepo();
+	git(repo, "remote", "add", "origin", repo);
 	writePlanHeader(repo, { header: CLOSED_HEADER, anchor: "## Tasks", ship: true });
 	write(repo, ".git/refs/remotes/origin/main", "not a sha\n");
 	removeLine(repo, TEST_FILE, "\t\tassert.ok(true);");

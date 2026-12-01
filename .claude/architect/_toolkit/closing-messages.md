@@ -30,7 +30,7 @@ The table below provides the default next persona and the conditional routes for
 | **The plan stage** | Clove (implementation) | If plan needs revision → back to user |
 | **Clove** | Briar (review before PR) | After Briar clean → ship; after Briar issues → back to Clove |
 | **Briar** | Clove (if issues) or "ready to ship" (if clean) | Runs as a fresh subagent; on a PR number it reports in chat only |
-| **Eli** | Done (docs ship via author-ships flow) | If a decision-log emerged during writing → the plan stage for ADR promotion |
+| **Eli** | Done (a flat plan: Eli ships its own draft PR; a folder plan: Eli commits and the session's PR stage ships) | If a decision-log emerged during writing → the plan stage for ADR promotion |
 | **Sage** | Done (changelog ships) | None |
 | **Reese** | Done (checklist ships) | If checklist surfaces a bug → Nora to file follow-up |
 | **Parker** | Mira (decompose into intents) or Nora (ticket initiative/epic handoff) | At strict stakes with rubric findings → Winston |

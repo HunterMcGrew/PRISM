@@ -216,20 +216,58 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 
 **How to apply:** Before scoping a fix, replay the recorded failing commands verbatim and rerun each one with every candidate arm disabled in turn; a test made unreadable by an artificial unbalanced quote proves the arm you picked, not the one users hit.
 
-## Review allows two recorded rounds, so a fix after round 2 forfeits the merge bar
-
-**Why:** 2026-11-29 (PRISM-585): the session read workflow.md's "a stage runs at most 3 rounds" as covering review, fixed round 2's Minors, and dispatched a round 3 that `record.mjs` refused, because REVIEW.md and `record.mjs` cap review at two; the source commits after round 2's clean line left `merge-bar.mjs` unable to pass.
-
-**How to apply:** Treat round 2 as the last recorded review. Fix a Minor between rounds 1 and 2, and after a clean round 2 list remaining findings in the PR body, or accept that a later fix hands the merge to the person.
-
 ## When a Decision says a list entry is gone, grep the base for the entry when writing it
 
 **Why:** 2026-11-29 (PRISM-585): a plan Decision said the approve guard's `approve.m*` known miss "is gone", but the header on `origin/main` never listed that miss. Challenge round 4 corrected the task text and the Decision kept the false sentence.
 
 **How to apply:** Before a Decision or task says an entry was removed from a list, run `git show origin/main:<file>` and grep it for the entry; when it isn't there, say the entry never existed instead.
 
+## When a Decision gives a reason for a fallback, check that the code's trigger condition matches the reason
+
+**Why:** 2026-11-29 (PRISM-595 retro): the intent gave "no remote" as the reason the commit gate reads a plan's Closed line from HEAD, but the code fell back on "no remote-tracking ref", so a repo with a remote and no fetched ref also read closure from the branch.
+
+**How to apply:** When code implements a fallback a Decision justifies, name the condition the code tests and compare it with the condition the reason names; when they differ, change the trigger or the reason before the review does.
+
 ## A plan proof that compares grep output text depends on which grep runs
 
 **Why:** 2026-11-29 (PRISM-593 retro): `grep` resolved to ugrep in the session's shell, and ugrep omits the leading `./` GNU grep prints on a recursive search from `.`, so a proof that matched or filtered output lines by their path spelling gave a different answer than it would in CI.
 
 **How to apply:** In a proof that reads grep's output as text, call `/usr/bin/grep` or `command grep`, or match on something other than the path's spelling, such as an anchored suffix or `grep -l` over explicit paths.
+
+## When a fix narrows the condition for an allowance, narrow the condition that picks the deny's remedy too
+
+**Why:** 2026-12-01 (PRISM-597 part 2): review round 1 narrowed the commit gate's small-plan `behavior change:` allowance to a taskless plan, but the deny still named that line as its remedy whenever the intent was small, so round 2 found a second Major on the same guard. The fix (08ad3572) made both read one shared flag. Same family as the reworded-sentence lesson above: a fix to one half of a pair has to re-check the other half.
+
+**How to apply:** When a fix changes when a guard allows something, find every other place that reads the old condition, the deny message's remedy first, and point them all at one shared value in the same commit.
+
+**Also:** 2026-12-01 (PRISM-599 part 2 retro): the union's child flag gained a second reader, the secrets gate's trust of the parent's `env-keys.mjs`, and review round 2 found the commit gate's deny reason and two doc lists still naming only the approve guard's trust. When a change adds a reader of a flag, grep for every list of what the flag controls, deny reasons and architect docs included, and update them in the same commit.
+
+## When a guard's loosening is gated on a value the same commit can write, test the gate with that value flipped inside the commit
+
+**Why:** 2026-12-01 (PRISM-597 part 2): the small-plan allowance keyed on `size: small` in the would-be tree, so a commit that set `size: small` on a standard plan turned every task's `behavior change:` field into an allowance for any test file. Review round 1 caught it (fix c6d0446b), and no test had tried the flip.
+
+**How to apply:** For each value a loosened guard reads, ask whether the commit being judged can change it. When it can, add a case where that same commit flips it, and gate on something the commit can't fake, such as the parsed task list.
+
+## In a worktree, an absolute path without the worktree folder edits the main checkout
+
+**Why:** 2026-12-01 (PRISM-597 part 3 session): an absolute path written as the repo root plus the file, with the `.claude/worktrees/<name>/` part left out, pointed at the main checkout, so the edit landed there instead of in the worktree.
+
+**How to apply:** In a worktree session, build absolute paths from `git rev-parse --show-toplevel` run inside the worktree, and after an edit check `git status -s` in both the worktree and the main checkout.
+
+## A gate exemption keyed to the copy's own script has to accept the union parent's script too
+
+**Why:** 2026-12-01 (PRISM-599 part 2, review round 1): main's secrets gate denied a read of `.env` and named its own `env-keys.mjs` as the remedy. The worktree copy ran as the union child, saw that script as a copy elsewhere, and denied it, so the remedy could never clear.
+
+**How to apply:** When a gate exempts one script by its own path, and the gate can also run as a union child, make the child accept the parent's script as well, and test the remedy through both copies.
+
+## Handing an event to a branch copy also hands off the side effects main's own arm had on shared state
+
+**Why:** 2026-12-01 (PRISM-599 part 2, review round 1): `hook.mjs` handed `PostCompact` to the worktree's copy only. A branch copy from before PRISM-598 resets only `<worktree>/.prism/`, so main's read credit in the git common dir survived a compaction and a branch copy loosened main's write-gate verdict.
+
+**How to apply:** When an event goes to a branch copy instead of main's arm, list what main's arm writes to state the two checkouts share, and keep main's write when a copy older than the state's current location could skip it.
+
+## Never run a package manager in an export whose `node_modules` is a symlink to the main checkout
+
+**Why:** 2026-12-01 (PRISM-599 part 2): a review subagent ran `pnpm` in an export where `node_modules` linked to the main checkout's, and pnpm relinked the packages there. The session repaired it with `pnpm install --frozen-lockfile`.
+
+**How to apply:** In an export or scratch tree that borrows the main checkout's `node_modules`, call `node` and the installed binaries directly, and run no `pnpm` command there.

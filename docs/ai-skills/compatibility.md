@@ -1,7 +1,7 @@
 ---
 title: Compatibility
 description: How PRISM's build outputs land across tool namespaces and what gets committed vs ignored.
-last_updated: "2026-11-29"
+last_updated: "2026-12-01"
 ---
 
 # Compatibility
@@ -90,7 +90,7 @@ The same runtime carries two opt-in git gates: a cleanup-pass hold that holds th
 
 The same runtime carries a secrets gate, on by default wherever Claude Code or Codex is a host, because both install templates register it. A repo whose `hosts` lists only Cursor receives the gate's files but no registration, so the gate does not run there. On Codex it fires only once you trust the project's `.codex/` layer and review each hook definition. It denies an agent reading `.env` files, `secrets/` folders, and key files, and points it at `env-keys.mjs`, which prints key names only. No kill switch turns it off.
 
-A commit gate, on by default wherever Claude Code or Codex is a host, denies an agent's `--no-verify`, a whole-tree commit, and a command that sets a kill switch, and on a plan-folder branch denies a removed test line or a stop-path change that no task named in the commit message allows. It never judges the message itself. A repo whose `hosts` lists only Cursor gets no registration, so the gate does not run there, and on Codex it fires only once you trust the project's `.codex/` layer and review each hook definition. `PRISM_HOOK_DISABLE=1` and `PRISM_HOOK_DENY_DISABLE=1` turn it off when either is set in the hook's own environment.
+A commit gate, on by default wherever Claude Code or Codex is a host, denies an agent's `--no-verify`, a whole-tree commit, and a command that sets a kill switch, and on a plan-folder branch denies a removed test line or a stop-path change that no task named in the commit message allows. On a small branch, which has no tasks, a `behavior change:` line in `plan.md` allows a removed test line instead. It never judges the message itself. A repo whose `hosts` lists only Cursor gets no registration, so the gate does not run there, and on Codex it fires only once you trust the project's `.codex/` layer and review each hook definition. `PRISM_HOOK_DISABLE=1` and `PRISM_HOOK_DENY_DISABLE=1` turn it off when either is set in the hook's own environment.
 
 A brief gate, on by default wherever Claude Code or Codex is a host, denies a dispatch to a workflow agent such as `prism-implement` or `prism-docs` when its brief runs over 15 non-blank lines or carries an override phrase, and asks for a path brief instead. Codex cannot block at subagent start, so there the gate logs a would-deny row to `prism-hooks.jsonl` in the git directory and denies nothing. Codex's `SubagentStart` payload fields are read from its documentation and have not been observed in a live session. On Codex the gate fires only once you trust the project's `.codex/` layer and review each hook definition. A Cursor-only repo gets no brief gate. `PRISM_HOOK_DISABLE=1` and `PRISM_HOOK_DENY_DISABLE=1` turn it off when either is set in the hook's own environment.
 

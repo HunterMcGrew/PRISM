@@ -891,3 +891,154 @@ test("commit gate: holds the first commit sent as a Claude PowerShell command", 
 		);
 	});
 });
+
+// --- Worktree union: git-gates.mjs and a worktree's own copy ---
+
+const UNION_GATE = "scripts/ai-skills/hooks/git-gates.mjs";
+
+/**
+ * The environment a spawned union run gets: no inherited git locator, child
+ * flag, deadline, or kill switch, and an empty global git config.
+ */
+function unionEnv(gitConfig: string): NodeJS.ProcessEnv {
+	const env: NodeJS.ProcessEnv = {
+		...process.env,
+		GIT_CONFIG_NOSYSTEM: "1",
+		GIT_CONFIG_GLOBAL: gitConfig,
+	};
+	for (const key of Object.keys(env)) {
+		if (key.startsWith("GIT_") && key !== "GIT_CONFIG_NOSYSTEM" && key !== "GIT_CONFIG_GLOBAL")
+			delete env[key];
+	}
+	for (const name of [
+		"PRISM_HOOK_UNION_PARENT",
+		"PRISM_HOOK_UNION_DEADLINE_MS",
+		"PRISM_HOOK_DISABLE",
+		"PRISM_HOOK_DENY_DISABLE",
+	])
+		delete env[name];
+
+	return env;
+}
+
+/**
+ * A main checkout and a `git worktree add` worktree of it under `root`, each
+ * holding its own copy of the hook runtime and a config with push
+ * verification on and the given commands.
+ */
+async function seedGatePair(
+	root: string,
+	commands: Record<string, string>
+): Promise<{ main: string; worktree: string; gitConfig: string }> {
+	const main = path.join(root, "main");
+	const worktree = path.join(root, "wt");
+	const gitConfig = path.join(root, "gitconfig");
+	await fs.writeFile(gitConfig, "", "utf8");
+	await fs.mkdir(main);
+	await seedGitRepo(main, { pushVerification: true }, commands);
+	execFileSync("git", ["worktree", "add", "-q", worktree], {
+		cwd: main,
+		env: unionEnv(gitConfig),
+		stdio: "ignore",
+	});
+
+	for (const checkout of [main, worktree]) {
+		await fs.cp(path.join(scriptDirectory, "hooks"), path.join(checkout, "scripts/ai-skills/hooks"), {
+			recursive: true,
+		});
+		await fs.mkdir(path.join(checkout, ".ai-skills"), { recursive: true });
+		await fs.writeFile(
+			path.join(checkout, ".ai-skills", "config.json"),
+			JSON.stringify({ commands, hooks: { pushVerification: true } }),
+			"utf8"
+		);
+	}
+
+	return { main, worktree, gitConfig };
+}
+
+function runUnionGate(main: string, cwd: string, command: string, gitConfig: string) {
+	const result = spawnSync(
+		process.execPath,
+		[path.join(main, UNION_GATE), "--tool=claude", "--event=PreToolUse"],
+		{ input: shellPayload(cwd, command), env: unionEnv(gitConfig), encoding: "utf8" }
+	);
+	assert.equal(result.status, 0, result.stderr);
+
+	return result;
+}
+
+test("a push from a worktree session runs each configured push command once", async () => {
+	await withTempRepo(async (root) => {
+		const counter = toShellPath(path.join(root, "counter"));
+		const commands = { lint: countingCommand(counter), format: countingCommand(counter) };
+		const { main, worktree, gitConfig } = await seedGatePair(root, commands);
+
+		runUnionGate(main, worktree, "git push", gitConfig);
+		assert.equal(await countLines(root, "counter"), 2);
+
+		await fs.rm(path.join(root, "counter"));
+		runUnionGate(main, main, "git push", gitConfig);
+		assert.equal(await countLines(root, "counter"), 2);
+	});
+});
+
+test("a worktree copy's deny replaces main's fail-open allow on a push", async () => {
+	await withTempRepo(async (root) => {
+		const { main, worktree, gitConfig } = await seedGatePair(root, {
+			lint: "definitely-not-a-binary-xyz",
+		});
+		const own = runUnionGate(main, main, "git push", gitConfig);
+		assert.match(allowReason(own.stdout), /could not start/);
+
+		await fs.writeFile(
+			path.join(worktree, UNION_GATE),
+			`import { readFileSync } from "node:fs"; readFileSync(0, "utf8"); process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "WT-DENY" } }));\n`,
+			"utf8"
+		);
+		const replaced = runUnionGate(main, worktree, "git push", gitConfig);
+		assert.equal(denyReason(replaced.stdout), "WT-DENY");
+	});
+});
+
+test("a worktree copy's deadline leaves out the time main's push commands took, so a slow lint still leaves it time to deny", async () => {
+	await withTempRepo(async (root) => {
+		const { main, worktree, gitConfig } = await seedGatePair(root, {
+			lint: `node -e "setTimeout(function () {}, 2000)"`,
+		});
+		await fs.writeFile(
+			path.join(worktree, UNION_GATE),
+			`import { readFileSync } from "node:fs"; readFileSync(0, "utf8"); process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "WT-DENY" } }));\n`,
+			"utf8"
+		);
+
+		const result = spawnSync(
+			process.execPath,
+			[path.join(main, UNION_GATE), "--tool=claude", "--event=PreToolUse"],
+			{
+				input: shellPayload(worktree, "git push"),
+				env: { ...unionEnv(gitConfig), PRISM_HOOK_UNION_DEADLINE_MS: "1500" },
+				encoding: "utf8",
+			}
+		);
+		assert.equal(result.status, 0, result.stderr);
+		assert.equal(denyReason(result.stdout), "WT-DENY", result.stderr);
+	});
+});
+
+test("runGitGatesArm reads the union child flag from its env parameter, and a child skips the push commands", async () => {
+	await withTempRepo(async (root) => {
+		await seedGitRepo(root, { pushVerification: true }, { lint: countingCommand("lint-ran.txt") });
+		const push = shellPayload(root, "git push");
+
+		assert.equal(process.env.PRISM_HOOK_UNION_PARENT, undefined);
+		assert.equal(
+			await runGitGatesArm("claude", claude, push, { PRISM_HOOK_UNION_PARENT: "/elsewhere/git-gates.mjs" }),
+			null
+		);
+		assert.equal(await countLines(root, "lint-ran.txt"), 0, "a child ran the push commands");
+
+		await runGitGatesArm("claude", claude, push, CLEAN_ENV);
+		assert.equal(await countLines(root, "lint-ran.txt"), 1, "the control never ran lint");
+	});
+});

@@ -12,6 +12,7 @@ Its enumeration unit, severity, finding shape, and coverage line are in `REVIEW.
   - A failure new on the branch blocks.
   - A failure that also happens on the default branch goes under "Out of scope".
 - **Every changed behavior has a test that fails on the default branch.** A behavior with no such test is a finding.
+- **A small plan's `behavior change:` line.** On a small plan, read that line in `plan.md` against each test file the diff changes, and flag a removed or edited test line it doesn't explain. The commit gate lets the one line allow a removal from any test file, so this read is the only check on what it covers.
 - **Test efficacy.** Can each test fail? Delete what it pins and confirm it goes red. A test silenced by something other than the rule it names is a false green on exactly the property it claims to hold. The mutation procedure:
   1. Back the file up before the first mutation, and restore from that copy.
   2. Apply the stated mutation verbatim.

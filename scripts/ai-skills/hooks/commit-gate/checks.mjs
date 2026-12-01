@@ -16,7 +16,8 @@
  * `resolvePlan` finds for the ticket ID in the branch name is a chain file
  * directly under `.prism/plans/<folder>/` and is not closed on the default
  * branch, so a flat plan, an archived plan, a plan whose dated `> Closed:` line
- * is on `origin/<defaultBranch>`, and a branch with no plan all skip the
+ * is on `origin/<defaultBranch>` (or on HEAD, in a repo with no `origin`
+ * remote), and a branch with no plan all skip the
  * stop-path and weakened-test checks. The stops check's flag denies run on
  * every branch and read nothing from the config. Its stop-path half runs wherever a task list exists to read. The
  * weakened-tests check lives in `test-guard.mjs`. The size check runs only on
@@ -46,6 +47,9 @@
  *   having no plan and skips the stop-path and weakened-test checks
  * - a small branch with no `origin/<defaultBranch>` ref has no base to measure
  *   from, so the size check passes it
+ * - a branch can still read its own Closed line: renaming or removing the
+ *   `origin` remote sends the closure read to HEAD, and pointing
+ *   `refs/remotes/origin/<defaultBranch>` at HEAD makes HEAD's copy the one read
  */
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -88,6 +92,8 @@ import { runGit } from "./tree.mjs";
  * @property {string[]} testGlobs
  * @property {string | null} docsRoot `documentation.location` as a path prefix, or null.
  * @property {boolean} smallIntent True when the plan folder's intent in the would-be tree says `size: small`.
+ * @property {boolean} smallTaskless True when `smallIntent` holds and the working copy's `plan.md` is missing or parses to no tasks without an error.
+ * @property {boolean} smallBehaviorChange True when `smallTaskless` holds and the working copy's `plan.md` records a `behavior change:` line.
  * @property {string} defaultBranch
  * @property {string | null} configError The message of the config error, or null.
  */
@@ -102,6 +108,9 @@ const PLANS_PREFIX = ".prism/plans/";
  */
 export const CLOSED_LINE = /^>\s*Closed:\s*\d{4}-\d{2}-\d{2}/;
 const FALLBACK_BRANCH = "main";
+// A small plan's record that its tests' behavior changed, the plan-wide twin of a
+// task's field. Text must follow the colon, so an empty line records nothing.
+const BEHAVIOR_CHANGE_LINE = /^(?:- )?behavior change:[ \t]*\S/m;
 const CONFIG_REMEDY = "Fix .ai-skills/config.json, then commit again.";
 // The manifest fields the stops check reads as dependency entries. Any other dependency file counts on any change, since the gate reads no other manifest format.
 const DEPENDENCY_FIELDS = new Map([
@@ -153,11 +162,19 @@ const DENY_TEXT = {
 		reason: "`-c core.hooksPath=` points git away from the repo's hooks.",
 		remedy: "Drop the -c option, so .githooks runs.",
 	}),
-	"kill-switch": (flag) => ({
-		reason: `The command sets ${flag}, which turns the agent hooks off.`,
-		remedy:
-			"Leave PRISM_HOOK_DISABLE and PRISM_HOOK_DENY_DISABLE to the person; run the command without them.",
-	}),
+	"kill-switch": (flag) =>
+		flag === "PRISM_HOOK_UNION_PARENT"
+			? {
+					reason:
+						"The command sets PRISM_HOOK_UNION_PARENT, which makes every hook copy run as a worktree child: no worktree copy runs beside it, the push commands are skipped, the approval guard trusts the approval script beside the file the flag names, and the secrets gate trusts the env-keys.mjs there.",
+					remedy:
+						"Leave PRISM_HOOK_UNION_PARENT to the hook runtime, which sets it only on the copies it starts; run the command without it.",
+				}
+			: {
+					reason: `The command sets ${flag}, which turns the agent hooks off.`,
+					remedy:
+						"Leave PRISM_HOOK_DISABLE and PRISM_HOOK_DENY_DISABLE to the person; run the command without them.",
+				},
 };
 
 export const CONFIG_CHECK = { name: "config", run: checkConfig };
@@ -184,6 +201,12 @@ export const STOPS_CHECK = { name: "stops", run: checkStops };
  * a task subject reads, so none restates the test. `smallIntent` reads the
  * intent from the would-be tree, so a commit that sets `size: standard` is
  * judged as standard and an uncommitted edit to the intent changes nothing.
+ * `smallTaskless` needs a plan with no tasks that parsed cleanly, because a
+ * commit that sets `size: small` on a standard plan, or on one whose task list
+ * throws, would otherwise turn a task's `behavior change:` field into an
+ * allowance for every test file. `smallBehaviorChange` reads the working
+ * copy's `plan.md`, like `tasks`, so a line written in its own command before
+ * the commit counts.
  *
  * @param {{ repoRoot: string, commit: Commit, index: WouldBeIndex }} options
  * @returns {Context}
@@ -194,15 +217,19 @@ export function loadContext({ repoRoot, commit, index }) {
 	const planText = readPlanText(planFolder);
 	/** @type {Task[] | null} */
 	let tasks = null;
+	let tasksUnparsed = false;
 	if (planText !== null) {
 		try {
 			tasks = parseTasks(planText);
 		} catch {
 			tasks = [];
+			tasksUnparsed = true;
 		}
 	}
 
 	const subject = parseSubject(commit.subject ?? "", settings.ticketPrefix);
+	const smallIntent = readSmallIntent(repoRoot, planFolder, index);
+	const smallTaskless = smallIntent && !tasksUnparsed && (tasks?.length ?? 0) === 0;
 	const context = {
 		repoRoot,
 		planFolder,
@@ -214,7 +241,9 @@ export function loadContext({ repoRoot, commit, index }) {
 		stopPaths: settings.stopPaths,
 		testGlobs: settings.testGlobs,
 		docsRoot: settings.docsRoot,
-		smallIntent: readSmallIntent(repoRoot, planFolder, index),
+		smallIntent,
+		smallTaskless,
+		smallBehaviorChange: smallTaskless && recordsBehaviorChange(planText),
 		defaultBranch: settings.defaultBranch,
 		configError: settings.configError,
 	};
@@ -513,10 +542,15 @@ function findPlanFolder(repoRoot, prefix, defaultBranch) {
 }
 
 /**
- * The text of `file` on `origin/<defaultBranch>`, or on HEAD when git reports
- * that ref missing, since a repo with no remote has no merge to wait for. Null
+ * The text of `file` on `origin/<defaultBranch>`, or on HEAD when the repo has
+ * no `origin` remote, since a repo with no remote has no merge to wait for. Null
  * when the file is missing there or a read fails, which leaves the plan open and
  * its checks on.
+ *
+ * The fallback keys on the remote and not on the tracking ref, so a tracking
+ * ref that is missing by accident never sends the closure read to HEAD. Against
+ * a deliberate bypass it is friction and not a wall, as the header's known
+ * misses say.
  *
  * @param {string} repoRoot
  * @param {string} file The repo-relative plan file.
@@ -524,30 +558,29 @@ function findPlanFolder(repoRoot, prefix, defaultBranch) {
  * @returns {string | null}
  */
 function readDefaultBranchCopy(repoRoot, file, defaultBranch) {
-	const remote = `origin/${defaultBranch}`;
-	const text = runGit(repoRoot, ["show", `${remote}:${file}`], {
+	const text = runGit(repoRoot, ["show", `origin/${defaultBranch}:${file}`], {
 		fallback: null,
 		trim: false,
 	});
 	if (text !== null) return text;
 
-	return lacksRef(repoRoot, `refs/remotes/${remote}`)
+	return lacksOrigin(repoRoot)
 		? runGit(repoRoot, ["show", `HEAD:${file}`], { fallback: null, trim: false })
 		: null;
 }
 
 /**
- * True only when git says the ref does not exist: `show-ref --exists` exits 2
- * for a missing ref and 1 for one it can't read. Any other failure, a git older
- * than 2.43 without `--exists` included, reads as false, so a failed probe never
- * switches the plan checks off.
+ * True only when git says the repo has no `origin` remote:
+ * `git remote get-url origin` exits 2 for a missing remote (git 2.30 or later;
+ * an older git exits 128 and keeps the plan open). Any other failure, a timeout
+ * included, reads as false, so a failed probe never switches the plan checks
+ * off.
  *
  * @param {string} repoRoot
- * @param {string} ref
  */
-function lacksRef(repoRoot, ref) {
+function lacksOrigin(repoRoot) {
 	try {
-		runGit(repoRoot, ["show-ref", "--exists", ref]);
+		runGit(repoRoot, ["remote", "get-url", "origin"]);
 
 		return false;
 	} catch (error) {
@@ -590,6 +623,19 @@ function readPlanText(planFolder) {
 	if (!file || !existsSync(file)) return null;
 
 	return readFileSync(file, "utf8");
+}
+
+/**
+ * True when the plan holds a `behavior change:` line outside every HTML
+ * comment, since the small plan template's own example sits in one.
+ *
+ * @param {string | null} planText
+ */
+function recordsBehaviorChange(planText) {
+	return (
+		planText !== null &&
+		BEHAVIOR_CHANGE_LINE.test(planText.replace(/<!--[\s\S]*?-->/g, ""))
+	);
 }
 
 /**

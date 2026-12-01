@@ -24,7 +24,7 @@ This page explains what `pnpm prism:build` does, when to run it, and how Codex's
 | `.ai-skills/skills/<id>/` | `.codex/agents/<id>.toml` (Codex agent adapter) |
 | `.ai-skills/skills/<id>/` | `.cursor/skills/<id>/SKILL.md` |
 | Roles definition | `.codex/codex-config.toml` |
-| `.prism/{rules,architect,spec,templates,references}/` | mirrored into `.claude/`, `.codex/`, `.cursor/` |
+| `.prism/{rules,architect,spec,templates,references,review}/` | mirrored into `.claude/`, `.codex/`, `.cursor/` |
 | `.prism/SPEC.md` | mirrored into `.claude/`, `.codex/`, `.cursor/` |
 
 After the build, `pnpm prism:test` runs automatically to verify the canonical-source invariants (description length, role mapping, managed marker presence). The combined command is what you run during development.
