@@ -149,7 +149,22 @@ At close, add a verdict line under each entry: "→ promoted to <path>" or "→ 
 
 ## Verification
 
-<!-- What was run to prove the work, and what it showed. -->
+verdict: done
+base: d7e585ad
+head: beb9c857
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.HgeIXCAQWB/typecheck.log |
+| test | pass | /tmp/tmp.HgeIXCAQWB/test.log |
+| lint | pass | /tmp/tmp.HgeIXCAQWB/lint.log |
+| format | n/a: not configured | none |
+| build | pass | /tmp/tmp.HgeIXCAQWB/build.log |
+| spec | pass | /tmp/tmp.HgeIXCAQWB/spec.log |
+
+### Failures
+
+- none
 
 ## Review
 
