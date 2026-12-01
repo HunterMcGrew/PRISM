@@ -217,7 +217,7 @@
 					"type": "integer",
 					"minimum": 1000,
 					"default": 120000,
-					"description": "Per-command budget for pushVerification. Keep it at or below 300000, half the 600 s hook timeout current Claude Code and Codex default to, because commands.lint and commands.format each get the full budget in turn, so the script, not the host, decides the outcome."
+					"description": "Per-command budget for pushVerification. Keep it below 300000, half the 600 s hook timeout Claude Code and Codex default to (checked 2026-12-01), because commands.lint and commands.format each get the full budget in turn, so the script, not the host, decides the outcome."
 				}
 			}
 		},
