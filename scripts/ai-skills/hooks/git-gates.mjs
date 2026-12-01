@@ -33,6 +33,7 @@ import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 
 import { MAX_EMISSION_BYTES, pruneStaleRouteState } from "./architect-route.mjs";
@@ -46,6 +47,12 @@ import {
 } from "./hook.mjs";
 import { readGitHooksState } from "./git-hooks/install.mjs";
 import { asRecord, isCommandNotFound } from "./lib/command.mjs";
+import {
+	isUnionChild,
+	judgeWorktreeCopy,
+	readChildDeny,
+	UNTIMED_GATE_DEADLINE_MS,
+} from "./lib/worktree-union.mjs";
 
 const STATE_FILE_PREFIX = "git-gates-state.";
 
@@ -717,7 +724,9 @@ export async function runGitGatesArm(tool, spec, rawStdin, env = process.env) {
 			}
 		}
 
-		if (push !== undefined) {
+		// A union child skips the push commands, because main's copy already
+		// ran them for this push.
+		if (push !== undefined && !isUnionChild()) {
 			const context = await resolveGateContext(resolveSegmentDir(cwd, push), contexts);
 			if (context !== null && context.hooks.pushVerification === true) {
 				return runPushGate(spec, context.configRoot, context.config, context.hooks);
@@ -765,11 +774,46 @@ async function main() {
 		return;
 	}
 
-	const output = await runGitGatesArm(resolved.tool, resolved.spec, rawStdin);
+	const started = performance.now();
+	let output = await runGitGatesArm(resolved.tool, resolved.spec, rawStdin);
+	// The fail-open allow envelope is not a deny, so a worktree copy's deny
+	// still replaces it.
+	if (output === null || readChildDeny(output) === null) {
+		const reason = judgeWorktreeCopy({
+			self: fileURLToPath(import.meta.url),
+			cwd: readPayloadCwd(rawStdin),
+			argv,
+			stdin: rawStdin,
+			deadlineMs: UNTIMED_GATE_DEADLINE_MS,
+			// Main already budgets its push commands inside the host's
+			// timeout, so the child's deadline starts after them.
+			excludedMs: performance.now() - started,
+		});
+		const envelope = reason === null ? null : resolved.spec.emitDeny(reason);
+		if (envelope !== null) {
+			output = serializeEnvelope(envelope);
+		}
+	}
 	if (output !== null) {
 		process.stdout.write(output);
 	}
 	process.exitCode = 0;
+}
+
+/**
+ * The directory a payload names, read the way the arm reads it: its `cwd`,
+ * or this process's own directory when the payload names none.
+ *
+ * @param {string} rawStdin
+ * @returns {string | undefined}
+ */
+function readPayloadCwd(rawStdin) {
+	try {
+		const payload = JSON.parse(rawStdin);
+		return typeof payload?.cwd === "string" ? payload.cwd : process.cwd();
+	} catch {
+		return undefined;
+	}
 }
 
 /**
