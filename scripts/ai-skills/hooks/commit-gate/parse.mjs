@@ -9,7 +9,8 @@
 // the forms the gate denies outright. For a push it reports only the forms
 // that skip the pre-push hook. `readKillSwitch` reads, on any command, an
 // assignment (`NAME=` or `NAME+=`), export, `printf -v`, or `read` of
-// `PRISM_HOOK_DISABLE` or `PRISM_HOOK_DENY_DISABLE`. It never runs anything.
+// `PRISM_HOOK_DISABLE`, `PRISM_HOOK_DENY_DISABLE`, or the worktree union's
+// child flag, `PRISM_HOOK_UNION_PARENT`. It never runs anything.
 //
 // It walks the command with `walkSegments` from `lib/segments.mjs`, so shell
 // grammar, wrappers (`env`, `command`, `nice`, `nohup`, `timeout`), nested
@@ -96,7 +97,15 @@ import {
 
 const COMMIT_SCRIPT_SUFFIX = "/plan/commit.mjs";
 const RUNTIME_MARKER = /^\/\/\s*@prism-hook-runtime/;
-const KILL_SWITCHES = ["PRISM_HOOK_DISABLE", "PRISM_HOOK_DENY_DISABLE"];
+// The union's child flag sits beside the two switches because a process the
+// command starts, such as a nested agent session, inherits it, and every hook
+// copy that sees it runs as a child: it starts no worktree copy and trusts the
+// approval script beside the entry file the flag names.
+const KILL_SWITCHES = [
+	"PRISM_HOOK_DISABLE",
+	"PRISM_HOOK_DENY_DISABLE",
+	"PRISM_HOOK_UNION_PARENT",
+];
 const EXPORT_COMMANDS = new Set([
 	"export",
 	"declare",
@@ -247,10 +256,10 @@ export function readPushes(command, sessionCwd) {
 
 /**
  * Returns `{ id: "kill-switch", flag }` when any segment of `command` assigns
- * or exports `PRISM_HOOK_DISABLE` or `PRISM_HOOK_DENY_DISABLE`, with `flag`
- * the variable's name, and null otherwise. A command the tokenizer can't read
- * counts when the unread text names either variable, since the gate can't see
- * what it does.
+ * or exports `PRISM_HOOK_DISABLE`, `PRISM_HOOK_DENY_DISABLE`, or
+ * `PRISM_HOOK_UNION_PARENT`, with `flag` the variable's name, and null
+ * otherwise. A command the tokenizer can't read counts when the unread text
+ * names any of them, since the gate can't see what it does.
  *
  * @param {string} command
  * @param {string} sessionCwd
