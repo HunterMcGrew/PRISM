@@ -71,8 +71,10 @@ import {
 } from "./lib/worktree-union.mjs";
 
 const SELF = fileURLToPath(import.meta.url);
-// The events whose whole answer comes from the worktree's copy when one
-// exists, because each describes the branch's own state.
+// The events whose output comes from the worktree's copy when one exists,
+// because the summary template, the post-compact note, and the git hooks
+// installer describe the branch's own state. Main's own reset still runs after
+// a `PostCompact`, because the read credit it clears is main's state too.
 const HAND_OFF_EVENTS = new Set(["PreCompact", "PostCompact", "SessionStart"]);
 
 /**
