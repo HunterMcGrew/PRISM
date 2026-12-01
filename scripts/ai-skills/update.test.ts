@@ -2998,6 +2998,141 @@ test("mergeHookSettingsRegistration: a consumer command that merely mentions the
 	});
 });
 
+/** The groups in `entries` whose `hooks` hold a hook running exactly `command`. */
+function groupsHoldingCommand(
+	entries: unknown[] | undefined,
+	command: string
+): Array<{ matcher?: string; hooks: Array<{ command?: string }> }> {
+	return ((entries ?? []) as Array<{ matcher?: string; hooks: Array<{ command?: string }> }>).filter(
+		(group) => group.hooks.some((hook) => hook.command === command)
+	);
+}
+
+const CONSUMER_LINT_COMMAND = "./scripts/consumer-lint.sh";
+const OLDER_GIT_GATES_COMMAND =
+	'node "$CLAUDE_PROJECT_DIR/.claude/hooks/git-gates.mjs" --tool=claude';
+
+/**
+ * A `PreToolUse` group an older PRISM registered under `Bash`, with a consumer
+ * hook added inside it and an extra key the consumer set on the group.
+ */
+const MIXED_BASH_GROUP = {
+	matcher: "Bash",
+	description: "team lint beside PRISM's push gate",
+	hooks: [
+		{ type: "command", command: OLDER_GIT_GATES_COMMAND },
+		{ type: "command", command: CONSUMER_LINT_COMMAND },
+	],
+};
+
+test("mergeHookSettingsRegistration: a consumer hook inside a PRISM-owned group moves to its own group under the old matcher", async () => {
+	await withHookMergeRoots(async ({ prismRepoRoot, consumerRepoRoot }) => {
+		await writeFile(
+			consumerRepoRoot,
+			".claude/settings.json",
+			`${JSON.stringify({ hooks: { PreToolUse: [MIXED_BASH_GROUP] } }, null, "\t")}\n`
+		);
+
+		await mergeHookSettingsRegistration(prismRepoRoot, consumerRepoRoot, false);
+
+		const preToolUse = (await readConsumerSettings(consumerRepoRoot)).hooks?.PreToolUse;
+		assert.deepEqual(
+			groupsHoldingCommand(preToolUse, CONSUMER_LINT_COMMAND),
+			[
+				{
+					matcher: "Bash",
+					description: "team lint beside PRISM's push gate",
+					hooks: [{ type: "command", command: CONSUMER_LINT_COMMAND }],
+				},
+			],
+			"the consumer hook sits alone in one group that keeps the old matcher and the group's other keys"
+		);
+		assert.equal(
+			groupsHoldingCommand(preToolUse, OLDER_GIT_GATES_COMMAND).length,
+			0,
+			"the older PRISM hook is dropped"
+		);
+		for (const group of PRISM_HOOK_SETTINGS.hooks.PreToolUse) {
+			const command = group.hooks[0].command;
+			const holders = groupsHoldingCommand(preToolUse, command);
+			assert.equal(holders.length, 1, `${command} is registered once`);
+			assert.equal(holders[0].matcher, group.matcher, `${command} keeps the template's matcher`);
+		}
+	});
+});
+
+test("mergeHookSettingsRegistration: a second run after splitting a mixed group changes nothing", async () => {
+	await withHookMergeRoots(async ({ prismRepoRoot, consumerRepoRoot }) => {
+		await writeFile(
+			consumerRepoRoot,
+			".claude/settings.json",
+			`${JSON.stringify({ hooks: { PreToolUse: [MIXED_BASH_GROUP] } }, null, "\t")}\n`
+		);
+
+		await mergeHookSettingsRegistration(prismRepoRoot, consumerRepoRoot, false);
+		const firstPass = await readFile(consumerRepoRoot, ".claude/settings.json");
+
+		await mergeHookSettingsRegistration(prismRepoRoot, consumerRepoRoot, false);
+		const secondPass = await readFile(consumerRepoRoot, ".claude/settings.json");
+
+		assert.equal(secondPass, firstPass, "the split group and PRISM's entries are stable on a repeat run");
+	});
+});
+
+test("mergeHookSettingsRegistration: removing the registration keeps a consumer hook that shared PRISM's group", async () => {
+	await withHookMergeRoots(async ({ prismRepoRoot, consumerRepoRoot }) => {
+		await writeFile(
+			consumerRepoRoot,
+			".claude/settings.json",
+			`${JSON.stringify({ hooks: { PreToolUse: [MIXED_BASH_GROUP] } }, null, "\t")}\n`
+		);
+
+		await mergeHookSettingsRegistration(prismRepoRoot, consumerRepoRoot, false, false);
+
+		const settings = await readConsumerSettings(consumerRepoRoot);
+		assert.deepEqual(
+			settings.hooks,
+			{
+				PreToolUse: [
+					{
+						matcher: "Bash",
+						description: "team lint beside PRISM's push gate",
+						hooks: [{ type: "command", command: CONSUMER_LINT_COMMAND }],
+					},
+				],
+			},
+			"only the consumer hook remains, in its own group under the old matcher"
+		);
+	});
+});
+
+test("mergeHookCodexRegistration: a consumer hook inside a PRISM-owned group moves to its own group under the old matcher", async () => {
+	await withHookMergeRoots(async ({ prismRepoRoot, consumerRepoRoot }) => {
+		const mixedGroup = {
+			matcher: "^Bash$",
+			hooks: [
+				{ type: "command", command: 'node ".claude/hooks/hook.mjs" --tool=codex --event=PreToolUse' },
+				{ type: "command", command: CONSUMER_LINT_COMMAND },
+			],
+		};
+		await writeFile(
+			consumerRepoRoot,
+			".codex/hooks.json",
+			`${JSON.stringify({ hooks: { PreToolUse: [mixedGroup] } }, null, "\t")}\n`
+		);
+
+		await mergeHookCodexRegistration(prismRepoRoot, consumerRepoRoot, false);
+
+		const preToolUse = (await readConsumerCodexHooks(consumerRepoRoot)).hooks?.PreToolUse;
+		assert.deepEqual(
+			groupsHoldingCommand(preToolUse, CONSUMER_LINT_COMMAND),
+			[{ matcher: "^Bash$", hooks: [{ type: "command", command: CONSUMER_LINT_COMMAND }] }],
+			"the consumer hook sits alone under the matcher it had"
+		);
+		assert.equal(preToolUse?.length, 2, "the consumer's group plus PRISM's one current entry");
+	});
+});
+
 test("appendHookStateGitignoreLines: writes every state-file glob as an exact line", async () => {
 	await withHookRuntimeRoots(async ({ consumerRepoRoot }) => {
 		await appendHookStateGitignoreLines(consumerRepoRoot, false);

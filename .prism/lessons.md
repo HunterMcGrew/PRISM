@@ -218,15 +218,21 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 
 ## Review allows two recorded rounds, so a fix after round 2 forfeits the merge bar
 
-**Why:** 2026-11-29 (PRISM-585): the session read workflow.md's "a stage runs at most 3 rounds" as covering review, fixed round 2's Minors, and dispatched a round 3 that `record.mjs` refused, because REVIEW.md and `record.mjs` cap review at two; the source commits after round 2's clean line left `merge-bar.mjs` unable to pass.
+**Why:** 2026-11-29 (PRISM-585): the session read workflow.md's "a stage runs at most 3 rounds" as covering review, fixed round 2's Minors, and dispatched a round 3 that `record.mjs` refused, because REVIEW.md and `record.mjs` cap review at two; the source commits after round 2's clean line left `merge-bar.mjs` unable to pass. 2026-11-29 (PRISM-595): round 2 found a Major, the build fixed it after the last recorded round, and the merge bar failed again.
 
-**How to apply:** Treat round 2 as the last recorded review. Fix a Minor between rounds 1 and 2, and after a clean round 2 list remaining findings in the PR body, or accept that a later fix hands the merge to the person.
+**How to apply:** Treat round 2 as the last recorded review. Fix a Minor between rounds 1 and 2, and after a clean round 2 list remaining findings in the PR body, or accept that a later fix hands the merge to the person. A Critical or Major still open after round 2 hands the merge to the person either way: leave it unfixed, listed in the PR body and posted inline, or fix it and say so in the PR body.
 
 ## When a Decision says a list entry is gone, grep the base for the entry when writing it
 
 **Why:** 2026-11-29 (PRISM-585): a plan Decision said the approve guard's `approve.m*` known miss "is gone", but the header on `origin/main` never listed that miss. Challenge round 4 corrected the task text and the Decision kept the false sentence.
 
 **How to apply:** Before a Decision or task says an entry was removed from a list, run `git show origin/main:<file>` and grep it for the entry; when it isn't there, say the entry never existed instead.
+
+## When a Decision gives a reason for a fallback, check that the code's trigger condition matches the reason
+
+**Why:** 2026-11-29 (PRISM-595 retro): the intent gave "no remote" as the reason the commit gate reads a plan's Closed line from HEAD, but the code fell back on "no remote-tracking ref", so a repo with a remote and no fetched ref also read closure from the branch.
+
+**How to apply:** When code implements a fallback a Decision justifies, name the condition the code tests and compare it with the condition the reason names; when they differ, change the trigger or the reason before the review does.
 
 ## A plan proof that compares grep output text depends on which grep runs
 
