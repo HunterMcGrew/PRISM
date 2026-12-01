@@ -25,8 +25,7 @@ The intent's five Decisions were open on their defaults. Each shipped as its def
 - **The default branch's copy decides, and not the disk's.** The ticket branch, a follow-up, and the disk all hold the same Closed line after the retro, so only `origin/<defaultBranch>` tells a follow-up from a CI fix pushed to the ticket branch after its retro.
   - → promoted to `.prism/architect/_toolkit/hook-runtime.md`
 - **`git show-ref --exists` decides when the remote ref is missing.** The intent said to read HEAD when the ref is absent. The build narrowed it after review round 1 (bb609de5): the HEAD copy is read only when the probe exits 2 for a missing ref, and an unreadable ref or a failed probe leaves the plan open. The intent's reason, that a repo with no remote has no merge to wait for, is narrower than the code's test, which is the ref and not the remote. The PR body names that gap as follow-up R1.
-  - → promoted to `.prism/architect/_toolkit/hook-runtime.md`
-  - Superseded by the R1 follow-up PR: the HEAD copy is read only when `git remote get-url origin` exits 2 for a missing remote, so a repo with an `origin` remote never reads closure from the branch, even with its tracking ref deleted.
+  - → no promotion needed (superseded by #612; hook-runtime.md Commit gate paragraph states the remote-keyed rule)
 - **A dated `> Closed:` line before the first `##` heading closes a plan.** The hook keeps its own copy of `CLOSED_LINE` because the runtime ships no TypeScript, and a test holds it equal to `plan-retro-line.ts`'s. A line quoted in a Decision never closes a plan.
   - → promoted to `.prism/architect/_toolkit/hook-runtime.md`
 - **The ticket stays `small`.** `size.mjs origin/main` reads `small` at the head, so the ticket never went on as standard.
