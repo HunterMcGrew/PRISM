@@ -2,7 +2,9 @@
 title: Run a worktree's own gate copies alongside main's, deny-wins
 ticket: PRISM-599
 stage: plan
-status: draft
+status: approved
+approved_by: auto
+approved_at: 2026-12-01
 ---
 
 ## Tasks
