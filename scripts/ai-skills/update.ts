@@ -1577,7 +1577,7 @@ export const PRISM_CODEX_HOOK_COMMAND_PATTERN =
  * Ownership is decided per hook, not per group, because a consumer may add
  * its own hook inside a group PRISM registered.
  */
-function isPrismOwnedHook(hook: unknown, pattern: RegExp): boolean {
+function claimsPrismHook(hook: unknown, pattern: RegExp): boolean {
 	return (
 		typeof hook === "object" &&
 		hook !== null &&
@@ -1592,7 +1592,7 @@ function isPrismOwnedHook(hook: unknown, pattern: RegExp): boolean {
  * nothing when every hook is PRISM's, and otherwise a copy that keeps the
  * matcher and every other key with only the consumer's hooks inside.
  */
-function withoutPrismHooks(entry: unknown, pattern: RegExp): unknown[] {
+function stripPrismHooks(entry: unknown, pattern: RegExp): unknown[] {
 	if (typeof entry !== "object" || entry === null) {
 		return [entry];
 	}
@@ -1602,7 +1602,7 @@ function withoutPrismHooks(entry: unknown, pattern: RegExp): unknown[] {
 		return [entry];
 	}
 
-	const consumerHooks = innerHooks.filter((hook) => !isPrismOwnedHook(hook, pattern));
+	const consumerHooks = innerHooks.filter((hook) => !claimsPrismHook(hook, pattern));
 	if (consumerHooks.length === innerHooks.length) {
 		return [entry];
 	}
@@ -1616,7 +1616,7 @@ function withoutPrismHooks(entry: unknown, pattern: RegExp): unknown[] {
 
 /**
  * Composes one event key's registration array: the consumer's own entries,
- * with PRISM's hooks removed from each per `withoutPrismHooks`, followed by
+ * with PRISM's hooks removed from each per `stripPrismHooks`, followed by
  * PRISM's current entries for that event. Dropping the prior PRISM hooks
  * before appending the current ones is what keeps repeat runs idempotent —
  * a stale PRISM hook never survives alongside its replacement, no entry is
@@ -1629,7 +1629,7 @@ function mergeHookEventEntries(
 	pattern: RegExp
 ): unknown[] {
 	const consumerEntries = Array.isArray(targetEntries)
-		? targetEntries.flatMap((entry) => withoutPrismHooks(entry, pattern))
+		? targetEntries.flatMap((entry) => stripPrismHooks(entry, pattern))
 		: [];
 
 	return [...consumerEntries, ...sourceEntries];
