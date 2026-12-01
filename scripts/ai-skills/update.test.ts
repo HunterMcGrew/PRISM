@@ -675,6 +675,35 @@ test("runUpdate copies content and projects the persona roster", async () => {
 	);
 });
 
+test("runUpdate delivers the worktree union module the gate entry points import", async () => {
+	await withTempRepoRoots(async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+		const realRoot = process.cwd();
+		await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+		await fs.cp(
+			path.join(realRoot, "scripts", "ai-skills", "hooks"),
+			path.join(prismRepoRoot, "scripts", "ai-skills", "hooks"),
+			{ recursive: true }
+		);
+		for (const template of [".claude/settings.json", ".codex/hooks.json"]) {
+			await writeFile(
+				prismRepoRoot,
+				`templates/install/${template}`,
+				await fs.readFile(path.join(realRoot, "templates", "install", template), "utf8")
+			);
+		}
+
+		await runUpdate({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot });
+
+		const delivered = await readFile(consumerRepoRoot, ".claude/hooks/lib/worktree-union.mjs");
+		assert.match(delivered.split("\n")[0] ?? "", /^\/\/ @prism-hook-runtime/);
+		assert.equal(
+			await pathExists(path.join(consumerRepoRoot, ".claude", "hooks", "lib", "worktree-union.d.mts")),
+			false,
+			"the type sidecar stays behind"
+		);
+	});
+});
+
 // --- hosts gating tests (PRISM-477 followup) ---
 
 /** Overrides `CONSUMER_CONFIG_JSON` with a declared `hosts` array for one test run. */
