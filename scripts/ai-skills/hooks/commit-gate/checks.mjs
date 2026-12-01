@@ -16,7 +16,8 @@
  * `resolvePlan` finds for the ticket ID in the branch name is a chain file
  * directly under `.prism/plans/<folder>/` and is not closed on the default
  * branch, so a flat plan, an archived plan, a plan whose dated `> Closed:` line
- * is on `origin/<defaultBranch>`, and a branch with no plan all skip the
+ * is on `origin/<defaultBranch>` (or on HEAD, in a repo with no `origin`
+ * remote), and a branch with no plan all skip the
  * stop-path and weakened-test checks. The stops check's flag denies run on
  * every branch and read nothing from the config. Its stop-path half runs wherever a task list exists to read. The
  * weakened-tests check lives in `test-guard.mjs`. The size check runs only on
@@ -46,6 +47,9 @@
  *   having no plan and skips the stop-path and weakened-test checks
  * - a small branch with no `origin/<defaultBranch>` ref has no base to measure
  *   from, so the size check passes it
+ * - a branch can still read its own Closed line: renaming or removing the
+ *   `origin` remote sends the closure read to HEAD, and pointing
+ *   `refs/remotes/origin/<defaultBranch>` at HEAD makes HEAD's copy the one read
  */
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -530,10 +534,15 @@ function findPlanFolder(repoRoot, prefix, defaultBranch) {
 }
 
 /**
- * The text of `file` on `origin/<defaultBranch>`, or on HEAD when git reports
- * that ref missing, since a repo with no remote has no merge to wait for. Null
+ * The text of `file` on `origin/<defaultBranch>`, or on HEAD when the repo has
+ * no `origin` remote, since a repo with no remote has no merge to wait for. Null
  * when the file is missing there or a read fails, which leaves the plan open and
  * its checks on.
+ *
+ * The fallback keys on the remote and not on the tracking ref, so a tracking
+ * ref that is missing by accident never sends the closure read to HEAD. Against
+ * a deliberate bypass it is friction and not a wall, as the header's known
+ * misses say.
  *
  * @param {string} repoRoot
  * @param {string} file The repo-relative plan file.
@@ -541,30 +550,29 @@ function findPlanFolder(repoRoot, prefix, defaultBranch) {
  * @returns {string | null}
  */
 function readDefaultBranchCopy(repoRoot, file, defaultBranch) {
-	const remote = `origin/${defaultBranch}`;
-	const text = runGit(repoRoot, ["show", `${remote}:${file}`], {
+	const text = runGit(repoRoot, ["show", `origin/${defaultBranch}:${file}`], {
 		fallback: null,
 		trim: false,
 	});
 	if (text !== null) return text;
 
-	return lacksRef(repoRoot, `refs/remotes/${remote}`)
+	return lacksOrigin(repoRoot)
 		? runGit(repoRoot, ["show", `HEAD:${file}`], { fallback: null, trim: false })
 		: null;
 }
 
 /**
- * True only when git says the ref does not exist: `show-ref --exists` exits 2
- * for a missing ref and 1 for one it can't read. Any other failure, a git older
- * than 2.43 without `--exists` included, reads as false, so a failed probe never
- * switches the plan checks off.
+ * True only when git says the repo has no `origin` remote:
+ * `git remote get-url origin` exits 2 for a missing remote (git 2.30 or later;
+ * an older git exits 128 and keeps the plan open). Any other failure, a timeout
+ * included, reads as false, so a failed probe never switches the plan checks
+ * off.
  *
  * @param {string} repoRoot
- * @param {string} ref
  */
-function lacksRef(repoRoot, ref) {
+function lacksOrigin(repoRoot) {
 	try {
-		runGit(repoRoot, ["show-ref", "--exists", ref]);
+		runGit(repoRoot, ["remote", "get-url", "origin"]);
 
 		return false;
 	} catch (error) {
