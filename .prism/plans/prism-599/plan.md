@@ -150,23 +150,6 @@ At close, add a verdict line under each entry: "→ promoted to <path>" or "→ 
 
 ## Verification
 
-verdict: done
-base: d7e585ad
-head: 581ad8e2
-
-| check | result | evidence |
-| --- | --- | --- |
-| typecheck | pass | /tmp/tmp.NZd8ZI8bZY/typecheck.log |
-| test | pass | /tmp/tmp.NZd8ZI8bZY/test.log |
-| lint | pass | /tmp/tmp.NZd8ZI8bZY/lint.log |
-| format | n/a: not configured | none |
-| build | pass | /tmp/tmp.NZd8ZI8bZY/build.log |
-| spec | pass | /tmp/tmp.NZd8ZI8bZY/spec.log |
-
-### Failures
-
-- none
-
 ## Review
 
 <!-- One line per review round, "- review round <n> at <sha>[ (part <k> of <m>)]: <verdict>", written by review/record.mjs per REVIEW.md. -->
