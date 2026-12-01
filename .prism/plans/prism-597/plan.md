@@ -222,23 +222,6 @@ round 2: resolved 3
 
 ## Verification
 
-verdict: done
-base: 87de7b42
-head: 91152501
-
-| check | result | evidence |
-| --- | --- | --- |
-| typecheck | pass | /tmp/tmp.7cFoDCHL2d/typecheck.log |
-| test | pass | /tmp/tmp.7cFoDCHL2d/test.log |
-| lint | pass | /tmp/tmp.7cFoDCHL2d/lint.log |
-| format | n/a: not configured | none |
-| build | pass | /tmp/tmp.7cFoDCHL2d/build.log |
-| spec | pass | /tmp/tmp.7cFoDCHL2d/spec.log |
-
-### Failures
-
-- none
-
 ## Review
 
 - review round 1 at 6eeecfc7 (part 1 of 3): clean
