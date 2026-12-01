@@ -7,6 +7,8 @@ approved_by: auto
 approved_at: 2026-11-29
 ---
 
+> Closed: 2026-12-01
+
 ## Tasks
 
 Part 1 of 3: T1-T11
@@ -209,16 +211,27 @@ round 2: resolved 3
 ## Decisions
 
 - **The four curated seed twins are hand-edited.** `templates/install/` copies of `verification-commands.md`, `branch-plan.md`, `skills-ecosystem.md`, and `hook-runtime.md` are marked `curated` in `.ai-skills/definitions/seed-curation.json`, so the build skips them and they are edited by hand per `.prism/architect/_toolkit/install-layout.md`. This narrows the intent's line that `templates/install/` copies are regenerated and never hand-edited; leaving the twins stale was rejected because a curated twin carries no drift check, so the consumer copy would keep the false sentence.
+  - → no promotion needed (the hand-edit rule for curated twins already lives in `.prism/architect/_toolkit/install-layout.md`, under its curated seed twins heading; this entry only applied it to four files)
 - **AC-5's grep also leaves out `.prism/plans`.** The criterion's own text scopes it to "no rule, skill, or architect doc", and closed plans such as `epic-prism-consumer-boundary.md` quote `thr-NNNN` as history. The intent is unchanged; rewriting closed plans' history was rejected because those lines are records, not lookup patterns.
+  - → no promotion needed (it scopes one criterion's grep for this ticket and says nothing about how the system works)
 - **X3's closure names both matchers.** PRISM-593 changes only the Claude template, so the PR body says the git gates register on `Bash|PowerShell` on Claude Code and `^Bash$` on Codex. A one-matcher closure was rejected because it would be false for Codex.
+  - → no promotion needed (PR-body wording; `.prism/architect/_toolkit/hook-runtime.md` already states `Bash|PowerShell` on Claude Code and `^Bash$` on Codex in its git-gates paragraph)
 - **workflow.md's Limits sentence names the confirm round as the exception.** `prism-plan` numbers confirm rounds 4 and up, so a flat "at most 3" is false for the challenge too. The always-on set measured 4,777 of the 5,000 words `scripts/ai-skills/rule-budget.ts` allows at d743d22a, so T2 replaces text where it can and the build check is the gate. Leaving the exception out was rejected because it recreates the drift D3 fixes.
+  - → promoted to `.prism/rules/workflow.md`
 - **P3 scope additions.** The tdd skill and `docs/troubleshooting.md` name the new line, because both tell a reader what to do about an edited test. One plan-wide `behavior change:` line covers every test file the branch changes; a per-file form was rejected because the template and parser would both grow for a ticket capped near 100 product lines. That line is broader than a task's, which covers only the files the task lists, so the review reads it against every test file the diff changes. The existing remedy test's one assertion changes, so T13 carries `behavior change:`. D3's merge sentence also covers a source commit after round 2, the PRISM-595 case.
+  - → promoted to `.prism/architect/_toolkit/plan-chain-scripts.md`, as corrected: the shipped line counts only on a plan whose task list parses and is empty, and only there does the deny name it as a remedy (review fixes c6d0446b and 08ad3572), which `.prism/architect/_toolkit/hook-runtime.md` also states in its commit-gate paragraph
 - **D9(d) is doc-only.** Claude Code and Codex both default an unset hook `timeout` to 600 seconds today, per their hook pages read on 2026-11-29, above the gate's 240-second worst case, so no registration changes. Claude Code builds before 2.1.3 defaulted to 60 seconds, per its official changelog (checked 2026-12-01), and a kill there lets the push run, the same fail-open the gate already chooses when its own budget runs out, so the doc names the older default rather than the registration pinning one. Adding a `timeout` key was rejected because it changes two installed templates and their tests to cover only old host builds. Claude Code's `onFailure: "block"` was rejected because it never fires on a slow lint, since `git-gates.mjs` stops a command at its own budget and allows with exit 0. It fires only when the host kills the hook, which a budget above 300,000 ms allows, or when the hook can't start, and then it blocks every `Bash|PowerShell` call.
+  - → promoted to `.prism/architect/_toolkit/hook-runtime.md`, as corrected: the doc says a budget of 300,000 ms or more lets the host kill the gate, because a budget of exactly half the 600-second timeout already reaches it, where this entry says "above 300,000 ms" (review round 2 fix c2faba31)
 - **The review's regressions pass reads a small plan's `behavior change:` line.** `.prism/review/regressions.md` gains one checklist line: on a small plan, read the line against each test file the diff changes, and flag a removal it doesn't explain. The intent's Security surface lets P3 loosen the weakened-tests check only "through an explicit written record a reviewer reads", and `hook-runtime.md`, `plan-small.md`, and `test-guard.mjs` say the review reads it, but no pass did. The build copies the pass file into each platform's `review/` area and the install seed, so those copies ride the same commit. Leaving the check to reviewer judgment was rejected because one line can allow a removal from any test file.
+  - → promoted to `.prism/review/regressions.md`
 - **Four files outside part 2's task file lists are corrected in part 2's review fixes.** `docs/what-prism-writes.md`, `docs/ai-skills/compatibility.md`, `docs/parameterization.md`, and the `hooks.pushVerificationTimeoutMs` description in `.ai-skills/config.schema.json` restate the commit gate's task-subject allowance or the push gate's timeout limit, so the small plan's `behavior change:` line (P3) and the 300,000 ms limit (D9d) made them false. Correcting them follows from the approved outcome, doc claims that match the gates. Leaving them for a follow-up was rejected because the PR would ship docs that contradict its own gate.
+  - → no promotion needed (a scope record for part 2's review fixes; the four corrected docs are the durable home of their claims)
 - **`.prism/lessons.md` belongs to two tasks.** T9 (part 1) and T16 (part 2) both edit it, and T16 depends on T9, because P6's source retro exists only after PR #596 merges. Folding P5 into part 2 was rejected because nothing blocks it now.
+  - → no promotion needed (task sequencing for this ticket only)
 - **closing-messages.md's Eli row stays out of this ticket.** Its "Done (docs ship via author-ships flow)" reads as Eli shipping on a folder plan, the same drift as D4, but the intent's D4 names only `skills-ecosystem.md` and `docs/personas.md` and the spec's Affected systems leaves the file out. The PR body names it as a follow-up; widening the spec for one cell was rejected because the row is a routing suggestion, not a rule a session acts on.
+  - → no promotion needed (superseded: follow-up PR #605 corrected the Eli row in `.prism/architect/_toolkit/closing-messages.md`)
 - **AC-16 is met by the PR stage, not a task.** The PR body closes X1, X2, X3, and P1 and lists every resolved entry and scope change, per `.prism/references/shipping-flow.md`, and a PR body is not a file a task can claim. Each part's PR body carries the list.
+  - → no promotion needed (met in PR #613's body; it says where one criterion is graded and nothing about how the system works)
 
 ## Verification
 
@@ -248,4 +261,4 @@ head: 387426db
 
 ## PR Readiness
 
-Retro:
+Retro: .prism/retros/per-pr/prism-597.md
