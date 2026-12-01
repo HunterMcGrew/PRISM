@@ -1137,6 +1137,7 @@ const HOOK_RUNTIME_FILES = [
 	"lib/match.mjs",
 	"lib/command.mjs",
 	"lib/hook-log.mjs",
+	"lib/worktree-union.mjs",
 	"git-hooks/pre-commit.mjs",
 	"git-hooks/pre-push.mjs",
 	"git-hooks/install.mjs",

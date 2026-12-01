@@ -19,7 +19,8 @@
 // `HARNESSES.cursor.emitDeny` returns `null`, so a Cursor deny reaches no one.
 //
 // It judges, before any config read, a command that assigns or exports
-// `PRISM_HOOK_DISABLE` or `PRISM_HOOK_DENY_DISABLE`, then a push or commit's
+// `PRISM_HOOK_DISABLE`, `PRISM_HOOK_DENY_DISABLE`, or the worktree union's
+// child flag `PRISM_HOOK_UNION_PARENT`, then a push or commit's
 // flag denies, which hold on every branch, so no later failure can drop them.
 // The kill-switch deny runs on every command, whatever repo it names. The
 // hook itself exits at once when either switch is `1` in its own environment,

@@ -162,11 +162,19 @@ const DENY_TEXT = {
 		reason: "`-c core.hooksPath=` points git away from the repo's hooks.",
 		remedy: "Drop the -c option, so .githooks runs.",
 	}),
-	"kill-switch": (flag) => ({
-		reason: `The command sets ${flag}, which turns the agent hooks off.`,
-		remedy:
-			"Leave PRISM_HOOK_DISABLE and PRISM_HOOK_DENY_DISABLE to the person; run the command without them.",
-	}),
+	"kill-switch": (flag) =>
+		flag === "PRISM_HOOK_UNION_PARENT"
+			? {
+					reason:
+						"The command sets PRISM_HOOK_UNION_PARENT, which makes every hook copy run as a worktree child: no worktree copy runs beside it, the push commands are skipped, and the approval guard trusts the approval script beside the file the flag names.",
+					remedy:
+						"Leave PRISM_HOOK_UNION_PARENT to the hook runtime, which sets it only on the copies it starts; run the command without it.",
+				}
+			: {
+					reason: `The command sets ${flag}, which turns the agent hooks off.`,
+					remedy:
+						"Leave PRISM_HOOK_DISABLE and PRISM_HOOK_DENY_DISABLE to the person; run the command without them.",
+				},
 };
 
 export const CONFIG_CHECK = { name: "config", run: checkConfig };
