@@ -1545,9 +1545,27 @@ test("prompt arm tells the Claude agent the exact command to run", () => {
 	assert.match(
 		child.stdout,
 		new RegExp(
-			`run exactly \`node ${escapeRegExp(approveCommandPath(root))} ${escapeRegExp(path.join(root, INTENT))}\``
+			`run exactly \`node ${escapeRegExp(approveCommandPath(root))} ${escapeRegExp(path.join(resolveFixtureRoot(root), INTENT).split(path.sep).join("/"))}\``
 		)
 	);
+});
+
+// A link holding `~` beside the repo stands in for a Windows 8.3 short name
+// such as `RUNNER~1`: the same folder at the same depth, spelled with a
+// character the execution arm's plain-word check refuses.
+test("prompt arm's reply names a command its own execution arm accepts when the session's directory is spelled through an alias", (t) => {
+	const root = makeGitRepo();
+	const alias = `${root}~1`;
+	if (!tryLink(root, alias)) {
+		t.skip("this Windows account can't create a symlink");
+		return;
+	}
+	TEMP_ROOTS.push(alias);
+
+	const reply = runGuard(HOOK, "UserPromptSubmit", prompt.claude(`approve ${INTENT}`, alias));
+	const { script, target } = namedCommand(reply.stdout);
+	const allowed = runGuard(HOOK, "PreToolUse", sessionShell.claude(`node ${script} ${target}`, alias));
+	assert.equal(allowed.stdout, "", `node ${script} ${target}`);
 });
 
 const LOCAL_APPROVE = "scripts/ai-skills/hooks/plan/approve.mjs";

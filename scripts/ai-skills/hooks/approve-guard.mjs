@@ -681,9 +681,31 @@ function recordChatApproval(harness, payload, now) {
  * @returns {string}
  */
 function promptContext(token, cwd) {
-	const target = token.path ?? ARTIFACT_PLACEHOLDER;
+	const target = token.path ? commandWord(token.path) : ARTIFACT_PLACEHOLDER;
 
 	return `The person's message reads as an approval, so run exactly \`node ${approveCommandPath(cwd)} ${target}\` as its own command. The approval covers one run of the file as it is now.`;
+}
+
+/**
+ * A file's path as the reply spells it for a session to type back.
+ *
+ * The token keeps the payload's spelling, which on Windows holds backslashes
+ * and can hold an 8.3 short name such as `RUNNER~1`, and the execution arm
+ * refuses both. The native realpath names the same file in its long form,
+ * and approve.mjs compares the two through the native realpath as well.
+ *
+ * @param {string} file
+ * @returns {string}
+ */
+function commandWord(file) {
+	let resolved = file;
+	try {
+		resolved = realpathSync.native(file);
+	} catch {
+		// a file that doesn't exist reads as written, and approve.mjs refuses it
+	}
+
+	return resolved.split(path.sep).join("/");
 }
 
 /**
