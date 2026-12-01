@@ -103,7 +103,7 @@ const RUNTIME_MARKER = /^\/\/\s*@prism-hook-runtime/;
 // The union's child flag sits beside the two switches because a process the
 // command starts, such as a nested agent session, inherits it, and every hook
 // copy that sees it runs as a child: it starts no worktree copy and trusts the
-// approval script beside the entry file the flag names.
+// approval script and `env-keys.mjs` beside the entry file the flag names.
 const KILL_SWITCHES = [
 	"PRISM_HOOK_DISABLE",
 	"PRISM_HOOK_DENY_DISABLE",

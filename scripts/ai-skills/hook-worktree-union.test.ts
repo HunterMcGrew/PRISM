@@ -20,6 +20,7 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
+import { cpSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
@@ -265,6 +266,49 @@ test("a session in main's own checkout runs no git process and no child", {
 	assert.equal(existsSync(gitMarker), true, "the shim never ran, so the control proves nothing");
 });
 
+test("a git that hangs makes the checkout test give up within its own short timeout and run no child", {
+	skip: process.platform === "win32" ? "the git shim is a POSIX shell script" : false,
+}, () => {
+	const { worktree, driver } = makePair("deny");
+	const shimDir = tempDir("union-hung-git-");
+	writeFileSync(path.join(shimDir, "git"), "#!/bin/sh\nexec sleep 10\n", { mode: 0o755 });
+	const PATH = `${shimDir}${path.delimiter}${process.env.PATH ?? ""}`;
+
+	const run = runDriver(driver, worktree, { PATH });
+	assert.equal(run.deny, null);
+	assert.equal(run.marker.length, 0);
+	assert.ok(run.elapsedMs < 4000, `took ${run.elapsedMs} ms`);
+});
+
+test("a git that hangs costs the checkout test one git call, because the session's call is skipped when main's own fails", {
+	skip: process.platform === "win32" ? "the git shim is a POSIX shell script" : false,
+}, () => {
+	const { worktree, driver } = makePair("deny");
+	const shimDir = tempDir("union-hung-git-count-");
+	const calls = path.join(shimDir, "calls");
+	writeFileSync(path.join(shimDir, "git"), `#!/bin/sh\necho call >> ${JSON.stringify(calls)}\nexec sleep 10\n`, { mode: 0o755 });
+	const PATH = `${shimDir}${path.delimiter}${process.env.PATH ?? ""}`;
+
+	const run = runDriver(driver, worktree, { PATH });
+	assert.equal(run.deny, null);
+	assert.equal(run.marker.length, 0);
+	assert.equal(readFileSync(calls, "utf8").split("\n").filter(Boolean).length, 1);
+});
+
+test("the checkout test kills a git that ignores SIGTERM at its own short timeout", {
+	skip: process.platform === "win32" ? "the git shim is a POSIX shell script" : false,
+}, () => {
+	const { worktree, driver } = makePair("deny");
+	const shimDir = tempDir("union-term-git-");
+	writeFileSync(path.join(shimDir, "git"), "#!/bin/sh\ntrap '' TERM\nexec sleep 10\n", { mode: 0o755 });
+	const PATH = `${shimDir}${path.delimiter}${process.env.PATH ?? ""}`;
+
+	const run = runDriver(driver, worktree, { PATH });
+	assert.equal(run.deny, null);
+	assert.equal(run.marker.length, 0);
+	assert.ok(run.elapsedMs < 6000, `took ${run.elapsedMs} ms`);
+});
+
 test("a session in an unrelated repository holding a copy at the same path runs no child", () => {
 	const { driver } = makePair("silent");
 	const unrelated = initRepo();
@@ -441,4 +485,231 @@ test("the module carries the runtime marker and imports only node builtins", () 
 	const specifiers = [...text.matchAll(/^import\s.*?from\s+"([^"]+)"/gm)].map((m) => m[1]);
 	assert.ok(specifiers.length > 0);
 	for (const specifier of specifiers) assert.match(specifier ?? "", /^node:/);
+});
+
+// --- Every gate entry point on the union ---
+
+const HOOKS_DIR = path.dirname(path.dirname(MODULE));
+const RUNTIME = "scripts/ai-skills/hooks";
+const GATE_DOC = "_toolkit/gate.md";
+
+type EntryPoint = {
+	file: string;
+	/** A payload main's own copy denies, given the session directory. */
+	denied: (cwd: string) => Record<string, unknown>;
+};
+
+const ENTRY_POINTS: EntryPoint[] = [
+	{
+		file: "hook.mjs",
+		denied: (cwd) => ({ tool_name: "Write", tool_input: { file_path: path.join(cwd, "src", "index.ts"), content: "x" } }),
+	},
+	{
+		file: "git-gates.mjs",
+		denied: () => ({ tool_name: "Bash", tool_input: { command: "git commit -m x -- a" } }),
+	},
+	{
+		file: "commit-gate.mjs",
+		denied: () => ({ tool_name: "Bash", tool_input: { command: "PRISM_HOOK_DISABLE=1 ls" } }),
+	},
+	{
+		file: "secrets-gate.mjs",
+		denied: (cwd) => ({ tool_name: "Read", tool_input: { file_path: path.join(cwd, ".env") } }),
+	},
+	{
+		file: "brief-gate.mjs",
+		denied: () => ({
+			tool_name: "Agent",
+			tool_input: {
+				subagent_type: "prism-implement",
+				prompt: Array.from({ length: 20 }, (_, n) => `Step ${n + 1}.`).join("\n"),
+			},
+		}),
+	},
+	{
+		file: "approve-guard.mjs",
+		denied: () => ({ tool_name: "Bash", tool_input: { command: "node scripts/ai-skills/hooks/plan/approve.mjs x" } }),
+	},
+];
+
+/** A payload every entry point's own copy passes silently. */
+function allowedPayload(): Record<string, unknown> {
+	return { tool_name: "Bash", tool_input: { command: "ls" } };
+}
+
+/** Gives a checkout the hook runtime, a routed doc, and a config that turns on the commit hold. */
+function seedRuntime(root: string): void {
+	cpSync(HOOKS_DIR, path.join(root, RUNTIME), { recursive: true });
+	const architect = path.join(root, ".prism", "architect");
+	mkdirSync(path.join(architect, "_toolkit"), { recursive: true });
+	writeFileSync(path.join(architect, "manifest.json"), JSON.stringify({ "src/**": GATE_DOC }));
+	writeFileSync(path.join(architect, GATE_DOC), "Gate constraints.\n");
+	mkdirSync(path.join(root, ".ai-skills"), { recursive: true });
+	writeFileSync(
+		path.join(root, ".ai-skills", "config.json"),
+		JSON.stringify({ commands: {}, hooks: { commitCleanupPass: true } })
+	);
+}
+
+const GATE_PAIRS = new Map<string, { main: string; worktree: string }>();
+
+/** One main checkout and worktree per entry point, each with a full runtime copy. */
+function gatePair(entry: EntryPoint): { main: string; worktree: string } {
+	const cached = GATE_PAIRS.get(entry.file);
+	if (cached) return cached;
+
+	const main = initRepo();
+	const worktree = path.join(tempDir("union-gate-wt-"), "wt");
+	git(main, ["worktree", "add", "-q", worktree]);
+	seedRuntime(main);
+	seedRuntime(worktree);
+	const pair = { main, worktree };
+	GATE_PAIRS.set(entry.file, pair);
+
+	return pair;
+}
+
+function writeGateStub(root: string, entry: EntryPoint, kind: Stub): string {
+	const file = path.join(root, RUNTIME, entry.file);
+	mkdirSync(path.dirname(file), { recursive: true });
+	writeFileSync(
+		file,
+		[
+			`import { appendFileSync, readFileSync } from "node:fs";`,
+			`readFileSync(0, "utf8");`,
+			`appendFileSync(process.env.TEST_MARKER, "ran\\n");`,
+			STUBS[kind],
+			"",
+		].join("\n")
+	);
+
+	return file;
+}
+
+type GateRun = { stdout: string; stderr: string; marker: number; elapsedMs: number };
+
+function runGate(
+	main: string,
+	entry: EntryPoint,
+	cwd: string,
+	payload: Record<string, unknown>,
+	env: Record<string, string> = {}
+): GateRun {
+	const marker = path.join(tempDir("union-gate-marker-"), "marker");
+	const childEnv: NodeJS.ProcessEnv = { ...gitEnv(), GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: EMPTY_GIT_CONFIG, TEST_MARKER: marker, ...env };
+	delete childEnv.PRISM_HOOK_DISABLE;
+	delete childEnv.PRISM_HOOK_DENY_DISABLE;
+	const started = Date.now();
+	const child = spawnSync(
+		process.execPath,
+		[path.join(main, RUNTIME, entry.file), "--tool=claude", "--event=PreToolUse"],
+		{
+			input: JSON.stringify({ hook_event_name: "PreToolUse", session_id: "s1", cwd, ...payload }),
+			env: childEnv,
+			encoding: "utf8",
+			timeout: 60000,
+		}
+	);
+	const elapsedMs = Date.now() - started;
+	assert.equal(child.status, 0, child.stderr);
+
+	return {
+		stdout: child.stdout,
+		stderr: child.stderr,
+		marker: existsSync(marker) ? readFileSync(marker, "utf8").split("\n").filter(Boolean).length : 0,
+		elapsedMs,
+	};
+}
+
+function gateDeny(stdout: string): string | null {
+	return stdout.trim() === "" ? null : readChildDeny(stdout);
+}
+
+for (const entry of ENTRY_POINTS) {
+	test(`${entry.file}: a worktree copy's deny wins over a call main's copy allows`, () => {
+		const { main, worktree } = gatePair(entry);
+		writeGateStub(worktree, entry, "deny");
+
+		const run = runGate(main, entry, worktree, allowedPayload());
+		assert.equal(gateDeny(run.stdout), "WT-DENY", run.stderr);
+		assert.equal(run.marker, 1);
+	});
+
+	test(`${entry.file}: main's deny stands over a worktree copy that allows, and starts no copy`, () => {
+		const { main, worktree } = gatePair(entry);
+		writeGateStub(worktree, entry, "silent");
+
+		const run = runGate(main, entry, worktree, entry.denied(worktree));
+		const reason = gateDeny(run.stdout);
+		assert.ok(reason !== null && reason !== "WT-DENY", `${run.stdout}${run.stderr}`);
+		assert.equal(run.marker, 0);
+	});
+
+	test(`${entry.file}: nothing but a deny crosses back from a worktree copy`, () => {
+		const { main, worktree } = gatePair(entry);
+		for (const kind of ["allow", "rewrite", "context"] as const) {
+			writeGateStub(worktree, entry, kind);
+			const run = runGate(main, entry, worktree, allowedPayload());
+
+			assert.equal(run.marker, 1, `${kind} stub never ran`);
+			assert.doesNotMatch(
+				run.stdout,
+				/permissionDecision|updatedInput|WT-ALLOW|WT-REWRITE|WT-CONTEXT/,
+				kind
+			);
+		}
+	});
+
+	test(`${entry.file}: a worktree copy that crashes, prints text that is not JSON, or runs past its deadline costs only its own verdict`, () => {
+		const { main, worktree } = gatePair(entry);
+		for (const kind of ["throws", "notJson", "sleeper"] as const) {
+			const stub = writeGateStub(worktree, entry, kind);
+			const run = runGate(main, entry, worktree, allowedPayload(), { [DEADLINE]: "1500" });
+
+			assert.equal(run.marker, 1, `${kind} stub never ran`);
+			assert.equal(gateDeny(run.stdout), null, kind);
+			assert.ok(run.stderr.includes(realpathSync.native(stub)), `${kind}: ${run.stderr}`);
+			assert.ok(run.elapsedMs < 15000, `${kind} took ${run.elapsedMs} ms`);
+		}
+	});
+
+	test(`${entry.file}: a session in main's own checkout or in an unrelated repository runs only one copy`, () => {
+		const { main, worktree } = gatePair(entry);
+		writeGateStub(worktree, entry, "deny");
+		const own = runGate(main, entry, main, allowedPayload());
+		assert.equal(gateDeny(own.stdout), null);
+		assert.equal(own.marker, 0);
+
+		const unrelated = initRepo();
+		writeGateStub(unrelated, entry, "deny");
+		const other = runGate(main, entry, unrelated, allowedPayload());
+		assert.equal(gateDeny(other.stdout), null);
+		assert.equal(other.marker, 0);
+
+		assert.equal(runGate(main, entry, worktree, allowedPayload()).marker, 1);
+	});
+}
+
+// --- The secrets gate's remedy from a worktree ---
+
+test("secrets-gate.mjs: the env-keys command main's deny names passes both copies in a worktree session", () => {
+	const main = initRepo();
+	const worktree = path.join(tempDir("union-env-keys-wt-"), "wt");
+	git(main, ["worktree", "add", "-q", worktree]);
+	seedRuntime(main);
+	seedRuntime(worktree);
+	const entry = ENTRY_POINTS.find((point) => point.file === "secrets-gate.mjs");
+	assert.ok(entry);
+	const shell = (command: string) => ({ tool_name: "Bash", tool_input: { command } });
+
+	const denied = runGate(main, entry, worktree, shell("cat .env"));
+	const remedy = /Run (node \S+\/env-keys\.mjs) <file>/.exec(gateDeny(denied.stdout) ?? "")?.[1];
+	assert.ok(remedy, denied.stdout);
+
+	const run = runGate(main, entry, worktree, shell(`${remedy} .env`));
+	assert.equal(gateDeny(run.stdout), null, `${run.stdout}${run.stderr}`);
+
+	writeGateStub(worktree, entry, "deny");
+	const control = runGate(main, entry, worktree, shell(`${remedy} .env`));
+	assert.equal(gateDeny(control.stdout), "WT-DENY", "no worktree copy judged the remedy, so the case proves nothing");
 });

@@ -23,15 +23,16 @@
 //
 // A child runs with `PRISM_HOOK_UNION_PARENT` set to the realpath of main's
 // entry file. A copy that sees the flag is a child: it starts no copy of its
-// own, and the approve guard reads the approval script beside the parent's
-// file through `unionParentScript`. The commit gate denies a command that sets
+// own, and the approve guard and the secrets gate read the scripts beside the
+// parent's file through `unionParentScript`. The commit gate denies a command that sets
 // the flag, because a nested agent session would inherit it.
 //
 // A child runs only until a deadline measured from the parent's process start,
 // and is then killed with SIGKILL, because a child that ignores SIGTERM keeps
 // `spawnSync` from returning at all. A host that kills the whole hook at its
-// registration timeout drops main's deny with it, so the child's time comes
-// out of a budget inside that timeout. `PRISM_HOOK_UNION_DEADLINE_MS` lowers
+// registration timeout drops the child's deny that main would pass on, and on
+// `PostToolUse` main's own credit save, so the child's time comes out of a
+// budget inside that timeout. `PRISM_HOOK_UNION_DEADLINE_MS` lowers
 // every deadline and never raises one.
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
@@ -45,7 +46,13 @@ export const TIMED_GATE_DEADLINE_MS = 18_000;
 /** Deadline for an entry point registered with no timeout, inside the 60 s Claude Code used before 2.1.3. */
 export const UNTIMED_GATE_DEADLINE_MS = 50_000;
 
-const GIT_TIMEOUT_MS = 5000;
+// The checkout test's `git rev-parse` measures about 1 ms, so a call still
+// running after this long is a hung git. Giving up means no child runs, which
+// drops only a branch's added denies, and it keeps a hung git from adding much
+// to the time the gate already lost waiting on it. It stays above 1 s so a
+// slow Windows runner doesn't give up on a healthy git. The call is killed
+// with SIGKILL, because a git that ignores SIGTERM would hold the call open.
+const CHECKOUT_GIT_TIMEOUT_MS = 1500;
 const LABEL = "worktree union";
 
 /**
@@ -111,9 +118,13 @@ export function findWorktreeCopy(self, cwd) {
 	const sessionEntry = findGitEntry(cwd);
 	if (!ownEntry || !sessionEntry || ownEntry === sessionEntry) return null;
 
+	// One `git` process per checkout, and none for the session's when main's
+	// own failed, so a hung git costs a single timeout.
 	const own = findCheckout(path.dirname(self));
+	if (!own) return null;
+
 	const session = findCheckout(cwd);
-	if (!own || !session || own.root === session.root) return null;
+	if (!session || own.root === session.root) return null;
 	if (own.common !== session.common) return null;
 
 	try {
@@ -317,7 +328,8 @@ function findCheckout(dir) {
 				cwd: dir,
 				encoding: "utf8",
 				stdio: ["ignore", "pipe", "ignore"],
-				timeout: GIT_TIMEOUT_MS,
+				timeout: CHECKOUT_GIT_TIMEOUT_MS,
+				killSignal: "SIGKILL",
 			}
 		)
 			.trim()

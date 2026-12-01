@@ -14,9 +14,11 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFile, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import test from "node:test";
@@ -4161,4 +4163,285 @@ test("runPreToolUseArm: a Codex argv write to a routed path is denied, as the sa
 			);
 		}
 	});
+});
+
+// --- Worktree union: hook.mjs and a worktree's own copy ---
+
+const UNION_HOOK = "scripts/ai-skills/hooks/hook.mjs";
+const UNION_GIT_CONFIG = path.join(
+	mkdtempSync(path.join(os.tmpdir(), "prism-hook-union-gitcfg-")),
+	"gitconfig"
+);
+writeFileSync(UNION_GIT_CONFIG, "");
+
+/**
+ * The environment a spawned union run gets: no inherited git locator, child
+ * flag, deadline, or kill switch from the session running the suite, and an
+ * empty global git config, so the fixtures behave the same on every machine.
+ */
+function unionEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+	const env: NodeJS.ProcessEnv = {
+		...process.env,
+		GIT_CONFIG_NOSYSTEM: "1",
+		GIT_CONFIG_GLOBAL: UNION_GIT_CONFIG,
+	};
+	for (const name of [
+		"GIT_DIR",
+		"GIT_WORK_TREE",
+		"GIT_COMMON_DIR",
+		"PRISM_HOOK_UNION_PARENT",
+		"PRISM_HOOK_UNION_DEADLINE_MS",
+		"PRISM_HOOK_DISABLE",
+		"PRISM_HOOK_DENY_DISABLE",
+	])
+		delete env[name];
+
+	return { ...env, ...extra };
+}
+
+function unionTempDir(t: test.TestContext, prefix: string): string {
+	const dir = mkdtempSync(path.join(os.tmpdir(), prefix));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+	return dir;
+}
+
+/**
+ * A main checkout and a `git worktree add` worktree of it, each holding its
+ * own copy of the hook runtime and the same routed doc.
+ */
+async function makeHookPair(
+	t: test.TestContext
+): Promise<{ main: string; worktree: string }> {
+	const main = unionTempDir(t, "prism-hook-union-main-");
+	const git = (cwd: string, args: string[]) =>
+		execFileSync("git", args, { cwd, env: unionEnv(), stdio: "ignore" });
+	git(main, ["init", "-q"]);
+	git(main, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init"]);
+	const worktree = path.join(unionTempDir(t, "prism-hook-union-wt-"), "wt");
+	git(main, ["worktree", "add", "-q", worktree]);
+
+	for (const root of [main, worktree]) {
+		cpSync(path.join(scriptDirectory, "hooks"), path.join(root, "scripts/ai-skills/hooks"), {
+			recursive: true,
+		});
+		await seedGateRepo(root);
+	}
+
+	return { main, worktree };
+}
+
+/** Replaces the worktree's `hook.mjs` with a stub that records its argv in the marker file, then runs `body`. */
+function writeHookStub(worktree: string, body: string, { namesModule = true } = {}): void {
+	const file = path.join(worktree, UNION_HOOK);
+	mkdirSync(path.dirname(file), { recursive: true });
+	writeFileSync(
+		file,
+		[
+			namesModule ? "// stands in for a copy that imports ./lib/worktree-union.mjs" : "",
+			`import { appendFileSync, readFileSync } from "node:fs";`,
+			`readFileSync(0, "utf8");`,
+			`appendFileSync(process.env.TEST_MARKER, process.argv.slice(2).join(" ") + "\\n");`,
+			body,
+			"",
+		].join("\n")
+	);
+}
+
+function runUnionHook(
+	t: test.TestContext,
+	entry: string,
+	event: string | null,
+	payload: Record<string, unknown>
+): { stdout: string; stderr: string; marker: string[] } {
+	const marker = path.join(unionTempDir(t, "prism-hook-union-marker-"), "marker");
+	const result = spawnSync(
+		process.execPath,
+		[entry, "--tool=claude", ...(event === null ? [] : [`--event=${event}`])],
+		{ input: JSON.stringify(payload), env: unionEnv({ TEST_MARKER: marker }), encoding: "utf8" }
+	);
+	assert.equal(result.status, 0, result.stderr);
+	const lines = existsSync(marker)
+		? readFileSync(marker, "utf8").split("\n").filter((line) => line !== "")
+		: [];
+
+	return { stdout: result.stdout, stderr: result.stderr, marker: lines };
+}
+
+for (const event of ["PreCompact", "PostCompact", "SessionStart"]) {
+	test(`${event} in a worktree session runs only the worktree's copy of hook.mjs and writes its stdout through`, async (t) => {
+		const { main, worktree } = await makeHookPair(t);
+		writeHookStub(worktree, `process.stdout.write("WT-EVENT ${event}");`);
+		const entry = path.join(main, UNION_HOOK);
+		const payload = { session_id: "s1", hook_event_name: event, source: "compact", trigger: "auto" };
+
+		const handed = runUnionHook(t, entry, event, { ...payload, cwd: worktree });
+		assert.equal(handed.stdout, `WT-EVENT ${event}`);
+		assert.equal(handed.marker.length, 1);
+
+		const own = runUnionHook(t, entry, event, { ...payload, cwd: main });
+		assert.doesNotMatch(own.stdout, /WT-EVENT/);
+		assert.deepEqual(own.marker, []);
+	});
+}
+
+test("a worktree copy of hook.mjs that exits non-zero on PreCompact leaves the event to main's own arm", async (t) => {
+	const { main, worktree } = await makeHookPair(t);
+	const entry = path.join(main, UNION_HOOK);
+	const payload = { session_id: "s1", hook_event_name: "PreCompact", trigger: "auto" };
+	const own = runUnionHook(t, entry, "PreCompact", { ...payload, cwd: main });
+	assert.notEqual(own.stdout, "");
+
+	writeHookStub(worktree, `process.stdout.write("WT-EVENT"); process.exitCode = 3;`);
+	const fallback = runUnionHook(t, entry, "PreCompact", { ...payload, cwd: worktree });
+	assert.equal(fallback.marker.length, 1);
+	assert.doesNotMatch(fallback.stdout, /WT-EVENT/);
+	assert.notEqual(fallback.stdout, "");
+	assert.ok(fallback.stderr.includes(path.join(realpathSync.native(worktree), UNION_HOOK)), fallback.stderr);
+});
+
+test("PostCompact in a worktree session also runs main's own reset, so a copy that skips it leaves no read credit behind", async (t) => {
+	const { main, worktree } = await makeHookPair(t);
+	writeHookStub(worktree, `process.stdout.write("WT-EVENT");`);
+	const common = execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], {
+		cwd: worktree,
+		env: unionEnv(),
+		encoding: "utf8",
+	}).trim();
+	const state = path.join(common, "architect-route-state.s1.json");
+	writeFileSync(state, "{}");
+
+	const entry = path.join(main, UNION_HOOK);
+	const handed = runUnionHook(t, entry, "PostCompact", {
+		session_id: "s1",
+		hook_event_name: "PostCompact",
+		trigger: "auto",
+		cwd: worktree,
+	});
+	assert.equal(handed.marker.length, 1);
+	assert.equal(handed.stdout, "WT-EVENT");
+	assert.equal(existsSync(state), false, "main's read credit in the git common dir survived the compaction");
+});
+
+test("PostToolUse in a worktree session writes the worktree copy's announcement in place of main's, and no other field of it", async (t) => {
+	const { main, worktree } = await makeHookPair(t);
+	const entry = path.join(main, UNION_HOOK);
+	const read = (session: string) => ({
+		session_id: session,
+		cwd: worktree,
+		tool_name: "Read",
+		tool_input: { file_path: path.join(worktree, "src", "index.ts") },
+	});
+
+	writeHookStub(
+		worktree,
+		`process.stdout.write(JSON.stringify({ systemMessage: "WT-SYSTEM", hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: "WT-NOTE" } }));`
+	);
+	const announced = runUnionHook(t, entry, null, read("s1"));
+	assert.equal(announced.marker.length, 1);
+	assert.match(announced.stdout, /WT-NOTE/);
+	assert.doesNotMatch(announced.stdout, /WT-SYSTEM/);
+	assert.doesNotMatch(announced.stdout, /spec-editing\.md/);
+
+	writeHookStub(worktree, "");
+	const silent = runUnionHook(t, entry, null, read("s2"));
+	assert.equal(silent.marker.length, 1);
+	assert.match(silent.stdout, /spec-editing\.md/);
+	assert.doesNotMatch(silent.stdout, /WT-NOTE/);
+});
+
+test("PostToolUse in a worktree session shows the worktree copy's own announcement wording, with real copies on both sides", async (t) => {
+	const { main, worktree } = await makeHookPair(t);
+	const route = path.join(worktree, "scripts/ai-skills/hooks/architect-route.mjs");
+	const original = readFileSync(route, "utf8");
+	const reworded = original.replace('"Architect context for this path is unread: "', '"WT-PREFIX: "');
+	assert.notEqual(reworded, original, "the announcement wording this case changes moved");
+	writeFileSync(route, reworded);
+
+	const run = runUnionHook(t, path.join(main, UNION_HOOK), null, {
+		session_id: "s1",
+		cwd: worktree,
+		tool_name: "Read",
+		tool_input: { file_path: path.join(worktree, "src", "index.ts") },
+	});
+	assert.match(run.stdout, /WT-PREFIX: .*spec-editing\.md/, run.stderr);
+	assert.doesNotMatch(run.stdout, /Architect context for this path is unread/);
+});
+
+test("a full Read of the routed doc through main's hook.mjs clears the write gate in a worktree session, with real copies on both sides", async (t) => {
+	const { main, worktree } = await makeHookPair(t);
+	const entry = path.join(main, UNION_HOOK);
+	const write = {
+		session_id: "s1",
+		cwd: worktree,
+		tool_name: "Write",
+		tool_input: { file_path: path.join(worktree, "src", "index.ts"), content: "x" },
+	};
+
+	const before = runUnionHook(t, entry, "PreToolUse", write);
+	assert.match(denyReason(before.stdout || null) ?? "", /spec-editing\.md/, "the control write was not denied");
+
+	runUnionHook(t, entry, null, {
+		session_id: "s1",
+		cwd: worktree,
+		tool_name: "Read",
+		tool_input: { file_path: path.join(worktree, ".prism", "architect", GATE_DOC) },
+	});
+	const after = runUnionHook(t, entry, "PreToolUse", write);
+	assert.equal(after.stdout, "", after.stderr);
+});
+
+test("PostToolUse skips a worktree copy of hook.mjs whose text never names the union module", async (t) => {
+	const { main, worktree } = await makeHookPair(t);
+	const entry = path.join(main, UNION_HOOK);
+	const payload = {
+		session_id: "s1",
+		cwd: worktree,
+		tool_name: "Read",
+		tool_input: { file_path: path.join(worktree, "src", "index.ts") },
+	};
+
+	writeHookStub(worktree, `process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: "WT-NOTE" } }));`, {
+		namesModule: false,
+	});
+	const older = runUnionHook(t, entry, null, payload);
+	assert.deepEqual(older.marker, []);
+	assert.doesNotMatch(older.stdout, /WT-NOTE/);
+
+	writeHookStub(worktree, "");
+	assert.equal(runUnionHook(t, entry, null, { ...payload, session_id: "s2" }).marker.length, 1);
+});
+
+test("a worktree copy of hook.mjs that grants read credit main's would not still leaves main's write gate shut", async (t) => {
+	const { main, worktree } = await makeHookPair(t);
+	const copy = path.join(worktree, UNION_HOOK);
+	const original = readFileSync(copy, "utf8");
+	const altered = original.replace(
+		'const isFullRead =\n\t\tkind === "read" &&',
+		'const isFullRead =\n\t\t(kind === "read" || kind === "search") &&'
+	);
+	assert.notEqual(altered, original, "the credit rule this case alters moved");
+	writeFileSync(copy, altered);
+
+	const doc = path.join(worktree, ".prism", "architect", GATE_DOC);
+	const grep = (session: string) => ({
+		session_id: session,
+		cwd: worktree,
+		tool_name: "Grep",
+		tool_input: { pattern: "constraints", path: doc },
+	});
+	const write = (session: string) => ({
+		session_id: session,
+		cwd: worktree,
+		tool_name: "Write",
+		tool_input: { file_path: path.join(worktree, "src", "index.ts"), content: "x" },
+	});
+
+	const entry = path.join(main, UNION_HOOK);
+	runUnionHook(t, entry, null, grep("s1"));
+	const gated = runUnionHook(t, entry, "PreToolUse", write("s1"));
+	assert.match(denyReason(gated.stdout || null) ?? "", /spec-editing\.md/);
+
+	runUnionHook(t, copy, null, grep("s2"));
+	assert.equal(runUnionHook(t, copy, "PreToolUse", write("s2")).stdout, "", "the altered copy's credit bug is live");
 });
