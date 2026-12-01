@@ -1,0 +1,137 @@
+---
+title: Run a worktree's own gate copies alongside main's, deny-wins
+ticket: PRISM-599
+stage: plan
+status: draft
+---
+
+## Tasks
+
+Part 1 of 2: T1-T4, T9
+Part 2 of 2: T5-T8
+
+Group 1: T1, T9
+
+### T1: Add the union module with its unit tests
+
+- files: scripts/ai-skills/hooks/lib/worktree-union.mjs, scripts/ai-skills/hooks/lib/worktree-union.d.mts, scripts/ai-skills/hook-worktree-union.test.ts
+- proof: pnpm exec tsx --test scripts/ai-skills/hook-worktree-union.test.ts && pnpm run prism:check-types
+- proof fails on main: yes
+- depends on: none
+
+Spec requirements 2 to 7 and 16, and the Module and Deadlines designs: write first the AC-14 case (flag set, stub marker stays empty; no flag, one line), a same-checkout case with a `git` shim first on `PATH` that proves no `git` process runs, an unrelated-repo case, the reader cases that drop an allow, `updatedInput`, and `additionalContext`, and a sleeper under a lowered `PRISM_HOOK_UNION_DEADLINE_MS` that returns early with a stderr line naming the copy.
+The module's first line carries the `@prism-hook-runtime` marker and it imports only `node:` builtins; test git calls drop `GIT_DIR`, `GIT_WORK_TREE`, and `GIT_COMMON_DIR` from the environment and pass `-c user.name -c user.email` on commits.
+
+### T2: Deliver the module through prism update
+
+- files: scripts/ai-skills/update.ts, scripts/ai-skills/update.test.ts
+- proof: pnpm exec tsx --test scripts/ai-skills/update.test.ts
+- proof fails on main: yes
+- depends on: T1
+
+Spec requirement 17 (AC-16's delivery half): the case runs `runUpdate` and finds `.claude/hooks/lib/worktree-union.mjs` carrying the marker.
+
+### T3: Put the approve guard on the union module
+
+- files: scripts/ai-skills/hooks/approve-guard.mjs, scripts/ai-skills/approve-guard.test.ts
+- proof: pnpm exec tsx --test scripts/ai-skills/approve-guard.test.ts && ! git grep -nE "findSessionCopy|runSessionCopy" -- 'scripts/ai-skills/hooks/*.mjs' && pnpm run prism:check-types
+- proof fails on main: yes
+- depends on: T1
+- behavior change: "prompt arm in a worktree names the worktree's own approve.mjs" and "execution arm in a worktree passes the worktree's approve.mjs and denies the main checkout's" are rewritten in the other direction, main's `approve.mjs` named and accepted and the worktree's denied, per the intent's Regression surface; "prompt arm in an unrelated checkout holding a guard copy keeps this guard" stays as it is
+
+Spec requirements 1, 2, 5 to 7, and 10 to 13, and the Approve guard design: write first the approve guard's AC-1 to AC-5 cases with a stub copy in a `makeWorktreePair` worktree, then AC-7, AC-8, AC-9 (with its `&& true` control), and AC-15, and see them fail; the header comment that says the guard passes a copy's output through goes too.
+AC-15 runs the real `87de7b42` copy when `git cat-file -e 87de7b42` succeeds in this repo, and otherwise a copy of the current guard with the flag name renamed so it never reads it, because CI checks out at depth 1 (see Decisions).
+
+### T4: Describe the approve guard's union in hook-runtime.md and list the module in what-prism-writes.md
+
+- files: .prism/architect/_toolkit/hook-runtime.md, templates/install/.prism/architect/_toolkit/hook-runtime.md, .claude/architect/_toolkit/hook-runtime.md, .codex/architect/_toolkit/hook-runtime.md, .cursor/architect/_toolkit/hook-runtime.md, docs/what-prism-writes.md
+- proof: pnpm prism:build && pnpm prism:check && ! grep -rn "passes its output through" .prism/architect templates/install/.prism/architect && grep -q "lib/worktree-union.mjs" docs/what-prism-writes.md && ! (git diff "$(git merge-base origin/main HEAD)" -- 'scripts/ai-skills/*.test.ts' | grep -E '^-\s*(it|test)\(' | grep -vE "names the worktree's own approve.mjs|passes the worktree's approve.mjs and denies the main checkout's")
+- depends on: T2, T3, T9
+
+Spec requirement 18 for the Approve guard, Delivery path, and Switches paragraphs only, describing what part 1 ships: the guard alone on the union, its prompt arm on main's copy, main's `approve.mjs`, the two accepted `commit.mjs` copies, the child flag and `PRISM_HOOK_UNION_DEADLINE_MS` in Switches, and the commit gate denying an assignment of the flag; walk each changed claim against `approve-guard.mjs`, `lib/worktree-union.mjs`, and `commit-gate/parse.mjs`.
+The install twin is curated, so edit its Worktrees bullet by hand and let `pnpm prism:build` write the three host copies; the what-prism-writes.md row follows the `lib/hook-log.mjs` row's shape and calls the module the helper the approval guard uses to also run a worktree's own copy.
+
+### T5: Put hook.mjs on the union module
+
+- files: scripts/ai-skills/hooks/hook.mjs, scripts/ai-skills/hooks/hook.d.mts, scripts/ai-skills/hook-gate.test.ts
+- proof: pnpm exec tsx --test scripts/ai-skills/hook-gate.test.ts && pnpm run prism:check-types
+- proof fails on main: yes
+- depends on: T1
+
+Spec requirements 1, 9, 14, and 15, and the Per event design for `hook.mjs`: write first the AC-11 case for each of `PreCompact`, `PostCompact`, and `SessionStart`, the AC-12 pair, and AC-13 with its no-flag control, and see them fail.
+On `PostToolUse` the child runs before main's own arm, and under the flag every `resolveArchitectNag` call passes `credit: false` while still marking what it announces; a hand-off child that fails, times out, or exits non-zero falls back to main's own arm, and main always exits 0.
+
+### T6: Put git-gates.mjs on the union module
+
+- files: scripts/ai-skills/hooks/git-gates.mjs, scripts/ai-skills/git-gates.test.ts
+- proof: pnpm exec tsx --test scripts/ai-skills/git-gates.test.ts && pnpm run prism:check-types
+- proof fails on main: yes
+- depends on: T1
+
+Spec requirement 8 and the git gates row of the Deadlines table: write the AC-10 counter case and its main-checkout control first; under the flag the push gate returns before `runPushGate` and the cleanup hold still runs.
+The child's deadline leaves out the time main's push commands ran, and a child's deny replaces main's fail-open allow envelope.
+
+### T7: Put the commit, secrets, and brief gates on the union module, with the six-entry-point table
+
+- files: scripts/ai-skills/hooks/commit-gate.mjs, scripts/ai-skills/hooks/secrets-gate.mjs, scripts/ai-skills/hooks/brief-gate.mjs, scripts/ai-skills/hook-worktree-union.test.ts
+- proof: pnpm exec tsx --test scripts/ai-skills/hook-worktree-union.test.ts scripts/ai-skills/commit-gate.test.ts scripts/ai-skills/secrets-gate.test.ts scripts/ai-skills/brief-gate.test.ts && pnpm run prism:check-types
+- proof fails on main: yes
+- depends on: T5, T6
+
+Write first the AC-1 to AC-6 table across all six entry points, with each AC-2 payload the intent names and the AC-5 sleeper under a lowered `PRISM_HOOK_UNION_DEADLINE_MS`, and see the five non-guard rows fail.
+Every early exit in `main()` (a kill switch, an unknown `--tool`, unreadable stdin) still returns before any child, and the brief gate calls the module only on its Claude path, after the Codex branch returns, so `SubagentStart` never reaches it.
+
+### T8: Describe the union for every entry point in hook-runtime.md and what-prism-writes.md
+
+- files: .prism/architect/_toolkit/hook-runtime.md, templates/install/.prism/architect/_toolkit/hook-runtime.md, .claude/architect/_toolkit/hook-runtime.md, .codex/architect/_toolkit/hook-runtime.md, .cursor/architect/_toolkit/hook-runtime.md, docs/what-prism-writes.md
+- proof: pnpm prism:build && pnpm prism:check && ! grep -rn "passes its output through" .prism/architect templates/install/.prism/architect && ! (git diff "$(git merge-base origin/main HEAD)" -- 'scripts/ai-skills/*.test.ts' | grep -E '^-\s*(it|test)\(')
+- depends on: T5, T6, T7
+
+Spec requirement 18 and the `hook-runtime.md` design (AC-17): add the union section after Brief gate, shrink the approve guard's Worktrees paragraph to its own rules with a pointer there, and widen the what-prism-writes.md row to every gate entry point, walking each claim against the six entry points and `lib/worktree-union.mjs`.
+Name the documented `$CLAUDE_PROJECT_DIR` cases, and the CLI session started inside a worktree as unverified with its consequence (the branch's copies alone, no union), beside the Codex gap and the accepted limit that a deliberately written child can write shared state and the token.
+
+### T9: Deny a command that sets the union child flag
+
+- files: scripts/ai-skills/hooks/commit-gate/parse.mjs, scripts/ai-skills/hooks/commit-gate/checks.mjs, scripts/ai-skills/commit-gate.test.ts
+- proof: pnpm exec tsx --test scripts/ai-skills/commit-gate.test.ts scripts/ai-skills/commit-gate-parse.test.ts && pnpm run prism:check-types
+- proof fails on main: yes
+- depends on: none
+
+Add `PRISM_HOOK_UNION_PARENT` to `KILL_SWITCHES` and reword the `kill-switch` reason and remedy, and the header and `readKillSwitch` JSDoc, so they fit a flag that is not an off switch; write first a deny case for `PRISM_HOOK_UNION_PARENT=x git commit ...` and one for its `export` form.
+Leave the test file's local `KILL_SWITCHES` array as it is, because its loop asserts the gate goes silent under a switch and the gate never obeys this flag.
+
+## Challenge
+
+<!-- One line per challenge round: "round <n>: clean", "round <n>: resolved <count>", "round <n>: blocking <count>", or, from a confirm round only, "round <n>: carried <count>". -->
+
+## Decisions
+
+<!--
+One entry per scope change or open question. Lead each entry with a bold title, then the reason.
+A routine implementation choice goes in the commit message, not here.
+At close, add a verdict line under each entry: "→ promoted to <path>" or "→ no promotion needed (<reason>)".
+-->
+
+- **On `PostToolUse` the worktree's announcement wins, ruled `proceed` by `prism-architect` (2026-12-01).** `hook.mjs` runs the child before its own arm, so a doc only main's arm names is marked announced and not shown. Credit and announcement are stored apart and the write gate reads credit only, so this costs one announcement and never a gate. Appending main's leftover docs to the child's text lost, because AC-12 counts both announcements as unmet. Listed in the PR body for Hunter's veto.
+- **`PRISM_HOOK_UNION_DEADLINE_MS` lowers deadlines and never raises one, ruled `proceed` by `prism-architect` (2026-12-01).** The AC-5 sleeper tests run each entry point as a process, so an environment value is the only way to shorten the 18 and 50 second deadlines without touching argv or registrations. The worst a stray value does is skip the child, which drops only the branch's added denies. It carries no trust, so the commit gate does not deny it, unlike the child flag. `hook-runtime.md` names it under Switches (T4). Listed in the PR body for Hunter's veto.
+- **The undocumented `$CLAUDE_PROJECT_DIR` case is named as unverified, ruled `proceed with changes` by `prism-architect` (2026-12-01).** Claude Code's docs don't say where it points for a CLI session started inside a worktree. `hook-runtime.md` names that case as unverified, with its consequence: if the registration resolves to the worktree, the session runs the branch's copies alone and no union forms, as before this change (T8). Leaving the case out, the spec's default, lost, because silence reads as coverage. Listed in the PR body for Hunter's veto.
+- **No union for the brief gate on Codex `SubagentStart`, ruled `proceed` by `prism-architect` (2026-12-01).** Codex cannot block there, so a child could add only a second `would-deny` log row, and Codex's cwd-relative registration already runs the session checkout's copy. The module is called only on the Claude path (T7), so this does not rest on the checkout test finding nothing. Listed in the PR body for Hunter's veto.
+- **The commit gate denies a command that sets `PRISM_HOOK_UNION_PARENT`, ruled `proceed with changes` by `prism-architect` (2026-12-01).** A nested agent session inherits its parent's environment, so a command that sets the flag would make every copy, main's included, run as a child: no union, push commands skipped, and the approve guard trusting the `approve.mjs` beside whatever entry file the flag names. That is the reason the commit gate already denies the two kill switches. It lands in part 1 with the flag (T9), and `prism-spec` added `commit-gate/parse.mjs` and `commit-gate/checks.mjs` to Affected systems. Hardening the flag reader lost: neither "not the reader's own path" nor "same checkout as `cwd`" stops a flag naming another worktree's real guard, and a deliberate nested session can already get its own token, so friction matches the guard's accident-backstop scope. Listed in the PR body for Hunter's veto.
+- **`docs/what-prism-writes.md` gains a row for `lib/worktree-union.mjs`, ruled `proceed with changes` by `prism-architect` (2026-12-01).** The page lists the delivered `lib/` helpers one row each, and the module is a delivered file. Part 1 describes it as the approve guard's helper (T4) and part 2 widens it to every gate entry point (T8), so neither merged state claims something false. `prism-spec` added the doc to Affected systems. Listed in the PR body for Hunter's veto.
+- **A Codex session outside a checkout root holding `.claude/hooks/` runs no gates, out of scope, ruled by `prism-architect` (2026-12-01).** The consumer's `.codex/hooks.json` runs `node ".claude/hooks/<entry>.mjs"` relative to the session's `cwd`, so a worktree whose runtime is untracked or ignored, or any subdirectory, has no copy at that path, and a hook that fails to start does not block the call (documentation-read, unprobed). It predates this ticket and sits on the Codex registration path the intent's Codex Decision excludes, so it goes to its own issue.
+- **The stack cut holds with part 1 widened, approved by `prism-architect` (2026-12-01).** Part 1 is T1 to T4 and T9: the module, its delivery, the approve guard on it, the flag's commit-gate deny, and their docs. Part 2 is T5 to T8: the other five entry points and the rest of the docs. Part 1 passes the 10-file point once the three build-written `hook-runtime.md` copies count, and a third part lost because none of its pieces has value alone. `hook-worktree-union.test.ts` (T1, T7), `hook-runtime.md` and its copies (T4, T8), and `docs/what-prism-writes.md` (T4, T8) are changed in both parts, because the approved cut splits the docs and the union table across them; the part-2 task depends on the part-1 task through the part order. Listed in the PR body for Hunter's veto.
+- **AC-15 falls back to a flag-blind guard when `87de7b42` is unreachable.** CI checks out at depth 1, so `git show 87de7b42:<guard>` fails there. The test runs the real `87de7b42` copy when `git cat-file -e 87de7b42` succeeds, as it does in a full clone and at the verify stage, and otherwise a copy of the current guard with the flag's name changed so it never reads it, which is the one behavior the regression note rests on (T3). Vendoring the old guard as a fixture lost, because it adds a 1,700-line file outside Affected systems that imports siblings at their current versions anyway. Listed in the PR body for Hunter's veto.
+
+## Verification
+
+<!-- What was run to prove the work, and what it showed. -->
+
+## Review
+
+<!-- One line per review round, "- review round <n> at <sha>[ (part <k> of <m>)]: <verdict>", written by review/record.mjs per REVIEW.md. -->
+
+## PR Readiness
+
+<!-- The retro's close step always runs and fills the Retro line with the report's path, or with `none — no trigger` when retro-trigger.mjs finds no trigger and no report runs. -->
+
+Retro:
