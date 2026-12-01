@@ -88,7 +88,7 @@ import { runGit } from "./tree.mjs";
  * @property {string[]} testGlobs
  * @property {string | null} docsRoot `documentation.location` as a path prefix, or null.
  * @property {boolean} smallIntent True when the plan folder's intent in the would-be tree says `size: small`.
- * @property {boolean} smallBehaviorChange True when `smallIntent` holds and the working copy's `plan.md` records a `behavior change:` line.
+ * @property {boolean} smallBehaviorChange True when `smallIntent` holds, the plan has no tasks, and the working copy's `plan.md` records a `behavior change:` line.
  * @property {string} defaultBranch
  * @property {string | null} configError The message of the config error, or null.
  */
@@ -189,7 +189,10 @@ export const STOPS_CHECK = { name: "stops", run: checkStops };
  * intent from the would-be tree, so a commit that sets `size: standard` is
  * judged as standard and an uncommitted edit to the intent changes nothing.
  * `smallBehaviorChange` reads the working copy's `plan.md`, like `tasks`, so
- * a line written in its own command before the commit counts.
+ * a line written in its own command before the commit counts. It needs a plan
+ * with no tasks, because a commit that sets `size: small` on a standard plan
+ * would otherwise turn a task's `behavior change:` field into an allowance for
+ * every test file.
  *
  * @param {{ repoRoot: string, commit: Commit, index: WouldBeIndex }} options
  * @returns {Context}
@@ -222,7 +225,8 @@ export function loadContext({ repoRoot, commit, index }) {
 		testGlobs: settings.testGlobs,
 		docsRoot: settings.docsRoot,
 		smallIntent,
-		smallBehaviorChange: smallIntent && recordsBehaviorChange(planText),
+		smallBehaviorChange:
+			smallIntent && (tasks?.length ?? 0) === 0 && recordsBehaviorChange(planText),
 		defaultBranch: settings.defaultBranch,
 		configError: settings.configError,
 	};

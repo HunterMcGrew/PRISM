@@ -296,6 +296,7 @@ test("on a small branch, denies an edited test line with no behavior change line
 	assertDeny(denied, /src\/a\.test\.mjs loses 1 line/);
 	assert.match(denied.remedy, /behavior change: <what and why>/);
 	assert.match(denied.remedy, /plan\.md/);
+	assert.match(denied.remedy, /above `## Verification`/);
 	assert.match(denied.remedy, /size: standard/);
 });
 
@@ -307,6 +308,18 @@ test("on a small branch, a behavior change line inside an HTML comment permits n
 	assertDeny(
 		runCheck(repo, commitMjs("PRISM-9: Trim a", TEST_FILE)),
 		/src\/a\.test\.mjs loses 1 line/
+	);
+});
+
+test("a commit that sets size: small on a plan with tasks gets no plan-wide allowance from a task's behavior change line", () => {
+	const repo = createRepo();
+	removeLine(repo, STORY_FILE, "export const Empty = {};");
+	const intent = `${PLAN_DIR}/intent.md`;
+	write(repo, intent, read(repo, intent).replace("size: standard", "size: small"));
+
+	assertDeny(
+		runCheck(repo, commitMjs("T1: Build a", STORY_FILE, intent)),
+		/Card\.test\.tsx loses 1 line/
 	);
 });
 

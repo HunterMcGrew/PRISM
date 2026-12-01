@@ -77,9 +77,9 @@ export const NO_TASK_REMEDY =
 export const SMALL_TICKET_REMEDY =
 	'Go on as a standard ticket: set "size: standard" in the plan folder\'s intent.md and ask the person for a fresh approve.';
 // A small ticket has no tasks, so its record of a behavior change is one line in
-// plan.md, written before the commit because the gate reads the plan first.
-export const SMALL_BEHAVIOR_CHANGE_REMEDY =
-	'Restore the removed lines, or add a line "behavior change: <what and why>" to the plan folder\'s plan.md in its own command, before the commit. Or go on as a standard ticket: set "size: standard" in the plan folder\'s intent.md and ask the person for a fresh approve.';
+// plan.md, written before the commit because the gate reads the plan first. It
+// goes above `## Verification`, because verify/record.mjs rewrites that section.
+export const SMALL_BEHAVIOR_CHANGE_REMEDY = `Restore the removed lines, add a line "behavior change: <what and why>" to the plan folder's plan.md above \`## Verification\`, after the template comment, in its own command before the commit, or take the standard route. ${SMALL_TICKET_REMEDY}`;
 
 export const TEST_GUARD_CHECK = {
 	name: "weakened tests",
