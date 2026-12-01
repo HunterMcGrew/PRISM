@@ -22,6 +22,7 @@ export interface Context {
 	testGlobs: string[];
 	docsRoot: string | null;
 	smallIntent: boolean;
+	smallBehaviorChange: boolean;
 	defaultBranch: string;
 	configError: string | null;
 }

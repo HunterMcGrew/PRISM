@@ -88,6 +88,7 @@ import { runGit } from "./tree.mjs";
  * @property {string[]} testGlobs
  * @property {string | null} docsRoot `documentation.location` as a path prefix, or null.
  * @property {boolean} smallIntent True when the plan folder's intent in the would-be tree says `size: small`.
+ * @property {boolean} smallBehaviorChange True when `smallIntent` holds and the working copy's `plan.md` records a `behavior change:` line.
  * @property {string} defaultBranch
  * @property {string | null} configError The message of the config error, or null.
  */
@@ -102,6 +103,9 @@ const PLANS_PREFIX = ".prism/plans/";
  */
 export const CLOSED_LINE = /^>\s*Closed:\s*\d{4}-\d{2}-\d{2}/;
 const FALLBACK_BRANCH = "main";
+// A small plan's record that its tests' behavior changed, the plan-wide twin of a
+// task's field. Text must follow the colon, so an empty line records nothing.
+const BEHAVIOR_CHANGE_LINE = /^(?:- )?behavior change:[ \t]*\S/m;
 const CONFIG_REMEDY = "Fix .ai-skills/config.json, then commit again.";
 // The manifest fields the stops check reads as dependency entries. Any other dependency file counts on any change, since the gate reads no other manifest format.
 const DEPENDENCY_FIELDS = new Map([
@@ -184,6 +188,8 @@ export const STOPS_CHECK = { name: "stops", run: checkStops };
  * a task subject reads, so none restates the test. `smallIntent` reads the
  * intent from the would-be tree, so a commit that sets `size: standard` is
  * judged as standard and an uncommitted edit to the intent changes nothing.
+ * `smallBehaviorChange` reads the working copy's `plan.md`, like `tasks`, so
+ * a line written in its own command before the commit counts.
  *
  * @param {{ repoRoot: string, commit: Commit, index: WouldBeIndex }} options
  * @returns {Context}
@@ -203,6 +209,7 @@ export function loadContext({ repoRoot, commit, index }) {
 	}
 
 	const subject = parseSubject(commit.subject ?? "", settings.ticketPrefix);
+	const smallIntent = readSmallIntent(repoRoot, planFolder, index);
 	const context = {
 		repoRoot,
 		planFolder,
@@ -214,7 +221,8 @@ export function loadContext({ repoRoot, commit, index }) {
 		stopPaths: settings.stopPaths,
 		testGlobs: settings.testGlobs,
 		docsRoot: settings.docsRoot,
-		smallIntent: readSmallIntent(repoRoot, planFolder, index),
+		smallIntent,
+		smallBehaviorChange: smallIntent && recordsBehaviorChange(planText),
 		defaultBranch: settings.defaultBranch,
 		configError: settings.configError,
 	};
@@ -590,6 +598,19 @@ function readPlanText(planFolder) {
 	if (!file || !existsSync(file)) return null;
 
 	return readFileSync(file, "utf8");
+}
+
+/**
+ * True when the plan holds a `behavior change:` line outside every HTML
+ * comment, since the small plan template's own example sits in one.
+ *
+ * @param {string | null} planText
+ */
+function recordsBehaviorChange(planText) {
+	return (
+		planText !== null &&
+		BEHAVIOR_CHANGE_LINE.test(planText.replace(/<!--[\s\S]*?-->/g, ""))
+	);
 }
 
 /**

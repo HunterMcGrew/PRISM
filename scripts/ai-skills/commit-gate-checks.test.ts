@@ -310,6 +310,40 @@ test("loadContext reads no small intent off a folder-plan branch", () => {
 	});
 });
 
+test("loadContext reads smallBehaviorChange from a small plan's behavior change line outside an HTML comment", () => {
+	const repo = createRepo({ kind: "intent" });
+	const intent = `${PLAN_DIR}/intent.md`;
+	write(repo, intent, read(repo, intent).replace("size: standard", "size: small"));
+	commitDirect(repo, "PRISM-9: Size the ticket small", intent);
+	change(repo, "src/a.mjs");
+	const smallPlan = (body: string) =>
+		`---\ntitle: Test\nticket: PRISM-9\nstage: plan\n${APPROVAL}\n---\n\n## Verification\n\n${body}\n## Review\n`;
+	const command = "git commit -m 'PRISM-9: x' -- src/a.mjs";
+
+	for (const [body, expected] of [
+		["- behavior change: the assertion checks a number", true],
+		["behavior change: the assertion checks a number", true],
+		["<!-- behavior change: the assertion checks a number -->", false],
+		["- behavior change:", false],
+		["", false],
+	] as const) {
+		write(repo, PLAN, smallPlan(body));
+		withContext(repo, command, (ctx) => {
+			assert.equal(ctx.smallBehaviorChange, expected, `plan body ${JSON.stringify(body)}`);
+		});
+	}
+});
+
+test("loadContext reads no smallBehaviorChange on a standard plan, whatever its lines say", () => {
+	const repo = createRepo();
+	write(repo, PLAN, `${read(repo, PLAN)}\nbehavior change: the assertion checks a number\n`);
+	change(repo, "src/a.mjs");
+
+	withContext(repo, "git commit -m 'T1: x' -- src/a.mjs", (ctx) => {
+		assert.equal(ctx.smallBehaviorChange, false);
+	});
+});
+
 test("loadContext reads documentation.location as a docs root with no trailing slash, or null when unset", () => {
 	const set = createRepo({ config: { ticketPrefix: "PRISM", documentation: { location: "./docs/" } } });
 	change(set, "src/a.mjs");

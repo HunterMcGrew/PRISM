@@ -18,8 +18,10 @@
  * folder. A named task that lists the file, or amends it onto its list, and
  * carries `behavior change:` permits the removal. A branch with a flat plan or
  * no plan skips the check, because it has nowhere to record a behavior change.
- * On a small branch the deny keeps its reason and names going on as a standard
- * ticket as its remedy, since a small plan has no task to carry the line.
+ * A small branch has no tasks, so a `behavior change:` line anywhere in its
+ * `plan.md` outside an HTML comment permits a removal from every test file
+ * the commit changes, and its deny names that line and going on as a standard
+ * ticket as its remedies.
  * The test files are the `testGlobs` config key, which `resolveTestGlobs`
  * reads, and `DEFAULT_TEST_GLOBS` when it is absent.
  *
@@ -29,6 +31,8 @@
  * - a test file outside the `testGlobs` set
  * - a task's `behavior change:` permits any removal in a file it lists,
  *   whatever the removed line held
+ * - a small plan's `behavior change:` line permits any removal in any test
+ *   file, so the review reads it against every test file the diff changes
  * - an archived plan, and a plan closed on the default branch, count as no
  *   plan, so their branches skip the check
  * - on a stacked branch, a line a parent PR added is one the default branch
@@ -68,10 +72,14 @@ export const NO_TASK_REASON =
 	"the commit's subject names no task the plan holds";
 export const NO_TASK_REMEDY =
 	'Name the task in the subject as "T<n>: <summary>", passed with -m or a heredoc in this command, because a -F file written in the same command is not there when the gate reads it.';
-// A small ticket has no tasks to carry `behavior change:` and no room past its
-// limits, so both its denies send it on as a standard ticket.
+// A small ticket has no room past its limits, so the size check sends it on as
+// a standard ticket.
 export const SMALL_TICKET_REMEDY =
 	'Go on as a standard ticket: set "size: standard" in the plan folder\'s intent.md and ask the person for a fresh approve.';
+// A small ticket has no tasks, so its record of a behavior change is one line in
+// plan.md, written before the commit because the gate reads the plan first.
+export const SMALL_BEHAVIOR_CHANGE_REMEDY =
+	'Restore the removed lines, or add a line "behavior change: <what and why>" to the plan folder\'s plan.md in its own command, before the commit. Or go on as a standard ticket: set "size: standard" in the plan folder\'s intent.md and ask the person for a fresh approve.';
 
 export const TEST_GUARD_CHECK = {
 	name: "weakened tests",
@@ -139,20 +147,23 @@ function checkWeakenedTests(ctx) {
 					remedy: `Restore the removed lines, or add "- behavior change: <what and why>" under the task that lists ${change.from}. Make that edit in its own command, before the commit, since the gate reads the plan before the command runs.`,
 				};
 
-		return ctx.smallIntent ? { ...result, remedy: SMALL_TICKET_REMEDY } : result;
+		return ctx.smallIntent ? { ...result, remedy: SMALL_BEHAVIOR_CHANGE_REMEDY } : result;
 	}
 
 	return null;
 }
 
 /**
- * True when a named task carries `behavior change:` and lists the file the
- * commit changes, on either side of a rename.
+ * True when a small plan records a behavior change, or a named task carries
+ * `behavior change:` and lists the file the commit changes, on either side of
+ * a rename.
  *
  * @param {Context} ctx
  * @param {Change} change
  */
 function permitsRemoval(ctx, { from, to }) {
+	if (ctx.smallBehaviorChange) return true;
+
 	return ctx.namedTasks.some(
 		(task) =>
 			Boolean(task.behaviorChange) &&
