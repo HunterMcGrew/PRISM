@@ -1000,3 +1000,45 @@ test("a worktree copy's deny replaces main's fail-open allow on a push", async (
 		assert.equal(denyReason(replaced.stdout), "WT-DENY");
 	});
 });
+
+test("a worktree copy's deadline leaves out the time main's push commands took, so a slow lint still leaves it time to deny", async () => {
+	await withTempRepo(async (root) => {
+		const { main, worktree, gitConfig } = await seedGatePair(root, {
+			lint: `node -e "setTimeout(function () {}, 2000)"`,
+		});
+		await fs.writeFile(
+			path.join(worktree, UNION_GATE),
+			`import { readFileSync } from "node:fs"; readFileSync(0, "utf8"); process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "WT-DENY" } }));\n`,
+			"utf8"
+		);
+
+		const result = spawnSync(
+			process.execPath,
+			[path.join(main, UNION_GATE), "--tool=claude", "--event=PreToolUse"],
+			{
+				input: shellPayload(worktree, "git push"),
+				env: { ...unionEnv(gitConfig), PRISM_HOOK_UNION_DEADLINE_MS: "1500" },
+				encoding: "utf8",
+			}
+		);
+		assert.equal(result.status, 0, result.stderr);
+		assert.equal(denyReason(result.stdout), "WT-DENY", result.stderr);
+	});
+});
+
+test("runGitGatesArm reads the union child flag from its env parameter, and a child skips the push commands", async () => {
+	await withTempRepo(async (root) => {
+		await seedGitRepo(root, { pushVerification: true }, { lint: countingCommand("lint-ran.txt") });
+		const push = shellPayload(root, "git push");
+
+		assert.equal(process.env.PRISM_HOOK_UNION_PARENT, undefined);
+		assert.equal(
+			await runGitGatesArm("claude", claude, push, { PRISM_HOOK_UNION_PARENT: "/elsewhere/git-gates.mjs" }),
+			null
+		);
+		assert.equal(await countLines(root, "lint-ran.txt"), 0, "a child ran the push commands");
+
+		await runGitGatesArm("claude", claude, push, CLEAN_ENV);
+		assert.equal(await countLines(root, "lint-ran.txt"), 1, "the control never ran lint");
+	});
+});

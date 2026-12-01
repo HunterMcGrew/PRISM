@@ -48,9 +48,9 @@ import {
 import { readGitHooksState } from "./git-hooks/install.mjs";
 import { asRecord, isCommandNotFound } from "./lib/command.mjs";
 import {
-	isUnionChild,
 	judgeWorktreeCopy,
 	readChildDeny,
+	UNION_PARENT_ENV,
 	UNTIMED_GATE_DEADLINE_MS,
 } from "./lib/worktree-union.mjs";
 
@@ -726,7 +726,7 @@ export async function runGitGatesArm(tool, spec, rawStdin, env = process.env) {
 
 		// A union child skips the push commands, because main's copy already
 		// ran them for this push.
-		if (push !== undefined && !isUnionChild()) {
+		if (push !== undefined && !env[UNION_PARENT_ENV]) {
 			const context = await resolveGateContext(resolveSegmentDir(cwd, push), contexts);
 			if (context !== null && context.hooks.pushVerification === true) {
 				return runPushGate(spec, context.configRoot, context.config, context.hooks);
