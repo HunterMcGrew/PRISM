@@ -222,6 +222,23 @@ round 2: resolved 3
 
 ## Verification
 
+verdict: done
+base: 1706d91b
+head: 387426db
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.SaGickddzF/typecheck.log |
+| test | pass | /tmp/tmp.SaGickddzF/test.log |
+| lint | pass | /tmp/tmp.SaGickddzF/lint.log |
+| format | n/a: not configured | none |
+| build | pass | /tmp/tmp.SaGickddzF/build.log |
+| spec | pass | /tmp/tmp.SaGickddzF/spec.log |
+
+### Failures
+
+- none
+
 ## Review
 
 - review round 1 at 6eeecfc7 (part 1 of 3): clean
