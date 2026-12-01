@@ -45,7 +45,12 @@ export const TIMED_GATE_DEADLINE_MS = 18_000;
 /** Deadline for an entry point registered with no timeout, inside the 60 s Claude Code used before 2.1.3. */
 export const UNTIMED_GATE_DEADLINE_MS = 50_000;
 
-const GIT_TIMEOUT_MS = 5000;
+// The checkout test's `git rev-parse` measures about 1 ms, so a call still
+// running after this long is a hung git. Giving up means no child runs, which
+// drops only a branch's added denies, and it keeps a hung git from adding much
+// to the time the gate already lost waiting on it. It stays above 1 s so a
+// slow Windows runner doesn't give up on a healthy git.
+const CHECKOUT_GIT_TIMEOUT_MS = 1500;
 const LABEL = "worktree union";
 
 /**
@@ -111,9 +116,13 @@ export function findWorktreeCopy(self, cwd) {
 	const sessionEntry = findGitEntry(cwd);
 	if (!ownEntry || !sessionEntry || ownEntry === sessionEntry) return null;
 
+	// One `git` process per checkout, and none for the session's when main's
+	// own failed, so a hung git costs a single timeout.
 	const own = findCheckout(path.dirname(self));
+	if (!own) return null;
+
 	const session = findCheckout(cwd);
-	if (!own || !session || own.root === session.root) return null;
+	if (!session || own.root === session.root) return null;
 	if (own.common !== session.common) return null;
 
 	try {
@@ -317,7 +326,7 @@ function findCheckout(dir) {
 				cwd: dir,
 				encoding: "utf8",
 				stdio: ["ignore", "pipe", "ignore"],
-				timeout: GIT_TIMEOUT_MS,
+				timeout: CHECKOUT_GIT_TIMEOUT_MS,
 			}
 		)
 			.trim()

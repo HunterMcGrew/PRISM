@@ -23,6 +23,10 @@
 // config that doesn't parse, keeps the built-ins alone and writes one stderr
 // line.
 //
+// When this copy passes a call, it runs the worktree's own copy of this file
+// through `lib/worktree-union.mjs` and writes that copy's deny and nothing
+// else it prints, so a branch can add a secret shape but never drop one.
+//
 // Every registration passes `--tool=<claude|codex>`. Three arms judge a call:
 //
 // - Read: Claude's Read tool, on its `file_path`.
@@ -167,6 +171,7 @@ import {
 import { compileMatcher } from "./lib/match.mjs";
 import { walkSegments } from "./lib/segments.mjs";
 import { flattenCommand, tokenize } from "./lib/tokenize.mjs";
+import { judgeWorktreeCopy, TIMED_GATE_DEADLINE_MS } from "./lib/worktree-union.mjs";
 
 const ENV_KEYS_PATH = fileURLToPath(new URL("./env-keys.mjs", import.meta.url));
 const RUNTIME_DIR = path.dirname(ENV_KEYS_PATH);
@@ -1337,7 +1342,15 @@ function main(argv, stdin) {
 	if (tool === "claude" && CURSOR_EVENT_NAMES.has(payload?.hook_event_name))
 		return;
 
-	const reason = judge(tool, payload);
+	const reason =
+		judge(tool, payload) ??
+		judgeWorktreeCopy({
+			self: fileURLToPath(import.meta.url),
+			cwd: typeof payload?.cwd === "string" ? payload.cwd : process.cwd(),
+			argv,
+			stdin,
+			deadlineMs: TIMED_GATE_DEADLINE_MS,
+		});
 	if (reason === null) return;
 
 	// A host with no observed deny envelope answers nothing.

@@ -51,6 +51,11 @@
 // index earlier in the same command, such as `git add -f`, `git rm --cached`,
 // or `git update-index --add`, is a known miss: the replay runs before it.
 //
+// When this copy passes a call, it runs the worktree's own copy of this file
+// through `lib/worktree-union.mjs`, so a branch's stricter commit gate holds
+// in a worktree session, and writes that copy's deny and nothing else it
+// prints.
+//
 // Apart from that deny, it fails open on any error in the hook itself, because
 // a gate that breaks a commit on its own bug blocks every agent, and each git
 // call gives up after 5 s in `runGit` from `commit-gate/tree.mjs`. A config it
@@ -76,6 +81,7 @@ import {
 import { TEST_GUARD_CHECK } from "./commit-gate/test-guard.mjs";
 import { buildWouldBeIndex, GitAddError, runGit } from "./commit-gate/tree.mjs";
 import { HARNESSES, readShellCall, writeStdout } from "./harnesses.mjs";
+import { judgeWorktreeCopy, TIMED_GATE_DEADLINE_MS } from "./lib/worktree-union.mjs";
 
 /**
  * @typedef {import("./harnesses.mjs").HookPayload} HookPayload
@@ -355,11 +361,23 @@ function main(argv, readStdin) {
 		return;
 	}
 
-	const result = runGate(JSON.parse(readStdin()), { tool });
-	if (result.decision !== "deny") return;
+	const stdin = readStdin();
+	const payload = JSON.parse(stdin);
+	const result = runGate(payload, { tool });
+	const reason =
+		result.decision === "deny"
+			? result.reason
+			: judgeWorktreeCopy({
+					self: fileURLToPath(import.meta.url),
+					cwd: typeof payload?.cwd === "string" ? payload.cwd : process.cwd(),
+					argv,
+					stdin,
+					deadlineMs: TIMED_GATE_DEADLINE_MS,
+				});
+	if (reason === null) return;
 
 	// A host with no observed deny envelope answers nothing.
-	const reply = HARNESSES[tool]?.emitDeny(result.reason);
+	const reply = HARNESSES[tool]?.emitDeny(reason);
 	if (reply !== null && reply !== undefined) writeStdout(reply);
 }
 
