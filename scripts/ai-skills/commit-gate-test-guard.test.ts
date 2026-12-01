@@ -560,6 +560,16 @@ test("in a repo with an origin remote, a missing origin/<defaultBranch> ref leav
 	assertDeny(runCheck(repo, FOLLOWUP_COMMIT), NO_TASK_DENY);
 });
 
+test("a remote probe that fails for a reason other than a missing remote leaves the plan open, whatever HEAD's copy says", () => {
+	const repo = createRepo();
+	write(repo, ".git/config", `${read(repo, ".git/config")}[remote "origin"]\n\turl\n`);
+	writePlanHeader(repo, { header: CLOSED_HEADER, anchor: "## Tasks", ship: false });
+	git(repo, "update-ref", "-d", "refs/remotes/origin/main");
+	removeLine(repo, TEST_FILE, "\t\tassert.ok(true);");
+
+	assertDeny(runCheck(repo, FOLLOWUP_COMMIT), NO_TASK_DENY);
+});
+
 test("in a repo with an origin remote, an origin/<defaultBranch> that predates the plan folder leaves the plan open, whatever HEAD's copy says", () => {
 	const repo = createRepo();
 	git(repo, "remote", "add", "origin", repo);
