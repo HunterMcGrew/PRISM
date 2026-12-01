@@ -240,6 +240,7 @@ head: 54d9ecdb
 ## Review
 
 - review round 1 at 6eeecfc7 (part 1 of 3): clean
+- review round 1 at 79d59828 (part 2 of 3): 0 critical, 2 major, 4 minor, 1 nit
 
 ## PR Readiness
 
