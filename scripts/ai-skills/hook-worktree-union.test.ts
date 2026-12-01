@@ -280,6 +280,35 @@ test("a git that hangs makes the checkout test give up within its own short time
 	assert.ok(run.elapsedMs < 4000, `took ${run.elapsedMs} ms`);
 });
 
+test("a git that hangs costs the checkout test one git call, because the session's call is skipped when main's own fails", {
+	skip: process.platform === "win32" ? "the git shim is a POSIX shell script" : false,
+}, () => {
+	const { worktree, driver } = makePair("deny");
+	const shimDir = tempDir("union-hung-git-count-");
+	const calls = path.join(shimDir, "calls");
+	writeFileSync(path.join(shimDir, "git"), `#!/bin/sh\necho call >> ${JSON.stringify(calls)}\nexec sleep 10\n`, { mode: 0o755 });
+	const PATH = `${shimDir}${path.delimiter}${process.env.PATH ?? ""}`;
+
+	const run = runDriver(driver, worktree, { PATH });
+	assert.equal(run.deny, null);
+	assert.equal(run.marker.length, 0);
+	assert.equal(readFileSync(calls, "utf8").split("\n").filter(Boolean).length, 1);
+});
+
+test("the checkout test kills a git that ignores SIGTERM at its own short timeout", {
+	skip: process.platform === "win32" ? "the git shim is a POSIX shell script" : false,
+}, () => {
+	const { worktree, driver } = makePair("deny");
+	const shimDir = tempDir("union-term-git-");
+	writeFileSync(path.join(shimDir, "git"), "#!/bin/sh\ntrap '' TERM\nexec sleep 10\n", { mode: 0o755 });
+	const PATH = `${shimDir}${path.delimiter}${process.env.PATH ?? ""}`;
+
+	const run = runDriver(driver, worktree, { PATH });
+	assert.equal(run.deny, null);
+	assert.equal(run.marker.length, 0);
+	assert.ok(run.elapsedMs < 6000, `took ${run.elapsedMs} ms`);
+});
+
 test("a session in an unrelated repository holding a copy at the same path runs no child", () => {
 	const { driver } = makePair("silent");
 	const unrelated = initRepo();
@@ -660,3 +689,27 @@ for (const entry of ENTRY_POINTS) {
 		assert.equal(runGate(main, entry, worktree, allowedPayload()).marker, 1);
 	});
 }
+
+// --- The secrets gate's remedy from a worktree ---
+
+test("secrets-gate.mjs: the env-keys command main's deny names passes both copies in a worktree session", () => {
+	const main = initRepo();
+	const worktree = path.join(tempDir("union-env-keys-wt-"), "wt");
+	git(main, ["worktree", "add", "-q", worktree]);
+	seedRuntime(main);
+	seedRuntime(worktree);
+	const entry = ENTRY_POINTS.find((point) => point.file === "secrets-gate.mjs");
+	assert.ok(entry);
+	const shell = (command: string) => ({ tool_name: "Bash", tool_input: { command } });
+
+	const denied = runGate(main, entry, worktree, shell("cat .env"));
+	const remedy = /Run (node \S+\/env-keys\.mjs) <file>/.exec(gateDeny(denied.stdout) ?? "")?.[1];
+	assert.ok(remedy, denied.stdout);
+
+	const run = runGate(main, entry, worktree, shell(`${remedy} .env`));
+	assert.equal(gateDeny(run.stdout), null, `${run.stdout}${run.stderr}`);
+
+	writeGateStub(worktree, entry, "deny");
+	const control = runGate(main, entry, worktree, shell(`${remedy} .env`));
+	assert.equal(gateDeny(control.stdout), "WT-DENY", "no worktree copy judged the remedy, so the case proves nothing");
+});

@@ -23,15 +23,16 @@
 //
 // A child runs with `PRISM_HOOK_UNION_PARENT` set to the realpath of main's
 // entry file. A copy that sees the flag is a child: it starts no copy of its
-// own, and the approve guard reads the approval script beside the parent's
-// file through `unionParentScript`. The commit gate denies a command that sets
+// own, and the approve guard and the secrets gate read the scripts beside the
+// parent's file through `unionParentScript`. The commit gate denies a command that sets
 // the flag, because a nested agent session would inherit it.
 //
 // A child runs only until a deadline measured from the parent's process start,
 // and is then killed with SIGKILL, because a child that ignores SIGTERM keeps
 // `spawnSync` from returning at all. A host that kills the whole hook at its
-// registration timeout drops main's deny with it, so the child's time comes
-// out of a budget inside that timeout. `PRISM_HOOK_UNION_DEADLINE_MS` lowers
+// registration timeout drops the child's deny that main would pass on, and on
+// `PostToolUse` main's own credit save, so the child's time comes out of a
+// budget inside that timeout. `PRISM_HOOK_UNION_DEADLINE_MS` lowers
 // every deadline and never raises one.
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
@@ -49,7 +50,8 @@ export const UNTIMED_GATE_DEADLINE_MS = 50_000;
 // running after this long is a hung git. Giving up means no child runs, which
 // drops only a branch's added denies, and it keeps a hung git from adding much
 // to the time the gate already lost waiting on it. It stays above 1 s so a
-// slow Windows runner doesn't give up on a healthy git.
+// slow Windows runner doesn't give up on a healthy git. The call is killed
+// with SIGKILL, because a git that ignores SIGTERM would hold the call open.
 const CHECKOUT_GIT_TIMEOUT_MS = 1500;
 const LABEL = "worktree union";
 
@@ -327,6 +329,7 @@ function findCheckout(dir) {
 				encoding: "utf8",
 				stdio: ["ignore", "pipe", "ignore"],
 				timeout: CHECKOUT_GIT_TIMEOUT_MS,
+				killSignal: "SIGKILL",
 			}
 		)
 			.trim()
