@@ -1865,6 +1865,20 @@ test("a worktree session's bare commit.mjs commit of approve.mjs passes both cop
 	);
 });
 
+test("a worktree session's bare commit of approve.mjs through the main checkout's commit.mjs passes both copies", () => {
+	const { main, worktree } = makeWorktreePair();
+	const guard = path.join(main, GUARD_PATH);
+	const mainCommit = path.join(main, "scripts/ai-skills/hooks/plan/commit.mjs").split(path.sep).join("/");
+	const commit = `node ${mainCommit} "x" ${LOCAL_APPROVE}`;
+
+	const result = runGuard(guard, "PreToolUse", sessionShell.claude(commit, worktree));
+	assert.equal(result.stdout, "", result.stderr);
+	assert.match(
+		denyText(runGuard(guard, "PreToolUse", sessionShell.claude(`${commit} && true`, worktree)).stdout) ?? "",
+		/^Approval is a human step\./
+	);
+});
+
 // The approve guard at 87de7b42 predates the child flag. CI checks out at
 // depth 1, where that commit is missing, so a flag-blind copy of the current
 // runtime stands in: its union module reads a renamed flag, which is the one

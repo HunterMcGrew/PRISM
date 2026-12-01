@@ -66,8 +66,8 @@
 // segment that names approve.mjs is denied unless its command word is on
 // `READ_ONLY_COMMANDS`, so `git add plan/approve.mjs`, `grep
 // approve.mjs`, and commit or PR heredocs that mention the command go through.
-// So does `node <this runtime's plan/commit.mjs> …`, which only commits the
-// paths it names, judged by realpath like a read-only command but denied on
+// So does `node <plan/commit.mjs> …`, this runtime's, the session worktree's,
+// or a union parent's, which only commits the paths it names, judged by realpath like a read-only command but denied on
 // any leading assignment when the segment names approve.mjs. It passes only as
 // the whole command, with no second segment, subshell, or substitution,
 // because an earlier segment can change directory or set the environment in
@@ -164,8 +164,9 @@
 // `mv`); zsh-only syntax, since the tokenizer follows bash; a Cursor terminal,
 // which carries no agent marker and may give approve.mjs a terminal; edits to
 // this guard or to the harness settings files that register it; edits to
-// plan/commit.mjs, which the commit pass trusts by path, in this runtime or in
-// the session's worktree of the same repository. approve.mjs
+// plan/commit.mjs, which the commit pass trusts by path, in this runtime, in
+// the session's worktree of the same repository, or beside a union parent.
+// approve.mjs
 // refuses without a terminal and inside an agent session unless it holds a
 // token, which catches accidental runs only.
 //
@@ -1017,9 +1018,9 @@ function judgeSegment(segment, tainted, context) {
 /**
  * True when a segment is `node <plan/commit.mjs> ...`, with no node option
  * before the script, which only stages and commits the paths it is given. The
- * script is this runtime's, or the copy at the same path in the session's
- * worktree of the same repository, because skills spell it repo-relative and
- * it decides no approval. It counts only as the whole command, because an
+ * script is this runtime's, the copy at the same path in the session's
+ * worktree of the same repository, or, in a union child, the parent's, because
+ * skills spell it repo-relative and it decides no approval. It counts only as the whole command, because an
  * earlier segment can change directory or set the environment in ways the
  * guard can't follow, and the script path resolves against the payload's
  * `cwd`.
@@ -1046,8 +1047,14 @@ function runsCommitScript(segment, index, context) {
 		if (resolved === realpathSync.native(COMMIT_SCRIPT)) return true;
 
 		const sessionCopy = findWorktreeCopy(COMMIT_SCRIPT, context.cwd);
+		if (sessionCopy !== null && resolved === realpathSync.native(sessionCopy))
+			return true;
 
-		return sessionCopy !== null && resolved === realpathSync.native(sessionCopy);
+		// A union child also accepts its parent's script, as it does for
+		// approve.mjs, or it would deny the parent's commit.mjs the parent allows.
+		const parentCopy = unionParentScript(SELF, "plan/commit.mjs");
+
+		return parentCopy !== null && resolved === realpathSync.native(parentCopy);
 	} catch {
 		return false;
 	}
