@@ -47,7 +47,9 @@ fail until the fix lands.
 
 Add tests freely. Change or delete a line of a test file that already exists
 only when the task's `files:` names that file and the task carries
-`behavior change:` saying what changed and why.
+`behavior change:` saying what changed and why. A small ticket has no tasks,
+so its record is a `behavior change:` line in `plan.md`, outside the template's
+comment, and it covers every test file the branch changes.
 
 Never edit a test to make it pass. A test that goes red after your change is
 reporting either a regression or a behavior change, and only the plan can say
