@@ -155,16 +155,16 @@ At close, add a verdict line under each entry: "→ promoted to <path>" or "→ 
 
 verdict: done
 base: 47c844d5
-head: 0d99a40f
+head: 16947ddd
 
 | check | result | evidence |
 | --- | --- | --- |
-| typecheck | pass | /tmp/tmp.kMphLJeQI0/typecheck.log |
-| test | pass | /tmp/tmp.kMphLJeQI0/test.log |
-| lint | pass | /tmp/tmp.kMphLJeQI0/lint.log |
-| build | pass | /tmp/tmp.kMphLJeQI0/build.log |
+| typecheck | pass | /tmp/tmp.MkY6UaqZcE/typecheck.log |
+| test | pass | /tmp/tmp.MkY6UaqZcE/test.log |
+| lint | pass | /tmp/tmp.MkY6UaqZcE/lint.log |
+| build | pass | /tmp/tmp.MkY6UaqZcE/build.log |
 | format | n/a: not configured | none |
-| spec | pass | /tmp/tmp.kMphLJeQI0/spec.log |
+| spec | pass | /tmp/tmp.MkY6UaqZcE/spec.log |
 
 ### Failures
 
