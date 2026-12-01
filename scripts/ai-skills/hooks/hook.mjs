@@ -37,6 +37,7 @@
  * Every safety check lives in this script, never in a host's registration
  * matcher — a matcher-less harness would otherwise silently inherit nothing.
  */
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -60,6 +61,19 @@ import {
 	resolveToolKind,
 } from "./harnesses.mjs";
 import { containsSubstitution, walkSegments } from "./lib/segments.mjs";
+import {
+	findWorktreeCopy,
+	isUnionChild,
+	judgeWorktreeCopy,
+	readChildAnnouncement,
+	runWorktreeCopy,
+	UNTIMED_GATE_DEADLINE_MS,
+} from "./lib/worktree-union.mjs";
+
+const SELF = fileURLToPath(import.meta.url);
+// The events whose whole answer comes from the worktree's copy when one
+// exists, because each describes the branch's own state.
+const HAND_OFF_EVENTS = new Set(["PreCompact", "PostCompact", "SessionStart"]);
 
 /**
  * The characters a whole command may contain and still be considered for read
@@ -1651,8 +1665,13 @@ export async function runPostToolUseArm(tool, spec, rawStdin) {
 			// `cat` reaches inside a nested worktree credits that worktree's
 			// state (`resolveGateRoots`).
 			for (const root of await resolveGateRoots(cwdRoot, cwd, filePath)) {
+				// A union child still marks what it announces, but only main's
+				// copy grants credit, so a branch that loosened its credit rule
+				// can't clear main's write gate.
 				const nag = await judgeRoot(root, cwdRoot, null, () =>
-					resolveArchitectNag(root, filePath, scopeId, { credit })
+					resolveArchitectNag(root, filePath, scopeId, {
+						credit: credit && !isUnionChild(),
+					})
 				);
 				if (nag === null) {
 					continue;
@@ -2218,7 +2237,17 @@ async function main() {
 		return;
 	}
 
-	const eventName = parseEventFlag(process.argv.slice(2));
+	const argv = process.argv.slice(2);
+	const eventName = parseEventFlag(argv);
+	if (eventName !== undefined && HAND_OFF_EVENTS.has(eventName)) {
+		const handed = handOffToWorktreeCopy(argv, rawStdin);
+		if (handed !== null) {
+			process.stdout.write(handed);
+			process.exitCode = 0;
+			return;
+		}
+	}
+
 	if (eventName === "PostCompact") {
 		await runPostCompactArm(rawStdin);
 		process.exitCode = 0;
@@ -2237,13 +2266,145 @@ async function main() {
 		output = sessionStartTexts.length > 0 ? sessionStartTexts.join("\n") : null;
 	} else if (eventName === "PreToolUse") {
 		output = await runPreToolUseArm(tool, spec, rawStdin);
+		if (output === null) {
+			const reason = judgeWorktreeCopy({
+				self: SELF,
+				cwd: readPayloadCwd(rawStdin),
+				argv,
+				stdin: rawStdin,
+				deadlineMs: UNTIMED_GATE_DEADLINE_MS,
+			});
+			const envelope = reason === null ? null : spec.emitDeny(reason);
+			if (envelope !== null) {
+				output = JSON.stringify(envelope);
+			}
+		}
 	} else {
+		// The worktree's copy runs first: main's arm marks every doc it names
+		// as announced in the state both copies share, so run second, the
+		// child would find nothing left to say.
+		const childText = readWorktreeAnnouncement(argv, rawStdin);
 		output = await runPostToolUseArm(tool, spec, rawStdin);
+		if (childText !== null) {
+			output = JSON.stringify(spec.emitNag(childText));
+		}
 	}
 	if (output !== null) {
 		process.stdout.write(output);
 	}
 	process.exitCode = 0;
+}
+
+/**
+ * Runs the worktree's copy alone on a compaction or session-start event and
+ * returns its stdout, or null when there is no copy or it did not run
+ * cleanly.
+ *
+ * Null sends the event to this copy's own arm, so a broken branch copy still
+ * gets the compaction note and the git hooks installer.
+ *
+ * @param {string[]} argv
+ * @param {string} rawStdin
+ * @returns {string | null}
+ */
+function handOffToWorktreeCopy(argv, rawStdin) {
+	if (isUnionChild()) {
+		return null;
+	}
+
+	const copy = findWorktreeCopy(SELF, readPayloadCwd(rawStdin));
+	if (copy === null) {
+		return null;
+	}
+
+	const result = runWorktreeCopy(copy, {
+		self: SELF,
+		argv,
+		stdin: rawStdin,
+		deadlineMs: UNTIMED_GATE_DEADLINE_MS,
+	});
+	if (!result.ok) {
+		return null;
+	}
+	if (result.status !== 0) {
+		process.stderr.write(
+			`worktree union: ${copy}: exited ${result.status}, so this copy's own arm answered\n`
+		);
+		return null;
+	}
+
+	return result.stdout;
+}
+
+/**
+ * Returns the worktree copy's `PostToolUse` announcement text, or null.
+ *
+ * A copy whose text never names the union module predates the child flag, so
+ * as a child it would save read credit by its own rules into the state main's
+ * write gate reads. It is skipped, and main's own announcement stands.
+ *
+ * @param {string[]} argv
+ * @param {string} rawStdin
+ * @returns {string | null}
+ */
+function readWorktreeAnnouncement(argv, rawStdin) {
+	if (isUnionChild()) {
+		return null;
+	}
+
+	const copy = findWorktreeCopy(SELF, readPayloadCwd(rawStdin));
+	if (copy === null || !namesUnionModule(copy)) {
+		return null;
+	}
+
+	const result = runWorktreeCopy(copy, {
+		self: SELF,
+		argv,
+		stdin: rawStdin,
+		deadlineMs: UNTIMED_GATE_DEADLINE_MS,
+	});
+	if (!result.ok) {
+		return null;
+	}
+
+	const text = readChildAnnouncement(result.stdout);
+	if (text === null && (result.stdout.trim() !== "" || result.status !== 0)) {
+		const what =
+			result.status === 0
+				? "printed output that is not an announcement, so it was dropped"
+				: `exited ${result.status} without an announcement`;
+		process.stderr.write(`worktree union: ${copy}: ${what}\n`);
+	}
+
+	return text;
+}
+
+/**
+ * @param {string} copy
+ * @returns {boolean}
+ */
+function namesUnionModule(copy) {
+	try {
+		return readFileSync(copy, "utf8").includes("lib/worktree-union.mjs");
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * The directory a payload names, read the way the arms read it: its `cwd`,
+ * or this process's own directory when the payload names none.
+ *
+ * @param {string} rawStdin
+ * @returns {string | undefined}
+ */
+function readPayloadCwd(rawStdin) {
+	try {
+		const payload = JSON.parse(rawStdin);
+		return typeof payload?.cwd === "string" ? payload.cwd : process.cwd();
+	} catch {
+		return undefined;
+	}
 }
 
 /** Parses an optional `--event=<name>` argv flag selecting the arm; absent means `PostToolUse`.
