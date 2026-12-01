@@ -44,7 +44,7 @@ Rewrite the schema's `commands` description to say `prism init` proposes the slo
 ### T3: Part 1 — init writes the proposal and detect reports it
 
 - files: scripts/ai-skills/init.ts, scripts/ai-skills/init.test.ts, scripts/ai-skills/detect.ts, scripts/ai-skills/detect.test.ts
-- proof: grep -q 'writes the proposed commands' scripts/ai-skills/init.test.ts && grep -q 'succeeds on a Next.js repo' scripts/ai-skills/init.test.ts && grep -q 'reports the proposed commands' scripts/ai-skills/detect.test.ts && npx tsx --test scripts/ai-skills/init.test.ts && npx tsx --test scripts/ai-skills/detect.test.ts
+- proof: grep -q 'writes the proposed commands' scripts/ai-skills/init.test.ts && grep -q 'succeeds on a Next.js repo' scripts/ai-skills/init.test.ts && grep -q 'prints each written command' scripts/ai-skills/init.test.ts && grep -q 'reports the proposed commands' scripts/ai-skills/detect.test.ts && npx tsx --test scripts/ai-skills/init.test.ts && npx tsx --test scripts/ai-skills/detect.test.ts
 - proof fails on main: yes
 - depends on: T1, T2
 
@@ -64,7 +64,7 @@ Cover AC-7's three cases: no slot set (one `[WARN]` naming `commands`, no "No is
 ### T5: Part 1 — both verification-commands files tell the truth
 
 - files: .prism/rules/verification-commands.md, templates/install/.prism/rules/verification-commands.md
-- proof: test "$(grep -c Winston templates/install/.prism/rules/verification-commands.md)" = 0 && test "$(grep -c 'regenerates this file' .prism/rules/verification-commands.md)" = 0 && test "$(grep -c auto-fixes templates/install/.prism/rules/verification-commands.md)" = 0 && grep -q 'prism init' .prism/rules/verification-commands.md && grep -q 'prism init' templates/install/.prism/rules/verification-commands.md && ! grep -n '{{commands' .prism/rules/verification-commands.md templates/install/.prism/rules/verification-commands.md && ! grep -nE -- '--write|--fix|gofmt -w' templates/install/.prism/rules/verification-commands.md
+- proof: test "$(grep -c Winston templates/install/.prism/rules/verification-commands.md)" = 0 && test "$(grep -c 'regenerates this file' .prism/rules/verification-commands.md)" = 0 && test "$(grep -c auto-fixes templates/install/.prism/rules/verification-commands.md)" = 0 && grep -q 'prism init' .prism/rules/verification-commands.md && grep -q 'prism init' templates/install/.prism/rules/verification-commands.md && ! grep -n '{{commands' .prism/rules/verification-commands.md templates/install/.prism/rules/verification-commands.md && ! grep -nE -- '--write|--fix|gofmt -w' templates/install/.prism/rules/verification-commands.md && for c in 'pnpm run prism:check-types' 'pnpm run prism:test' 'pnpm run prism:crossref-lint' 'pnpm run prism:build' retroEvidence; do grep -q "$c" .prism/rules/verification-commands.md || exit 1; done && for c in pytest 'go test' retroEvidence 'hooks.pushVerification'; do grep -q "$c" templates/install/.prism/rules/verification-commands.md || exit 1; done
 - proof fails on main: yes
 - depends on: none
 
@@ -82,7 +82,7 @@ Replace only the "Neither `writeOnboardingConfig` nor `prism init` writes `comma
 ### T7: Part 1 — parameterization doc lists the widened techStack enum
 
 - files: docs/parameterization.md
-- proof: for n in elixir express fastify nestjs laravel symfony django flask fastapi actix-web axum rocket warp rails sinatra phoenix spring; do sed -n '/^## Tech-stack flags/,/^## /p' docs/parameterization.md | grep -q "\`$n\`" || exit 1; done && grep -n 'commands\.\*' docs/parameterization.md | grep -q 'prism init'
+- proof: for n in elixir express fastify nestjs laravel symfony django flask fastapi actix-web axum rocket warp rails sinatra phoenix spring; do sed -n '/^## Tech-stack flags/,/^## /p' docs/parameterization.md | grep -q "\`$n\`" || exit 1; done && for n in react vue angular svelte nextjs nuxt node typescript javascript php python ruby go rust java kotlin swift wordpress gutenberg tailwind graphql apollo rest prisma; do sed -n '/^## Tech-stack flags/,/^## /p' docs/parameterization.md | grep -q "\`$n\`" || exit 1; done && grep -n 'commands\.\*' docs/parameterization.md | grep 'prism init' | grep -q 'verify stage'
 - proof fails on main: yes
 - depends on: T2
 
@@ -144,6 +144,7 @@ The commands question confirms each slot from `prism detect`'s `commands` and th
 - depends on: T6, T12
 
 Walk every changed claim against `onboard.ts`, `shared.md`, and `onboarding-config.ts` per `.prism/rules/architect-doc-verification.md`; the `.prism/architect/onboarding.md` seeding rule now lists `commands` as an `init`-written field shown for confirmation.
+Keep the literal step phrases `Write config` and `Run rule generators` in `_toolkit/onboarding.md`, because the proof compares their line numbers.
 
 ### T14: Part 2 — consumer-sync-flow and install-layout name prism onboard
 
@@ -196,6 +197,14 @@ round 1: blocking 5
   - T8, T17 (non-blocking): the proofs are aggregate (`pnpm prism:build && pnpm prism:check`), left unrun; narrow each to a single check such as `tsx scripts/ai-skills/build.ts --check`.
   - plan (non-blocking): `scripts/ai-skills/pack-adopt-doctor.test.ts` is in the spec's Affected systems but no task edits it; harmless, since that test asserts only `healthy`.
 
+round 2: blocking 2
+  - T7 (blocking): the proof cannot fail when the `commands.*` row's unchanged half is dropped, or when an existing enum value is removed from the Tech-stack list; it checks only that the row's line holds `prism init` and that the 17 new names appear. Add `grep -n 'commands\.\*' docs/parameterization.md | grep -q 'verify stage'` and a loop over the kept values (`react vue angular svelte nextjs nuxt node`, and so on) to the proof.
+  - T5 (blocking): same class for the canonical command table, which T5 reworks by renaming its token column; the proof only checks that `{{commands` is gone and `prism init` is present, so dropping the command column (`pnpm run prism:check-types` and the rest) passes. Add a `grep -q 'pnpm run prism:check-types' .prism/rules/verification-commands.md` for the kept half.
+  - T3 (non-blocking): REQ 7's `runInitCli` output (one line per written slot, or the none-proposed line) has no named test guard in the proof, so it can pass with the print missing; add a `grep -q '<title>'` for it.
+  - T13 (non-blocking): the proof's order check keys on the literal phrases `Write config` and `Run rule generators` in `_toolkit/onboarding.md`; a gotcha naming that the builder keeps both phrases would stop a reword from failing it.
+  - T8, T17 (non-blocking): aggregate proofs, left unrun; the Decision keeps them for AC-13.
+  - plan (non-blocking): the spec's REQ 4 still says only `--fix`; the `--write` widening lives in the Decisions and T1, so the spec and T1 disagree until the spec is amended.
+
 ## Decisions
 
 - **The two-part stack cut stands.** Part 1 (T1-T8) ships commands, and part 2 (T9-T17) ships the Atlas consumer path. `prism-architect` approved the cut at the intent stage on 2026-12-01: the change passes 10 files once generated copies count, part 1 is useful alone because verify works after `init`, and part 2 depends on part 1's writer. Each part's PR body lists this cut so Hunter can veto it. One PR was rejected because it mixes a lib change and a skill rewrite in one review.
@@ -204,7 +213,7 @@ round 1: blocking 5
 - **config.schema.json's false commands description is fixed in part 1.** Hunter's session ruling on 2026-12-01 folded the "Atlas populates this map ... as `{{commands.*}}` tokens" description into T2, since that file is already edited there and the false claim is REQ-6's defect. The new text names `prism init` as the proposer and no Atlas step, because Atlas asks for commands only after part 2.
 - **Part-1 text claims only what part 1 ships.** Applying the same no-false-text rule, T5 rewrites both verification-commands files without the "confirmed by Atlas" half of AC-8's sentence, and T16 adds it in part 2 once the skill asks for commands. So both files and their copies belong to a part-1 task and a part-2 task, as with rule-generation.md. Writing the whole sentence in part 1 was rejected because it would be false until part 2 merges. Hunter can veto this split in the PR body.
 - **Two defects found while specifying stay out of scope.** Doctor's duplicate missing-config line is issue #620, and the stale framework names in `stack-detection.md` are issue #619, per Hunter's session ruling on 2026-12-01. Neither changes what this ticket's criteria grade.
-- **A `lint` or `format` script that writes files is never proposed.** The spec's requirement 4 skips only a `lint` body containing `--fix`, but `prettier --write .` or `biome check --write .` as `lint` would let the push gate rewrite files, which the intent's Proposed outcome rules out for the same reason. T1 skips a `lint` or `format` body containing `--fix` or `--write`. A ` -w` match was rejected because `tsc -w` and other tools use it for watch mode, not writes.
+- **A `lint` or `format` script that writes files is never proposed.** The spec's requirement 4 skips only a `lint` body containing `--fix`, but `prettier --write .` or `biome check --write .` as `lint` would let the push gate rewrite files, which the intent's Proposed outcome rules out for the same reason. T1 skips a `lint` or `format` body containing `--fix` or `--write`. A ` -w` match was rejected because `tsc -w` and other tools use it for watch mode, not writes. `spec.md` keeps its narrower wording, since the plan stage never edits the spec, and this entry is the record of the wider skip list.
 - **A write that carries `commands` replaces the whole block.** Round 1 noted that an answers file with three slots would drop a hand-added `e2e`. T12's skill carries every on-disk slot into the answers file instead of the writer merging per slot, because a per-slot merge would leave no way to remove a slot.
 - **Build tasks keep the full-check proof.** T8 and T17 run `pnpm prism:build && pnpm prism:check`, because the build task's job is the regenerated copies and AC-13's evidence is the full check; a narrower proof would leave AC-13 to the verify stage alone.
 - **pack-adopt-doctor.test.ts stays unedited.** The spec lists it in Affected systems, but it asserts only `healthy`, which the new doctor warning leaves true, and T11's new pack test carries the commands path.
