@@ -2,7 +2,10 @@
 title: Run a worktree's own gate copies alongside main's, deny-wins
 ticket: PRISM-599
 stage: intent
-status: draft
+status: approved
+approved_by: Hunter McGrew
+approved_at: 2026-12-01
+approved_via: chat
 size: standard
 ---
 
