@@ -74,7 +74,7 @@ A main-checkout session gains about 0.03 ms per gated call, and saves the 1.5 ms
 - **Spawning.** `spawnSync(process.execPath, [copy, ...argv])` with the payload as stdin, the parent's environment plus `PRISM_HOOK_UNION_PARENT=<realpath of main's file>`, `timeout` set to the time left before the deadline, and `killSignal: "SIGKILL"`. When no time is left, the child is skipped with the stderr line. The child's stderr is forwarded to main's stderr.
 - **Reading a deny.** Parse the child's trimmed stdout as JSON, whatever its exit code, because Claude Code reads a hook's JSON fields under any exit but 2. A deny is an object whose `hookSpecificOutput.permissionDecision` is `"deny"` with a string `permissionDecisionReason`. That is the envelope `HARNESSES.claude.emitDeny` and `HARNESSES.codex.emitDeny` write. Any other parse is no deny. A child that timed out or failed to start is not read at all. An exit code of 2 without that envelope is not read as a deny, because no PRISM copy denies that way.
 - **Reading an announcement.** On `PostToolUse`, the text is the string at `hookSpecificOutput.additionalContext`. Main re-wraps it through its own `spec.emitNag`.
-- **Child flag.** One reader answers "am I a child" and "which approval script does my parent name". The approval script is accepted only when the parent's checkout and the child's share a git common dir. An environment variable reaches the child because a host passes its own environment to the hook process, and an agent's command never reaches it. Main sets the flag on every child, including on the three hand-off events.
+- **Child flag.** One reader answers "am I a child" and "which approval script does my parent name". The approval script is accepted only when the parent's checkout and the child's share a git common dir. An environment variable reaches the child because a host passes its own environment to the hook process, and an agent's command never reaches it. Main sets the flag on every child, including on the three hand-off events. The commit gate's `KILL_SWITCHES` in `commit-gate/parse.mjs` gains `PRISM_HOOK_UNION_PARENT`, with the deny reason and remedy in `commit-gate/checks.mjs` reworded to fit, so a command that sets the flag is denied the way one that sets a kill switch is.
 
 Each entry point keeps its own arms and changes only at the site where it writes output. It computes the string it would write, asks the module for the final output, and writes that. Every early exit in `main()` that runs before the arms, such as a kill switch, an unknown `--tool`, or unreadable stdin, still exits before any child, because the child would inherit the same condition. A child inherits `PRISM_HOOK_DISABLE` and `PRISM_HOOK_DENY_DISABLE`, so neither switch needs handling of its own.
 
@@ -121,7 +121,7 @@ A new section, after the Brief gate section, describes the union for every entry
 
 The intent's two parts map onto the requirements this way.
 
-- **Part 1, the security fix.** The module with the checkout test, spawn, deadline, flag, and deny reader. `HOOK_RUNTIME_FILES` and its `update.test.ts` case. `approve-guard.mjs` on the module, with its tests. The approve guard paragraph of `hook-runtime.md` and its twin. Requirements 1 to 7, 10 to 13, 16, 17, 19, and 20 as they apply to the approve guard, and 18 for its paragraph.
+- **Part 1, the security fix.** The module with the checkout test, spawn, deadline, flag, and deny reader. `HOOK_RUNTIME_FILES` and its `update.test.ts` case. `approve-guard.mjs` on the module, with its tests. The approve guard paragraph of `hook-runtime.md` and its twin. The commit gate's flag entry, and a `docs/what-prism-writes.md` row for `lib/worktree-union.mjs`. Requirements 1 to 7, 10 to 13, 16, 17, 19, and 20 as they apply to the approve guard, and 18 for its paragraph.
 - **Part 2, the other entry points.** `hook.mjs`, `git-gates.mjs`, `commit-gate.mjs`, `secrets-gate.mjs`, and `brief-gate.mjs` on the module, the announcement reader and hand-off path it adds, the new doc section, and the table-driven union tests. Requirements 1 to 9, 14, 15, and 18 to 20.
 
 Part 1 has to carry the delivery entry, because a consumer guard that imports a module `prism update` never delivered fails at import, and a hook error leaves the call unguarded.
@@ -145,6 +145,8 @@ scripts/ai-skills/hooks/git-gates.mjs
 scripts/ai-skills/hooks/git-gates.d.mts
 scripts/ai-skills/hooks/commit-gate.mjs
 scripts/ai-skills/hooks/commit-gate.d.mts
+scripts/ai-skills/hooks/commit-gate/parse.mjs
+scripts/ai-skills/hooks/commit-gate/checks.mjs
 scripts/ai-skills/hooks/secrets-gate.mjs
 scripts/ai-skills/hooks/secrets-gate.d.mts
 scripts/ai-skills/hooks/brief-gate.mjs
@@ -163,4 +165,5 @@ templates/install/.prism/architect/_toolkit/hook-runtime.md
 .claude/architect/_toolkit/hook-runtime.md
 .codex/architect/_toolkit/hook-runtime.md
 .cursor/architect/_toolkit/hook-runtime.md
+docs/what-prism-writes.md
 ```
