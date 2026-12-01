@@ -21,7 +21,9 @@
  * A small branch has no tasks, so a `behavior change:` line anywhere in its
  * `plan.md` outside an HTML comment permits a removal from every test file
  * the commit changes, and its deny names that line and going on as a standard
- * ticket as its remedies.
+ * ticket as its remedies. A plan whose tasks exist or don't parse gets neither,
+ * even when the commit sets `size: small`, because the line could never allow
+ * anything there.
  * The test files are the `testGlobs` config key, which `resolveTestGlobs`
  * reads, and `DEFAULT_TEST_GLOBS` when it is absent.
  *
@@ -147,7 +149,7 @@ function checkWeakenedTests(ctx) {
 					remedy: `Restore the removed lines, or add "- behavior change: <what and why>" under the task that lists ${change.from}. Make that edit in its own command, before the commit, since the gate reads the plan before the command runs.`,
 				};
 
-		return ctx.smallIntent ? { ...result, remedy: SMALL_BEHAVIOR_CHANGE_REMEDY } : result;
+		return ctx.smallTaskless ? { ...result, remedy: SMALL_BEHAVIOR_CHANGE_REMEDY } : result;
 	}
 
 	return null;

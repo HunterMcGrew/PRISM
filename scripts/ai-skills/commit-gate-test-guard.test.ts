@@ -323,6 +323,31 @@ test("a commit that sets size: small on a plan with tasks gets no plan-wide allo
 	);
 });
 
+test("a commit that sets size: small on a plan whose tasks don't parse gets no plan-wide allowance", () => {
+	const repo = createRepo();
+	removeLine(repo, STORY_FILE, "export const Empty = {};");
+	const intent = `${PLAN_DIR}/intent.md`;
+	write(repo, intent, read(repo, intent).replace("size: standard", "size: small"));
+	write(repo, PLAN, read(repo, PLAN).replace("### T2: Change a's tests", "### T1: Change a's tests"));
+
+	assertDeny(
+		runCheck(repo, commitMjs("T1: Build a", STORY_FILE, intent)),
+		/Card\.test\.tsx loses 1 line/
+	);
+});
+
+test("a deny on a plan with tasks gives the task remedy even when the commit sets size: small", () => {
+	const repo = createRepo();
+	removeLine(repo, STORY_FILE, "export const Empty = {};");
+	const intent = `${PLAN_DIR}/intent.md`;
+	write(repo, intent, read(repo, intent).replace("size: standard", "size: small"));
+
+	const denied = runCheck(repo, commitMjs("T1: Build a", STORY_FILE, intent));
+	assertDeny(denied, /Card\.test\.tsx loses 1 line/);
+	assert.match(denied.remedy, /under the task that lists frontend\/components\/Card\.test\.tsx/);
+	assert.doesNotMatch(denied.remedy, /plan\.md above `## Verification`/);
+});
+
 test("on a standard branch, a behavior change line outside every task permits nothing", () => {
 	const repo = createRepo();
 	removeLine(repo, TEST_FILE, "\t\tassert.ok(true);");
