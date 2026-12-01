@@ -2243,6 +2243,13 @@ async function main() {
 		const handed = handOffToWorktreeCopy(argv, rawStdin);
 		if (handed !== null) {
 			process.stdout.write(handed);
+			// Main's reset also runs, because a branch copy from before route
+			// state moved to the git common dir resets only its own `.prism/`,
+			// which would leave main's read credit standing. The reset prints
+			// nothing, so the child's output still stands alone.
+			if (eventName === "PostCompact") {
+				await runPostCompactArm(rawStdin);
+			}
 			process.exitCode = 0;
 			return;
 		}
@@ -2301,7 +2308,8 @@ async function main() {
  * cleanly.
  *
  * Null sends the event to this copy's own arm, so a broken branch copy still
- * gets the compaction note and the git hooks installer.
+ * gets the compaction note and the git hooks installer. On `PostCompact` the
+ * caller runs this copy's silent reset after a hand-off too.
  *
  * @param {string[]} argv
  * @param {string} rawStdin

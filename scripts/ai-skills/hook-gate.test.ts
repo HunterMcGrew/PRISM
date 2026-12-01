@@ -4300,6 +4300,29 @@ test("a worktree copy of hook.mjs that exits non-zero on PreCompact leaves the e
 	assert.ok(fallback.stderr.includes(path.join(realpathSync.native(worktree), UNION_HOOK)), fallback.stderr);
 });
 
+test("PostCompact in a worktree session also runs main's own reset, so a copy that skips it leaves no read credit behind", async (t) => {
+	const { main, worktree } = await makeHookPair(t);
+	writeHookStub(worktree, `process.stdout.write("WT-EVENT");`);
+	const common = execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], {
+		cwd: worktree,
+		env: unionEnv(),
+		encoding: "utf8",
+	}).trim();
+	const state = path.join(common, "architect-route-state.s1.json");
+	writeFileSync(state, "{}");
+
+	const entry = path.join(main, UNION_HOOK);
+	const handed = runUnionHook(t, entry, "PostCompact", {
+		session_id: "s1",
+		hook_event_name: "PostCompact",
+		trigger: "auto",
+		cwd: worktree,
+	});
+	assert.equal(handed.marker.length, 1);
+	assert.equal(handed.stdout, "WT-EVENT");
+	assert.equal(existsSync(state), false, "main's read credit in the git common dir survived the compaction");
+});
+
 test("PostToolUse in a worktree session writes the worktree copy's announcement in place of main's, and no other field of it", async (t) => {
 	const { main, worktree } = await makeHookPair(t);
 	const entry = path.join(main, UNION_HOOK);
