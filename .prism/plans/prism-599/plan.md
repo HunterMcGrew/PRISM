@@ -25,7 +25,7 @@ The module's first line carries the `@prism-hook-runtime` marker and it imports 
 ### T2: Deliver the module through prism update
 
 - files: scripts/ai-skills/update.ts, scripts/ai-skills/update.test.ts
-- proof: pnpm exec tsx --test scripts/ai-skills/update.test.ts
+- proof: grep -q "lib/worktree-union.mjs" scripts/ai-skills/update.test.ts && pnpm exec tsx --test scripts/ai-skills/update.test.ts
 - proof fails on main: yes
 - depends on: T1
 
@@ -54,7 +54,7 @@ The install twin is curated, so edit its Worktrees bullet by hand and let `pnpm 
 ### T5: Put hook.mjs on the union module
 
 - files: scripts/ai-skills/hooks/hook.mjs, scripts/ai-skills/hooks/hook.d.mts, scripts/ai-skills/hook-gate.test.ts
-- proof: pnpm exec tsx --test scripts/ai-skills/hook-gate.test.ts && pnpm run prism:check-types
+- proof: grep -q "lib/worktree-union.mjs" scripts/ai-skills/hooks/hook.mjs && grep -q "WT-NOTE" scripts/ai-skills/hook-gate.test.ts && pnpm exec tsx --test scripts/ai-skills/hook-gate.test.ts && pnpm run prism:check-types
 - proof fails on main: yes
 - depends on: T1
 
@@ -64,7 +64,7 @@ On `PostToolUse` the child runs before main's own arm, and under the flag every 
 ### T6: Put git-gates.mjs on the union module
 
 - files: scripts/ai-skills/hooks/git-gates.mjs, scripts/ai-skills/git-gates.test.ts
-- proof: pnpm exec tsx --test scripts/ai-skills/git-gates.test.ts && pnpm run prism:check-types
+- proof: grep -q "lib/worktree-union.mjs" scripts/ai-skills/hooks/git-gates.mjs && pnpm exec tsx --test scripts/ai-skills/git-gates.test.ts && pnpm run prism:check-types
 - proof fails on main: yes
 - depends on: T1
 
@@ -78,31 +78,41 @@ The child's deadline leaves out the time main's push commands ran, and a child's
 - proof fails on main: yes
 - depends on: T5, T6
 
-Write first the AC-1 to AC-6 table across all six entry points, with each AC-2 payload the intent names and the AC-5 sleeper under a lowered `PRISM_HOOK_UNION_DEADLINE_MS`, and see the five non-guard rows fail.
+Write first the AC-1 to AC-6 table across all six entry points, with each AC-2 payload the intent names and the AC-5 sleeper under a lowered `PRISM_HOOK_UNION_DEADLINE_MS`, and see the commit, secrets, and brief gate rows fail.
 Every early exit in `main()` (a kill switch, an unknown `--tool`, unreadable stdin) still returns before any child, and the brief gate calls the module only on its Claude path, after the Codex branch returns, so `SubagentStart` never reaches it.
 
 ### T8: Describe the union for every entry point in hook-runtime.md and what-prism-writes.md
 
 - files: .prism/architect/_toolkit/hook-runtime.md, templates/install/.prism/architect/_toolkit/hook-runtime.md, .claude/architect/_toolkit/hook-runtime.md, .codex/architect/_toolkit/hook-runtime.md, .cursor/architect/_toolkit/hook-runtime.md, docs/what-prism-writes.md
-- proof: pnpm prism:build && pnpm prism:check && ! grep -rn "passes its output through" .prism/architect templates/install/.prism/architect && ! (git diff "$(git merge-base origin/main HEAD)" -- 'scripts/ai-skills/*.test.ts' | grep -E '^-\s*(it|test)\(')
+- proof: grep -q "^### Worktree union" .prism/architect/_toolkit/hook-runtime.md && pnpm prism:build && pnpm prism:check && ! grep -rn "passes its output through" .prism/architect templates/install/.prism/architect && ! (git diff "$(git merge-base origin/main HEAD)" -- 'scripts/ai-skills/*.test.ts' | grep -E '^-\s*(it|test)\(')
 - depends on: T5, T6, T7
 
-Spec requirement 18 and the `hook-runtime.md` design (AC-17): add the union section after Brief gate, shrink the approve guard's Worktrees paragraph to its own rules with a pointer there, and widen the what-prism-writes.md row to every gate entry point, walking each claim against the six entry points and `lib/worktree-union.mjs`.
-Name the documented `$CLAUDE_PROJECT_DIR` cases, and the CLI session started inside a worktree as unverified with its consequence (the branch's copies alone, no union), beside the Codex gap and the accepted limit that a deliberately written child can write shared state and the token.
+Spec requirement 18 and the `hook-runtime.md` design (AC-17): add the union section, headed `### Worktree union`, after Brief gate, shrink the approve guard's Worktrees paragraph to its own rules with a pointer there, and widen the what-prism-writes.md row to every gate entry point, walking each claim against the six entry points and `lib/worktree-union.mjs`.
+Name the documented `$CLAUDE_PROJECT_DIR` cases, and the CLI session started inside a worktree as unverified with its consequence (the branch's copies alone, no union), beside the Codex gap, the accepted limit that a deliberately written child can write shared state and the token, and a branch's `hook.mjs` from before this change, which ignores the flag and saves read credit by its own rules.
 
 ### T9: Deny a command that sets the union child flag
 
 - files: scripts/ai-skills/hooks/commit-gate/parse.mjs, scripts/ai-skills/hooks/commit-gate/checks.mjs, scripts/ai-skills/commit-gate.test.ts
-- proof: pnpm exec tsx --test scripts/ai-skills/commit-gate.test.ts scripts/ai-skills/commit-gate-parse.test.ts && pnpm run prism:check-types
+- proof: grep -q "PRISM_HOOK_UNION_PARENT" scripts/ai-skills/hooks/commit-gate/parse.mjs && grep -q "PRISM_HOOK_UNION_PARENT" scripts/ai-skills/commit-gate.test.ts && pnpm exec tsx --test scripts/ai-skills/commit-gate.test.ts scripts/ai-skills/commit-gate-parse.test.ts && pnpm run prism:check-types
 - proof fails on main: yes
 - depends on: none
 
-Add `PRISM_HOOK_UNION_PARENT` to `KILL_SWITCHES` and reword the `kill-switch` reason and remedy, and the header and `readKillSwitch` JSDoc, so they fit a flag that is not an off switch; write first a deny case for `PRISM_HOOK_UNION_PARENT=x git commit ...` and one for its `export` form.
+Add `PRISM_HOOK_UNION_PARENT` to `KILL_SWITCHES`, fix the header and `readKillSwitch` JSDoc, and give the flag its own `kill-switch` reason and remedy while the two switches keep "turns the agent hooks off", which `commit-gate.test.ts` asserts; write first a deny case for `PRISM_HOOK_UNION_PARENT=x git commit ...` and one for its `export` form.
 Leave the test file's local `KILL_SWITCHES` array as it is, because its loop asserts the gate goes silent under a switch and the gate never obeys this flag.
 
 ## Challenge
 
 <!-- One line per challenge round: "round <n>: clean", "round <n>: resolved <count>", "round <n>: blocking <count>", or, from a confirm round only, "round <n>: carried <count>". -->
+
+round 1: blocking 5
+  - T2 (blocking): the proof already passes on the pre-change tree while the task carries `proof fails on main: yes`. Run: `pnpm exec tsx --test scripts/ai-skills/update.test.ts` exit 0, `ℹ pass 88` / `ℹ fail 0`. Chain a check that fails before the change, such as `grep -q worktree-union scripts/ai-skills/update.ts &&`, the way T3 chains its `git grep`.
+  - T5 (blocking): same. `pnpm exec tsx --test scripts/ai-skills/hook-gate.test.ts` exit 0, `ℹ pass 128` / `ℹ fail 0`, and `pnpm run prism:check-types` exit 0 on the pre-change tree. Chain a check that fails before the change, such as a grep for the child flag in `hook.mjs`.
+  - T6 (blocking): same. `pnpm exec tsx --test scripts/ai-skills/git-gates.test.ts` exit 0, `ℹ pass 33` / `ℹ fail 0`. Chain a check that fails before the change.
+  - T9 (blocking): same. `pnpm exec tsx --test scripts/ai-skills/commit-gate.test.ts scripts/ai-skills/commit-gate-parse.test.ts` exit 0, `ℹ pass 123` / `ℹ fail 0`, and `pnpm run prism:check-types` exit 0 on the pre-change tree. Chain a check that fails before the change, such as `grep -q PRISM_HOOK_UNION_PARENT scripts/ai-skills/hooks/commit-gate/parse.mjs &&`.
+  - T9 (blocking): rewording the `kill-switch` reason removes the phrase `/turns the agent hooks off/`, which `scripts/ai-skills/commit-gate.test.ts:563` asserts for the two existing switches, so the task rewrites an existing test line and carries no `behavior change:`; the commit gate's weakened-tests check would deny the commit. Either add `behavior change:` naming the reworded reason, or word the flag's text apart from the two switches' and keep that phrase for them.
+  - T4 and T8 (non-blocking): both proofs start with `pnpm prism:build` and `pnpm prism:check`, which are aggregate (`prism:build` ends in `prism:test`), so neither ran. Narrow each to the task's own check. T8's proof will also already pass when T8 starts, since T4 removes the `passes its output through` text, so nothing in it fails before the union section is written; add a `grep -q` for the new section's heading and a gotcha line saying why the rest passes before the change.
+  - T7 (non-blocking): "see the five non-guard rows fail" is wrong. T7 depends on T5 and T6, so the `hook.mjs` and `git-gates.mjs` rows already pass when T7 starts and only the commit, secrets, and brief rows fail. Reword to three, or a builder will read the passing rows as a defect.
+  - plan (non-blocking): a branch copy of `hook.mjs` cut before this change ignores the child flag and saves read credit by its own rules on `PostToolUse`, where today it never runs in a worktree session. The Decisions record only the push commands and the approve guard as the older-copy cost. Name this in T8's accepted limits.
 
 ## Decisions
 
@@ -120,6 +130,7 @@ At close, add a verdict line under each entry: "→ promoted to <path>" or "→ 
 - **`docs/what-prism-writes.md` gains a row for `lib/worktree-union.mjs`, ruled `proceed with changes` by `prism-architect` (2026-12-01).** The page lists the delivered `lib/` helpers one row each, and the module is a delivered file. Part 1 describes it as the approve guard's helper (T4) and part 2 widens it to every gate entry point (T8), so neither merged state claims something false. `prism-spec` added the doc to Affected systems. Listed in the PR body for Hunter's veto.
 - **A Codex session outside a checkout root holding `.claude/hooks/` runs no gates, out of scope, ruled by `prism-architect` (2026-12-01).** The consumer's `.codex/hooks.json` runs `node ".claude/hooks/<entry>.mjs"` relative to the session's `cwd`, so a worktree whose runtime is untracked or ignored, or any subdirectory, has no copy at that path, and a hook that fails to start does not block the call (documentation-read, unprobed). It predates this ticket and sits on the Codex registration path the intent's Codex Decision excludes, so it goes to its own issue.
 - **The stack cut holds with part 1 widened, approved by `prism-architect` (2026-12-01).** Part 1 is T1 to T4 and T9: the module, its delivery, the approve guard on it, the flag's commit-gate deny, and their docs. Part 2 is T5 to T8: the other five entry points and the rest of the docs. Part 1 passes the 10-file point once the three build-written `hook-runtime.md` copies count, and a third part lost because none of its pieces has value alone. `hook-worktree-union.test.ts` (T1, T7), `hook-runtime.md` and its copies (T4, T8), and `docs/what-prism-writes.md` (T4, T8) are changed in both parts, because the approved cut splits the docs and the union table across them; the part-2 task depends on the part-1 task through the part order. Listed in the PR body for Hunter's veto.
+- **A branch's `hook.mjs` from before this change still saves read credit as a child, an accepted cost raised by challenge round 1.** Such a copy ignores the flag, so on `PostToolUse` it saves credit by its own rules into the shared state file, and a branch cut before this change that loosened its credit rule could clear main's write gate until it merges `main`. Today that copy never runs in a worktree session, so this is new exposure, of the same kind as the older approve guard's regression the intent records. `hook-runtime.md` names it (T8). Main can't refuse the child's credit after the fact, because the child writes the state file itself, and skipping `PostToolUse` children lost, because AC-12 needs the worktree's announcement. Listed in the PR body for Hunter's veto.
 - **AC-15 falls back to a flag-blind guard when `87de7b42` is unreachable.** CI checks out at depth 1, so `git show 87de7b42:<guard>` fails there. The test runs the real `87de7b42` copy when `git cat-file -e 87de7b42` succeeds, as it does in a full clone and at the verify stage, and otherwise a copy of the current guard with the flag's name changed so it never reads it, which is the one behavior the regression note rests on (T3). Vendoring the old guard as a fixture lost, because it adds a 1,700-line file outside Affected systems that imports siblings at their current versions anyway. Listed in the PR body for Hunter's veto.
 
 ## Verification
