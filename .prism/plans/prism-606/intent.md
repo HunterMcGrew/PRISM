@@ -2,7 +2,10 @@
 title: First-contact messages in a consumer install point the right way
 ticket: PRISM-606
 stage: intent
-status: draft
+status: approved
+approved_by: Hunter McGrew
+approved_at: 2026-12-01
+approved_via: chat
 size: small
 ---
 
