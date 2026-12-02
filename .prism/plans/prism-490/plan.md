@@ -21,7 +21,12 @@ Bundle groups (from `node scripts/ai-skills/hooks/plan/bundles.mjs .prism/plans/
 Group 1: T1, T4 (`_toolkit/skills-ecosystem.md`, `_toolkit/spec-editing.md`).
 Group 2: T2 (`_toolkit/skills-ecosystem.md`, `_toolkit/spec-editing.md`, `onboarding.md`).
 Group 3: T5 (`_toolkit/spec-editing.md`, `guides/writing-a-rule.md`).
-T3 waits on T1 and T2, T6 on T3, T7 on T2, and T8 on T1-T7. Part 2 prints its groups once part 1 merges.
+T3 waits on T1 and T2, T6 on T3, T7 on T2, and T8 on T1-T7.
+
+Part 2 bundle groups (from `bundles.mjs --base 6b94e702`, after part 1 merged):
+
+Group 1: T9 (`_toolkit/skills-ecosystem.md`, `_toolkit/spec-editing.md`).
+T10 and T12 wait on T9, T11, T14, and T15 on T10, T13 on T12, T16 on T12, and T17 on T9-T16.
 
 ### T1: Part 1 — propose commands from package.json scripts
 
@@ -161,9 +166,10 @@ Leave the twin `install-layout.md` alone; it has no consumer command list.
 ### T15: Part 2 — adopt-prism.md covers commands and prism onboard
 
 - files: docs/adopt-prism.md
-- proof: grep -q 'commands\.' docs/adopt-prism.md && grep -q 'prism onboard' docs/adopt-prism.md
+- proof: grep -q '^## .*prism onboard' docs/adopt-prism.md && grep -q 'onboard write-config' docs/adopt-prism.md && sed -n '/^## Before you adopt/,/^## Recommended/p' docs/adopt-prism.md | grep -q 'commands'
 - proof fails on main: yes
 - depends on: T10
+- amended: docs/adopt-prism.md: part 1 (6b94e702) added the doctor bullet naming `commands.lint` and the `detect` output's `commands` key, so the old `grep -q 'commands\.'` guard passed on main; the proof now checks the `prism onboard` heading, the `onboard write-config` step, and `commands` in the `prism init` section, none of which 6b94e702 holds
 
 Set `last_updated` to the edit date, and put the `prism onboard` section beside the `prism detect` one.
 
@@ -227,7 +233,7 @@ round 3: resolved 2
 - **config.schema.json's false commands description is fixed in part 1.** Hunter's session ruling on 2026-12-01 folded the "Atlas populates this map ... as `{{commands.*}}` tokens" description into T2, since that file is already edited there and the false claim is REQ-6's defect. The new text names `prism init` as the proposer and no Atlas step, because Atlas asks for commands only after part 2.
 - **Part-1 text claims only what part 1 ships.** Applying the same no-false-text rule, T5 rewrites both verification-commands files without the "confirmed by Atlas" half of AC-8's sentence, and T16 adds it in part 2 once the skill asks for commands. So both files and their copies belong to a part-1 task and a part-2 task, as with rule-generation.md. Writing the whole sentence in part 1 was rejected because it would be false until part 2 merges. Hunter can veto this split in the PR body. `docs/adopt-prism.md` was first left wholly in part 2 (T15); the Decision "docs/adopt-prism.md gets its part-1 fixes in part 1" supersedes that for its `detect` and `doctor` text.
 - **docs/adopt-prism.md gets its part-1 fixes in part 1.** The session ruled on part 1 review round 1 (2026-12-01) that two lines go false once part 1 merges: the `prism detect` section says the output has two keys, `stack` and `docLayout`, but it now prints `commands` too, and the doctor check list lacks the new commands warning. A `T3 fix` commit corrects the detect text and a `T4 fix` commit adds the warning to the check list, though neither task lists the file, and T15 keeps the `prism onboard` content and the rest of the `commands` coverage. Leaving both to part 2 was rejected because part 1 would ship a user doc that contradicts its own `detect` and `doctor`.
-- **Three files that point at verification-commands.md for commands join T16.** The session ruled on part 1 review round 1 (2026-12-01) that `.ai-skills/skills/prism-implement/shared.md`, `.prism/review/regressions.md`, and `.prism/rules/code-standards.md` send readers to `.prism/rules/verification-commands.md` for the commands, which live in `.ai-skills/config.json#commands` and which that file now only describes. T16 repoints each, and T17 regenerates their host and seed copies, because the plan's build task owns every generated copy. None of the three paths, nor their copies, is in the spec's Affected systems, so `auto-approve.mjs --check` fails until `prism-spec` adds them. Leaving them was rejected because a skill, a review pass, and a path-loaded rule would keep pointing at a file that no longer holds the commands.
+- **Three files that point at verification-commands.md for commands join T16.** The session ruled on part 1 review round 1 (2026-12-01) that `.ai-skills/skills/prism-implement/shared.md`, `.prism/review/regressions.md`, and `.prism/rules/code-standards.md` send readers to `.prism/rules/verification-commands.md` for the commands, which live in `.ai-skills/config.json#commands` and which that file now only describes. T16 repoints each, and T17 regenerates their host and seed copies, because the plan's build task owns every generated copy. None of the three paths, nor their copies, was in the spec's Affected systems at first; `prism-spec` added them in 587233ba, so `auto-approve.mjs --check` passes again. Leaving them was rejected because a skill, a review pass, and a path-loaded rule would keep pointing at a file that no longer holds the commands.
 - **Two defects found while specifying stay out of scope.** Doctor's duplicate missing-config line is issue #620, and the stale framework names in `stack-detection.md` are issue #619, per Hunter's session ruling on 2026-12-01. Neither changes what this ticket's criteria grade.
 - **A `lint` or `format` script that writes files is never proposed.** The spec's requirement 4 skips only a `lint` body containing `--fix`, but `prettier --write .` or `biome check --write .` as `lint` would let the push gate rewrite files, which the intent's Proposed outcome rules out for the same reason. T1 skips a `lint` or `format` body containing `--fix` or `--write`. A ` -w` match was rejected because `tsc -w` and other tools use it for watch mode, not writes. `spec.md` keeps its narrower wording, since the plan stage never edits the spec, and this entry is the record of the wider skip list.
 - **A write that carries `commands` replaces the whole block.** Round 1 noted that an answers file with three slots would drop a hand-added `e2e`. T12's skill carries every on-disk slot into the answers file instead of the writer merging per slot, because a per-slot merge would leave no way to remove a slot.
@@ -236,23 +242,6 @@ round 3: resolved 2
 - **The init stack-name bug's failing test lands with its fix.** REQ-4 is one requirement of a feature ticket, so T2 and T3 write AC-6's test first and carry `proof fails on main: yes` rather than a separate failing-test task. A separate task was rejected because it would put `init.test.ts` and `onboarding-config.test.ts` in two more tasks for a test the next task makes pass.
 
 ## Verification
-
-verdict: done
-base: 9015ffd1
-head: 02ebc762
-
-| check | result | evidence |
-| --- | --- | --- |
-| typecheck | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify490b/typecheck.log |
-| test | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify490b/test.log |
-| lint | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify490b/lint.log |
-| format | n/a: not configured | none |
-| build | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify490b/build.log |
-| spec | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify490b/spec.log |
-
-### Failures
-
-- none
 
 ## Review
 
