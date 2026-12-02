@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * Consumer-side `pnpm prism:update`.
+ * Consumer-side `prism update`.
  *
  * Pulls PRISM's latest canonical content into an already-onboarded consumer
  * repo. PRISM-owned files (decided by `classifyPath`) are overwritten when the

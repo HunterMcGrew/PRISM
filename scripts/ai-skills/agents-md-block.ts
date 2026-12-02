@@ -32,6 +32,13 @@ export const AGENTS_MD_BLOCK_BEGIN =
 export const AGENTS_MD_BLOCK_END = "<!-- END GENERATED TIER-1 RULE BODIES -->";
 
 /**
+ * The coexistence guide, linked by absolute URL because `docs/` is not in the
+ * published package, so a relative path names a file a consumer doesn't have.
+ */
+export const ADOPTING_GUIDE_URL =
+	"https://github.com/HunterMcGrew/PRISM/blob/main/docs/adopting-into-existing-repos.md";
+
+/**
  * Provenance marker recording that `prism adopt --seed-agents-md` created this
  * file. `prism eject` keys on this comment to decide whether a root `AGENTS.md`
  * is PRISM-seeded (safe to delete) or consumer-authored (must be preserved).
@@ -79,7 +86,7 @@ export function renderSeededAgentsMd(): string {
 		"PRISM manages the generated block below. `prism adopt --seed-agents-md` filled",
 		"it with the always-on Tier-1 rule bodies your Codex-based agents load, and",
 		"`prism update` keeps it current. See",
-		"https://github.com/HunterMcGrew/PRISM/blob/main/docs/adopting-into-existing-repos.md#when-you-dont-have-an-agentsmd-the-opt-in-auto-seed.",
+		`${ADOPTING_GUIDE_URL}#when-you-dont-have-an-agentsmd-the-opt-in-auto-seed.`,
 		"",
 		`${AGENTS_MD_BLOCK_BEGIN}`,
 		"",

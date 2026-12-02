@@ -7,7 +7,7 @@
  * only paths the consumer does not already have, then delegates to `runUpdate`
  * to apply PRISM-owned files and write the steady-state baseline manifest via
  * `rewriteConsumerManifest`. After one `prism:adopt` run the repo uses
- * `pnpm prism:update` for all future syncs.
+ * `prism update` for all future syncs.
  *
  * Source resolution mirrors `prism:update`: `--prism-source <path>` CLI arg →
  * `prismSource` in the consumer's config → error. The flow refuses to run when
@@ -17,7 +17,11 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { renderSeededAgentsMd } from "./agents-md-block";
+import {
+	ADOPTING_GUIDE_URL,
+	hasTier1BlockMarkers,
+	renderSeededAgentsMd,
+} from "./agents-md-block";
 import {
 	assertInsideGitRepo,
 	resolveConsumerRoot,
@@ -135,19 +139,12 @@ async function walkAndSeed(
 }
 
 /**
- * The coexistence guide, linked by absolute URL because `docs/` is not in the
- * published package, so a relative path names a file a consumer doesn't have.
- */
-const ADOPTING_GUIDE_URL =
-	"https://github.com/HunterMcGrew/PRISM/blob/main/docs/adopting-into-existing-repos.md";
-
-/**
  * Checks the consumer's root `AGENTS.md` for the Codex-reach gap adopt leaves
  * open without `--seed-agents-md`. An absent file means PRISM's always-on
  * Tier-1 rules never reach Codex-based agents (Codex auto-loads only
- * `AGENTS.md`). A present file is never edited outside its marker pair, and
- * receives the generated Tier-1 block only once it carries that pair, which
- * `prism update` then fills.
+ * `AGENTS.md`). A present file is never edited outside its marker pair. When
+ * it carries the pair, adopt's own sync fills the block between them, so
+ * the notice says so; without the pair, the notice says how to add it.
  *
  * `CLAUDE.md` gets no notice in either state — adopt never creates or touches
  * it, and Claude-based agents load `.prism/rules/` directly, so there is no
@@ -155,11 +152,16 @@ const ADOPTING_GUIDE_URL =
  */
 async function collectRootFileNotices(consumerRepoRoot: string): Promise<string[]> {
 	const agentsMdPath = path.join(consumerRepoRoot, "AGENTS.md");
-	const agentsMdExists = await pathExists(agentsMdPath);
 
-	if (!agentsMdExists) {
+	if (!(await pathExists(agentsMdPath))) {
 		return [
 			`prism adopt: no AGENTS.md found at repo root — PRISM's always-on rules are not reaching Codex-based agents (Codex auto-loads only AGENTS.md). Claude-based agents are unaffected (they load .prism/rules/ directly). prism adopt --seed-agents-md writes one on a repo's first adopt. Once a repo is adopted, create AGENTS.md by hand and follow ${ADOPTING_GUIDE_URL}#when-you-already-have-an-agentsmd.`,
+		];
+	}
+
+	if (hasTier1BlockMarkers(await fs.readFile(agentsMdPath, "utf8"))) {
+		return [
+			"prism adopt: existing AGENTS.md carries PRISM's marker lines — the sync fills the block between them with PRISM's always-on rules, and prism update keeps it current.",
 		];
 	}
 
@@ -189,7 +191,7 @@ export async function assertConsumerIsEstablished(
  * Orchestrates the first-contact install: seeds `.prism/` from the install
  * surface, then runs the PRISM-owned file sync (which writes the baseline
  * manifest as a byproduct via `rewriteConsumerManifest`). After this one run
- * the consumer uses `pnpm prism:update` for all future syncs.
+ * the consumer uses `prism update` for all future syncs.
  *
  * Refuses when a `.sync-manifest.json` already exists — that is `prism:update`
  * territory, not `prism:adopt`. The guard lives here (not only in `main()`) so

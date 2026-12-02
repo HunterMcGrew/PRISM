@@ -1023,6 +1023,40 @@ test("runAdopt reports the present-AGENTS.md notice and no CLAUDE.md notice when
 	);
 });
 
+test("runAdopt tells a consumer whose AGENTS.md already has the marker pair that the block was filled", async () => {
+	await withTempRoots(
+		async ({ prismSourceRoot, installSeedRoot, consumerRepoRoot }) => {
+			await writeFile(
+				installSeedRoot,
+				"rules/always-rule.md",
+				"---\nload: always\n---\n\n# Always Rule\n\nAlways-on rule body.\n"
+			);
+			await scaffoldConsumerAndSkills({ prismSourceRoot, consumerRepoRoot });
+			await writeFile(
+				consumerRepoRoot,
+				"AGENTS.md",
+				`# AGENTS\n\n${AGENTS_MD_BLOCK_BEGIN}\n\n${AGENTS_MD_BLOCK_END}\n`
+			);
+
+			const summary = await runAdopt({ prismSourceRoot, consumerRepoRoot });
+
+			assert.equal(summary.rootFileNotices.length, 1);
+			assert.ok(
+				(await readFile(consumerRepoRoot, "AGENTS.md")).includes("Always-on rule body."),
+				"the sync fills an existing marker pair"
+			);
+			assert.ok(
+				!summary.rootFileNotices[0].includes("add PRISM's begin and end marker lines"),
+				`no add-markers instruction for a file that has them, got: ${summary.rootFileNotices[0]}`
+			);
+			assert.ok(
+				summary.rootFileNotices[0].includes("prism update keeps it current"),
+				`the notice says the block is filled and kept current, got: ${summary.rootFileNotices[0]}`
+			);
+		}
+	);
+});
+
 // --- --seed-agents-md tests (issue #393) ---
 
 test("runAdopt seeds a minimal AGENTS.md when absent and the opt-in flag is given", async () => {
@@ -1082,9 +1116,10 @@ test("runAdopt --seed-agents-md fills the seeded block with always-on rules in t
 				seeded.slice(begin, end).includes("Always-on rule body."),
 				`the block between the markers holds the always-on rule, got: ${seeded}`
 			);
-			assert.ok(
-				!summary.rootFileNotices.some((n) => n.includes("no AGENTS.md found")),
-				`no absent-AGENTS.md notice beside a seeded file, got: ${summary.rootFileNotices.join(" | ")}`
+			assert.deepEqual(
+				summary.rootFileNotices,
+				[],
+				"a seeded file gets no AGENTS.md notice beside the summary line"
 			);
 		}
 	);

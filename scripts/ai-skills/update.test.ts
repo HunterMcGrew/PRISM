@@ -484,6 +484,20 @@ test("applyFilePass leaves the manifest bytes alone when the version and every f
 		assert.equal(afterChange.files["rules/a.md"].contentHash, hashContent("# A v2\n"));
 		assert.equal(afterChange.sourceCommit, "third-commit");
 
+		await writeFile(prismContentRoot, "rules/b.md", "# B\n");
+		await applyFilePass(prismContentRoot, consumerContentRoot, undefined, false, {
+			prismVersion: "1.0.0",
+			sourceCommit: "third-commit",
+		});
+		const afterAdd = JSON.parse(
+			await readFile(consumerContentRoot, SYNC_MANIFEST_FILENAME)
+		) as SyncManifest;
+		assert.equal(
+			afterAdd.files["rules/b.md"]?.contentHash,
+			hashContent("# B\n"),
+			"a file added at the same version still rewrites the manifest"
+		);
+
 		await applyFilePass(prismContentRoot, consumerContentRoot, undefined, false, {
 			prismVersion: "1.1.0",
 			sourceCommit: "third-commit",
