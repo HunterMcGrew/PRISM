@@ -3,7 +3,7 @@ title: "Adopt PRISM into your repo"
 description: "How to adopt PRISM into a consumer repo — via npx (recommended), or via a local checkout for air-gapped environments and contributors."
 category: "getting-started"
 audience: "developer-user"
-last_updated: "2026-11-28"
+last_updated: "2026-12-01"
 ---
 
 # Adopt PRISM into your repo
@@ -184,13 +184,13 @@ If you adopted before the seed-delivery check above existed, expect `doctor` to 
 
 ### `prism detect`
 
-`prism detect` reports your detected tech stack and doc layout as JSON:
+`prism detect` reports your detected tech stack, doc layout, and proposed verification commands as JSON:
 
 ```bash
 npx @huntermcgrew/prism detect
 ```
 
-It's read-only — it writes no file — so it's safe to run as many times as you like. The output has two keys: `stack` (languages, frameworks, and the evidence paths that led to each) and `docLayout` (the doc tool it found, and where your docs live).
+It's read-only — it writes no file — so it's safe to run as many times as you like. The output has three keys: `stack` (languages, frameworks, and the evidence paths that led to each), `docLayout` (the doc tool it found, and where your docs live), and `commands` (the verification commands `prism init` would propose from your `package.json` scripts, an empty object when it would propose none).
 
 Atlas calls `detect` itself during onboarding to answer the same questions it would otherwise need you to answer by hand, so you'll rarely need to run this directly — it's here mainly for scripting a stack check outside of an Atlas session, or for sanity-checking what Atlas is about to see.
 
