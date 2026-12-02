@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * Consumer-side `pnpm prism:update`.
+ * Consumer-side `prism update`.
  *
  * Pulls PRISM's latest canonical content into an already-onboarded consumer
  * repo. PRISM-owned files (decided by `classifyPath`) are overwritten when the
@@ -794,6 +794,10 @@ async function deriveMetadataFromSourceManifest(
  * falling back to the source's own manifest for callers that omit it. Returns
  * the version delta so callers (`prism update`'s summary, `prism adopt`'s
  * first-run report) can surface it without re-reading either manifest.
+ *
+ * Skips the write when the new manifest records the same version and file
+ * hashes as the previous one, because `generatedAt` and `sourceCommit` move on
+ * every run and would leave a no-op update showing a changed file in git.
  */
 async function rewriteConsumerManifest(
 	prismContentRoot: string,
@@ -816,11 +820,35 @@ async function rewriteConsumerManifest(
 		seedToConsumerRenames
 	);
 
+	if (
+		previousConsumerManifest !== null &&
+		recordsSameContent(previousConsumerManifest, generated)
+	) {
+		return versionDelta;
+	}
+
 	const manifestPath = path.join(consumerContentRoot, SYNC_MANIFEST_FILENAME);
 	const serialized = `${JSON.stringify(generated, null, "\t")}\n`;
 	await fs.writeFile(manifestPath, serialized, "utf8");
 
 	return versionDelta;
+}
+
+/** Compares two manifests by value on what a sync changes: the version and each file's hash. */
+function recordsSameContent(previous: SyncManifest, next: SyncManifest): boolean {
+	const previousPaths = Object.keys(previous.files);
+
+	if (
+		previous.prismVersion !== next.prismVersion ||
+		previousPaths.length !== Object.keys(next.files).length
+	) {
+		return false;
+	}
+
+	return previousPaths.every(
+		(relativePath) =>
+			next.files[relativePath]?.contentHash === previous.files[relativePath].contentHash
+	);
 }
 
 /**

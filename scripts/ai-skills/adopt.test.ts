@@ -576,8 +576,8 @@ test("assertConsumerIsEstablished throws when a .sync-manifest.json already exis
 					`expected refusal message, got: ${err.message}`
 				);
 				assert.ok(
-					err.message.includes("pnpm prism:update"),
-					`expected update guidance in message, got: ${err.message}`
+					err.message.includes("prism update") && !err.message.includes("pnpm prism:update"),
+					`expected consumer update guidance in message, got: ${err.message}`
 				);
 				return true;
 			}
@@ -639,8 +639,8 @@ test("runAdopt throws when a .sync-manifest.json already exists", async () => {
 						`expected refusal message, got: ${err.message}`
 					);
 					assert.ok(
-						err.message.includes("pnpm prism:update"),
-						`expected update guidance in message, got: ${err.message}`
+						err.message.includes("prism update") && !err.message.includes("pnpm prism:update"),
+						`expected consumer update guidance in message, got: ${err.message}`
 					);
 					return true;
 				}
@@ -940,6 +940,9 @@ test("runAdopt refuses a config.json with an unrecognized techStack entry", asyn
 
 // --- root-file coexistence notices (issue #374) ---
 
+const GUIDE_URL =
+	"https://github.com/HunterMcGrew/PRISM/blob/main/docs/adopting-into-existing-repos.md";
+
 test("runAdopt reports the absent-AGENTS.md notice and no CLAUDE.md notice when neither file exists", async () => {
 	await withTempRoots(
 		async ({ prismSourceRoot, installSeedRoot, consumerRepoRoot, consumerContentRoot }) => {
@@ -954,8 +957,18 @@ test("runAdopt reports the absent-AGENTS.md notice and no CLAUDE.md notice when 
 				`expected the absent-AGENTS.md notice, got: ${summary.rootFileNotices.join(" | ")}`
 			);
 			assert.ok(
-				summary.rootFileNotices[0].includes("docs/adopting-into-existing-repos.md"),
-				"absent-AGENTS.md notice points at the coexistence doc"
+				summary.rootFileNotices[0].includes("--seed-agents-md"),
+				"absent-AGENTS.md notice names the flag that writes one"
+			);
+			assert.ok(
+				summary.rootFileNotices[0].includes(GUIDE_URL),
+				"absent-AGENTS.md notice links the coexistence guide by absolute URL"
+			);
+			assert.ok(
+				!summary.rootFileNotices[0]
+					.replaceAll(GUIDE_URL, "")
+					.includes("docs/adopting-into-existing-repos.md"),
+				"absent-AGENTS.md notice names no relative docs/ path a consumer lacks"
 			);
 			assert.ok(
 				!summary.rootFileNotices.some((n) => n.includes("CLAUDE.md")),
@@ -986,8 +999,16 @@ test("runAdopt reports the present-AGENTS.md notice and no CLAUDE.md notice when
 				`expected the present-AGENTS.md notice, got: ${summary.rootFileNotices.join(" | ")}`
 			);
 			assert.ok(
-				summary.rootFileNotices[0].includes("pnpm prism:build"),
-				"present-AGENTS.md notice points at the build-time injection step"
+				summary.rootFileNotices[0].includes("prism update"),
+				"present-AGENTS.md notice names the consumer command that fills the block"
+			);
+			assert.ok(
+				summary.rootFileNotices[0].includes(GUIDE_URL),
+				"present-AGENTS.md notice links the coexistence guide by absolute URL"
+			);
+			assert.ok(
+				!summary.rootFileNotices[0].includes("pnpm prism:build"),
+				"present-AGENTS.md notice names no maintainer command"
 			);
 			assert.ok(
 				!summary.rootFileNotices.some((n) => n.includes("CLAUDE.md")),
@@ -997,6 +1018,40 @@ test("runAdopt reports the present-AGENTS.md notice and no CLAUDE.md notice when
 				await fileExists(consumerContentRoot, SYNC_MANIFEST_FILENAME),
 				true,
 				"adopt still completes successfully alongside the notice"
+			);
+		}
+	);
+});
+
+test("runAdopt tells a consumer whose AGENTS.md already has the marker pair that the block was filled", async () => {
+	await withTempRoots(
+		async ({ prismSourceRoot, installSeedRoot, consumerRepoRoot }) => {
+			await writeFile(
+				installSeedRoot,
+				"rules/always-rule.md",
+				"---\nload: always\n---\n\n# Always Rule\n\nAlways-on rule body.\n"
+			);
+			await scaffoldConsumerAndSkills({ prismSourceRoot, consumerRepoRoot });
+			await writeFile(
+				consumerRepoRoot,
+				"AGENTS.md",
+				`# AGENTS\n\n${AGENTS_MD_BLOCK_BEGIN}\n\n${AGENTS_MD_BLOCK_END}\n`
+			);
+
+			const summary = await runAdopt({ prismSourceRoot, consumerRepoRoot });
+
+			assert.equal(summary.rootFileNotices.length, 1);
+			assert.ok(
+				(await readFile(consumerRepoRoot, "AGENTS.md")).includes("Always-on rule body."),
+				"the sync fills an existing marker pair"
+			);
+			assert.ok(
+				!summary.rootFileNotices[0].includes("add PRISM's begin and end marker lines"),
+				`no add-markers instruction for a file that has them, got: ${summary.rootFileNotices[0]}`
+			);
+			assert.ok(
+				summary.rootFileNotices[0].includes("prism update keeps it current"),
+				`the notice says the block is filled and kept current, got: ${summary.rootFileNotices[0]}`
 			);
 		}
 	);
@@ -1032,6 +1087,39 @@ test("runAdopt seeds a minimal AGENTS.md when absent and the opt-in flag is give
 				await fileExists(consumerContentRoot, SYNC_MANIFEST_FILENAME),
 				true,
 				"adopt still completes successfully alongside the seed"
+			);
+		}
+	);
+});
+
+test("runAdopt --seed-agents-md fills the seeded block with always-on rules in the same run", async () => {
+	await withTempRoots(
+		async ({ prismSourceRoot, installSeedRoot, consumerRepoRoot }) => {
+			await writeFile(
+				installSeedRoot,
+				"rules/always-rule.md",
+				"---\nload: always\n---\n\n# Always Rule\n\nAlways-on rule body.\n"
+			);
+			await scaffoldConsumerAndSkills({ prismSourceRoot, consumerRepoRoot });
+
+			const summary = await runAdopt({
+				prismSourceRoot,
+				consumerRepoRoot,
+				seedAgentsMd: true,
+			});
+
+			const seeded = await readFile(consumerRepoRoot, "AGENTS.md");
+			const begin = seeded.indexOf(AGENTS_MD_BLOCK_BEGIN);
+			const end = seeded.indexOf(AGENTS_MD_BLOCK_END);
+			assert.ok(begin !== -1 && end > begin, "seeded file keeps its marker pair in order");
+			assert.ok(
+				seeded.slice(begin, end).includes("Always-on rule body."),
+				`the block between the markers holds the always-on rule, got: ${seeded}`
+			);
+			assert.deepEqual(
+				summary.rootFileNotices,
+				[],
+				"a seeded file gets no AGENTS.md notice beside the summary line"
 			);
 		}
 	);

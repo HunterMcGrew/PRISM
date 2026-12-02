@@ -3,7 +3,7 @@ title: "Adopting PRISM into an existing repo"
 description: "How PRISM coexists with a repo that already has its own AI tooling — what adopt touches, what it skips, and how to resolve .bak files after an update."
 category: "getting-started"
 audience: "developer-user"
-last_updated: "2026-11-28"
+last_updated: "2026-12-02"
 ---
 
 # Adopting PRISM into an existing repo
@@ -16,7 +16,7 @@ For the general adopt/update/eject walkthrough, see [docs/adopt-prism.md](./adop
 
 `prism adopt` never overwrites a file that's already there. Every write it makes is either into a fresh subdirectory it created (`.prism/`, the `prism-*` skill folders) or into a file that didn't previously exist. If you've got existing content at any of the paths PRISM would otherwise write to, adopt quietly skips that path and moves on.
 
-The one thing to know going in: **if your repo already has an `AGENTS.md`, PRISM's constitution content — the cross-cutting rules every Codex-based agent needs — does not get seeded into it.** Adopt won't touch your existing `AGENTS.md` at all, which also means the generated rules block never lands there. See [When you already have an AGENTS.md](#when-you-already-have-an-agentsmd) below for what to do about it.
+The one thing to know going in: **if your repo already has an `AGENTS.md`, PRISM's constitution content — the cross-cutting rules every Codex-based agent needs — does not get seeded into it.** Adopt never edits your existing `AGENTS.md` outside PRISM's begin and end marker lines, so the generated rules block lands there only once you add those lines. See [When you already have an AGENTS.md](#when-you-already-have-an-agentsmd) below for what to do about it.
 
 ## What adopt touches vs. skips
 
@@ -25,13 +25,13 @@ The one thing to know going in: **if your repo already has an `AGENTS.md`, PRISM
 | Path | If it already exists | If it doesn't |
 |---|---|---|
 | `.prism/**` (rules, architect docs, templates, references) | Skipped, file-by-file | Written from the install seed |
-| `AGENTS.md` | Left alone entirely — no PRISM content is added | Not created by `prism adopt` (see note below) |
+| `AGENTS.md` | Left alone, except the block between PRISM's marker lines once you add them | Not created by `prism adopt` (see note below) |
 | `CLAUDE.md` | Left alone entirely | Not created by `prism adopt` (see note below) |
 | `.claude/settings.json` | Your permissions, env vars, and your own hooks survive — PRISM merges only its own hook registration in | Written from PRISM's install seed, carrying the architect-context hook registration |
 | `.claude/skills/`, `.codex/`, `.cursor/skills/` | Existing non-PRISM skills are untouched; PRISM adds its own `prism-*` entries alongside them | `prism-*` skill roster written |
 | `.cursor/rules` | Left alone — no PRISM content merges into it | Not created by `prism adopt` |
 
-**Why `AGENTS.md` and `CLAUDE.md` aren't in the seed step:** the seed pass (`seedConsumerContentRoot` in `scripts/ai-skills/adopt.ts`) only ever writes into `.prism/`. Neither file is part of PRISM's current install seed, so on a fresh repo `prism adopt` doesn't create either — you'd still need to hand-write or generate them yourself (or run Atlas, PRISM's onboarding persona, which does populate rule content for a truly greenfield repo). What adopt guarantees is narrower and more important for coexistence: **if either file already exists, PRISM will never overwrite or append to it during `adopt` or `update`.**
+**Why `AGENTS.md` and `CLAUDE.md` aren't in the seed step:** the seed pass (`seedConsumerContentRoot` in `scripts/ai-skills/adopt.ts`) only ever writes into `.prism/`. Neither file is part of PRISM's current install seed, so on a fresh repo `prism adopt` doesn't create either — you'd still need to hand-write or generate them yourself (or run Atlas, PRISM's onboarding persona, which does populate rule content for a truly greenfield repo). What adopt guarantees is narrower and more important for coexistence: **if either file already exists, PRISM will never overwrite or append to it during `adopt` or `update`.** The one edit it makes is refilling the block between PRISM's marker lines in an `AGENTS.md` that carries them.
 
 > [!NOTE]
 > `.claude/settings.json` ships from PRISM's install surface (`templates/install/.claude/settings.json`) carrying the architect-context hook's `PreToolUse`, `PostToolUse`, `PostCompact`, `PreCompact`, and `SessionStart` registrations, plus the git gates' `PreToolUse` registration, the commit gate's, the secrets gate's own `PreToolUse` registration, the approval guard's `PreToolUse` and `UserPromptSubmit` registrations, and the brief gate's `PreToolUse` registration. The architect-context `PreToolUse` registration is the write gate: a write, a delete, or any other call touching a path your manifest routes is held until you read the route's doc. `PRISM_HOOK_DENY_DISABLE=1` turns that deny off, along with every other deny except the secrets gate's and the approval guard's, and `PRISM_HOOK_DISABLE=1` stops every hook but those two from running, with nothing unregistered. The brief and commit gates read both. If the file doesn't exist yet, adopt writes that seed. If it already exists, adopt merges PRISM's registration into it rather than replacing it: your permissions and env vars are untouched, and within each hook event your own entries are kept alongside PRISM's. Only PRISM's own prior entries — identified by the command path of a PRISM entry point under `.claude/hooks/` — are replaced on a later update.
@@ -40,16 +40,21 @@ The one thing to know going in: **if your repo already has an `AGENTS.md`, PRISM
 
 If you're only using Claude Code, a missing `AGENTS.md` is a minor gap — Claude reads `CLAUDE.md` and the generated `.claude/skills/` directly. Codex-based agents are different: **Codex auto-loads only `AGENTS.md`.** To make sure Codex sessions see PRISM's Tier-1 rules (the cross-cutting rules with no `paths:` scoping — the ones every session needs regardless of what it's touching), PRISM's build inlines their full bodies into a generated block inside `AGENTS.md`.
 
-That inlining step (`syncAgentsMdTier1Block` in `scripts/ai-skills/build.ts`) only ever *updates* an `AGENTS.md` that's already there — if the file is absent, the function returns immediately and creates nothing. So on a repo that had its own `AGENTS.md` before adopting PRISM, that file keeps whatever it already said, and the PRISM rules block is simply never added. Functionally, this means: **a pre-existing `AGENTS.md` means PRISM's constitution content is not seeded for Codex agents on that repo**, until you add it yourself.
+That inlining step (`refreshConsumerAgentsMdBlock`, which `prism adopt` and `prism update` run) only ever fills the block between PRISM's marker lines in an `AGENTS.md` that's already there — if the file is absent, or has no marker lines, it creates nothing. So on a repo that had its own `AGENTS.md` before adopting PRISM, that file keeps whatever it already said, and the PRISM rules block is simply never added. Functionally, this means: **a pre-existing `AGENTS.md` means PRISM's constitution content is not seeded for Codex agents on that repo**, until you add it yourself.
 
-Codex also reads only the first 32 KiB of `AGENTS.md` unless `project_doc_max_bytes` is raised. In 1.0.0, an `AGENTS.md` that `prism adopt --seed-agents-md` wrote comes to 30,938 bytes once `prism update` fills the generated block, just under that window. PRISM puts routing and the behavioral-norm rules first, so they sit inside that window whenever the content above the generated block is small. A long preamble in your own `AGENTS.md` pushes them past it. When Codex is among your hosts and `AGENTS.md` is over the limit in force (32 KiB until your config sets one), or a `.codex/config.toml` already exists, `prism update` raises the limit in that file, and leaves it alone with a warning when its limit line isn't at the top level. `prism doctor` warns when `AGENTS.md` is bigger than the limit in force, and says so when the routing and norms are among what gets cut.
+Codex also reads only the first 32 KiB of `AGENTS.md` unless `project_doc_max_bytes` is raised. An `AGENTS.md` that `prism adopt --seed-agents-md` wrote, with the generated block adopt fills, measured 32,092 bytes on 2026-12-02 for a project named `Acme`, just under that 32,768-byte window. PRISM puts routing and the behavioral-norm rules first, so they sit inside that window whenever the content above the generated block is small. A long preamble in your own `AGENTS.md` pushes them past it. When Codex is among your hosts and `AGENTS.md` is over the limit in force (32 KiB until your config sets one), or a `.codex/config.toml` already exists, `prism update` raises the limit in that file, and leaves it alone with a warning when its limit line isn't at the top level. `prism doctor` warns when `AGENTS.md` is bigger than the limit in force, and says so when the routing and norms are among what gets cut.
 
 ### When you already have an AGENTS.md
 
 You have two options:
 
 1. **Leave it as-is.** If your existing `AGENTS.md` already covers what your Codex agents need, there's nothing to do. PRISM's rules still apply to Claude Code sessions (which read `.prism/rules/` directly through the generated skills), just not to Codex sessions reading only `AGENTS.md`.
-2. **Add PRISM's generated block by hand.** Run `pnpm prism:build` (or `prism update` again after making a first pass) to see what the generated Tier-1 block would look like, then paste it into your `AGENTS.md` yourself, wrapped in the same begin/end markers PRISM uses. Once that block exists in your file, future `prism update` runs will keep it current automatically — the sync only skips *creating* the file, not updating a block that's already present in one.
+2. **Add PRISM's generated block.** Add PRISM's begin and end marker lines, exactly as below, where you want the block in your `AGENTS.md`, then run `prism update`. It fills the block between the markers with the Tier-1 rule bodies, and every later `prism update` keeps it current. The sync never *creates* an `AGENTS.md`, but it always updates a block that's already present in one.
+
+   ```markdown
+   <!-- BEGIN GENERATED TIER-1 RULE BODIES — managed by scripts/ai-skills/build.ts; do not edit -->
+   <!-- END GENERATED TIER-1 RULE BODIES -->
+   ```
 
 ### When you don't have an AGENTS.md: the opt-in auto-seed
 
@@ -59,9 +64,9 @@ If `AGENTS.md` is absent, you can skip the hand-authoring step above entirely by
 prism adopt --seed-agents-md
 ```
 
-**What the flag does.** When `AGENTS.md` doesn't exist at your repo root, adopt writes a minimal one — a heading, a provenance comment (see below), and an empty pair of the same begin/end markers `pnpm prism:build` already knows how to fill. The next time you run `pnpm prism:build`, that empty pair gets populated with the full Tier-1 rule bodies, exactly as if you'd pasted the block in by hand per option 2 above. Every build after that keeps it current automatically, the same as any other `AGENTS.md` that already carries the markers.
+**What the flag does.** When `AGENTS.md` doesn't exist at your repo root, adopt writes a minimal one — a heading, a provenance comment (see below), and the same begin/end markers from option 2 above. Adopt writes the file before its own sync, so the same run fills the block between the markers with the full Tier-1 rule bodies. Every `prism update` after that keeps it current, the same as any other `AGENTS.md` that already carries the markers.
 
-**The no-overwrite guarantee still holds.** The flag only ever writes when `AGENTS.md` is absent. If a file already exists — hand-written, seeded by something else, whatever — adopt leaves it byte-for-byte untouched, with or without `--seed-agents-md` on the command line. This is opt-in, not automatic: without the flag, adopt behaves exactly as described above (it prints the absent-`AGENTS.md` warning and creates nothing).
+**The no-overwrite guarantee still holds.** The flag only ever writes when `AGENTS.md` is absent. If a file already exists — hand-written, seeded by something else, whatever — adopt never overwrites it, with or without `--seed-agents-md` on the command line, and changes nothing in it outside PRISM's marker lines. This is opt-in, not automatic: without the flag, adopt behaves exactly as described above (it prints the absent-`AGENTS.md` warning and creates nothing).
 
 **Provenance and reversibility.** A seeded file carries an HTML-comment marker (`<!-- prism:seeded-agents-md ... -->`) recording that `prism adopt --seed-agents-md` created it. `prism eject` reads that marker to decide what to do with the file:
 

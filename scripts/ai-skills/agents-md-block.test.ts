@@ -237,6 +237,19 @@ test("renderSeededAgentsMd carries the provenance marker and an empty Tier-1 mar
 	);
 });
 
+test("renderSeededAgentsMd names prism update and no maintainer command or relative docs path", () => {
+	const seeded = renderSeededAgentsMd();
+	const guideUrl =
+		"https://github.com/HunterMcGrew/PRISM/blob/main/docs/adopting-into-existing-repos.md";
+
+	assert.ok(seeded.includes("prism update"), "the body names the command that keeps the block current");
+	assert.ok(!seeded.includes("pnpm prism:build"), "the body names no maintainer command");
+	assert.ok(
+		!seeded.replaceAll(guideUrl, "").includes("docs/adopting-into-existing-repos.md"),
+		"the body links the guide only by absolute URL"
+	);
+});
+
 function listSourceNames(block: string): string[] {
 	return [...block.matchAll(/<!-- source: \.prism\/rules\/(\S+) -->/g)].map((m) => m[1]);
 }

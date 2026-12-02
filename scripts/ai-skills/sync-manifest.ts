@@ -2,7 +2,7 @@
  * Builds and reads `.prism/.sync-manifest.json` — the record of which
  * PRISM-owned files shipped in a given version and the content hash of each.
  *
- * The consumer-side `pnpm prism:update` flow (Phase 3) reads this manifest to
+ * The consumer-side `prism update` flow (Phase 3) reads this manifest to
  * decide, per file, whether the consumer's copy is a clean PRISM base (safe to
  * overwrite) or a diverged edit (preserve as `.bak`). The manifest is
  * dot-prefixed so the existing recursive walkers — `listRelativeFilePaths`

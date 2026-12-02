@@ -7,7 +7,7 @@
  * only paths the consumer does not already have, then delegates to `runUpdate`
  * to apply PRISM-owned files and write the steady-state baseline manifest via
  * `rewriteConsumerManifest`. After one `prism:adopt` run the repo uses
- * `pnpm prism:update` for all future syncs.
+ * `prism update` for all future syncs.
  *
  * Source resolution mirrors `prism:update`: `--prism-source <path>` CLI arg →
  * `prismSource` in the consumer's config → error. The flow refuses to run when
@@ -17,7 +17,11 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import { renderSeededAgentsMd } from "./agents-md-block";
+import {
+	ADOPTING_GUIDE_URL,
+	hasTier1BlockMarkers,
+	renderSeededAgentsMd,
+} from "./agents-md-block";
 import {
 	assertInsideGitRepo,
 	resolveConsumerRoot,
@@ -135,11 +139,12 @@ async function walkAndSeed(
 }
 
 /**
- * Checks the consumer's root `AGENTS.md` for the Codex-reach gap adopt never
- * closes on its own. adopt never seeds or edits `AGENTS.md` — an absent file
- * means PRISM's always-on Tier-1 rules never reach Codex-based agents (Codex
- * auto-loads only `AGENTS.md`); a present file is left untouched by adopt and
- * only receives the generated Tier-1 block when `pnpm prism:build` runs.
+ * Checks the consumer's root `AGENTS.md` for the Codex-reach gap adopt leaves
+ * open without `--seed-agents-md`. An absent file means PRISM's always-on
+ * Tier-1 rules never reach Codex-based agents (Codex auto-loads only
+ * `AGENTS.md`). A present file is never edited outside its marker pair. When
+ * it carries the pair, adopt's own sync fills the block between them, so
+ * the notice says so; without the pair, the notice says how to add it.
  *
  * `CLAUDE.md` gets no notice in either state — adopt never creates or touches
  * it, and Claude-based agents load `.prism/rules/` directly, so there is no
@@ -147,23 +152,28 @@ async function walkAndSeed(
  */
 async function collectRootFileNotices(consumerRepoRoot: string): Promise<string[]> {
 	const agentsMdPath = path.join(consumerRepoRoot, "AGENTS.md");
-	const agentsMdExists = await pathExists(agentsMdPath);
 
-	if (!agentsMdExists) {
+	if (!(await pathExists(agentsMdPath))) {
 		return [
-			"prism adopt: no AGENTS.md found at repo root — PRISM's always-on rules are not reaching Codex-based agents (Codex auto-loads only AGENTS.md). Claude-based agents are unaffected (they load .prism/rules/ directly). See docs/adopting-into-existing-repos.md to add an AGENTS.md by hand.",
+			`prism adopt: no AGENTS.md found at repo root — PRISM's always-on rules are not reaching Codex-based agents (Codex auto-loads only AGENTS.md). Claude-based agents are unaffected (they load .prism/rules/ directly). prism adopt --seed-agents-md writes one on a repo's first adopt. Once a repo is adopted, create AGENTS.md by hand and follow ${ADOPTING_GUIDE_URL}#when-you-already-have-an-agentsmd.`,
+		];
+	}
+
+	if (hasTier1BlockMarkers(await fs.readFile(agentsMdPath, "utf8"))) {
+		return [
+			"prism adopt: existing AGENTS.md carries PRISM's marker lines — the sync fills the block between them with PRISM's always-on rules, and prism update keeps it current.",
 		];
 	}
 
 	return [
-		"prism adopt: existing AGENTS.md left untouched — run pnpm prism:build to inject PRISM's generated Tier-1 rules block into it, then review the marked block. See docs/adopting-into-existing-repos.md.",
+		`prism adopt: existing AGENTS.md left untouched — to give Codex-based agents PRISM's always-on rules, add PRISM's begin and end marker lines to it, then run prism update, which fills the block between them. See ${ADOPTING_GUIDE_URL}#when-you-already-have-an-agentsmd.`,
 	];
 }
 
 /**
  * Guards against calling `prism:adopt` on a repo that already has a PRISM
  * baseline. If a `.sync-manifest.json` is present, the repo is already in
- * steady-state and the consumer should use `pnpm prism:update`.
+ * steady-state and the consumer should use `prism update`.
  */
 export async function assertConsumerIsEstablished(
 	consumerContentRoot: string
@@ -172,7 +182,7 @@ export async function assertConsumerIsEstablished(
 
 	if (manifest !== null) {
 		throw new Error(
-			"prism:adopt: this repo already has a PRISM baseline — run pnpm prism:update for steady-state."
+			"prism:adopt: this repo already has a PRISM baseline — run prism update for steady-state."
 		);
 	}
 }
@@ -181,7 +191,7 @@ export async function assertConsumerIsEstablished(
  * Orchestrates the first-contact install: seeds `.prism/` from the install
  * surface, then runs the PRISM-owned file sync (which writes the baseline
  * manifest as a byproduct via `rewriteConsumerManifest`). After this one run
- * the consumer uses `pnpm prism:update` for all future syncs.
+ * the consumer uses `prism update` for all future syncs.
  *
  * Refuses when a `.sync-manifest.json` already exists — that is `prism:update`
  * territory, not `prism:adopt`. The guard lives here (not only in `main()`) so
@@ -243,6 +253,16 @@ export async function runAdopt(options: {
 		dryRun,
 		seedToConsumerRenames
 	);
+
+	const agentsMdPath = path.join(consumerRepoRoot, "AGENTS.md");
+	const agentsMdSeeded = seedAgentsMd && !(await pathExists(agentsMdPath));
+
+	// The seed lands before the sync so the sync's AGENTS.md block refresh, and
+	// the Codex doc-limit sizing after it, see the file and fill it in this run.
+	if (agentsMdSeeded && !dryRun) {
+		await fs.writeFile(agentsMdPath, renderSeededAgentsMd(), "utf8");
+	}
+
 	const update = await runUpdate({
 		prismRepoRoot: prismSourceRoot,
 		consumerRepoRoot,
@@ -251,15 +271,7 @@ export async function runAdopt(options: {
 		dryRun,
 	});
 
-	const rootFileNotices = await collectRootFileNotices(consumerRepoRoot);
-
-	const agentsMdPath = path.join(consumerRepoRoot, "AGENTS.md");
-	const agentsMdAbsent = !(await pathExists(agentsMdPath));
-	const agentsMdSeeded = seedAgentsMd && agentsMdAbsent;
-
-	if (agentsMdSeeded && !dryRun) {
-		await fs.writeFile(agentsMdPath, renderSeededAgentsMd(), "utf8");
-	}
+	const rootFileNotices = agentsMdSeeded ? [] : await collectRootFileNotices(consumerRepoRoot);
 
 	return { pathsProvisioned, seed, update, rootFileNotices, agentsMdSeeded };
 }
@@ -363,8 +375,8 @@ function reportSummary(summary: AdoptSummary, dryRun = false): void {
 	if (agentsMdSeeded) {
 		console.log(
 			dryRun
-				? `${prefix} would seed a minimal AGENTS.md — run pnpm prism:build to fill its Tier-1 rules block.`
-				: `${prefix} seeded a minimal AGENTS.md — run pnpm prism:build to fill its Tier-1 rules block.`
+				? `${prefix} would seed a minimal AGENTS.md and fill its Tier-1 rules block — prism update keeps it current.`
+				: `${prefix} seeded a minimal AGENTS.md and filled its Tier-1 rules block — prism update keeps it current.`
 		);
 	}
 }

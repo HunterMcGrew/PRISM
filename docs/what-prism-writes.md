@@ -3,7 +3,7 @@ title: "What PRISM writes"
 description: "The complete inventory of every path prism adopt, update, and eject can create or modify in your repo — grouped by who owns it."
 category: "getting-started"
 audience: "developer-user"
-last_updated: "2026-12-01"
+last_updated: "2026-12-02"
 ---
 
 # What PRISM writes
@@ -106,7 +106,7 @@ PRISM's sync passes never write to these paths once they exist — not on `adopt
 |---|---|---|
 | `.ai-skills/definitions/paths.json` | Absent, or present but missing `generated.platformContentCopies` | `prism adopt` copies PRISM's own `paths.json` in verbatim, before the rest of adopt runs — `update` reads this file, so adopt provisions it first. A complete existing file is left untouched, including a customized one; this isn't a strict one-time seed, since a broken file gets repaired even after it "exists," but the effect is the same once it's complete — PRISM stops touching it. |
 | `.claude/settings.json` | Doesn't already exist | Written from PRISM's install seed, carrying the architect-context hook's `PreToolUse`, `PostToolUse`, `PostCompact`, `PreCompact`, and `SessionStart` registrations, plus the git gates' `PreToolUse` registration, the commit gate's, the secrets gate's `PreToolUse` registration, the approval guard's `PreToolUse` and `UserPromptSubmit` registrations, and the brief gate's `PreToolUse` registration. The first `PreToolUse` registration is the write gate — a write, a delete, or any other call touching a routed path is held until the route's doc is read. `PRISM_HOOK_DENY_DISABLE=1` turns that deny off, along with every other deny except the secrets gate's and the approval guard's, and `PRISM_HOOK_DISABLE=1` stops every hook but those two from running. The brief and commit gates read both. If it already exists, it is merged rather than seeded — your permissions, env vars, and your own hook entries survive, and only PRISM's own prior entries (identified by the command path of a PRISM entry point under `.claude/hooks/`) are replaced. |
-| `AGENTS.md` (root) | Only if you pass `--seed-agents-md` to `prism adopt`, and only if `AGENTS.md` doesn't already exist | Written with a heading, a provenance comment (`<!-- prism:seeded-agents-md ... -->`), and an empty begin/end marker pair that `pnpm prism:build` (or your team's build step) fills with PRISM's Tier-1 rule content on the next build. Every subsequent build keeps that block current — the file itself is never re-seeded once it exists. The provenance comment is what lets `prism eject` tell a PRISM-seeded `AGENTS.md` apart from one you wrote yourself; delete the comment line if you want to keep a seeded file after ejecting. |
+| `AGENTS.md` (root) | Only if you pass `--seed-agents-md` to `prism adopt`, and only if `AGENTS.md` doesn't already exist | Written with a heading, a provenance comment (`<!-- prism:seeded-agents-md ... -->`), and a begin/end marker pair. Adopt writes the file before its own sync, so the same run fills the pair with PRISM's Tier-1 rule content. Every later `prism update` keeps that block current — the file itself is never re-seeded once it exists. The provenance comment is what lets `prism eject` tell a PRISM-seeded `AGENTS.md` apart from one you wrote yourself; delete the comment line if you want to keep a seeded file after ejecting. |
 | `CLAUDE.md` | Doesn't already exist | Not created by `prism adopt` at all — you write this yourself, or generate it via Atlas onboarding. If it already exists, adopt never touches it. |
 | Persona skill directories (`.claude/skills/prism-*`, `.codex/skills/prism-*`, `.cursor/skills/prism-*`) | Roster projection, run on every `adopt`/`update` | Not strictly seed-once — these regenerate on every sync, but only files inside the `prism-`-prefixed directories that also carry PRISM's generated-file marker. A skill you name anything else, or a `prism-*` directory without the marker, is never read, written, or deleted by PRISM. |
 
@@ -128,7 +128,7 @@ For the full conflict-resolution walkthrough — what to do with a `.bak` once i
 
 ## The sync manifest
 
-Every adopted repo carries a `.sync-manifest.json` inside `.prism/`, recording the hash of every PRISM-owned file as of the last sync, along with the PRISM version and source commit that produced it. This is what lets `update` tell "unchanged" apart from "you edited this" apart from "PRISM changed this since your last sync," and what lets `doctor` report drift without doing a full content diff. You never need to hand-edit this file — it's PRISM's own bookkeeping, updated automatically on every `adopt`, `update`, and `eject`.
+Every adopted repo carries a `.sync-manifest.json` inside `.prism/`, recording the hash of every PRISM-owned file as of the last sync, along with the PRISM version and source commit that produced it. This is what lets `update` tell "unchanged" apart from "you edited this" apart from "PRISM changed this since your last sync," and what lets `doctor` report drift without doing a full content diff. You never need to hand-edit this file — it's PRISM's own bookkeeping, written on `adopt`, rewritten by an `update` when the PRISM version, the set of shipped files, or any of their hashes differs from the recorded one, and removed by `eject`.
 
 ## Related pages
 

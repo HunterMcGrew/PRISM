@@ -30,46 +30,6 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 
 **How to apply:** When an AC's evidence is a command with an asserted result, execute it — against the tree, or reasoned against the plan's own tasks — before the plan ships. A grep meant to match code must account for argv-array invocation style: a shell command written as prose never appears as a joined string in `execFile` calls.
 
-## A control arm that receives an always-on instruction doing the same job is not a control
-
-**Why:** 2026-08-02 (context-delivery-mechanism, task 9 A/B) — the hook adherence harness compared a control arm (`PRISM_HOOK_DISABLE=1`) against a variant, grading constraints deliberately chosen to live only in one architect doc. Both graded prompts scored full marks in the *control*. Root cause: `.prism/rules/context-reuse.md` is `load: always`, and its "Architect-context routing is diff-blind" section instructs the agent to match the target path against `manifest.json` and load the matching doc before editing — the hook's job, written as prose, reaching both arms through the generated `AGENTS.md`. The control arm's own response cited the doc by name. The experiment was prose vs. prose+hook, and its falsifier was one row from reverting a shipped mechanism it had never contrasted. A second ceiling compounded it: every run was a fresh worktree with one small task, so context was never tight enough for an agent to skip a lookup — the harness measured the mechanism exactly where the mechanism is least needed.
-
-**How to apply:** Before trusting a null result, enumerate what the control arm actually receives — every always-on rule, every preloaded file, every generated block — and check whether any of it performs the intervention. Grade the arm's own output for citations of the material it was supposed to lack; that is the cheapest detector. Pair the dosing check ("did the variant get the intervention?") with a headroom check ("did the control have room to lose?"): a prompt whose control pilot saturates is inadmissible, and saturation voids the prompt, never the mechanism. And check that the test environment can produce the condition the mechanism exists for — an intervention that helps under context pressure cannot be measured in a session that never has any.
-
----
-
-## A refactor that moves an existing check under a new condition narrows its reach silently
-
-**Why:** 2026-09-02 (prism-477-followup-hook-optin, PR #480) — a plan Decision stated that a hand-edited hook registration surviving a removal is reported by doctor's existing dead-registration warning, and used that as the reason the removal's match could stay strict. The same PR then restructured `checkHookRegistration` around the new `hosts` gate and moved that pre-existing check inside `if (hosts.includes("claude"))`, so it stopped running on exactly the host mix the Decision was about. Every test still passed — the check was correct on the paths the suite covered — and self-review passed over it; Eric's PR review caught it.
-
-**How to apply:** when a refactor moves an existing check under a new branch, treat the check's reach as changed until proven otherwise, and re-read every prose claim about what that check covers — the plan's own Decisions included. The tell is a check that was unconditional before the change and is not after it; add the test for the combination the new branch excludes, since the existing tests were written when no branch existed to exclude anything.
-
----
-
-## A site with no opt-in object cannot be found by grepping the name of the site that has one
-
-**Why:** 2026-09-02 (prism-477-followup-skills-hosts, PR #482) — PR #480 gated hook delivery on `hosts` and recorded the skill roster as the one remaining ungated fanout, having searched for the `optedIn` object that identifies it. The consumer path had a second ungated fanout: `refreshPlatformDirs`, which copies rules, architect docs, and templates into all three platform dirs through `buildPlatformDirs`. It carried no `optedIn` object at all, so no widening of that search would ever have reached it — the token the search keyed on was exactly what the missed site lacked. It surfaced by walking every write reachable from `runUpdate`, the one seam the consumer path goes through.
-
-**How to apply:** when completing an opt-in or feature gate, enumerate the sites from the call graph of the entry point, not from a search for the marker the known sites carry. A grep finds sites that already participate in the mechanism; the ones that need adding are, by definition, the ones with nothing to match. Name the single seam every write passes through, list what it reaches, and gate from that list. Same completeness family as the grep-narrower-than-the-defect-class lesson above, with the opposite remedy: there is no pattern to widen, so the enumeration has to come from structure.
-
----
-
-## A bug report's inventory is a snapshot of where the reporter looked, not a boundary on the defect
-
-**Why:** 2026-09-02 (PRISM-481, PRs #483/#484) — issue #481 listed the consumer-unreachable commands Atlas names and proposed three CLI subcommands as the fix. Two of the three already had consumer-reachable equivalents (`prism doctor` already exposes config validation standalone), and the defect that actually broke every npm install was absent from the report: anchor substitution rewrote `.ai-skills/skills/**` in place, which in a consumer install sits inside `node_modules`, so no anchor had ever reached an npm consumer. It surfaced by tracing the render pipeline out from `runUpdate`, not by working the report's list.
-
-**How to apply:** treat a report's inventory as evidence a defect exists, not as its edge. Check each proposed remedy against what already ships — a subcommand duplicating an existing one is a permanent public surface bought for nothing — and walk the pipeline the symptom implicates end to end before adopting the proposed shape.
-
----
-
-## Prose naming who performs a step goes stale when a refactor moves the step, and no symbol search finds it
-
-**Why:** 2026-09-02 (PRISM-481, PR #484) — moving anchor substitution out of Atlas and into the render pass left three sentences still crediting Atlas with running it: `anchor-substitution.md` § Anchor schema, `shared.md`'s Procedure D, and `shared.md`'s opening persona description. AC-9's grep passed over all three, because it searched the deleted function names and each stale sentence names only an actor. Plan close found a fourth in `_toolkit/onboarding.md`'s checkpoint-density section. Third occurrence of the class in one session — see the PRISM-477 entry above, where a refactor moved a check under a new branch and the plan's own Decision still described its old reach.
-
-**How to apply:** the removal-and-rename-completeness section of the always-on code standards already owns this; it reads as being about a changed *predicate*, and this is a changed *actor*. When a change moves a step from one component to another, run a prose search for the old performer's name across every doc describing the step, alongside the symbol grep rather than instead of it — a grep for deleted symbols cannot see a sentence whose only stale token is a persona's name.
-
----
-
 ## Under `shell: true`, a missing command is never `ENOENT` — the shell reports it as its own exit status
 
 **Why:** 2026-09-07 (issue #488) — the push gate's fail-open path was specified on `result.error` carrying `ENOENT`, and the test row for a nonexistent lint command expected an allow. Under `spawnSync(cmd, { shell: true })` the shell starts fine and the miss is the shell's own exit: `127` on every POSIX shell, `1` plus `is not recognized as an internal or external command` on `cmd.exe` — not `9009`, which is only what `%ERRORLEVEL%` shows interactively. The first smoke run denied instead of allowing.
