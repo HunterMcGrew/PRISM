@@ -240,6 +240,8 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 
 **How to apply:** When a fix changes when a guard allows something, find every other place that reads the old condition, the deny message's remedy first, and point them all at one shared value in the same commit.
 
+**Also:** 2026-12-01 (PRISM-599 part 2 retro): the union's child flag gained a second reader, the secrets gate's trust of the parent's `env-keys.mjs`, and review round 2 found the commit gate's deny reason and two doc lists still naming only the approve guard's trust. When a change adds a reader of a flag, grep for every list of what the flag controls, deny reasons and architect docs included, and update them in the same commit.
+
 ## When a guard's loosening is gated on a value the same commit can write, test the gate with that value flipped inside the commit
 
 **Why:** 2026-12-01 (PRISM-597 part 2): the small-plan allowance keyed on `size: small` in the would-be tree, so a commit that set `size: small` on a standard plan turned every task's `behavior change:` field into an allowance for any test file. Review round 1 caught it (fix c6d0446b), and no test had tried the flip.
@@ -251,3 +253,27 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 **Why:** 2026-12-01 (PRISM-597 part 3 session): an absolute path written as the repo root plus the file, with the `.claude/worktrees/<name>/` part left out, pointed at the main checkout, so the edit landed there instead of in the worktree.
 
 **How to apply:** In a worktree session, build absolute paths from `git rev-parse --show-toplevel` run inside the worktree, and after an edit check `git status -s` in both the worktree and the main checkout.
+
+## A gate exemption keyed to the copy's own script has to accept the union parent's script too
+
+**Why:** 2026-12-01 (PRISM-599 part 2, review round 1): main's secrets gate denied a read of `.env` and named its own `env-keys.mjs` as the remedy. The worktree copy ran as the union child, saw that script as a copy elsewhere, and denied it, so the remedy could never clear.
+
+**How to apply:** When a gate exempts one script by its own path, and the gate can also run as a union child, make the child accept the parent's script as well, and test the remedy through both copies.
+
+## Handing an event to a branch copy also hands off the side effects main's own arm had on shared state
+
+**Why:** 2026-12-01 (PRISM-599 part 2, review round 1): `hook.mjs` handed `PostCompact` to the worktree's copy only. A branch copy from before PRISM-598 resets only `<worktree>/.prism/`, so main's read credit in the git common dir survived a compaction and a branch copy loosened main's write-gate verdict.
+
+**How to apply:** When an event goes to a branch copy instead of main's arm, list what main's arm writes to state the two checkouts share, and keep main's write when a copy older than the state's current location could skip it.
+
+## Never run a package manager in an export whose `node_modules` is a symlink to the main checkout
+
+**Why:** 2026-12-01 (PRISM-599 part 2): a review subagent ran `pnpm` in an export where `node_modules` linked to the main checkout's, and pnpm relinked the packages there. The session repaired it with `pnpm install --frozen-lockfile`.
+
+**How to apply:** In an export or scratch tree that borrows the main checkout's `node_modules`, call `node` and the installed binaries directly, and run no `pnpm` command there.
+
+## When a flow's step order changes in a skill, the persisted resume step list changes with it
+
+**Why:** 2026-12-01 (PRISM-490 part 2 retro): the onboarding skill now writes the config before it generates rules, so the review-stack check can read `commands`. `ONBOARDING_STEPS` in `scripts/ai-skills/lib/onboarding-state.ts` still lists `rule-generation` and `anchor-substitution` ahead of `config-write`, and the skill prints the same old order. A review fix added a Mode clause that runs the write first on a resume, which patches one case and leaves two sources disagreeing.
+
+**How to apply:** When a change reorders steps in a skill, find the list the resume state walks, reorder it in the same change, and test a resume that lands on each moved step. A prose search for the old order cannot find it, because the list is data and not a sentence.

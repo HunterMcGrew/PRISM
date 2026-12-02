@@ -19,6 +19,11 @@
 // appends a `would-deny` line to `prism-hooks.jsonl` in the git directory
 // instead.
 //
+// On Claude, when this copy passes a dispatch, it runs the worktree's own copy
+// of this file through `lib/worktree-union.mjs` and writes that copy's deny
+// and nothing else it prints. Codex runs no worktree copy, because a second
+// copy there could add only a second log line.
+//
 // It fails open. A repo with no `.prism/architect/manifest.json` above the
 // payload's cwd, a payload with no brief, and any error in the hook itself all
 // pass, because a gate that breaks a dispatch on its own bug costs more than a
@@ -48,6 +53,7 @@ import { fileURLToPath } from "node:url";
 import { findRepoRoot } from "./architect-route.mjs";
 import { HARNESSES, writeStdout } from "./harnesses.mjs";
 import { appendHookLog } from "./lib/hook-log.mjs";
+import { judgeWorktreeCopy, TIMED_GATE_DEADLINE_MS } from "./lib/worktree-union.mjs";
 
 /**
  * @typedef {import("./harnesses.mjs").HookPayload} HookPayload
@@ -190,10 +196,13 @@ async function main(argv, readStdin) {
 		return;
 	}
 
-	const result = await runGate(JSON.parse(readStdin()), { tool });
-	if (result.decision !== "deny") return;
+	const stdin = readStdin();
+	const payload = JSON.parse(stdin);
+	const result = await runGate(payload, { tool });
 
 	if (tool === "codex") {
+		if (result.decision !== "deny") return;
+
 		appendHookLog(result.repoRoot, {
 			ts: new Date().toISOString(),
 			hook: HOOK_NAME,
@@ -205,8 +214,20 @@ async function main(argv, readStdin) {
 		return;
 	}
 
+	const reason =
+		result.decision === "deny"
+			? result.reason
+			: judgeWorktreeCopy({
+					self: fileURLToPath(import.meta.url),
+					cwd: typeof payload?.cwd === "string" ? payload.cwd : process.cwd(),
+					argv,
+					stdin,
+					deadlineMs: TIMED_GATE_DEADLINE_MS,
+				});
+	if (reason === null) return;
+
 	// A host with no observed deny envelope answers nothing.
-	const reply = HARNESSES[tool]?.emitDeny(result.reason);
+	const reply = HARNESSES[tool]?.emitDeny(reason);
 	if (reply !== null && reply !== undefined) writeStdout(reply);
 }
 

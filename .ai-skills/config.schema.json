@@ -89,7 +89,24 @@
 					"graphql",
 					"apollo",
 					"rest",
-					"prisma"
+					"prisma",
+					"elixir",
+					"express",
+					"fastify",
+					"nestjs",
+					"laravel",
+					"symfony",
+					"django",
+					"flask",
+					"fastapi",
+					"actix-web",
+					"axum",
+					"rocket",
+					"warp",
+					"rails",
+					"sinatra",
+					"phoenix",
+					"spring"
 				]
 			},
 			"uniqueItems": true,
@@ -107,7 +124,7 @@
 		},
 		"commands": {
 			"type": "object",
-			"description": "Canonical verification commands for this team. Atlas populates this map during onboarding from the detected tech stack; skill prose and verification-commands.md reference these values as {{commands.*}} tokens so command strings live in one place. Each value is the full shell command to run from the repo root.",
+			"description": "Verification commands for this team, one per slot. `prism init` proposes the slots from the repo's package.json scripts, and the team edits them here. The verify stage runs every slot that is set, and the push gate runs `lint` and `format` when hooks.pushVerification is on, so command strings live in one place. Each value is the full shell command to run from the repo root.",
 			"properties": {
 				"typecheck": {
 					"type": "string",
@@ -137,7 +154,7 @@
 			},
 			"additionalProperties": {
 				"type": "string",
-				"description": "Additional team-specific command slots (e.g. 'e2e', 'storybook'). Atlas may add these during onboarding."
+				"description": "Additional team-specific command slots (e.g. 'e2e', 'storybook')."
 			}
 		},
 		"rules": {

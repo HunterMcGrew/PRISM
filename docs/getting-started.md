@@ -3,7 +3,7 @@ title: "Getting Started"
 description: "How to install PRISM into a new or existing repository."
 category: "getting-started"
 audience: "developer-user"
-last_updated: "2026-11-20"
+last_updated: "2026-12-01"
 ---
 
 # Getting Started
@@ -43,11 +43,12 @@ Open Claude Code (or Codex/Cursor) from inside your target codebase and invoke A
 Atlas will:
 
 1. Detect your tech stack from your project files
-2. Ask a few questions about your team's setup (org name, ticket prefix, GitHub repo, docs location, etc.)
-3. Generate per-team engineering rules from patterns in your actual code
-4. Write your team's `.ai-skills/config.json` and rerun `prism update` — the update is what renders your team's content, like your product domain, into the persona roster
-5. Offer to draft architect docs for the main areas of your code and route them in `.prism/architect/manifest.json`, so agents read them before editing there. You can decline the offer.
-6. Track its progress in `.ai-skills/registry/onboarding-state.json` so an interrupted session can resume
+2. Ask a few questions about your team's setup (org name, ticket prefix, GitHub repo, docs location, etc.), and have you confirm or correct each verification command (`typecheck`, `test`, `lint`, `format`, `build`), starting from the ones `prism init` proposed from your `package.json` scripts
+3. Write your team's `.ai-skills/config.json`
+4. Generate per-team engineering rules for your detected stack. This runs after the config write, because the review check for correctness reads your confirmed commands from the config
+5. Rerun `prism update`, which renders your team's content, like your product domain, into the persona roster
+6. Offer to draft architect docs for the main areas of your code and route them in `.prism/architect/manifest.json`, so agents read them before editing there. You can decline the offer.
+7. Track its progress in `.ai-skills/registry/onboarding-state.json` so an interrupted session can resume
 
 If you already have engineering standards (ESLint configs, style guides, existing conventions), tell Atlas — it reads them and decides where each belongs in the tier system.
 

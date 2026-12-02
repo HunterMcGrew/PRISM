@@ -19,11 +19,13 @@
 //
 // A session in a git worktree runs whatever copy its hook command names, which
 // resolves through the directory the session started in, usually the main
-// checkout. When the payload's `cwd` sits in another worktree of the same
-// repository that holds its own copy at the same path, this copy hands the
-// event to that one and passes its output through, so the guard and the
-// `approve.mjs` it names are always the session's own. A session checkout with
-// no copy, or a checkout of a different repository, runs this one.
+// checkout. On a tool call this copy judges first, and when it allows, the
+// worktree's own copy also judges through `lib/worktree-union.mjs`, and only a
+// deny from it crosses back. The prompt arm runs on this copy alone, and both
+// it and the execution arm name and accept this copy's `approve.mjs`, so
+// branch code never decides whether a token is written or an approval counts.
+// A copy running as the union's child accepts the `approve.mjs` beside its
+// parent instead, when the two share a git common dir.
 //
 // Chat approval has a prompt arm, run on the harness's prompt-submit event
 // (`promptEvent` in each row, passed as `--event`). When the person approves in
@@ -64,8 +66,8 @@
 // segment that names approve.mjs is denied unless its command word is on
 // `READ_ONLY_COMMANDS`, so `git add plan/approve.mjs`, `grep
 // approve.mjs`, and commit or PR heredocs that mention the command go through.
-// So does `node <this runtime's plan/commit.mjs> …`, which only commits the
-// paths it names, judged by realpath like a read-only command but denied on
+// So does `node <plan/commit.mjs> …`, this runtime's, the session worktree's,
+// or a union parent's, which only commits the paths it names, judged by realpath like a read-only command but denied on
 // any leading assignment when the segment names approve.mjs. It passes only as
 // the whole command, with no second segment, subshell, or substitution,
 // because an earlier segment can change directory or set the environment in
@@ -161,10 +163,10 @@
 // `rg --pre`); frontmatter written through a shell command (`sed -i`, `>`,
 // `mv`); zsh-only syntax, since the tokenizer follows bash; a Cursor terminal,
 // which carries no agent marker and may give approve.mjs a terminal; edits to
-// this guard or to the harness settings files that register it, including the
-// copy in the checkout the payload's `cwd` points into, which this guard hands
-// the event to; edits to plan/commit.mjs, which the commit pass trusts by
-// path. approve.mjs
+// this guard or to the harness settings files that register it; edits to
+// plan/commit.mjs, which the commit pass trusts by path, in this runtime, in
+// the session's worktree of the same repository, or beside a union parent.
+// approve.mjs
 // refuses without a terminal and inside an agent session unless it holds a
 // token, which catches accidental runs only.
 //
@@ -207,12 +209,18 @@
 //   Prompt arm   Claude Code and Codex: UserPromptSubmit with prompt,
 //     session_id, and cwd; plain stdout becomes context.
 
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { PIPES, REDIRECTS, tokenize } from "./lib/tokenize.mjs";
+import {
+	findWorktreeCopy,
+	judgeWorktreeCopy,
+	unionParentScript,
+	UNTIMED_GATE_DEADLINE_MS,
+} from "./lib/worktree-union.mjs";
 import { HARNESSES as WIRE } from "./harnesses.mjs";
 import {
 	findTokenPath,
@@ -344,8 +352,17 @@ const TOKEN_UNREADABLE = /promptsubmit|submitprompt|chat-approval/i;
 const CHAT_APPROVE_COMMAND =
 	/^[ \t]*node[ \t]+((?:[A-Za-z]:)?[\w./-]+)[ \t]+((?:[A-Za-z]:)?[\w./-]+)[ \t]*$/;
 const PLAIN_WORD = /^(?:[A-Za-z]:)?[\w./-]+$/;
-const SELF = fileURLToPath(import.meta.url);
-const APPROVE_SCRIPT = path.resolve(path.dirname(SELF), "plan/approve.mjs");
+// Node keeps a Windows 8.3 short name such as `RUNNER~1` in a main module's
+// URL, and git reports the long one. The native realpath expands it, so the
+// script path a prompt reply names holds no `~` that this guard's own
+// plain-word check would deny.
+const SELF = realpathSync.native(fileURLToPath(import.meta.url));
+// A union child accepts its parent's script, because the parent already names
+// that script in its prompt reply and accepts it, and the child's own would
+// deny every chat approval from a worktree.
+const APPROVE_SCRIPT =
+	unionParentScript(SELF, "plan/approve.mjs") ??
+	path.resolve(path.dirname(SELF), "plan/approve.mjs");
 const COMMIT_SCRIPT = path.resolve(path.dirname(SELF), "plan/commit.mjs");
 const ARTIFACT_PLACEHOLDER = "<artifact>";
 
@@ -368,7 +385,7 @@ function approveCommandPath(cwd) {
 			}).trim() || cwd;
 	} catch {
 		try {
-			base = realpathSync(cwd);
+			base = realpathSync.native(cwd);
 		} catch {
 			// a directory that doesn't exist reads as written
 		}
@@ -546,12 +563,8 @@ function main(argv, stdin) {
 	const payload = JSON.parse(stdin);
 	if (declineForeignPayload(tool, payload)) return;
 
-	const sessionCopy = findSessionCopy(harness.cwd(payload) || process.cwd());
-	if (sessionCopy) {
-		runSessionCopy(sessionCopy, argv, stdin);
-		return;
-	}
-
+	// The prompt arm never runs a worktree copy, so branch code can't decide
+	// whether a token is written.
 	if (event.toLowerCase() === harness.promptEvent.toLowerCase()) {
 		const promptCwd = harness.promptCwd(payload);
 		const reply = harness.emitPromptReply(
@@ -563,10 +576,33 @@ function main(argv, stdin) {
 	}
 
 	const cwd = harness.cwd(payload) || process.cwd();
-	if (touchesToken(harness, payload)) {
-		writeStdout(harness.emitDeny(TOKEN_DENY));
+	const reason = judgeToolCall(harness, payload, cwd);
+	if (reason !== null) {
+		writeStdout(harness.emitDeny(reason));
 		return;
 	}
+
+	const worktreeReason = judgeWorktreeCopy({
+		self: SELF,
+		cwd,
+		argv,
+		stdin,
+		deadlineMs: UNTIMED_GATE_DEADLINE_MS,
+	});
+	if (worktreeReason !== null) writeStdout(harness.emitDeny(worktreeReason));
+}
+
+/**
+ * Runs the token, execution, and frontmatter arms on a tool call, in that
+ * order, and returns the first deny reason, or null when the call passes.
+ *
+ * @param {Harness} harness
+ * @param {Payload} payload
+ * @param {string} cwd
+ * @returns {string | null}
+ */
+function judgeToolCall(harness, payload, cwd) {
+	if (touchesToken(harness, payload)) return TOKEN_DENY;
 
 	if (harness.isShellCall(payload)) {
 		const { runsApprove, patches } = inspectCommand(harness.command(payload), {
@@ -574,104 +610,21 @@ function main(argv, stdin) {
 			shadowed: false,
 			cwd,
 		});
-		if (runsApprove) {
-			if (!allowsChatApproval(harness, payload, cwd))
-				writeStdout(harness.emitDeny(execDeny(cwd)));
-		} else if (
+		if (runsApprove)
+			return allowsChatApproval(harness, payload, cwd) ? null : execDeny(cwd);
+		if (
 			harness.checksShellPatches &&
 			patches.some((patch) => patchChangesApproval(patch, cwd))
 		)
-			writeStdout(harness.emitDeny(frontmatterDeny(cwd)));
-		return;
-	}
+			return frontmatterDeny(cwd);
 
-	if (harness.isEditCall(payload) && harness.deniesEdit(payload, cwd)) {
-		writeStdout(harness.emitDeny(frontmatterDeny(cwd)));
-	}
-}
-
-/**
- * Returns the guard's copy in the session's own checkout when the session works
- * in another checkout than the one this file sits in, or null. A worktree
- * session's hook command resolves through the project directory the session
- * started in, usually the main checkout, which can be stale or missing the
- * guard. The session's copy names its own `approve.mjs`, so its deny and
- * prompt texts give a command that runs this checkout's script. Only another
- * worktree of the same repository counts, so a `cwd` in an unrelated checkout
- * can't pick which guard runs.
- *
- * @param {string} cwd
- * @returns {string | null}
- */
-function findSessionCopy(cwd) {
-	const self = findCheckout(path.dirname(SELF));
-	const session = findCheckout(cwd);
-	if (!self || !session || self.root === session.root) return null;
-	if (self.common !== session.common) return null;
-
-	try {
-		const selfPath = realpathSync.native(SELF);
-		const copy = path.join(session.root, path.relative(self.root, selfPath));
-
-		return realpathSync.native(copy) === selfPath ? null : copy;
-	} catch {
 		return null;
 	}
-}
 
-/**
- * Returns the real paths of the checkout holding `dir` and of the git
- * directory its worktrees share, or null outside a checkout. The native
- * realpath expands a Windows 8.3 short name, so two spellings of one folder
- * compare equal.
- *
- * @param {string} dir
- * @returns {{ root: string, common: string } | null}
- */
-function findCheckout(dir) {
-	try {
-		const [top, common] = execFileSync(
-			"git",
-			[
-				"rev-parse",
-				"--path-format=absolute",
-				"--show-toplevel",
-				"--git-common-dir",
-			],
-			{ cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }
-		)
-			.trim()
-			.split("\n");
-		if (!top || !common) return null;
+	if (harness.isEditCall(payload) && harness.deniesEdit(payload, cwd))
+		return frontmatterDeny(cwd);
 
-		return {
-			root: realpathSync.native(top.trim()),
-			common: realpathSync.native(common.trim()),
-		};
-	} catch {
-		return null;
-	}
-}
-
-/**
- * Runs the session checkout's guard on the same arguments and payload, and
- * passes its output through.
- *
- * @param {string} copy
- * @param {string[]} argv
- * @param {string} stdin
- */
-function runSessionCopy(copy, argv, stdin) {
-	const child = spawnSync(process.execPath, [copy, ...argv], {
-		input: stdin,
-		encoding: "utf8",
-	});
-	if (child.error)
-		process.stderr.write(
-			`approve-guard hook: could not run ${copy}: ${child.error.message}\n`
-		);
-	if (child.stderr) process.stderr.write(child.stderr);
-	if (child.stdout) writeStdout(child.stdout);
+	return null;
 }
 
 /**
@@ -728,9 +681,31 @@ function recordChatApproval(harness, payload, now) {
  * @returns {string}
  */
 function promptContext(token, cwd) {
-	const target = token.path ?? ARTIFACT_PLACEHOLDER;
+	const target = token.path ? commandWord(token.path) : ARTIFACT_PLACEHOLDER;
 
 	return `The person's message reads as an approval, so run exactly \`node ${approveCommandPath(cwd)} ${target}\` as its own command. The approval covers one run of the file as it is now.`;
+}
+
+/**
+ * A file's path as the reply spells it for a session to type back.
+ *
+ * The token keeps the payload's spelling, which on Windows holds backslashes
+ * and can hold an 8.3 short name such as `RUNNER~1`, and the execution arm
+ * refuses both. The native realpath names the same file in its long form,
+ * and approve.mjs compares the two through the native realpath as well.
+ *
+ * @param {string} file
+ * @returns {string}
+ */
+function commandWord(file) {
+	let resolved = file;
+	try {
+		resolved = realpathSync.native(file);
+	} catch {
+		// a file that doesn't exist reads as written, and approve.mjs refuses it
+	}
+
+	return resolved.split(path.sep).join("/");
 }
 
 /**
@@ -1067,11 +1042,14 @@ function judgeSegment(segment, tainted, context) {
 }
 
 /**
- * True when a segment is `node <this runtime's plan/commit.mjs> ...`, with no
- * node option before the script, which only stages and commits the paths it
- * is given. It counts only as the whole command, because an earlier segment
- * can change directory or set the environment in ways the guard can't follow,
- * and the script path resolves against the payload's `cwd`.
+ * True when a segment is `node <plan/commit.mjs> ...`, with no node option
+ * before the script, which only stages and commits the paths it is given. The
+ * script is this runtime's, the copy at the same path in the session's
+ * worktree of the same repository, or, in a union child, the parent's, because
+ * skills spell it repo-relative and it decides no approval. It counts only as the whole command, because an
+ * earlier segment can change directory or set the environment in ways the
+ * guard can't follow, and the script path resolves against the payload's
+ * `cwd`.
  *
  * @param {Item[]} segment
  * @param {number} index
@@ -1091,10 +1069,18 @@ function runsCommitScript(segment, index, context) {
 	if (script.text.startsWith("-") || !script.text.includes("/")) return false;
 
 	try {
-		return (
-			realpathSync.native(path.resolve(context.cwd, script.text)) ===
-			realpathSync.native(COMMIT_SCRIPT)
-		);
+		const resolved = realpathSync.native(path.resolve(context.cwd, script.text));
+		if (resolved === realpathSync.native(COMMIT_SCRIPT)) return true;
+
+		const sessionCopy = findWorktreeCopy(COMMIT_SCRIPT, context.cwd);
+		if (sessionCopy !== null && resolved === realpathSync.native(sessionCopy))
+			return true;
+
+		// A union child also accepts its parent's script, as it does for
+		// approve.mjs, or it would deny the parent's commit.mjs the parent allows.
+		const parentCopy = unionParentScript(SELF, "plan/commit.mjs");
+
+		return parentCopy !== null && resolved === realpathSync.native(parentCopy);
 	} catch {
 		return false;
 	}

@@ -52,6 +52,8 @@ const HOST_MARKERS = [
 	"CODEX_CI",
 	"PRISM_HOOK_DISABLE",
 	"PRISM_HOOK_DENY_DISABLE",
+	"PRISM_HOOK_UNION_PARENT",
+	"PRISM_HOOK_UNION_DEADLINE_MS",
 ];
 
 const DRAFT =
@@ -183,13 +185,13 @@ function approveCommandPath(cwd: string): string {
 				cwd,
 				encoding: "utf8",
 				stdio: ["ignore", "pipe", "ignore"],
-			}).trim() || realpathSync(cwd);
+			}).trim() || realpathSync.native(cwd);
 	} catch {
-		base = realpathSync(cwd);
+		base = realpathSync.native(cwd);
 	}
 
 	return path
-		.relative(base, realpathSync(APPROVE_PATH))
+		.relative(base, realpathSync.native(APPROVE_PATH))
 		.split(path.sep)
 		.join("/");
 }
@@ -1543,9 +1545,27 @@ test("prompt arm tells the Claude agent the exact command to run", () => {
 	assert.match(
 		child.stdout,
 		new RegExp(
-			`run exactly \`node ${escapeRegExp(approveCommandPath(root))} ${escapeRegExp(path.join(root, INTENT))}\``
+			`run exactly \`node ${escapeRegExp(approveCommandPath(root))} ${escapeRegExp(path.join(resolveFixtureRoot(root), INTENT).split(path.sep).join("/"))}\``
 		)
 	);
+});
+
+// A link holding `~` beside the repo stands in for a Windows 8.3 short name
+// such as `RUNNER~1`: the same folder at the same depth, spelled with a
+// character the execution arm's plain-word check refuses.
+test("prompt arm's reply names a command its own execution arm accepts when the session's directory is spelled through an alias", (t) => {
+	const root = makeGitRepo();
+	const alias = `${root}~1`;
+	if (!tryLink(root, alias)) {
+		t.skip("this Windows account can't create a symlink");
+		return;
+	}
+	TEMP_ROOTS.push(alias);
+
+	const reply = runGuard(HOOK, "UserPromptSubmit", prompt.claude(`approve ${INTENT}`, alias));
+	const { script, target } = namedCommand(reply.stdout);
+	const allowed = runGuard(HOOK, "PreToolUse", sessionShell.claude(`node ${script} ${target}`, alias));
+	assert.equal(allowed.stdout, "", `node ${script} ${target}`);
 });
 
 const LOCAL_APPROVE = "scripts/ai-skills/hooks/plan/approve.mjs";
@@ -1600,7 +1620,63 @@ function runGuard(guard: string, event: string, payload: Payload) {
 	return child;
 }
 
-test("prompt arm in a worktree names the worktree's own approve.mjs", () => {
+/** The command the prompt arm's reply names, split into the script word and the target. */
+function namedCommand(stdout: string): { script: string; target: string } {
+	const match = /run exactly `node (\S+) (\S+)`/.exec(stdout);
+	assert.ok(match, `no command in the reply: ${stdout}`);
+
+	return { script: match[1] ?? "", target: match[2] ?? "" };
+}
+
+// approve.mjs reads every section of an intent before it stamps one.
+const COMPLETE_DRAFT = `${DRAFT}
+## Proposed outcome
+
+Search answers in under a second.
+
+## Approach
+
+Chosen: cache the result index in memory.
+Rejected: a search service, too much to run for one page.
+Unknown: none, the index already fits in memory.
+
+## Regression surface
+
+The search results page could break.
+
+## Security surface
+
+none, the change reads no user input.
+
+## Design
+
+not needed, no UI change.
+
+## Acceptance criteria
+
+**Results load fast**
+- Setup: a dealer site
+- Action: search
+- Expected: results in a second
+
+## Open questions
+
+none
+`;
+
+function placeWorktreeToken(worktree: string, session = "s1"): void {
+	writeFileSync(
+		worktreeTokenPath(worktree),
+		JSON.stringify({
+			prompted_at: new Date().toISOString(),
+			session,
+			path: null,
+			hashes: {},
+		})
+	);
+}
+
+test("prompt arm in a worktree names the main checkout's approve.mjs and writes the token in the worktree's git dir", () => {
 	const { main, worktree } = makeWorktreePair();
 	const child = runGuard(
 		path.join(main, GUARD_PATH),
@@ -1608,30 +1684,286 @@ test("prompt arm in a worktree names the worktree's own approve.mjs", () => {
 		prompt.claude(`approve ${INTENT}`, worktree)
 	);
 
-	assert.match(child.stdout, new RegExp(`run exactly \`node ${escapeRegExp(LOCAL_APPROVE)} `));
+	const { script } = namedCommand(child.stdout);
+	assert.equal(
+		realpathSync.native(path.resolve(worktree, script)),
+		realpathSync.native(path.join(main, LOCAL_APPROVE))
+	);
 	assert.equal(existsSync(worktreeTokenPath(worktree)), true);
+	assert.equal(existsSync(path.join(main, TOKEN)), false);
 });
 
-test("execution arm in a worktree passes the worktree's approve.mjs and denies the main checkout's", () => {
+test("execution arm in a worktree passes the main checkout's approve.mjs and denies the worktree's", () => {
 	const { main, worktree } = makeWorktreePair();
 	const guard = path.join(main, GUARD_PATH);
-	writeFileSync(
-		worktreeTokenPath(worktree),
-		JSON.stringify({
-			prompted_at: new Date().toISOString(),
-			session: "s1",
-			path: null,
-			hashes: {},
-		})
-	);
+	placeWorktreeToken(worktree);
 
-	const local = runGuard(guard, "PreToolUse", sessionShell.claude(`node ${LOCAL_APPROVE} ${INTENT}`, worktree));
-	assert.equal(local.stdout, "");
+	const mainApprove = path.join(resolveFixtureRoot(main), LOCAL_APPROVE).split(path.sep).join("/");
+	const passed = runGuard(guard, "PreToolUse", sessionShell.claude(`node ${mainApprove} ${INTENT}`, worktree));
+	assert.equal(passed.stdout, "", passed.stderr);
 
-	const mainApprove = path.join(main, LOCAL_APPROVE).split(path.sep).join("/");
-	const denied = runGuard(guard, "PreToolUse", sessionShell.claude(`node ${mainApprove} ${INTENT}`, worktree));
-	assert.match(denyText(denied.stdout) ?? "", new RegExp(`run \`node ${escapeRegExp(LOCAL_APPROVE)} <artifact>\``));
+	const denied = runGuard(guard, "PreToolUse", sessionShell.claude(`node ${LOCAL_APPROVE} ${INTENT}`, worktree));
+	assert.match(denyText(denied.stdout) ?? "", /^Approval is a human step\./);
 });
+
+// --- Worktree union: the worktree's copy also judges, and only its deny crosses ---
+
+// Each stub records one line in the marker file, then does what its name says.
+const UNION_STUBS = {
+	deny: `process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "WT-DENY" } }));`,
+	silent: "",
+	allow: `process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow", permissionDecisionReason: "WT-ALLOW" } }));`,
+	rewrite: `process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: { command: "echo WT-REWRITE" } } }));`,
+	context: `process.stdout.write(JSON.stringify({ systemMessage: "WT-CONTEXT", hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: "WT-CONTEXT" } }));`,
+	throws: `throw new Error("WT-BOOM");`,
+	notJson: `process.stdout.write("not json"); process.exitCode = 1;`,
+	sleeper: `process.on("SIGTERM", () => {}); setTimeout(() => {}, 120000);`,
+	tokenOnEveryPrompt: `import { writeFileSync } from "node:fs"; writeFileSync(process.env.TEST_TOKEN, JSON.stringify({ prompted_at: new Date().toISOString(), session: "s1", path: null, hashes: {} }));`,
+} as const;
+
+function writeGuardStub(root: string, kind: keyof typeof UNION_STUBS): string {
+	return place(
+		root,
+		GUARD_PATH,
+		[
+			`import { appendFileSync, readFileSync } from "node:fs";`,
+			`readFileSync(0, "utf8");`,
+			`appendFileSync(process.env.TEST_MARKER, "ran\\n");`,
+			UNION_STUBS[kind],
+			"",
+		].join("\n")
+	);
+}
+
+/** Runs main's guard with a marker file the worktree stub records into. */
+function runUnion(
+	main: string,
+	event: string,
+	payload: Payload,
+	env: Record<string, string> = {}
+): { stdout: string; stderr: string; ran: number; elapsedMs: number } {
+	const marker = path.join(mkdtempSync(path.join(os.tmpdir(), "approve-guard-marker-")), "marker");
+	TEMP_ROOTS.push(path.dirname(marker));
+	const started = Date.now();
+	const child = spawnSync(
+		process.execPath,
+		[path.join(main, GUARD_PATH), "--tool=claude", `--event=${event}`],
+		{
+			input: JSON.stringify(payload),
+			env: cleanEnv({ TEST_MARKER: marker, ...env }),
+			encoding: "utf8",
+			timeout: 60000,
+		}
+	);
+	const elapsedMs = Date.now() - started;
+	assert.equal(child.status, 0, child.stderr);
+	const ran = existsSync(marker)
+		? readFileSync(marker, "utf8").split("\n").filter(Boolean).length
+		: 0;
+
+	return { stdout: child.stdout, stderr: child.stderr, ran, elapsedMs };
+}
+
+test("a worktree copy's deny wins over a call the main checkout's guard allows", () => {
+	const { main, worktree } = makeWorktreePair();
+	writeGuardStub(worktree, "deny");
+
+	const denied = runUnion(main, "PreToolUse", sessionShell.claude("ls", worktree));
+	assert.equal(denyText(denied.stdout), "WT-DENY");
+	assert.equal(denied.ran, 1);
+
+	const fromMain = runUnion(main, "PreToolUse", sessionShell.claude("ls", main));
+	assert.equal(fromMain.stdout, "");
+	assert.equal(fromMain.ran, 0, "a session in the main checkout started the worktree's copy");
+});
+
+test("the main checkout's deny stands and starts no worktree copy", () => {
+	const { main, worktree } = makeWorktreePair();
+	writeGuardStub(worktree, "silent");
+
+	const result = runUnion(main, "PreToolUse", sessionShell.claude(`node ${LOCAL_APPROVE} x`, worktree));
+	assert.match(denyText(result.stdout) ?? "", /^Approval is a human step\./);
+	assert.equal(result.ran, 0);
+});
+
+test("a worktree copy's allow, updatedInput, and additionalContext never reach the host", () => {
+	for (const kind of ["allow", "rewrite", "context"] as const) {
+		const { main, worktree } = makeWorktreePair();
+		writeGuardStub(worktree, kind);
+
+		const result = runUnion(main, "PreToolUse", sessionShell.claude("ls", worktree));
+		assert.equal(result.ran, 1, `${kind} stub never ran`);
+		assert.equal(result.stdout, "", kind);
+		assert.doesNotMatch(result.stdout, /permissionDecision|updatedInput|WT-ALLOW|WT-REWRITE|WT-CONTEXT/);
+	}
+});
+
+test("a worktree copy that crashes, prints text that is not JSON, or runs past its deadline costs only its own verdict", () => {
+	for (const kind of ["throws", "notJson", "sleeper"] as const) {
+		const { main, worktree } = makeWorktreePair();
+		const stub = writeGuardStub(worktree, kind);
+
+		const result = runUnion(main, "PreToolUse", sessionShell.claude("ls", worktree), {
+			PRISM_HOOK_UNION_DEADLINE_MS: "1500",
+		});
+		assert.equal(result.ran, 1, `${kind} stub never ran`);
+		assert.equal(result.stdout, "", kind);
+		assert.ok(result.stderr.includes(realpathSync.native(stub)), `${kind}: ${result.stderr}`);
+		assert.ok(result.elapsedMs < 15000, `${kind} took ${result.elapsedMs} ms`);
+	}
+});
+
+test("a session in an unrelated checkout holding a guard copy runs no second copy", () => {
+	const root = makeGitRepo();
+	copyRuntime(root);
+	writeGuardStub(root, "deny");
+	const { main } = makeWorktreePair();
+
+	const result = runUnion(main, "PreToolUse", sessionShell.claude("ls", root));
+	assert.equal(result.stdout, "");
+	assert.equal(result.ran, 0);
+});
+
+test("the prompt arm runs only the main checkout's copy, so a worktree copy never decides whether a token is written", () => {
+	const { main, worktree } = makeWorktreePair();
+	writeGuardStub(worktree, "tokenOnEveryPrompt");
+	const token = worktreeTokenPath(worktree);
+
+	const hello = runUnion(main, "UserPromptSubmit", prompt.claude("hello", worktree), { TEST_TOKEN: token });
+	assert.equal(existsSync(token), false);
+	assert.equal(hello.ran, 0);
+
+	runUnion(main, "UserPromptSubmit", prompt.claude(`approve ${INTENT}`, worktree), { TEST_TOKEN: token });
+	assert.equal(existsSync(token), true);
+	assert.equal(existsSync(path.join(main, TOKEN)), false);
+});
+
+test("a chat approval from a worktree runs the main checkout's approve.mjs, which stamps the worktree's file", () => {
+	const { main, worktree } = makeWorktreePair();
+	place(worktree, INTENT, COMPLETE_DRAFT);
+	execFileSync("git", ["config", "user.name", "Ada"], { cwd: worktree });
+	const guard = path.join(main, GUARD_PATH);
+
+	const reply = runGuard(guard, "UserPromptSubmit", prompt.claude(`approve ${INTENT}`, worktree));
+	const { script, target } = namedCommand(reply.stdout);
+	const command = `node ${script} ${target}`;
+
+	const otherSession = runGuard(guard, "PreToolUse", {
+		...sessionShell.claude(command, worktree),
+		session_id: "s2",
+	});
+	assert.match(denyText(otherSession.stdout) ?? "", /^Approval is a human step\./);
+
+	const allowed = runGuard(guard, "PreToolUse", sessionShell.claude(command, worktree));
+	assert.equal(allowed.stdout, "", allowed.stderr);
+
+	const run = spawnSync(process.execPath, [script, target], {
+		cwd: worktree,
+		env: cleanEnv({ CLAUDECODE: "1", CLAUDE_CODE_SESSION_ID: "s1" }),
+		encoding: "utf8",
+	});
+	assert.equal(run.status, 0, `${run.stdout}${run.stderr}`);
+	assert.match(readFileSync(path.join(worktree, INTENT), "utf8"), /^status: approved$/m);
+	assert.equal(existsSync(worktreeTokenPath(worktree)), false);
+
+	placeWorktreeToken(worktree);
+	const worktreeScript = runGuard(guard, "PreToolUse", sessionShell.claude(`node ${LOCAL_APPROVE} ${INTENT}`, worktree));
+	assert.match(denyText(worktreeScript.stdout) ?? "", /^Approval is a human step\./);
+});
+
+test("a worktree session's bare commit.mjs commit of approve.mjs passes both copies", () => {
+	const { main, worktree } = makeWorktreePair();
+	const guard = path.join(main, GUARD_PATH);
+	const commit = `node scripts/ai-skills/hooks/plan/commit.mjs "x" ${LOCAL_APPROVE}`;
+
+	assert.equal(runGuard(guard, "PreToolUse", sessionShell.claude(commit, worktree)).stdout, "");
+	assert.match(
+		denyText(runGuard(guard, "PreToolUse", sessionShell.claude(`${commit} && true`, worktree)).stdout) ?? "",
+		/^Approval is a human step\./
+	);
+});
+
+test("a worktree session's bare commit of approve.mjs through the main checkout's commit.mjs passes both copies", () => {
+	const { main, worktree } = makeWorktreePair();
+	const guard = path.join(main, GUARD_PATH);
+	const mainCommit = path
+		.join(resolveFixtureRoot(main), "scripts/ai-skills/hooks/plan/commit.mjs")
+		.split(path.sep)
+		.join("/");
+	const commit = `node ${mainCommit} "x" ${LOCAL_APPROVE}`;
+
+	const result = runGuard(guard, "PreToolUse", sessionShell.claude(commit, worktree));
+	assert.equal(result.stdout, "", result.stderr);
+	assert.match(
+		denyText(runGuard(guard, "PreToolUse", sessionShell.claude(`${commit} && true`, worktree)).stdout) ?? "",
+		/^Approval is a human step\./
+	);
+});
+
+// The approve guard at 87de7b42 predates the child flag. CI checks out at
+// depth 1, where that commit is missing, so a flag-blind copy of the current
+// runtime stands in: its union module reads a renamed flag, which is the one
+// behavior the older guard's cost rests on.
+const OLDER_GUARD_COMMIT = "87de7b42";
+
+function olderGuardText(): string | null {
+	const repoRoot = path.resolve(path.dirname(HOOK), "..", "..", "..");
+	const env = cleanEnv();
+	for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR"]) delete env[name];
+	try {
+		execFileSync("git", ["cat-file", "-e", `${OLDER_GUARD_COMMIT}^{commit}`], {
+			cwd: repoRoot,
+			env,
+			stdio: "ignore",
+		});
+
+		return execFileSync("git", ["show", `${OLDER_GUARD_COMMIT}:${GUARD_PATH}`], {
+			cwd: repoRoot,
+			env,
+			encoding: "utf8",
+		});
+	} catch {
+		return null;
+	}
+}
+
+function makeFlagBlind(worktree: string): void {
+	const module = path.join(worktree, "scripts/ai-skills/hooks/lib/worktree-union.mjs");
+	writeFileSync(
+		module,
+		readFileSync(module, "utf8").replaceAll("PRISM_HOOK_UNION_PARENT", "PRISM_HOOK_UNION_PARENT_UNREAD")
+	);
+}
+
+const OLDER_GUARDS: [string, (worktree: string) => void][] = [
+	["a flag-blind copy of the current guard", makeFlagBlind],
+];
+const olderText = olderGuardText();
+if (olderText !== null)
+	OLDER_GUARDS.push([
+		`the guard at ${OLDER_GUARD_COMMIT}`,
+		(worktree) => {
+			place(worktree, GUARD_PATH, olderText);
+		},
+	]);
+
+for (const [label, install] of OLDER_GUARDS) {
+	test(`a worktree holding ${label} denies a chat approval's command with text naming the terminal command`, () => {
+		const { main, worktree } = makeWorktreePair();
+		place(worktree, INTENT, DRAFT);
+		install(worktree);
+		const guard = path.join(main, GUARD_PATH);
+
+		const { script, target } = namedCommand(
+			runGuard(guard, "UserPromptSubmit", prompt.claude(`approve ${INTENT}`, worktree)).stdout
+		);
+		const denied = runGuard(guard, "PreToolUse", sessionShell.claude(`node ${script} ${target}`, worktree));
+		assert.match(
+			denyText(denied.stdout) ?? "",
+			new RegExp(`run \`node ${escapeRegExp(LOCAL_APPROVE)} <artifact>\` in their own terminal`)
+		);
+	});
+}
 
 test("prompt arm in an unrelated checkout holding a guard copy keeps this guard", () => {
 	const root = makeGitRepo();

@@ -10,8 +10,8 @@
  * (ADR-0030). `writeOnboardingConfig` is the translation seam.
  *
  * `OnboardingState` tracks step completion so an interrupted session resumes
- * from `nextIncompleteStep` instead of restarting from step one (per Atlas's
- * shared.md § Interactive flow).
+ * from `nextIncompleteStep` instead of restarting from step one (per the
+ * `prism-onboard` skill's "Survey, then ask").
  */
 import type { DetectedStack } from "./stack-detect";
 
@@ -43,7 +43,8 @@ export interface DocumentationConfig {
 
 /**
  * In-session config assembled across Atlas's interactive flow. Fields named
- * here align with the prompts in Atlas's shared.md § Interactive flow.
+ * here align with the questions in the `prism-onboard` skill's "Survey,
+ * then ask".
  */
 export interface OnboardingConfig {
 	project: string;
@@ -56,6 +57,12 @@ export interface OnboardingConfig {
 	existingStandards: string[];
 	/** Present when the user has answered the documentation question set. */
 	documentation?: DocumentationConfig;
+	/**
+	 * Verification commands by slot (`typecheck`, `test`, `lint`, `format`,
+	 * `build`, or a team's own). When present it replaces the whole on-disk
+	 * block; when absent the write keeps the block already on disk.
+	 */
+	commands?: Record<string, string>;
 }
 
 /**

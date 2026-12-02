@@ -12,65 +12,39 @@ paths:
 
 # Verification Commands
 
-> **Note for new teams:** this file is a stub. Winston generates the team's actual `verification-commands.md` during onboarding (Phase 3) by scanning your codebase for the build, test, lint, and format tooling you actually use. Until then, the entries below are placeholders — replace them with your team's commands.
+The commands that build, test, format, and lint this repo live in `.ai-skills/config.json#commands`, one per slot. Every agent that verifies code reads them from there, so a command changes in one place and no skill file embeds its own copy.
 
-Canonical commands for building, testing, formatting, and linting. All agents that verify code reference this file — do not embed commands in individual skill files.
-
----
-
-## Type-check
-
-```bash
-# Replace with your team's type-check command
-# Example (TypeScript): pnpm run check-types
-# Example (no type system): skip this section
-```
+`prism init` proposes the slots from the repo's `package.json` scripts and prints each one it writes, and Atlas asks the team to confirm or correct each slot during onboarding. A repo with no `package.json`, or no matching script, gets no proposal for that slot. Set or correct a slot by editing `commands` in `.ai-skills/config.json`. `prism doctor` warns while no slot is set, because the verify stage then checks nothing. This file describes the slots. `prism update` replaces it, so keep the team's commands in the config rather than here.
 
 ---
 
-## Tests
+## Slots
 
-```bash
-# Replace with your team's test commands
-# Example (Jest): pnpm run test
-# Example (Vitest): pnpm run test
-# Example (PHPUnit/Pest): composer test
-# Example (Go): go test ./...
-# Example (pytest): pytest
-```
+| Slot | Runs | `prism init` proposes it from |
+| --- | --- | --- |
+| `typecheck` | The type checker. Exit 0 means types pass. | a `typecheck`, `type-check`, or `check-types` script |
+| `test` | The full test suite. | a `test` script, unless it is npm's default placeholder |
+| `lint` | The linter, without fixing anything. | a `lint` script that passes no fix or write flag |
+| `format` | The formatter in check mode, which reports and changes nothing. | a `format:check`, `format-check`, or `prettier:check` script that passes no fix or write flag |
+| `build` | The full build. | a `build` script |
 
----
+Each value is the full shell command, run from the repo root. A team may add its own slots, such as `e2e`. The package manager comes from the lockfile: `pnpm-lock.yaml` gives `pnpm run <script>`, `yarn.lock` gives `yarn run`, `bun.lockb` or `bun.lock` gives `bun run`, and anything else gives `npm run`.
 
-## Formatting
-
-```bash
-# Replace with your team's formatter
-# Example (Prettier): npx prettier --write <files>
-# Example (Black): black <files>
-# Example (gofmt): gofmt -w <files>
-```
+`format` and `lint` run before every push when the push gate is on, so each must leave files as they are. A formatter or linter that rewrites files would change the tree the push is about to send.
 
 ---
 
-## Linting
+## Examples by stack
 
-```bash
-# Replace with your team's linter
-# Example (ESLint): npx eslint --fix <files>
-# Example (Ruff): ruff check --fix <files>
-# Example (golangci-lint): golangci-lint run --fix
-```
+| Stack | `typecheck` | `test` | `lint` | `format` | `build` |
+| --- | --- | --- | --- | --- | --- |
+| TypeScript (pnpm) | `pnpm run check-types` | `pnpm run test` | `pnpm run lint` | `pnpm run format:check` | `pnpm run build` |
+| PHP | — | `composer test` | `vendor/bin/phpcs` | `vendor/bin/php-cs-fixer fix --dry-run` | — |
+| Python | `mypy .` | `pytest` | `ruff check .` | `black --check .` | — |
+| Go | `go vet ./...` | `go test ./...` | `golangci-lint run` | `test -z "$(gofmt -l .)"` | `go build ./...` |
+| Rust | `cargo check` | `cargo test` | `cargo clippy` | `cargo fmt --check` | `cargo build` |
 
----
-
-## Full build
-
-```bash
-# Replace with your team's build command
-# Example: pnpm run build
-# Example: cargo build
-# Example: make
-```
+Leave a slot empty, or out, when the team has no such step. `prism init` proposes only from `package.json`, so every other stack sets its slots by hand.
 
 ---
 
@@ -78,9 +52,9 @@ Canonical commands for building, testing, formatting, and linting. All agents th
 
 When verifying a complete change set:
 
-1. **Format** — auto-fixes, so run first
+1. **Format** — a check that changes nothing, so its result holds for the steps after it
 2. **Lint** — may catch issues format doesn't
-3. **Type-check** — catches type errors after formatting is stable
+3. **Type-check** — catches type errors
 4. **Test** — catches behavioral regressions
 5. **Build** — catches anything the above missed
 
@@ -92,13 +66,13 @@ The verify stage (`prism-verify`) runs every check `.ai-skills/config.json#comma
 
 ## Git gates (`.ai-skills/config.json#hooks`)
 
-Two opt-in gates ride the hook runtime. `hooks.commitCleanupPass` holds the first `git commit` on each HEAD until `.prism/references/cleanup-pass.md` has been read; `hooks.pushVerification` runs `{{commands.lint}}` and `{{commands.format}}` before every `git push` and denies on a non-zero exit. `format` is the check-mode command for exactly this reason — the gate must never rewrite files. Both are off until set. `PRISM_HOOK_DISABLE=1` turns off every agent hook for a session except the secrets gate and the approval guard, which ignore it. The git pre-commit and pre-push hooks are not agent hooks, and they read neither switch.
+Two opt-in gates ride the hook runtime. `hooks.commitCleanupPass` holds the first `git commit` on each HEAD until `.prism/references/cleanup-pass.md` has been read; `hooks.pushVerification` runs `commands.lint` and `commands.format` before every `git push` and denies on a non-zero exit. `format` is the check-mode command for exactly this reason — the gate must never rewrite files. Both are off until set. `PRISM_HOOK_DISABLE=1` turns off every agent hook for a session except the secrets gate and the approval guard, which ignore it. The git pre-commit and pre-push hooks are not agent hooks, and they read neither switch.
 
 ---
 
 ## Operational gotchas
 
-When Winston populates this file during onboarding, he records the team's environmental gotchas inline (e.g. plugin resolution paths, monorepo flag placement, cache locations). Until then, see `.prism/references/operational-gotchas.md` if it exists.
+Environmental gotchas that bite a verification run, such as plugin resolution paths, monorepo flag placement, and cache locations, go in `.prism/references/operational-gotchas.md` when the repo has one.
 
 ---
 

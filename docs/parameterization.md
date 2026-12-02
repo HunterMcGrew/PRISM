@@ -61,7 +61,7 @@ Lives at [`.ai-skills/config.schema.json`](../.ai-skills/config.schema.json) as 
 | `defaultBranch` | string | optional | Default branch name. Substituted as `${DEFAULT_BRANCH}`. Defaults to `main`. |
 | `techStack` | string[] | optional | Validated against an enum (see schema). Drives onboarding's per-codebase rule generation — e.g. when `typescript` is present, Atlas generates a `code-standards-ts.md` for the team based on patterns in their actual code. |
 | `hosts` | string[] | optional | Which AI coding hosts this repo runs — `claude`, `codex`, `cursor`. Absent means all of them, so an existing install needs no change. Gates every host-specific delivery — the hook registrations and git hook shims, the persona skill roster and agent definitions, and the platform content copies (rules, architect docs, templates) — writing them only for the hosts you list, and taking a dropped host's output back out on the next `prism update`. The hook runtime files under `.claude/hooks/` are the exception: they reach every install, because the skills name them and a Cursor user runs them from a terminal. |
-| `commands.*` | string | optional | The shell commands the verify stage runs from the repo root, one check per key with a non-empty value: `typecheck`, `lint`, `test`, `build`, and `format` are the usual keys. Any extra key you add, such as `e2e`, becomes one more verify check, run the same way. An empty or absent key is recorded as not configured. |
+| `commands.*` | string | optional | `prism init` proposes the slots from the repo's `package.json` scripts. The shell commands the verify stage runs from the repo root, one check per key with a non-empty value: `typecheck`, `lint`, `test`, `build`, and `format` are the usual keys. Any extra key you add, such as `e2e`, becomes one more verify check, run the same way. An empty or absent key is recorded as not configured. |
 | `ci.requiredCheck` | string | optional | The name of the CI check the PR stage waits for, as `gh pr checks` prints it. When absent, the watcher waits until the head has a check and none is pending, so a check that registers after the others settle can be missed. Setting this closes that gap. |
 | `hooks.commitCleanupPass` | boolean | optional | Holds the first `git commit` on each HEAD until `.prism/references/cleanup-pass.md` has been read this session; the retry goes through. Off when absent. Runs only where a host registers the hook runtime. |
 | `hooks.pushVerification` | boolean | optional | Runs `commands.lint` and `commands.format` before every `git push`; a non-zero exit denies the push with the output tail. An unset command is skipped; a timeout allows the push and says so. When PRISM's git hooks are installed, the gate skips `lint` if `gitHooks.prePush.command` is set and skips `format` if `gitHooks.preCommit.command` is set, because the git hook already ran it. Off when absent. |
@@ -114,10 +114,11 @@ A literal guard runs as the last build step against platform outputs (`.claude/`
 
 ## Tech-stack flags
 
-`techStack` is a string array, validated against an enum in the schema. Current values:
+`techStack` is a string array, validated against an enum in the schema. `prism init` fills it from stack detection, writing the detector's `next` as `nextjs` and `sveltekit` as `svelte`. Current values:
 
 - Frontend frameworks: `react`, `vue`, `angular`, `svelte`, `nextjs`, `nuxt`, `node`
-- Languages: `typescript`, `javascript`, `php`, `python`, `ruby`, `go`, `rust`, `java`, `kotlin`, `swift`
+- Backend frameworks: `express`, `fastify`, `nestjs`, `laravel`, `symfony`, `django`, `flask`, `fastapi`, `actix-web`, `axum`, `rocket`, `warp`, `rails`, `sinatra`, `phoenix`, `spring`
+- Languages: `typescript`, `javascript`, `php`, `python`, `ruby`, `go`, `rust`, `java`, `kotlin`, `swift`, `elixir`
 - CMS / platforms: `wordpress`, `gutenberg`
 - Styling: `tailwind`
 - Data: `graphql`, `apollo`, `rest`, `prisma`
@@ -128,7 +129,7 @@ Why a string array (not booleans):
 - Manifest matching becomes `if (techStack.includes("nextjs"))` — clean.
 - The enum lives in the schema so additions are versioned.
 
-To add a new tech-stack value: edit the enum in `.ai-skills/config.schema.json`, document it here, and update any rules/skills that should opt-in based on it.
+To add a new tech-stack value: edit the enum in `.ai-skills/config.schema.json` and `TECH_STACK_ENUM` in `scripts/ai-skills/lib/onboarding-config.ts`, which the config writer checks, document it here, and update any rules/skills that should opt-in based on it.
 
 ## What's NOT a token
 

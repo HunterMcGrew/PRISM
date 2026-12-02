@@ -76,6 +76,10 @@ import {
 const NPM_REGISTRY_URL = "https://registry.npmjs.org/@huntermcgrew/prism";
 const NPM_FETCH_TIMEOUT_MS = 3000;
 
+/** The push-gate warning text, shared so the commands warning can tell when it already fired. */
+const PUSH_GATE_EMPTY_MESSAGE =
+	"hooks.pushVerification is on but commands.lint and commands.format are both unset — the push gate can never deny.";
+
 /** A single named health finding. `check` identifies which section produced it. */
 export interface DoctorFinding {
 	check:
@@ -806,12 +810,51 @@ function describeGitGates(
 		findings.push({
 			check: "hook-registration",
 			severity: "warning",
-			message:
-				"hooks.pushVerification is on but commands.lint and commands.format are both unset — the push gate can never deny.",
+			message: PUSH_GATE_EMPTY_MESSAGE,
 		});
 	}
 
 	return findings;
+}
+
+/**
+ * Warns when `.ai-skills/config.json` sets no `commands` slot, because the
+ * verify stage then records every check as not configured.
+ *
+ * Silent when the config is absent or doesn't parse, since the schema check
+ * already reports that, and when the push-gate warning already fired, so one
+ * cause gets one warning. Reuses the `config` check id so the exported
+ * `DoctorFinding` union does not widen.
+ */
+async function checkCommandsConfigured(
+	consumerRepoRoot: string,
+	findings: readonly DoctorFinding[]
+): Promise<DoctorFinding[]> {
+	const config = await readConsumerConfigSafely(consumerRepoRoot);
+	if (config === null || typeof config !== "object" || Array.isArray(config)) {
+		return [];
+	}
+
+	if (findings.some((f) => f.message === PUSH_GATE_EMPTY_MESSAGE)) {
+		return [];
+	}
+
+	const commands =
+		typeof config.commands === "object" && config.commands !== null
+			? Object.values(config.commands as Record<string, unknown>)
+			: [];
+	if (commands.some((value) => typeof value === "string" && value.trim().length > 0)) {
+		return [];
+	}
+
+	return [
+		{
+			check: "config",
+			severity: "warning",
+			message:
+				"no commands slot is set in .ai-skills/config.json — the verify stage will check nothing. Set commands.typecheck, test, lint, format, or build.",
+		},
+	];
 }
 
 /**
@@ -1658,6 +1701,7 @@ export async function runDoctor(options: RunDoctorOptions): Promise<DoctorReport
 	findings.push(...(await checkArchitectRoutes(consumerContentRoot)));
 	findings.push(...(await checkHookRegistration(consumerRepoRoot)));
 	findings.push(...(await checkGitHooks(consumerRepoRoot)));
+	findings.push(...(await checkCommandsConfigured(consumerRepoRoot, findings)));
 
 	// The remedy this check prescribes is `prism update`, which applies only once
 	// the repo has adopted; a never-adopted repo needs `prism adopt` instead.

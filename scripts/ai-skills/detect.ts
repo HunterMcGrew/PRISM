@@ -1,11 +1,12 @@
 #!/usr/bin/env -S npx tsx
 /**
- * `prism detect` — reports the detected tech stack and doc layout as JSON.
+ * `prism detect` — reports the detected tech stack, doc layout, and proposed
+ * `commands` as JSON.
  *
  * Read-only and consumer-reachable: Atlas calls this in consumer context
- * (where `scripts/ai-skills/lib/` lives inside `node_modules` and isn't
- * importable directly) instead of calling `detectStack`/`detectDocLayout`
- * itself. Writes no file.
+ * (where `scripts/ai-skills/lib/` reaches the repo only bundled into
+ * `dist/cli.js`, so it isn't importable) instead of calling
+ * `detectStack`/`detectDocLayout` itself. Writes no file.
  */
 import { detectDocLayout } from "./lib/doc-detect";
 import { detectStack, type DetectedStack } from "./lib/stack-detect";
@@ -15,11 +16,14 @@ import {
 	parseConsumerFlag,
 } from "./lib/consumer-root";
 import type { DetectedDocLayout } from "./lib/onboarding-types";
+import { proposeCommands, type ProposedCommands } from "./lib/propose-commands";
 import { resolveSelfPrismSource } from "./update";
 
 export interface DetectReport {
 	stack: DetectedStack;
 	docLayout: DetectedDocLayout;
+	/** The `commands` slots `prism init` would propose, empty when none is. */
+	commands: ProposedCommands;
 }
 
 /**
@@ -30,12 +34,13 @@ export interface DetectReport {
 export async function runDetect(opts: {
 	consumerRepoRoot: string;
 }): Promise<DetectReport> {
-	const [stack, docLayout] = await Promise.all([
+	const [stack, docLayout, commands] = await Promise.all([
 		detectStack(opts.consumerRepoRoot),
 		detectDocLayout(opts.consumerRepoRoot),
+		proposeCommands(opts.consumerRepoRoot),
 	]);
 
-	return { stack, docLayout };
+	return { stack, docLayout, commands };
 }
 
 export async function runDetectCli(): Promise<void> {

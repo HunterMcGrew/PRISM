@@ -62,3 +62,39 @@ test("runDetect returns the unknown language sentinel for an empty repo rather t
 		assert.deepEqual(report.stack.frameworks, []);
 	});
 });
+
+test("runDetect reports the proposed commands, and an empty object when none is proposed", async () => {
+	await withTempDir(async (dir) => {
+		await fs.writeFile(
+			path.join(dir, "package.json"),
+			JSON.stringify({
+				name: "test-app",
+				scripts: {
+					typecheck: "tsc --noEmit",
+					test: "vitest run",
+					lint: "eslint .",
+					"format:check": "prettier --check .",
+					build: "tsc -p .",
+				},
+			}),
+			"utf8"
+		);
+		await fs.writeFile(path.join(dir, "pnpm-lock.yaml"), "", "utf8");
+
+		const report = await runDetect({ consumerRepoRoot: dir });
+
+		assert.deepEqual(report.commands, {
+			typecheck: "pnpm run typecheck",
+			test: "pnpm run test",
+			lint: "pnpm run lint",
+			format: "pnpm run format:check",
+			build: "pnpm run build",
+		});
+	});
+
+	await withTempDir(async (dir) => {
+		const report = await runDetect({ consumerRepoRoot: dir });
+
+		assert.deepEqual(report.commands, {});
+	});
+});

@@ -566,6 +566,35 @@ test("a command that sets a kill switch inline is denied", () => {
 	}
 });
 
+test("a command that sets the worktree union's child flag is denied in any repo", () => {
+	const repo = createRepo();
+	const foreign = createRepo({ kind: "foreign" });
+
+	for (const command of [
+		"PRISM_HOOK_UNION_PARENT=x git commit -m x -- a",
+		"export PRISM_HOOK_UNION_PARENT=x && git status",
+	]) {
+		for (const dir of [repo, foreign]) {
+			const reason = assertDeny(
+				gate(dir, command),
+				"stops",
+				/sets PRISM_HOOK_UNION_PARENT, which makes every hook copy run as a worktree child/
+			);
+			assert.doesNotMatch(reason, /turns the agent hooks off/);
+		}
+	}
+});
+
+test("the child-flag deny names every script a child trusts beside the file the flag names", () => {
+	const reason = assertDeny(
+		gate(createRepo(), "PRISM_HOOK_UNION_PARENT=x git status"),
+		"stops",
+		/sets PRISM_HOOK_UNION_PARENT/
+	);
+	assert.match(reason, /approval guard trusts the approval script/);
+	assert.match(reason, /secrets gate trusts the env-keys\.mjs there/);
+});
+
 test("either kill switch in the hook's environment passes leg 1's payload and reads no stdin", () => {
 	const repo = createRepo();
 	change(repo, CARD);
