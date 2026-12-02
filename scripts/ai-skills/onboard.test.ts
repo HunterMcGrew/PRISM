@@ -107,6 +107,31 @@ test("onboard write-config writes a config the validator accepts, under the cons
 	});
 });
 
+test("onboard write-config writes the documentation block, Slack channel, and Linear workspace from the answers", async () => {
+	const documentation = {
+		location: "docs/",
+		audience: "developer-user",
+		keepsDevDocs: false,
+		format: "flat-markdown-guides",
+	};
+	const answers = {
+		...ANSWERS,
+		linearTeam: "ACME",
+		linearWorkspace: "acme-hq",
+		slackChannel: "#acme-dev",
+		documentation,
+	};
+
+	await withConsumer(answers, async (root, answersPath) => {
+		const result = await runOnboardWriteConfig(root, await readOnboardAnswers(answersPath));
+
+		const written = JSON.parse(await fs.readFile(result.path, "utf8")) as PrismOnDiskConfig;
+		assert.deepEqual(written.documentation, documentation);
+		assert.equal(written.slackChannel, "#acme-dev");
+		assert.deepEqual(written.ticketSystem, { kind: "linear", teamKey: "ACME", workspace: "acme-hq" });
+	});
+});
+
 test("readOnboardAnswers names the first bad field", async () => {
 	const cases: Array<[Record<string, unknown>, RegExp]> = [
 		[{ ...ANSWERS, project: undefined }, /project/],
@@ -262,6 +287,44 @@ test("prism onboard prints each action's result as JSON and exits 0", async () =
 		const marked = await runCliCapturing(["state", "mark", "project-name", "--mode", "first-contact", "--consumer", root]);
 		assert.equal(marked.code, 0, marked.err);
 		assert.equal((JSON.parse(marked.out) as { state: { mode: string } }).state.mode, "first-contact");
+	});
+});
+
+test("prism onboard generate-rules skips an existing file and rewrites it with --force", async () => {
+	await withConsumer(ANSWERS, async (root, answersPath) => {
+		const securityPath = path.join(root, ".prism", "rules", "security.md");
+		const securityEntry = (out: string) =>
+			(JSON.parse(out) as { entries: Array<{ path: string; written: boolean; reason: string }> }).entries.find(
+				(entry) => entry.path === securityPath
+			);
+		const argv = ["generate-rules", "--answers", answersPath, "--consumer", root];
+
+		assert.equal((await runCliCapturing(argv)).code, 0);
+
+		const skipped = await runCliCapturing(argv);
+		assert.equal(skipped.code, 0, skipped.err);
+		assert.equal(securityEntry(skipped.out)?.reason, REASONS.exists);
+
+		const forced = await runCliCapturing([...argv, "--force"]);
+		assert.equal(forced.code, 0, forced.err);
+		assert.equal(securityEntry(forced.out)?.written, true);
+	});
+});
+
+test("prism onboard generate-rules exits 1 and prints every entry when a generator throws", async () => {
+	await withConsumer(ANSWERS, async (root, answersPath) => {
+		// A file where the rules directory belongs makes each rule write throw.
+		await fs.mkdir(path.join(root, ".prism"));
+		await fs.writeFile(path.join(root, ".prism", "rules"), "", "utf8");
+
+		const run = await runCliCapturing(["generate-rules", "--answers", answersPath, "--consumer", root]);
+
+		assert.equal(run.code, 1, run.err);
+		const entries = (JSON.parse(run.out) as { entries: Array<{ generator: string; path: string | null; reason: string }> })
+			.entries;
+		const failed = entries.find((entry) => entry.generator === "security");
+		assert.equal(failed?.path, null);
+		assert.match(failed?.reason ?? "", /^error: /);
 	});
 });
 
