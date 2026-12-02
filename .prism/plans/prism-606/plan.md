@@ -8,6 +8,8 @@ approved_at: 2026-12-01
 approved_via: chat
 ---
 
+> Closed: 2026-12-02
+
 <!--
 The plan of a small ticket. The approval script copies this file to .prism/plans/<ticket>/plan.md when the person approves an intent that says size: small, filling the title, the ticket, and the approval lines. Don't copy it by hand.
 
@@ -23,8 +25,11 @@ behavior change: adopt's messages now name what a consumer can run, so adopt.tes
 ## Decisions
 
 - **`docs/what-prism-writes.md` gets the new seeding order, ruled by the session on the build (2026-12-01).** Its AGENTS.md row said `pnpm prism:build` fills the seeded block on the next build. The reorder made that false, so the row now says adopt's own sync fills it and `prism update` keeps it current. It is an unlisted user doc, fixed in the build commit because leaving it would ship a false claim about the change. Listed in the PR body for Hunter's veto.
+  - → no promotion needed (the seeding order it records already lives in `docs/what-prism-writes.md` and both `consumer-sync-flow.md` copies, and the Decision only explains why an unlisted doc was edited)
 - **Both `consumer-sync-flow.md` copies quote the new second-adopt refusal, ruled by the session on the build (2026-12-01).** Both quoted the old `pnpm prism:update` text word for word, which the code change made false, so both now say `prism update`.
+  - → promoted to .prism/architect/_toolkit/consumer-sync-flow.md
 - **The sync manifest's no-op skip is stated in both `consumer-sync-flow.md` Idempotency paragraphs, ruled by the session on the build (2026-12-01).** One sentence says the manifest is rewritten only when the version or a file hash changed, so a later change doesn't undo the skip AC-7 tests.
+  - → promoted to .prism/architect/_toolkit/consumer-sync-flow.md
 
 ## Verification
 
@@ -55,4 +60,4 @@ head: e3b2c55f
 
 <!-- The retro's close step always runs and fills the Retro line with the report's path, or with `none — no trigger` when retro-trigger.mjs finds no trigger and no report runs. -->
 
-Retro:
+Retro: .prism/retros/per-pr/prism-606.md
