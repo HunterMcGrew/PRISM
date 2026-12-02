@@ -3,7 +3,7 @@ title: "PRISM Personas"
 description: "What each persona does, when to call them, and what they hand off."
 category: "personas"
 audience: "developer-user"
-last_updated: "2026-11-29"
+last_updated: "2026-12-01"
 ---
 
 # PRISM Personas
@@ -207,7 +207,7 @@ These stages carry no persona and no voice. A person approves the intent and the
 
 ### Atlas — onboarding (`prism-onboard`)
 
-**What he does:** Detects your tech stack, asks onboarding questions, generates per-team rules from your actual code, writes `.ai-skills/config.json`, and populates stub anchors. Runs once per team install or on stack change.
+**What he does:** Detects your tech stack, asks onboarding questions and has you confirm your verification commands, writes `.ai-skills/config.json`, generates per-team rules for your detected stack, and populates stub anchors. Runs once per team install or on stack change.
 
 **When to call:** "Atlas, onboard this repo." from inside your target codebase.
 
