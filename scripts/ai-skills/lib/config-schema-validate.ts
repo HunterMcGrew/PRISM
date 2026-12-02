@@ -202,7 +202,9 @@ export function validateConsumerConfigAgainstSchema(
 	const configPath = path.join(consumerRepoRoot, ".ai-skills", "config.json");
 
 	if (!fs.existsSync(configPath)) {
-		throw new Error(`Missing .ai-skills/config.json at ${configPath}.`);
+		throw new Error(
+			`Missing .ai-skills/config.json at ${configPath}. Run 'npx @huntermcgrew/prism init' to create it.`
+		);
 	}
 
 	const raw = fs.readFileSync(configPath, "utf8");

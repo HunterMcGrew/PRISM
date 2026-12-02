@@ -20,6 +20,7 @@ import {
 	resolveSelfPrismSource,
 	runUpdate,
 } from "./update";
+import { validateConsumerConfigAgainstSchema } from "./lib/config-schema-validate";
 import { runDetectCli } from "./detect";
 import { runInitCli } from "./init";
 import { runOnboardCli } from "./onboard";
@@ -181,6 +182,53 @@ test("resolvePrismSource lets an explicit --prism-source flag win over self-loca
 			resolved,
 			resolveSelfPrismSource(),
 			"explicit flag must override the self-located default"
+		);
+	} finally {
+		await fs.rm(tempRoot, { force: true, recursive: true });
+	}
+});
+
+// --- missing config names `prism init` on every consumer entry point ---
+
+test("resolvePrismSource with no config names prism init and not the token map", async () => {
+	const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "prism-cli-noconfig-"));
+	try {
+		// resolvePrismSource is the first call runAdoptCli and runUpdateCli make,
+		// so its error is the one a consumer sees before running init.
+		assert.throws(
+			() => resolvePrismSource([], tempRoot),
+			(err: unknown) => {
+				assert.ok(err instanceof Error);
+				assert.ok(
+					err.message.includes("npx @huntermcgrew/prism init"),
+					`expected init guidance, got: ${err.message}`
+				);
+				assert.ok(
+					!err.message.includes("token map"),
+					`expected no build wording, got: ${err.message}`
+				);
+				return true;
+			}
+		);
+	} finally {
+		await fs.rm(tempRoot, { force: true, recursive: true });
+	}
+});
+
+test("validateConsumerConfigAgainstSchema with no config names prism init", async () => {
+	const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "prism-cli-noconfig-schema-"));
+	try {
+		// prism doctor prints this line beside resolvePrismSource's.
+		assert.throws(
+			() => validateConsumerConfigAgainstSchema(tempRoot, resolveSelfPrismSource()),
+			(err: unknown) => {
+				assert.ok(err instanceof Error);
+				assert.ok(
+					err.message.includes("npx @huntermcgrew/prism init"),
+					`expected init guidance, got: ${err.message}`
+				);
+				return true;
+			}
 		);
 	} finally {
 		await fs.rm(tempRoot, { force: true, recursive: true });

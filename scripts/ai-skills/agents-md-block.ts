@@ -66,10 +66,9 @@ export const AGENTS_MD_LEAD_RULES: readonly string[] = [
 /**
  * The minimal root `AGENTS.md` body `prism adopt --seed-agents-md` writes when
  * none exists. Carries the provenance marker plus an empty Tier-1 begin/end
- * marker pair so the next `pnpm prism:build` run's `syncAgentsMdTier1Block`
- * finds the pair and fills it via `replaceTier1Block` — no build.ts change
- * needed, because the file is present after seeding (the early-return at
- * build.ts:476-478 only fires on an absent file).
+ * marker pair. Adopt writes it before its sync, so the sync's
+ * `refreshConsumerAgentsMdBlock` finds the pair and fills it in the same run,
+ * and every later `prism update` keeps it current.
  */
 export function renderSeededAgentsMd(): string {
 	return [
@@ -77,9 +76,10 @@ export function renderSeededAgentsMd(): string {
 		"",
 		AGENTS_MD_SEEDED_MARKER,
 		"",
-		"PRISM manages the generated block below. Run `pnpm prism:build` to fill it",
-		"with the always-on Tier-1 rule bodies your Codex-based agents load. See",
-		"docs/adopting-into-existing-repos.md.",
+		"PRISM manages the generated block below. `prism adopt --seed-agents-md` filled",
+		"it with the always-on Tier-1 rule bodies your Codex-based agents load, and",
+		"`prism update` keeps it current. See",
+		"https://github.com/HunterMcGrew/PRISM/blob/main/docs/adopting-into-existing-repos.md#when-you-dont-have-an-agentsmd-the-opt-in-auto-seed.",
 		"",
 		`${AGENTS_MD_BLOCK_BEGIN}`,
 		"",

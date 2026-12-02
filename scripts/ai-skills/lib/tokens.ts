@@ -63,7 +63,7 @@ export function loadConfig(repoRoot: string): PrismConfig {
 
 	if (!fs.existsSync(configPath)) {
 		throw new Error(
-			`Missing .ai-skills/config.json at ${configPath}. The build needs it to derive the token map.`
+			`Missing .ai-skills/config.json at ${configPath}. Run 'npx @huntermcgrew/prism init' to create it.`
 		);
 	}
 

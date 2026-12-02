@@ -18,6 +18,8 @@ A commit that edits or removes a test line older than the branch needs a `behavi
 behavior change: a blank title is now rejected, so the parser test's empty-title case expects an error
 -->
 
+behavior change: adopt's messages now name what a consumer can run, so adopt.test.ts's two second-adopt refusal tests expect `prism update` in place of `pnpm prism:update`, the no-AGENTS.md notice test expects the absolute guide URL in place of the relative `docs/adopting-into-existing-repos.md` path, and the existing-AGENTS.md notice test expects `prism update` in place of `pnpm prism:build`.
+
 ## Verification
 
 <!-- What was run to prove the work, and what it showed. -->

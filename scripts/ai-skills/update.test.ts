@@ -452,6 +452,49 @@ test("rewrites the consumer manifest to the new PRISM base hashes after the run"
 	});
 });
 
+test("applyFilePass leaves the manifest bytes alone when the version and every file hash are unchanged", async () => {
+	await withTempRoots(async ({ prismContentRoot, consumerContentRoot }) => {
+		await writeFile(prismContentRoot, "rules/a.md", "# A\n");
+
+		await applyFilePass(prismContentRoot, consumerContentRoot, undefined, false, {
+			prismVersion: "1.0.0",
+			sourceCommit: "first-commit",
+		});
+		const afterFirst = await readFile(consumerContentRoot, SYNC_MANIFEST_FILENAME);
+
+		// A consumer commit between runs moves the sourceCommit an npm install records.
+		await applyFilePass(prismContentRoot, consumerContentRoot, undefined, false, {
+			prismVersion: "1.0.0",
+			sourceCommit: "second-commit",
+		});
+		assert.equal(
+			await readFile(consumerContentRoot, SYNC_MANIFEST_FILENAME),
+			afterFirst,
+			"a no-op update rewrites neither generatedAt nor sourceCommit"
+		);
+
+		await writeFile(prismContentRoot, "rules/a.md", "# A v2\n");
+		await applyFilePass(prismContentRoot, consumerContentRoot, undefined, false, {
+			prismVersion: "1.0.0",
+			sourceCommit: "third-commit",
+		});
+		const afterChange = JSON.parse(
+			await readFile(consumerContentRoot, SYNC_MANIFEST_FILENAME)
+		) as SyncManifest;
+		assert.equal(afterChange.files["rules/a.md"].contentHash, hashContent("# A v2\n"));
+		assert.equal(afterChange.sourceCommit, "third-commit");
+
+		await applyFilePass(prismContentRoot, consumerContentRoot, undefined, false, {
+			prismVersion: "1.1.0",
+			sourceCommit: "third-commit",
+		});
+		const afterVersion = JSON.parse(
+			await readFile(consumerContentRoot, SYNC_MANIFEST_FILENAME)
+		) as SyncManifest;
+		assert.equal(afterVersion.prismVersion, "1.1.0", "a new version still rewrites the manifest");
+	});
+});
+
 test("applyFilePass reports a version delta when the consumer's prior manifest is older", async () => {
 	await withTempRoots(async ({ prismContentRoot, consumerContentRoot }) => {
 		await writeFile(prismContentRoot, "rules/a.md", "# A\n");

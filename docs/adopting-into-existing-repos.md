@@ -3,7 +3,7 @@ title: "Adopting PRISM into an existing repo"
 description: "How PRISM coexists with a repo that already has its own AI tooling — what adopt touches, what it skips, and how to resolve .bak files after an update."
 category: "getting-started"
 audience: "developer-user"
-last_updated: "2026-11-28"
+last_updated: "2026-12-01"
 ---
 
 # Adopting PRISM into an existing repo
@@ -49,7 +49,12 @@ Codex also reads only the first 32 KiB of `AGENTS.md` unless `project_doc_max_by
 You have two options:
 
 1. **Leave it as-is.** If your existing `AGENTS.md` already covers what your Codex agents need, there's nothing to do. PRISM's rules still apply to Claude Code sessions (which read `.prism/rules/` directly through the generated skills), just not to Codex sessions reading only `AGENTS.md`.
-2. **Add PRISM's generated block by hand.** Run `pnpm prism:build` (or `prism update` again after making a first pass) to see what the generated Tier-1 block would look like, then paste it into your `AGENTS.md` yourself, wrapped in the same begin/end markers PRISM uses. Once that block exists in your file, future `prism update` runs will keep it current automatically — the sync only skips *creating* the file, not updating a block that's already present in one.
+2. **Add PRISM's generated block.** Add PRISM's begin and end marker lines, exactly as below, where you want the block in your `AGENTS.md`, then run `prism update`. It fills the block between the markers with the Tier-1 rule bodies, and every later `prism update` keeps it current. The sync never *creates* an `AGENTS.md`, but it always updates a block that's already present in one.
+
+   ```markdown
+   <!-- BEGIN GENERATED TIER-1 RULE BODIES — managed by scripts/ai-skills/build.ts; do not edit -->
+   <!-- END GENERATED TIER-1 RULE BODIES -->
+   ```
 
 ### When you don't have an AGENTS.md: the opt-in auto-seed
 
@@ -59,7 +64,7 @@ If `AGENTS.md` is absent, you can skip the hand-authoring step above entirely by
 prism adopt --seed-agents-md
 ```
 
-**What the flag does.** When `AGENTS.md` doesn't exist at your repo root, adopt writes a minimal one — a heading, a provenance comment (see below), and an empty pair of the same begin/end markers `pnpm prism:build` already knows how to fill. The next time you run `pnpm prism:build`, that empty pair gets populated with the full Tier-1 rule bodies, exactly as if you'd pasted the block in by hand per option 2 above. Every build after that keeps it current automatically, the same as any other `AGENTS.md` that already carries the markers.
+**What the flag does.** When `AGENTS.md` doesn't exist at your repo root, adopt writes a minimal one — a heading, a provenance comment (see below), and the same begin/end markers from option 2 above. Adopt writes the file before its own sync, so the same run fills the block between the markers with the full Tier-1 rule bodies. Every `prism update` after that keeps it current, the same as any other `AGENTS.md` that already carries the markers.
 
 **The no-overwrite guarantee still holds.** The flag only ever writes when `AGENTS.md` is absent. If a file already exists — hand-written, seeded by something else, whatever — adopt leaves it byte-for-byte untouched, with or without `--seed-agents-md` on the command line. This is opt-in, not automatic: without the flag, adopt behaves exactly as described above (it prints the absent-`AGENTS.md` warning and creates nothing).
 
