@@ -1,24 +1,16 @@
 # Rule Generation
 
-The agent-facing reference for Atlas's per-team rule generators. Lives at `scripts/ai-skills/lib/rule-generators/` with the orchestrator at `scripts/ai-skills/lib/onboarding-run.ts`. Invoked from Atlas's interactive onboarding flow after stack detection and user prompts complete — the generators read `OnboardingConfig` (which carries the `DetectedStack` from PR-2.2) and emit one or more files into `.prism/rules/`. The last generator, `review-stack`, instead emits the review stack checks into `.prism/review/stack/`.
+The agent-facing reference for Atlas's per-team rule generators. Lives at `scripts/ai-skills/lib/rule-generators/` with the orchestrator at `scripts/ai-skills/lib/onboarding-run.ts`. Invoked from Atlas's interactive onboarding flow after stack detection, the user prompts, and the config write — the generators read `OnboardingConfig` (which carries the `DetectedStack` from PR-2.2) and emit one or more files into `.prism/rules/`. The last generator, `review-stack`, instead emits the review stack checks into `.prism/review/stack/`.
 
 Every generated rule opens with an applicability declaration — see § Applicability declaration below. The stack checks `review-stack` writes are the exception: each opens with a `# Stack checks: <pass>` title and one sentence saying onboarding wrote it and the team owns it.
 
 ## Public surface
 
-```ts
-runRuleGenerators(
-  config: OnboardingConfig,
-  repoRoot: string,
-  options?: GenerateOptions
-): Promise<RuleGenerationSummary>
-```
+`RULE_GENERATORS` in `onboarding-run.ts` is the ordered list of generators, each a `{ name, run }` pair. Onboarding runs it through `prism onboard generate-rules --answers <file>` (`scripts/ai-skills/onboard.ts`), in both install contexts. The subcommand loops over `RULE_GENERATORS` and runs each generator in its own try/catch. A generator that throws is reported as one entry with `path: null`, `written: false`, and an `error: <message>` reason, the rest still write, and the command exits 1. The subcommand takes the stack from the answers file and never re-detects, so a stack the person corrected reaches the generators. Reading the answers rejects a language name outside `DetectedLanguage["name"]`, because `code-standards` has no template for it and would throw.
 
-The orchestrator invokes the four generators in a fixed declaration order and returns a flat summary the closing-summary renderer consumes directly. Individual generators are also exported (`generate` from each `rule-generators/<name>.ts` file) so tests can target one generator in isolation.
+Every generator is exported as `generate` from its `rule-generators/<name>.ts` file, so tests can target one in isolation, and returns `Array<{ path: string; written: boolean; reason: string }>`. The subcommand prints each entry with the generator name attached, so the closing summary can attribute every file to the generator that produced it.
 
-Every generator returns `Array<{ path: string; written: boolean; reason: string }>`. The orchestrator carries each entry into the summary with the generator name attached, so the closing summary can attribute every file back to the generator that produced it.
-
-Onboarding runs the generators through `prism onboard generate-rules --answers <file>` (`scripts/ai-skills/onboard.ts`), in both install contexts, and not through `runRuleGenerators`. The subcommand loops over `RULE_GENERATORS` itself and runs each generator in its own try/catch. A generator that throws is reported as one entry with `path: null`, `written: false`, and an `error: <message>` reason, the rest still write, and the command exits 1. `runRuleGenerators` lets one throw stop the rest, and a consumer can't import `RULE_GENERATORS` to run the entries one at a time, because `scripts/ai-skills/lib/` doesn't ship. The subcommand takes the stack from the answers file and never re-detects, so a stack the person corrected reaches the generators.
+`runRuleGenerators(config, repoRoot, options?)` in the same file runs the list in order and returns the entries split into `written` and `skipped`. One generator that throws stops it, so onboarding doesn't call it, and only tests do. A consumer can't import either export, because `scripts/ai-skills/lib/` reaches a consumer only bundled into `dist/cli.js`, which leaves the subcommand as the consumer's way in.
 
 ## Generator matrix
 

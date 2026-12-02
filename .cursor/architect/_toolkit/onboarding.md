@@ -38,7 +38,7 @@ The smoke-test harness at `scripts/ai-skills/atlas-dogfood.test.ts` carries the 
 
 ## Workflow order
 
-Atlas runs each step in fixed order so reconfigure and resume behave predictably. Every step that touches the repo goes through the `prism` CLI (`prism detect` and `prism onboard`), so a toolkit checkout and an npm consumer run the same commands, and only the invocation prefix differs:
+Atlas runs each step in fixed order so reconfigure and resume behave predictably. Detection, the config write, rule generation, and resume state go through the `prism` CLI (`prism detect` and `prism onboard`), so a toolkit checkout and an npm consumer run the same commands for them, and only the invocation prefix differs. Config validation, output regeneration, and seed-and-sync name a different command in each install context, per the install-context table in the skill:
 
 1. Read existing config (`.ai-skills/config.json`) if present, and `prism onboard state` — drives resume and reconfigure vs. first-install mode selection.
 2. Detect stack (`prism detect`) before any user prompts. Its JSON also carries the `commands` that `prism init` would propose from `package.json` scripts.
