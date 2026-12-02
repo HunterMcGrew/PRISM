@@ -240,6 +240,7 @@ round 3: resolved 2
 - **Build tasks keep the full-check proof.** T8 and T17 run `pnpm prism:build && pnpm prism:check`, because the build task's job is the regenerated copies and AC-13's evidence is the full check; a narrower proof would leave AC-13 to the verify stage alone.
 - **pack-adopt-doctor.test.ts stays unedited.** The spec lists it in Affected systems, but it asserts only `healthy`, which the new doctor warning leaves true, and T11's new pack test carries the commands path.
 - **The init stack-name bug's failing test lands with its fix.** REQ-4 is one requirement of a feature ticket, so T2 and T3 write AC-6's test first and carry `proof fails on main: yes` rather than a separate failing-test task. A separate task was rejected because it would put `init.test.ts` and `onboarding-config.test.ts` in two more tasks for a test the next task makes pass.
+- **The toolkit-context prefix carries `--consumer .`, ruled by the session on T12 (2026-12-01).** The spec gives the toolkit prefix as `pnpm exec tsx scripts/ai-skills/cli.ts <cmd>`. Run from inside a PRISM checkout without a flag, `resolveConsumerRoot` (`lib/consumer-root.ts`) targets the repo that encloses the checkout or refuses, so the bare form would not reach the checkout itself. `onboard.ts` and `detect.ts` both accept `--consumer`, so the skill passes `--consumer .`. This follows from the approved outcome that Atlas finishes in both install contexts. Listed in the PR body for Hunter's veto.
 
 ## Verification
 
