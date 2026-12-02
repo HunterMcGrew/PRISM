@@ -2,10 +2,10 @@
  * Atlas's rule-generation orchestrator (PR-2.3, plan task 6).
  *
  * `runRuleGenerators` invokes the per-team rule generators in the order
- * Atlas's shared.md § Interactive flow declares — code-standards first,
- * then security, then framework-guidelines, then review-stack. The
- * review-stack generator runs last because it reads the rule files the
- * others wrote. The orchestrator collates the
+ * the `prism-onboard` skill's "Confirm, write, generate" declares —
+ * code-standards first, then security, then framework-guidelines, then
+ * review-stack. The review-stack generator runs last because it reads the
+ * rule files the others wrote. The orchestrator collates the
  * per-generator `GeneratedRuleResult` arrays into a single summary structure
  * the closing-summary renderer can consume without knowing which generator
  * produced which file.
@@ -36,7 +36,7 @@ import type { OnboardingConfig } from "./onboarding-types";
 
 /**
  * The ordered set of generators Atlas runs during onboarding. Sequence
- * matches Atlas's shared.md § Closing summary and the plan task ordering.
+ * matches step 3 of the `prism-onboard` skill's "Confirm, write, generate".
  * Each entry pairs a human-readable name with the generator function so the
  * summary can attribute every file to its source generator.
  */
