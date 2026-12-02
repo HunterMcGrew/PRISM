@@ -4,7 +4,7 @@ PRISM uses semantic versioning; this file tracks evolution by phase and epic, mo
 
 ---
 
-## [1.0.0] — 2026-11-28
+## [1.0.0] — 2026-12-02
 
 ### Who this is for
 
@@ -12,7 +12,7 @@ PRISM 1.0.0 is a clean break. Run `npx @huntermcgrew/prism@1.0.0 update`, then `
 
 - Anyone on 0.10.0 or earlier should read this entry before updating.
 - Left alone: flat plans, your own skills and plans, and a `core.hooksPath` that isn't PRISM's.
-- Upgrading from 0.10.0 may leave `.bak` copies of the four guides in `.prism/architect/guides/` behind: `writing-a-plan.md`, `writing-a-rule.md`, `writing-a-skill.md`, and `writing-an-architect-doc.md`. If you never edited those guides, delete the `.bak` files.
+- Upgrading from 0.10.0 may leave `.bak` copies of the four guides behind: `writing-a-plan.md`, `writing-a-rule.md`, `writing-a-skill.md`, and `writing-an-architect-doc.md`. `prism update` leaves them in `.prism/architect/guides/`, and its copy step then carries them, `.bak` files included, into `.claude/architect/guides/`, `.codex/architect/guides/`, and `.cursor/architect/guides/` for each host you use. If you never edited those guides, delete the `.bak` files in every one of those places.
 - A repo that already ran `update` from the unpublished 1.0.0 tree: `prism update` removes `prism-self-review`, `prism-pr-review`, their agent files, the removed reconcile gate (backed up first as `.claude/hooks/reconcile-gate.mjs.bak`, which you can delete), and that gate's `SubagentStop` registration, and keeps your own `SubagentStop` entries. That tree's PR review also put a `<!-- prism-verdict -->` marker in its summary comment, and nothing writes or reads it now.
 - Versions 0.7.0 to 0.10.0 are not recorded in this file.
 
@@ -21,9 +21,18 @@ PRISM 1.0.0 is a clean break. Run `npx @huntermcgrew/prism@1.0.0 update`, then `
 Claude Code and Codex get the agent hooks on `prism update`. Codex runs them only once you trust the project's `.codex/` layer. Cursor gets no agent hooks, so none of them deny there. The git hooks below run under any tool.
 
 - The commit gate denies a commit with `-a`, `--no-verify`, or no paths named, and more than one commit in a command. On a branch whose intent says `size: small`, it also denies a commit that takes the branch past the small limits.
+- The commit gate skips its size, weakened-tests, and stop-path checks when the plan is already closed on `origin`'s default branch, so a `PRISM-NNNN followup:` commit isn't judged against a finished plan. A ticket branch keeps those checks until its closing retro merges. A repo with no `origin` remote reads closure from its own HEAD.
+- On a small plan with no tasks, a `behavior change:` line in `plan.md` lets a commit edit or remove a test line.
+- The commit gate denies a commit it can't build an index for when `git commit` itself would succeed, such as one that names a force-staged ignored file. Before this, that commit went through unchecked.
+- `size.mjs` counts a Cursor `.mdc` rule mirror as a doc, like its `.md` source, so a mirror edit no longer pushes a small ticket to standard.
 - The secrets gate denies reading a `.env` file other than `.env.example`, a `.pem` or `.key` file, or anything under a `secrets` folder. Its remedy is `node .claude/hooks/env-keys.mjs <file>`, which prints the key names without values.
 - The brief gate denies a subagent brief to a workflow stage over 15 non-blank lines. On Codex it only logs.
 - The approve guard denies an agent editing a chain file's approval lines, and running the approval script. The one exception: after the person approves in chat, the agent may run the approval command once, as a bare `node <repo's approve.mjs> <path>` with nothing else on the line.
+- The write gate, which holds an edit to a path the architect manifest routes until the agent has read that path's docs, also judges Claude's `PowerShell`, `NotebookEdit`, and `MultiEdit` calls and Codex shell commands sent as an argv array, so none of them reaches a routed path unseen. Its `cat` remedy is spelled with an absolute path, so a `cd` into a nested worktree no longer credits the wrong checkout.
+- The approve guard no longer denies a command that only mentions `approve.mjs` in a heredoc or a quoted message, and the write gate no longer denies a read-only command with `|`, `;`, `&`, `<`, `>`, `(`, or `)` inside quotes. A real run of the approval script still denies.
+- A doc read in one worktree clears the write gate in another worktree of the same repo when that worktree's copy has the same text. The read credit moves to the git common dir, with `.prism/` as the fallback.
+- In a worktree, the approve guard, `hook.mjs`, the push gate, and the commit, secrets, and brief gates also run the worktree's own copy beside main's, and a deny from either wins. Only main's copy can allow, so the approval script to run is main's. The commit gate denies a command that sets `PRISM_HOOK_UNION_PARENT`, and `PRISM_HOOK_UNION_DEADLINE_MS` lowers the deadline for the worktree's copy, never raises it.
+- A gate that can't fully parse a long command now finds its readable lines in linear time. A 10,000-line command took about 790 ms per tool call and takes about 1 ms.
 - `PRISM_HOOK_DENY_DISABLE=1` turns off every deny except the secrets gate's and the approve guard's. `PRISM_HOOK_DISABLE=1` stops every hook except those two. The secrets gate and the approve guard ignore both switches. The git hooks read neither.
 - The review labels are removed: nothing writes or reads `effort:*`, `confidence:*`, or `review:has-minors`. Labels already on your PRs stay until you delete them.
 
@@ -98,6 +107,7 @@ Stages run lighter:
 - After each push, the session runs `reconcile.mjs` and logs each human comment the agent review missed in `.prism/metrics/review-misses.jsonl`. `prism adopt` and `prism update` add `.prism/metrics/review-misses.jsonl merge=union` to `.gitattributes`, so two branches that each append a row merge cleanly.
 - `prism-verify` runs every automated check the repo configures and records the results under `## Verification` in the plan.
 - The retro (`prism-retro`) is a fixed last stage of a plan folder. Its close step always runs, and the full report runs only when `retro-trigger.mjs` finds a trigger: a review line that isn't a bare `clean`, a third challenge round, or an amended task.
+- `merge-bar.mjs` holds a folder plan whose `Retro:` line under `## PR Readiness` is empty or missing, so the retro's close step runs before a merge. On a stack of PRs it checks only the last part.
 
 ### New optional config keys
 
@@ -115,11 +125,20 @@ Three keys changed:
 
 ### Also since 0.10.0
 
-- On Claude Code, compaction keeps its place: a summary template runs before a compact, and a note after it sends the session back to its plan. Codex gets neither.
+- On Claude Code, compaction keeps its place: a summary template runs before a compact, and a note after it sends the session back to its plan. Codex gets neither. After a compact, a folder plan also keeps a bug root cause confirmed mid-ticket as a `## Decisions` entry.
 - An umbrella speed bump denies, once, a new heading in a doc on the manifest's `umbrellas` list, so a section about one subsystem gets its own routed doc. New installs get a list that names the rule files too. `prism update` never rewrites `.prism/architect/manifest.json`, so an existing install adds an `umbrellas` key by hand, and lists the rule files in it to cover them. Copy the other new routes from `templates/install/.prism/architect/manifest.stub.json` in the same pass, such as `REVIEW.md`, `.prism/review/**`, and `.githooks/**`. Replace the `prism-qa-test-plan` route with `prism-qa-plan`, and drop `.prism/skills/**`, which routes nothing now. Drop a `.claude/skills/prism-pr-review/**` route if your manifest has one, because its target, `_toolkit/eric-review-modes.md`, no longer ships.
 - The `<project>.pauseBeforeCommit` git config preference is removed, so the authoring skills never pause before a commit. You can unset it.
 - Atlas offers to draft architect docs for the main areas of your code during onboarding, and you can decline.
 - `prism doctor` runs more checks than it did at 0.10.0. [`docs/adopt-prism.md`](https://github.com/HunterMcGrew/PRISM/blob/main/docs/adopt-prism.md#check-install-health-with-prism-doctor) lists them in run order.
+- `prism doctor` warns when the secrets, commit, or brief gate is on disk but not registered, as it already did for the hook and the approve guard, and warns when no `commands` slot is set.
+- `prism update` keeps a hook of yours that sits in the same matcher group as a PRISM hook, moving it to a group of its own under the old matcher. Before this, update deleted it.
+- `prism init` proposes `commands` (`typecheck`, `test`, `lint`, `format`, and `build`) from your `package.json` scripts as `<package manager> run <script>`, with the manager picked from the lockfile, writes them, and prints each one. `format` comes only from a check-mode script such as `format:check`, a `lint` or `format` script that runs `--fix` or `--write` is skipped, and npm's default `test` placeholder is never proposed. `prism detect` reports the proposal under `commands`.
+- `prism init` no longer fails on Next.js, SvelteKit, and the other stacks `prism detect` reports, and `techStack` in the config schema accepts all of them.
+- With `hooks.pushVerification` on, the push gate now runs the `lint` and `format` commands `init` wrote, so it can deny a push, and `prism-verify` records real results for each slot `init` filled, where it recorded `n/a: not configured`.
+- `prism onboard` (`write-config`, `generate-rules`, and `state`) lets Atlas finish in a repo that installed PRISM from npm. Atlas confirms each `commands` slot, and writes the config before it generates rules so the generated review pass reads your commands.
+- A missing `.ai-skills/config.json` makes `adopt`, `update`, and `doctor` print a message that names `npx @huntermcgrew/prism init`.
+- `prism adopt --seed-agents-md` writes `AGENTS.md` before the sync, so one run fills its rules block. Adopt's notices, summary line, and second-adopt refusal name `--seed-agents-md`, `prism update`, and absolute guide URLs, where they named `pnpm prism:build`, `pnpm prism:update`, and relative `docs/` paths.
+- A `prism update` that changes nothing leaves `.prism/.sync-manifest.json` as it was, so a healthy install no longer shows a modified file.
 
 ---
 
