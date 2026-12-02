@@ -164,6 +164,7 @@ npx @huntermcgrew/prism doctor
 `doctor` never writes anything; it's a read-only report. It checks:
 
 - **Config validity.** Same schema validation `adopt`/`update` run — the offending field is named directly.
+- **Verification commands.** Warns when `.ai-skills/config.json` sets no `commands` slot, because the verify stage then checks nothing. The warning leaves `doctor` healthy. It is skipped when the config is missing or doesn't parse, and when the push-gate warning (`hooks.pushVerification` on with `commands.lint` and `commands.format` both unset) already fired, so one cause gets one warning.
 - **Git repo.** Confirms the target is inside a git repository.
 - **Sync state.** Reads `.prism/.sync-manifest.json` and reports how many recorded files are PRISM-owned vs. consumer-owned, which PRISM-owned files have diverged from their recorded base (paired with any `.bak` siblings already on disk), and which recorded files are missing entirely. A repo that hasn't run `adopt` yet reports no manifest as informational, not an error.
 - **Seed delivery.** For an already-adopted repo, confirms `.prism/architect/manifest.json` and `.prism/SPEC.md` are actually on disk under those names rather than their seed names (`manifest.stub.json`, `SPEC.md.tmpl`). A repo that adopted before this check existed gets an error with the exact `mv` command to fix it; a repo that hasn't adopted yet is skipped, since it was never delivered a renamed file to be missing.
