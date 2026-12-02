@@ -18,6 +18,7 @@ import { runDoctorCli } from "./doctor";
 import { runEjectCli } from "./eject";
 import { runHooksCli } from "./hooks-cli";
 import { runInitCli } from "./init";
+import { runOnboardCli } from "./onboard";
 import { runUpdateCli } from "./update";
 
 const USAGE = `prism — PRISM consumer CLI
@@ -25,7 +26,8 @@ const USAGE = `prism — PRISM consumer CLI
 Usage:
   prism init     Write .ai-skills/config.json so this repo can adopt PRISM (run before adopt)
   prism adopt    Seed .prism/ and project the persona roster into this repo (first run)
-  prism detect   Report the detected tech stack and doc layout as JSON (read-only)
+  prism detect   Report the detected tech stack, doc layout, and proposed commands as JSON (read-only)
+  prism onboard  Write the config, generate team rules, and record onboarding state (Atlas runs it)
   prism update   Pull PRISM's latest canonical content into this repo (steady-state)
   prism doctor   Report install health — config, git repo, sync state, version
   prism hooks install   Point git at PRISM's .githooks (leaves another hooks setup alone)
@@ -50,6 +52,9 @@ async function main(): Promise<void> {
 			break;
 		case "detect":
 			await runDetectCli();
+			break;
+		case "onboard":
+			process.exitCode = await runOnboardCli(process.argv.slice(3));
 			break;
 		case "update":
 			await runUpdateCli();

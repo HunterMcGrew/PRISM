@@ -4,9 +4,9 @@
  * `commands` as JSON.
  *
  * Read-only and consumer-reachable: Atlas calls this in consumer context
- * (where `scripts/ai-skills/lib/` lives inside `node_modules` and isn't
- * importable directly) instead of calling `detectStack`/`detectDocLayout`
- * itself. Writes no file.
+ * (where `scripts/ai-skills/lib/` reaches the repo only bundled into
+ * `dist/cli.js`, so it isn't importable) instead of calling
+ * `detectStack`/`detectDocLayout` itself. Writes no file.
  */
 import { detectDocLayout } from "./lib/doc-detect";
 import { detectStack, type DetectedStack } from "./lib/stack-detect";

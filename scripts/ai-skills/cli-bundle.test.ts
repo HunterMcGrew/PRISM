@@ -26,9 +26,13 @@ import { buildBundle } from "./bundle";
  * eject`), so a bare `prism eject` marker would false-positive against the
  * banner itself. Each alternative is drawn from a subcommand's own report
  * body rather than its name.
+ *
+ * A bundled `prism onboard` main given `--help` or no arguments prints its
+ * usage to stderr, not stdout, so for it the empty-`stderr` assert is the
+ * real guard and the `prism onboard —` marker only backs it up.
  */
 const NO_SUBCOMMAND_OUTPUT =
-	/prism:adopt|prism adopt:|Sync state:|Version:|PRISM-owned file\(s\) removed|docLayout/;
+	/prism:adopt|prism adopt:|Sync state:|Version:|PRISM-owned file\(s\) removed|docLayout|prism onboard —|"next":/;
 
 let bundlePath: string;
 let tempDir: string;
@@ -95,4 +99,28 @@ test("an unknown subcommand errors cleanly through cli.ts's own dispatch only", 
 	);
 	assert.match(result.stderr, /unknown subcommand "definitely-not-a-command"/);
 	assert.doesNotMatch(result.stdout, /prism:adopt|Sync state:|Version:/);
+});
+
+test("prism onboard state on an empty repo prints only its own JSON", async () => {
+	// The bundle locates its package root by walking up to a package.json named
+	// @huntermcgrew/prism, as it does from node_modules in an install.
+	await fs.writeFile(
+		path.join(tempDir, "package.json"),
+		JSON.stringify({ name: "@huntermcgrew/prism", version: "0.0.0", type: "module" }),
+		"utf8"
+	);
+	const consumer = await fs.mkdtemp(path.join(tempDir, "consumer-"));
+
+	const result = spawnSync(process.execPath, [bundlePath, "onboard", "state"], {
+		cwd: consumer,
+		encoding: "utf8",
+	});
+
+	assert.equal(
+		result.status,
+		0,
+		`expected exit 0, got ${result.status}; stderr: ${result.stderr}`
+	);
+	assert.equal(result.stderr, "");
+	assert.deepEqual(JSON.parse(result.stdout), { state: null, next: null });
 });

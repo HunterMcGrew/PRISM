@@ -19,6 +19,7 @@ import { test } from "node:test";
 import { detectStack } from "./lib/stack-detect";
 import { runRuleGenerators } from "./lib/onboarding-run";
 import type { OnboardingConfig } from "./lib/onboarding-types";
+import { writeOnboardingConfig } from "./lib/onboarding-config";
 
 async function withTempDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
 	const dir = await fs.mkdtemp(path.join(os.tmpdir(), "atlas-dogfood-"));
@@ -156,5 +157,24 @@ test("atlas-dogfood: re-running orchestrator skips existing files (idempotent)",
 			second.skipped.length >= first.written.length,
 			"second run should skip the files the first run wrote"
 		);
+	});
+});
+
+test("atlas-dogfood: writes the config before generating rules, so review-stack writes the correctness check", async () => {
+	await withTempDir(async (dir) => {
+		await seedFixture(dir);
+		const config: OnboardingConfig = {
+			...buildFixtureConfig(await detectStack(dir)),
+			commands: { test: "pnpm run test" },
+		};
+
+		await writeOnboardingConfig(dir, config);
+		await runRuleGenerators(config, dir);
+
+		const correctness = await fs.readFile(
+			path.join(dir, ".prism", "review", "stack", "correctness.md"),
+			"utf8"
+		);
+		assert.match(correctness, /pnpm run test/);
 	});
 });

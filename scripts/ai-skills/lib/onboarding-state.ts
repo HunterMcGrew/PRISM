@@ -2,7 +2,7 @@
  * Resumable state tracking for Atlas's onboarding flow (PR-2.1, plan task 9).
  *
  * Atlas's interactive flow is conversational and saves state after every
- * accepted answer (per Atlas's shared.md § Interactive flow). If the session
+ * accepted answer (per the `prism-onboard` skill's "Survey, then ask"). If the session
  * is interrupted — chat closes, context fills, user walks away — the next
  * invocation reads the state file and resumes from `nextIncompleteStep`
  * instead of restarting from step one. This module owns the persistence and
@@ -32,7 +32,7 @@ const STATE_FILENAME = "onboarding-state.json";
  * that depends on a fixed ordering — `nextIncompleteStep` walks this list
  * to find the first `pending` step.
  *
- * Step names match the prompts in Atlas's shared.md § Interactive flow.
+ * Step names match the list in the `prism-onboard` skill's "Survey, then ask".
  * When the flow changes shape, this list updates alongside it; the state
  * file's `steps` array is rewritten in full by `saveState`, so reordering
  * here is safe.

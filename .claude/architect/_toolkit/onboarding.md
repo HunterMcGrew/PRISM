@@ -38,19 +38,19 @@ The smoke-test harness at `scripts/ai-skills/atlas-dogfood.test.ts` carries the 
 
 ## Workflow order
 
-Atlas runs each step in fixed order so reconfigure and resume behave predictably:
+Atlas runs each step in fixed order so reconfigure and resume behave predictably. Detection, the config write, rule generation, and resume state go through the `prism` CLI (`prism detect` and `prism onboard`), so a toolkit checkout and an npm consumer run the same commands for them, and only the invocation prefix differs. Config validation, output regeneration, and seed-and-sync name a different command in each install context, per the install-context table in the skill:
 
-1. Read existing config (`.ai-skills/config.json`) if present — drives reconfigure vs. first-install mode selection.
-2. Detect stack (`detectStack`) before any user prompts.
-3. Ask the user the questions detection can't answer (project name, ticket prefix, GitHub org/repo, ticket-system workspace, product domain).
+1. Read existing config (`.ai-skills/config.json`) if present, and `prism onboard state` — drives resume and reconfigure vs. first-install mode selection.
+2. Detect stack (`prism detect`) before any user prompts. Its JSON also carries the `commands` that `prism init` would propose from `package.json` scripts.
+3. Ask the user the questions detection can't answer (project name, ticket prefix, GitHub org/repo, ticket-system workspace, product domain), and have them confirm or correct each `commands` slot.
 4. Confirm the assembled config and each rule's `load:` value with the user. Nothing is written before an explicit yes.
-5. Run rule generators in declaration order (`code-standards` → `security` → `framework-guidelines` → `review-stack`). The last one writes the review stack checks into `.prism/review/stack/`.
-6. Write config (`writeOnboardingConfig`).
+5. Write config (`prism onboard write-config --answers <file>`, which calls `writeOnboardingConfig`), then hand-merge `retroEvidence` and `gitHooks`, which the answers file doesn't carry. The write comes first because `review-stack` reads `commands` from the config on disk.
+6. Run rule generators (`prism onboard generate-rules --answers <file>`) in declaration order (`code-standards` → `security` → `framework-guidelines` → `review-stack`). The last one writes the review stack checks into `.prism/review/stack/`.
 7. Anchor content renders at output regeneration time, not as a step Atlas runs — see ADR-0075. Atlas performs no anchor-substitution step of its own.
 8. After regeneration, draft architect docs for the detected source trees on a yes, one per tree, and add each route to the live `manifest.json` only once its doc holds content. A declined or empty doc writes neither file, and `prism doctor` warns on a route to a doc with no content.
 9. Emit closing summary listing every file's `written` / `skipped` status.
 
-Step completion is tracked in `.ai-skills/registry/onboarding-state.json` for resume-from-interruption.
+Step completion is tracked in `.ai-skills/registry/onboarding-state.json` for resume-from-interruption, written by `prism onboard state mark <step>` after each answer.
 
 ## Forward-looking: configurable checkpoint density
 
@@ -58,6 +58,6 @@ The Atlas STOP marker landed in wave 2 PR 5 (post-detection survey, before quest
 
 - **minimal:** no STOPs; mirrors today's `dogfood-self` behavior at the user's discretion.
 - **standard (default):** today's behavior — STOP after detection.
-- **aggressive:** add STOPs after rule generation and after the config write, so the user can sanity-check each intermediate artifact before the next one lands. Anchor content is not a checkpoint candidate — it renders during output regeneration, not as a step Atlas runs (ADR-0075).
+- **aggressive:** add STOPs after the config write and after rule generation, so the user can sanity-check each intermediate artifact before the next one lands. Anchor content is not a checkpoint candidate — it renders during output regeneration, not as a step Atlas runs (ADR-0075).
 
 This is documentation only — no code change. The shape lets future contributors propose the feature without re-deriving the rationale.

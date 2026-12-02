@@ -23,7 +23,7 @@ Canonical commands for building, testing, formatting, and linting. Commands live
 | format | `commands.format` | _(none — PRISM has no standalone formatter step)_ |
 | build | `commands.build` | `pnpm run prism:build` |
 
-**In a new install**, `prism init` proposes these slots from the repo's `package.json` scripts and prints each one it writes, and the team edits them in `.ai-skills/config.json`. Nothing rewrites this file from the config, so when a slot here changes, update the table by hand. The config-key column is the stable reference skill prose uses; the command column is what executes at runtime.
+**In a new install**, `prism init` proposes these slots from the repo's `package.json` scripts and prints each one it writes, Atlas asks the team to confirm or correct each slot during onboarding, and the team edits them in `.ai-skills/config.json`. Nothing rewrites this file from the config, so when a slot here changes, update the table by hand. The config-key column is the stable reference skill prose uses; the command column is what executes at runtime.
 
 ---
 

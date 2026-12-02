@@ -23,7 +23,9 @@ npx @huntermcgrew/prism init
 
 `init` asks for your project name, ticket prefix, ticket system (`linear` or `github-issues`), and GitHub owner/repo, then writes the config. It detects your tech stack automatically. In CI or scripts, pass the same values as flags (`--project`, `--ticket-prefix`, etc.) instead of answering prompts.
 
-Once the config is written, run `adopt` below. After that, open Claude Code and run Atlas for the richer, AI-assisted onboarding (per-team rules, stack-specific guidance, and writing the config `update` renders into your persona roster).
+`init` also fills `commands` in the config, the checks the verify stage and the push gate run, from your `package.json` scripts. Each slot takes the first script it finds: `typecheck` from `typecheck`, `type-check`, or `check-types`, `test` from `test`, `lint` from `lint`, `format` from `format:check`, `format-check`, or `prettier:check`, and `build` from `build`. The package manager comes from your lockfile (`pnpm`, then `yarn`, then `bun`, else `npm`), so a slot reads like `pnpm run test`. It leaves the slot empty when the script it finds is npm's placeholder `test` script, or a `lint` or format script that passes `--fix` or `--write`, because the push gate must never rewrite your files. A plain `format` script never fills `format` for the same reason. `init` prints each command it wrote, or a line saying it found none. Edit them under `commands` in `.ai-skills/config.json`, and Atlas asks you to confirm them later. A repo with no `package.json` gets none, and `prism doctor` warns until one is set.
+
+Once the config is written, run `adopt` below. After that, open Claude Code and run Atlas for the richer, AI-assisted onboarding (confirming your commands, per-team rules, stack-specific guidance, and writing the config `update` renders into your persona roster). Atlas does this through `prism detect` and `prism onboard`, so it works from npm with no PRISM checkout.
 
 ## Recommended: npx
 
@@ -194,6 +196,21 @@ npx @huntermcgrew/prism detect
 It's read-only — it writes no file — so it's safe to run as many times as you like. The output has three keys: `stack` (languages, frameworks, and the evidence paths that led to each), `docLayout` (the doc tool it found, and where your docs live), and `commands` (the verification commands `prism init` would propose from your `package.json` scripts, an empty object when it would propose none).
 
 Atlas calls `detect` itself during onboarding to answer the same questions it would otherwise need you to answer by hand, so you'll rarely need to run this directly — it's here mainly for scripting a stack check outside of an Atlas session, or for sanity-checking what Atlas is about to see.
+
+## Atlas's write steps: `prism onboard`
+
+`prism onboard` runs the steps of an Atlas session that write to your repo: the config write, rule generation, and the resume state that lets an interrupted session pick up where it stopped. Atlas runs it for you, so you'll rarely type it, but each action prints JSON you can read when a session reports something unexpected.
+
+```bash
+npx @huntermcgrew/prism onboard write-config --answers .ai-skills/registry/onboarding-answers.json
+npx @huntermcgrew/prism onboard generate-rules --answers .ai-skills/registry/onboarding-answers.json
+npx @huntermcgrew/prism onboard state
+npx @huntermcgrew/prism onboard state mark config-write
+```
+
+- **`onboard write-config --answers <file>`** writes `.ai-skills/config.json` from the answers file Atlas saves, checked against the config schema's rules first. A bad value is named and nothing is written. When the answers carry `commands`, they replace the whole block, so Atlas carries over any slot you added yourself.
+- **`onboard generate-rules --answers <file> [--force]`** writes the per-team rules under `.prism/rules/` and the review stack checks under `.prism/review/stack/`. It runs after the config write, because the correctness check is written only when `commands.typecheck` or `commands.test` is already set. A rule file that exists is skipped so your edits survive, unless you pass `--force`. A generator that fails is listed with its error while the others still write, and the command exits `1`.
+- **`onboard state`** prints the onboarding state and the next step still to do, and **`onboard state mark <step>...`** marks steps done. An unknown step name exits `1` and lists the known ones. A state file that won't parse is reported, never overwritten.
 
 ## Install the git hooks with `prism hooks install`
 

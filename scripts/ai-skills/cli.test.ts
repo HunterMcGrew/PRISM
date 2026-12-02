@@ -22,6 +22,7 @@ import {
 } from "./update";
 import { runDetectCli } from "./detect";
 import { runInitCli } from "./init";
+import { runOnboardCli } from "./onboard";
 import { hashContent } from "./utils";
 import { SYNC_MANIFEST_FILENAME, type SyncManifest } from "./sync-manifest";
 
@@ -127,6 +128,10 @@ test("runDetectCli is exported from detect.ts and is a function", () => {
 	// the export exists and has the right shape — the dispatch case cannot
 	// wire to undefined.
 	assert.equal(typeof runDetectCli, "function");
+});
+
+test("runOnboardCli is exported from onboard.ts and is a function", () => {
+	assert.equal(typeof runOnboardCli, "function");
 });
 
 // --- self-location ---
