@@ -24,7 +24,7 @@ T3 waits on T1 and T2, T6 on T3, T7 on T2, and T8 on T1-T7. Part 2 prints its gr
 ### T1: Part 1 — propose commands from package.json scripts
 
 - files: scripts/ai-skills/lib/propose-commands.ts, scripts/ai-skills/propose-commands.test.ts
-- proof: test -f scripts/ai-skills/propose-commands.test.ts && npx tsx --test scripts/ai-skills/propose-commands.test.ts
+- proof: f=scripts/ai-skills/propose-commands.test.ts; test -f $f && grep -q 'skips a script that writes files' $f && grep -q 'never puts an unknown script name in a command' $f && npx tsx --test $f
 - proof fails on main: yes
 - depends on: none
 
@@ -34,7 +34,7 @@ Cover AC-2's control (a `format:check` script and a plain `lint` script yield bo
 ### T2: Part 1 — commands is a known config key, and init succeeds on every detected stack
 
 - files: scripts/ai-skills/lib/onboarding-config.ts, scripts/ai-skills/lib/onboarding-types.ts, scripts/ai-skills/onboarding-config.test.ts, .ai-skills/config.schema.json
-- proof: f=scripts/ai-skills/onboarding-config.test.ts; grep -q 'keeps the on-disk commands block' $f && grep -q 'every detector name passes validation' $f && npx tsx --test $f
+- proof: f=scripts/ai-skills/onboarding-config.test.ts; grep -q 'keeps the on-disk commands block' $f && grep -q 'every detector name passes validation' $f && grep -q 'writes commands in identical bytes' $f && grep -q 'rejects a non-string commands slot' $f && npx tsx --test $f
 - proof fails on main: yes
 - depends on: none
 
@@ -73,7 +73,7 @@ Say `prism init` proposes the slots and the person edits them in `.ai-skills/con
 ### T6: Part 1 — rule-generation.md drops the claim that nothing writes commands
 
 - files: .prism/architect/_toolkit/rule-generation.md
-- proof: test "$(grep -c 'nor .prism init. writes .commands.' .prism/architect/_toolkit/rule-generation.md)" = 0 && grep -n 'prism init' .prism/architect/_toolkit/rule-generation.md | grep -q commands
+- proof: test "$(grep -c 'nor .prism init. writes .commands.' .prism/architect/_toolkit/rule-generation.md)" = 0 && grep -n 'prism init' .prism/architect/_toolkit/rule-generation.md | grep -q commands && grep -q 'writes that file after them' .prism/architect/_toolkit/rule-generation.md
 - proof fails on main: yes
 - depends on: T3
 
@@ -129,12 +129,12 @@ The atlas-dogfood case writes the config with `commands.test` through `writeOnbo
 ### T12: Part 2 — prism-onboard runs the same commands in both install contexts
 
 - files: .ai-skills/skills/prism-onboard/shared.md
-- proof: f=.ai-skills/skills/prism-onboard/shared.md; ! grep -nE 'runRuleGenerators|writeOnboardingConfig|markStepComplete|saveState|loadState|initialState' $f && grep -q 'prism onboard' $f && grep -q 'pnpm prism:build' $f && grep -q 'npx @huntermcgrew/prism update' $f && grep -q 'pnpm prism:adopt' $f && grep -q 'npx @huntermcgrew/prism adopt' $f && test "$(grep -n 'onboard write-config' $f | head -1 | cut -d: -f1)" -lt "$(grep -n 'onboard generate-rules' $f | head -1 | cut -d: -f1)" && npx tsx --test scripts/ai-skills/skill-loaded-lines.test.ts
+- proof: f=.ai-skills/skills/prism-onboard/shared.md; ! grep -nE 'runRuleGenerators|writeOnboardingConfig|markStepComplete|saveState|loadState|initialState' $f && grep -q 'prism onboard' $f && grep -q 'onboard state mark' $f && grep -q 'check-mode' $f && grep -q 'pnpm prism:build' $f && grep -q 'npx @huntermcgrew/prism update' $f && grep -q 'pnpm prism:adopt' $f && grep -q 'npx @huntermcgrew/prism adopt' $f && test "$(grep -n 'onboard write-config' $f | head -1 | cut -d: -f1)" -lt "$(grep -n 'onboard generate-rules' $f | head -1 | cut -d: -f1)" && npx tsx --test scripts/ai-skills/skill-loaded-lines.test.ts
 - proof fails on main: yes
 - depends on: T9
 
 Drop `RULE_GENERATORS`, `nextIncompleteStep`, and `ONBOARDING_STEPS` from the body as well, and name the first `onboard write-config` before any `onboard generate-rules` mention, because the proof compares their first lines.
-The commands question confirms each slot from `prism detect`'s `commands` and the block on disk, and the answers file carries every on-disk slot (`e2e` included), because a write with `commands` replaces the whole block; it rides `documentation-setup` with retro evidence.
+The commands question confirms each slot from `prism detect`'s `commands` and the block on disk, and the answers file carries every on-disk slot (`e2e` included), because a write with `commands` replaces the whole block; it says `format` is check-mode and `lint` doesn't fix, and rides `documentation-setup` with retro evidence.
 
 ### T13: Part 2 — architect docs describe the commands path, the write order, and prism onboard
 
@@ -205,13 +205,20 @@ round 2: blocking 2
   - T8, T17 (non-blocking): aggregate proofs, left unrun; the Decision keeps them for AC-13.
   - plan (non-blocking): the spec's REQ 4 still says only `--fix`; the `--write` widening lives in the Decisions and T1, so the spec and T1 disagree until the spec is amended.
 
+round 3: resolved 2
+  - T12 (non-blocking): AC-10's commands question and the `state mark` hand-off have no proof guard; the proof passes with a single `prism onboard` mention and no commands question, because `commands` already appears in the current body. Add `grep -q 'onboard state mark' $f` and a phrase the task text commits to for the question, such as `check-mode`.
+  - T1, T2 (non-blocking): AC-2, AC-3, and AC-5's identical-bytes and non-string-slot cases carry no title guard, so each proof passes once a test file exists, whatever it covers. Add a `grep -q '<title>'` per case, as T3 does.
+  - T6 (non-blocking): the second conjunct, `grep -n 'prism init' ... | grep -q commands`, exits 0 on main because line 34 already holds both words, so only the count check can fail, and dropping the kept "onboarding writes that file after them" clause passes. Add a `grep -q 'writes that file after them'`.
+  - T8, T17 (non-blocking): aggregate proofs, left unrun; the Decision keeps them for AC-13.
+  - plan (non-blocking): `docs/adopt-prism.md`'s `init` and `detect` sections stay silent about `commands` until T15 in part 2; no false text, so it does not block part 1.
+
 ## Decisions
 
 - **The two-part stack cut stands.** Part 1 (T1-T8) ships commands, and part 2 (T9-T17) ships the Atlas consumer path. `prism-architect` approved the cut at the intent stage on 2026-12-01: the change passes 10 files once generated copies count, part 1 is useful alone because verify works after `init`, and part 2 depends on part 1's writer. Each part's PR body lists this cut so Hunter can veto it. One PR was rejected because it mixes a lib change and a skill rewrite in one review.
 - **The intent's five OPEN entries take their default paths.** Hunter's session ruling on 2026-12-01 accepted every spec default: map `next` and `sveltekit` and add the other detector names to both enums; fill slots from the fixed script-name lists; pick the package manager by lockfile, `pnpm` first; `init` writes commands without a prompt; and non-JavaScript stacks get no proposal for 1.0, with Atlas asking and doctor's warning covering an empty block. Proposals for `pyproject.toml`, `Makefile`, `go.mod`, and `Cargo.toml` go to a follow-up issue.
 - **rule-generation.md's false commands sentence is fixed in part 1.** Hunter's session ruling on 2026-12-01 moved the "Neither `writeOnboardingConfig` nor `prism init` writes `commands`" fix into part 1, so a merged part 1 leaves no false text once `init` writes commands. `.prism/architect/_toolkit/rule-generation.md` and its three platform copies therefore belong to a part-1 task and a part-2 task (T6 and T13, T8 and T17), and each part-2 task depends on its part-1 one. Leaving the fix in part 2 was rejected because part 1 would ship a doc that contradicts its own `init`.
 - **config.schema.json's false commands description is fixed in part 1.** Hunter's session ruling on 2026-12-01 folded the "Atlas populates this map ... as `{{commands.*}}` tokens" description into T2, since that file is already edited there and the false claim is REQ-6's defect. The new text names `prism init` as the proposer and no Atlas step, because Atlas asks for commands only after part 2.
-- **Part-1 text claims only what part 1 ships.** Applying the same no-false-text rule, T5 rewrites both verification-commands files without the "confirmed by Atlas" half of AC-8's sentence, and T16 adds it in part 2 once the skill asks for commands. So both files and their copies belong to a part-1 task and a part-2 task, as with rule-generation.md. Writing the whole sentence in part 1 was rejected because it would be false until part 2 merges. Hunter can veto this split in the PR body.
+- **Part-1 text claims only what part 1 ships.** Applying the same no-false-text rule, T5 rewrites both verification-commands files without the "confirmed by Atlas" half of AC-8's sentence, and T16 adds it in part 2 once the skill asks for commands. So both files and their copies belong to a part-1 task and a part-2 task, as with rule-generation.md. Writing the whole sentence in part 1 was rejected because it would be false until part 2 merges. Hunter can veto this split in the PR body. `docs/adopt-prism.md` stays in part 2 (T15), because its `init` section says nothing false once part 1 merges, only less than it will.
 - **Two defects found while specifying stay out of scope.** Doctor's duplicate missing-config line is issue #620, and the stale framework names in `stack-detection.md` are issue #619, per Hunter's session ruling on 2026-12-01. Neither changes what this ticket's criteria grade.
 - **A `lint` or `format` script that writes files is never proposed.** The spec's requirement 4 skips only a `lint` body containing `--fix`, but `prettier --write .` or `biome check --write .` as `lint` would let the push gate rewrite files, which the intent's Proposed outcome rules out for the same reason. T1 skips a `lint` or `format` body containing `--fix` or `--write`. A ` -w` match was rejected because `tsc -w` and other tools use it for watch mode, not writes. `spec.md` keeps its narrower wording, since the plan stage never edits the spec, and this entry is the record of the wider skip list.
 - **A write that carries `commands` replaces the whole block.** Round 1 noted that an answers file with three slots would drop a hand-added `e2e`. T12's skill carries every on-disk slot into the answers file instead of the writer merging per slot, because a per-slot merge would leave no way to remove a slot.
