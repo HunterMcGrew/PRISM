@@ -93,13 +93,16 @@ async function exists(file: string): Promise<boolean> {
  * Creates a git repo holding `packageJson`, then runs init, adopt, detect,
  * and the onboard actions against it from the packed CLI. The answers file is
  * written outside the repo, since `prism onboard` reads it from anywhere and
- * writes only under the consumer root.
+ * writes only under the consumer root. `confirmedCommands` stands in for the
+ * slots the person corrects at the commands question, laid over what
+ * `detect` proposed.
  */
 async function onboardConsumer(
 	tempRoot: string,
 	cliPath: string,
 	name: string,
-	packageJson: Record<string, unknown>
+	packageJson: Record<string, unknown>,
+	confirmedCommands: Record<string, string> = {}
 ): Promise<string> {
 	const consumerRepoRoot = path.join(tempRoot, name);
 	await fs.mkdir(consumerRepoRoot);
@@ -147,7 +150,7 @@ async function onboardConsumer(
 			productDomain: "A storefront for widgets.",
 			existingStandards: [],
 			techStack: detected.stack,
-			commands: detected.commands,
+			commands: { ...detected.commands, ...confirmedCommands },
 			org: "AcmeApp",
 			defaultBranch: "main",
 		}),
@@ -185,11 +188,16 @@ test("a packed install onboards a Next.js consumer through prism onboard, ending
 		await buildBundle(cliPath);
 		assert.equal(await exists(path.join(packageRoot, "scripts", "ai-skills", "onboard.ts")), false);
 
-		const withTest = await onboardConsumer(tempRoot, cliPath, "with-test", {
-			name: "acme-app",
-			dependencies: { next: "^14.0.0" },
-			scripts: { test: "vitest run" },
-		});
+		// The test command comes only from the answers, not from a package.json
+		// script `init` would write, so the correctness check proves
+		// write-config ran before generate-rules.
+		const withTest = await onboardConsumer(
+			tempRoot,
+			cliPath,
+			"with-test",
+			{ name: "acme-app", dependencies: { next: "^14.0.0" } },
+			{ test: "vitest run" }
+		);
 
 		const report = await runDoctor({
 			consumerRepoRoot: withTest,
@@ -201,7 +209,7 @@ test("a packed install onboards a Next.js consumer through prism onboard, ending
 		const config = JSON.parse(
 			await fs.readFile(path.join(withTest, ".ai-skills", "config.json"), "utf8")
 		) as { commands?: Record<string, string>; techStack?: string[] };
-		assert.equal(config.commands?.test, "npm run test");
+		assert.equal(config.commands?.test, "vitest run");
 		assert.ok(config.techStack?.includes("nextjs"), JSON.stringify(config.techStack));
 		assert.ok(await exists(path.join(withTest, ".prism", "review", "stack", "correctness.md")));
 
