@@ -7,6 +7,8 @@ approved_by: auto
 approved_at: 2026-12-01
 ---
 
+> Closed: 2026-12-01
+
 ## Tasks
 
 Part 1 of 2: T1-T8
@@ -228,22 +230,39 @@ round 3: resolved 2
 ## Decisions
 
 - **The two-part stack cut stands.** Part 1 (T1-T8) ships commands, and part 2 (T9-T17) ships the Atlas consumer path. `prism-architect` approved the cut at the intent stage on 2026-12-01: the change passes 10 files once generated copies count, part 1 is useful alone because verify works after `init`, and part 2 depends on part 1's writer. Each part's PR body lists this cut so Hunter can veto it. One PR was rejected because it mixes a lib change and a skill rewrite in one review.
+  - → no promotion needed (the shape of this ticket's two PRs, and no lasting system behavior rides on it)
 - **The intent's five OPEN entries take their default paths.** Hunter's session ruling on 2026-12-01 accepted every spec default: map `next` and `sveltekit` and add the other detector names to both enums; fill slots from the fixed script-name lists; pick the package manager by lockfile, `pnpm` first; `init` writes commands without a prompt; and non-JavaScript stacks get no proposal for 1.0, with Atlas asking and doctor's warning covering an empty block. Proposals for `pyproject.toml`, `Makefile`, `go.mod`, and `Cargo.toml` go to a follow-up issue.
+  - → no promotion needed (the script-name lists and lockfile order live in `scripts/ai-skills/lib/propose-commands.ts`; non-JavaScript proposals are issue #607 and the backfill of older configs is #608)
 - **rule-generation.md's false commands sentence is fixed in part 1.** Hunter's session ruling on 2026-12-01 moved the "Neither `writeOnboardingConfig` nor `prism init` writes `commands`" fix into part 1, so a merged part 1 leaves no false text once `init` writes commands. `.prism/architect/_toolkit/rule-generation.md` and its three platform copies therefore belong to a part-1 task and a part-2 task (T6 and T13, T8 and T17), and each part-2 task depends on its part-1 one. Leaving the fix in part 2 was rejected because part 1 would ship a doc that contradicts its own `init`.
+  - → no promotion needed (a placement ruling for one fix, and the corrected text now lives in `.prism/architect/_toolkit/rule-generation.md`)
 - **config.schema.json's false commands description is fixed in part 1.** Hunter's session ruling on 2026-12-01 folded the "Atlas populates this map ... as `{{commands.*}}` tokens" description into T2, since that file is already edited there and the false claim is REQ-6's defect. The new text names `prism init` as the proposer and no Atlas step, because Atlas asks for commands only after part 2.
+  - → no promotion needed (a placement ruling for one fix, and the corrected description shipped in `.ai-skills/config.schema.json` with part 1)
 - **Part-1 text claims only what part 1 ships.** Applying the same no-false-text rule, T5 rewrites both verification-commands files without the "confirmed by Atlas" half of AC-8's sentence, and T16 adds it in part 2 once the skill asks for commands. So both files and their copies belong to a part-1 task and a part-2 task, as with rule-generation.md. Writing the whole sentence in part 1 was rejected because it would be false until part 2 merges. Hunter can veto this split in the PR body. `docs/adopt-prism.md` was first left wholly in part 2 (T15); the Decision "docs/adopt-prism.md gets its part-1 fixes in part 1" supersedes that for its `detect` and `doctor` text.
+  - → no promotion needed (a placement ruling across the stack's two parts, and the finished text lives in both verification-commands files)
 - **docs/adopt-prism.md gets its part-1 fixes in part 1.** The session ruled on part 1 review round 1 (2026-12-01) that two lines go false once part 1 merges: the `prism detect` section says the output has two keys, `stack` and `docLayout`, but it now prints `commands` too, and the doctor check list lacks the new commands warning. A `T3 fix` commit corrects the detect text and a `T4 fix` commit adds the warning to the check list, though neither task lists the file, and T15 keeps the `prism onboard` content and the rest of the `commands` coverage. Leaving both to part 2 was rejected because part 1 would ship a user doc that contradicts its own `detect` and `doctor`.
+  - → no promotion needed (a placement ruling for two lines of one user doc, now corrected in `docs/adopt-prism.md`)
 - **Three files that point at verification-commands.md for commands join T16.** The session ruled on part 1 review round 1 (2026-12-01) that `.ai-skills/skills/prism-implement/shared.md`, `.prism/review/regressions.md`, and `.prism/rules/code-standards.md` send readers to `.prism/rules/verification-commands.md` for the commands, which live in `.ai-skills/config.json#commands` and which that file now only describes. T16 repoints each, and T17 regenerates their host and seed copies, because the plan's build task owns every generated copy. None of the three paths, nor their copies, was in the spec's Affected systems at first; `prism-spec` added them in 587233ba, so `auto-approve.mjs --check` passes again. Leaving them was rejected because a skill, a review pass, and a path-loaded rule would keep pointing at a file that no longer holds the commands.
+  - → no promotion needed (a scope addition that T16 carried out, and the three files now point at `.ai-skills/config.json#commands`)
 - **Two defects found while specifying stay out of scope.** Doctor's duplicate missing-config line is issue #620, and the stale framework names in `stack-detection.md` are issue #619, per Hunter's session ruling on 2026-12-01. Neither changes what this ticket's criteria grade.
+  - → no promotion needed (tracked as issues #619 and #620, both open, and neither changes what this ticket grades)
 - **A `lint` or `format` script that writes files is never proposed.** The spec's requirement 4 skips only a `lint` body containing `--fix`, but `prettier --write .` or `biome check --write .` as `lint` would let the push gate rewrite files, which the intent's Proposed outcome rules out for the same reason. T1 skips a `lint` or `format` body containing `--fix` or `--write`. A ` -w` match was rejected because `tsc -w` and other tools use it for watch mode, not writes. `spec.md` keeps its narrower wording, since the plan stage never edits the spec, and this entry is the record of the wider skip list.
+  - → no promotion needed (the skip rule lives in `WRITES_FILES` and `isUnusable` in `scripts/ai-skills/lib/propose-commands.ts`; issue #621 tracks the writers it misses, such as `--apply` and an indirect `lint:fix`)
 - **A write that carries `commands` replaces the whole block.** Round 1 noted that an answers file with three slots would drop a hand-added `e2e`. T12's skill carries every on-disk slot into the answers file instead of the writer merging per slot, because a per-slot merge would leave no way to remove a slot.
+  - → promoted to `.ai-skills/skills/prism-onboard/shared.md`
 - **Build tasks keep the full-check proof.** T8 and T17 run `pnpm prism:build && pnpm prism:check`, because the build task's job is the regenerated copies and AC-13's evidence is the full check; a narrower proof would leave AC-13 to the verify stage alone.
+  - → no promotion needed (a proof choice for this plan's two build tasks)
 - **pack-adopt-doctor.test.ts stays unedited.** The spec lists it in Affected systems, but it asserts only `healthy`, which the new doctor warning leaves true, and T11's new pack test carries the commands path.
+  - → no promotion needed (a choice about which test files this ticket edits)
 - **The init stack-name bug's failing test lands with its fix.** REQ-4 is one requirement of a feature ticket, so T2 and T3 write AC-6's test first and carry `proof fails on main: yes` rather than a separate failing-test task. A separate task was rejected because it would put `init.test.ts` and `onboarding-config.test.ts` in two more tasks for a test the next task makes pass.
+  - → no promotion needed (a choice about how this ticket's tasks are cut)
 - **The toolkit-context prefix carries `--consumer .`, ruled by the session on T12 (2026-12-01).** The spec gives the toolkit prefix as `pnpm exec tsx scripts/ai-skills/cli.ts <cmd>`. Run from inside a PRISM checkout without a flag, `resolveConsumerRoot` (`lib/consumer-root.ts`) targets the repo that encloses the checkout or refuses, so the bare form would not reach the checkout itself. `onboard.ts` and `detect.ts` both accept `--consumer`, so the skill passes `--consumer .`. This follows from the approved outcome that Atlas finishes in both install contexts. Listed in the PR body for Hunter's veto.
+  - → promoted to `.prism/architect/onboarding.md`
 - **docs/getting-started.md gets the new onboarding order, ruled by the session on part-2 review round 1 (2026-12-01).** Line 47 lists rule generation before the config write and never mentions confirming commands, which this ticket changed. It sits outside every task's files and the spec's Affected systems. It is a user doc, so no scope lint covers it, and leaving it would ship a false first-contact doc. The fix rides a review-fix commit as an unlisted file. Listed in the PR body for Hunter's veto.
+  - → no promotion needed (a placement ruling for one user-doc fix, now in `docs/getting-started.md`)
 - **docs/personas.md gets Atlas's new order, ruled by the session on part-2 review round 2 (2026-12-01).** Line 209 listed Atlas's activities in the old order (rules before the config write). It is a user doc outside every task's files and the spec's Affected systems, fixed in a review-fix commit as an unlisted file, on the same reasoning as the getting-started.md entry. Listed in the PR body for Hunter's veto.
+  - → no promotion needed (a placement ruling for one user-doc fix, now in `docs/personas.md`)
 - **OPEN — TBD, needs Hunter input.** AC-11's Given no longer matches its test. The F5 fix removed the fixture's `test` script so the config-write order is observable, and `commands.test` now comes from the answers file. **Default path (used until resolved):** propose the adjustment "Given a fresh consumer repo whose package.json depends on next, with commands.test confirmed at the commands question", and leave the approved AC-11 text unchanged until Hunter accepts. AC-1 already covers init proposing from the script.
+  - → no promotion needed (still OPEN, waiting on Hunter's ruling on the AC-11 adjustment, so the entry stays as written to keep the question visible)
 
 ## Verification
 
@@ -273,4 +292,4 @@ head: 07f62de7
 
 ## PR Readiness
 
-Retro:
+Retro: .prism/retros/per-pr/prism-490.md

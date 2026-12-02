@@ -271,3 +271,9 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 **Why:** 2026-12-01 (PRISM-599 part 2): a review subagent ran `pnpm` in an export where `node_modules` linked to the main checkout's, and pnpm relinked the packages there. The session repaired it with `pnpm install --frozen-lockfile`.
 
 **How to apply:** In an export or scratch tree that borrows the main checkout's `node_modules`, call `node` and the installed binaries directly, and run no `pnpm` command there.
+
+## When a flow's step order changes in a skill, the persisted resume step list changes with it
+
+**Why:** 2026-12-01 (PRISM-490 part 2 retro): the onboarding skill now writes the config before it generates rules, so the review-stack check can read `commands`. `ONBOARDING_STEPS` in `scripts/ai-skills/lib/onboarding-state.ts` still lists `rule-generation` and `anchor-substitution` ahead of `config-write`, and the skill prints the same old order. A review fix added a Mode clause that runs the write first on a resume, which patches one case and leaves two sources disagreeing.
+
+**How to apply:** When a change reorders steps in a skill, find the list the resume state walks, reorder it in the same change, and test a resume that lands on each moved step. A prose search for the old order cannot find it, because the list is data and not a sentence.
