@@ -14,7 +14,7 @@ paths:
 
 The commands that build, test, format, and lint this repo live in `.ai-skills/config.json#commands`, one per slot. Every agent that verifies code reads them from there, so a command changes in one place and no skill file embeds its own copy.
 
-`prism init` proposes the slots from the repo's `package.json` scripts and prints each one it writes. A repo with no `package.json`, or no matching script, gets no proposal for that slot. Set or correct a slot by editing `commands` in `.ai-skills/config.json`. `prism doctor` warns while no slot is set, because the verify stage then checks nothing. This file describes the slots. `prism update` replaces it, so keep the team's commands in the config rather than here.
+`prism init` proposes the slots from the repo's `package.json` scripts and prints each one it writes, and Atlas asks the team to confirm or correct each slot during onboarding. A repo with no `package.json`, or no matching script, gets no proposal for that slot. Set or correct a slot by editing `commands` in `.ai-skills/config.json`. `prism doctor` warns while no slot is set, because the verify stage then checks nothing. This file describes the slots. `prism update` replaces it, so keep the team's commands in the config rather than here.
 
 ---
 
