@@ -3,13 +3,13 @@
  * `prism onboard` — the config write, rule generation, and resume state Atlas
  * needs, as commands a consumer can run.
  *
- * In a consumer repo PRISM's `scripts/ai-skills/lib/` sits inside the
- * package and can't be imported, so the onboarding skill calls these actions
- * instead of `writeOnboardingConfig`, `RULE_GENERATORS`, and the state
- * functions. `write-config` and `generate-rules` read one answers file the
- * agent writes, and every action writes only under the resolved consumer
- * root: `.ai-skills/`, `.ai-skills/registry/`, `.prism/rules/`, and
- * `.prism/review/stack/`.
+ * In a consumer repo PRISM's `scripts/ai-skills/lib/` is bundled into
+ * `dist/cli.js` rather than shipped as importable files, so the onboarding
+ * skill calls these actions instead of `writeOnboardingConfig`,
+ * `RULE_GENERATORS`, and the state functions. `write-config` and
+ * `generate-rules` read one answers file the agent writes, and every action
+ * writes only under the resolved consumer root: `.ai-skills/`,
+ * `.ai-skills/registry/`, `.prism/rules/`, and `.prism/review/stack/`.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -59,6 +59,24 @@ const MODES: ReadonlyArray<OnboardingState["mode"]> = [
 
 const CONFIDENCE_LEVELS: ReadonlyArray<DetectedLanguage["confidence"]> = ["high", "medium", "low"];
 
+/**
+ * Every language name the rule generators handle, `unknown` included because
+ * they skip it. Typed as a record so a name added to `DetectedLanguage` fails
+ * the type check until it lands here too.
+ */
+const KNOWN_LANGUAGES: Readonly<Record<DetectedLanguage["name"], true>> = {
+	typescript: true,
+	javascript: true,
+	php: true,
+	python: true,
+	go: true,
+	rust: true,
+	ruby: true,
+	elixir: true,
+	java: true,
+	unknown: true,
+};
+
 /** An answers file read and checked: the flow config and the writer's options. */
 export interface OnboardAnswers {
 	config: OnboardingConfig;
@@ -83,10 +101,10 @@ type OnboardGenerator = { name: RuleGenerationEntry["generator"]; run: RuleGener
 /**
  * Reads and checks an answers file.
  *
- * Checks the types of the required `OnboardingConfig` keys and the
- * `techStack` arrays, throwing on the first bad field. Everything else, such
- * as the ticket prefix pattern and the `commands` values, is left to the
- * writer's validator, the same one every config write runs.
+ * Checks the types of the required `OnboardingConfig` keys, the `techStack`
+ * arrays and language names, and `commands`, throwing on the first bad field.
+ * Everything else, such as the ticket prefix pattern, is left to the writer's
+ * validator, the same one every config write runs.
  */
 export async function readOnboardAnswers(answersPath: string): Promise<OnboardAnswers> {
 	let parsed: unknown;
@@ -116,6 +134,12 @@ export async function readOnboardAnswers(answersPath: string): Promise<OnboardAn
 	requireType(isPlainObject(techStack), "techStack", "an object with languages and frameworks arrays");
 	const stack = techStack as Record<string, unknown>;
 	const languages = readStackEntries(stack.languages, "techStack.languages") as DetectedLanguage[];
+	const unknownLanguage = languages.find((language) => !Object.hasOwn(KNOWN_LANGUAGES, language.name));
+	requireType(
+		unknownLanguage === undefined,
+		"techStack.languages",
+		`names the rule generators know (${Object.keys(KNOWN_LANGUAGES).join(", ")}), not ${JSON.stringify(unknownLanguage?.name)}`
+	);
 	const frameworks = readStackEntries(stack.frameworks, "techStack.frameworks") as DetectedFramework[];
 
 	const config: OnboardingConfig = {
@@ -134,7 +158,7 @@ export async function readOnboardAnswers(answersPath: string): Promise<OnboardAn
 	}
 
 	if (parsed.commands !== undefined) {
-		config.commands = parsed.commands as Record<string, string>;
+		config.commands = readCommands(parsed.commands);
 	}
 
 	const options: WriteOnboardingConfigOptions = {};
@@ -368,6 +392,22 @@ function readStackEntries(value: unknown, field: string): Array<DetectedLanguage
 			: "high",
 		evidence: Array.isArray(entry.evidence) ? entry.evidence.filter((item) => typeof item === "string") : [],
 	}));
+}
+
+/**
+ * Checks `commands` is a plain object of strings.
+ *
+ * The writer spreads the block into the config, so `null` would write `{}`
+ * over the team's block and a string or array would write index-keyed slots.
+ */
+function readCommands(value: unknown): Record<string, string> {
+	requireType(isPlainObject(value), "commands", "an object of command strings");
+
+	for (const [slot, command] of Object.entries(value as Record<string, unknown>)) {
+		requireType(typeof command === "string", `commands.${slot}`, "a string");
+	}
+
+	return { ...(value as Record<string, string>) };
 }
 
 function readDocumentation(value: unknown): DocumentationConfig {

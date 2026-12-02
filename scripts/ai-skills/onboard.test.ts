@@ -114,7 +114,12 @@ test("readOnboardAnswers names the first bad field", async () => {
 		[{ ...ANSWERS, existingStandards: "none" }, /existingStandards/],
 		[{ ...ANSWERS, techStack: { languages: "typescript", frameworks: [] } }, /techStack\.languages/],
 		[{ ...ANSWERS, techStack: { languages: [], frameworks: [{ name: 3 }] } }, /techStack\.frameworks/],
+		[{ ...ANSWERS, techStack: { languages: [{ name: "kotlin" }], frameworks: [] } }, /techStack\.languages.*kotlin/],
 		[{ ...ANSWERS, org: false }, /org/],
+		[{ ...ANSWERS, commands: null }, /commands/],
+		[{ ...ANSWERS, commands: "pnpm test" }, /commands/],
+		[{ ...ANSWERS, commands: ["pnpm test"] }, /commands/],
+		[{ ...ANSWERS, commands: { test: 1 } }, /commands\.test/],
 	];
 
 	for (const [answers, field] of cases) {
