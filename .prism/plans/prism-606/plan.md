@@ -30,16 +30,16 @@ behavior change: adopt's messages now name what a consumer can run, so adopt.tes
 
 verdict: done
 base: 098e9b6c
-head: 852dff11
+head: e3b2c55f
 
 | check | result | evidence |
 | --- | --- | --- |
-| typecheck | pass | /tmp/tmp.qGZvP3NlP4/typecheck.log |
-| test | pass | /tmp/tmp.qGZvP3NlP4/test.log |
-| lint | pass | /tmp/tmp.qGZvP3NlP4/lint.log |
+| typecheck | pass | /tmp/tmp.P4iqhrsMRH/typecheck.log |
+| test | pass | /tmp/tmp.P4iqhrsMRH/test.log |
+| lint | pass | /tmp/tmp.P4iqhrsMRH/lint.log |
 | format | n/a: not configured | none |
-| build | pass | /tmp/tmp.qGZvP3NlP4/build.log |
-| spec | pass | /tmp/tmp.qGZvP3NlP4/spec.log |
+| build | pass | /tmp/tmp.P4iqhrsMRH/build.log |
+| spec | pass | /tmp/tmp.P4iqhrsMRH/spec.log |
 
 ### Failures
 
