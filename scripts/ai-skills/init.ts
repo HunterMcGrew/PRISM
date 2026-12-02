@@ -22,6 +22,7 @@ import {
 	type WriteOnboardingConfigResult,
 } from "./lib/onboarding-config";
 import type { OnboardingConfig } from "./lib/onboarding-types";
+import { proposeCommands, type ProposedCommands } from "./lib/propose-commands";
 import { resolveConsumerRoot, parseConsumerFlag } from "./lib/consumer-root";
 import { resolveSelfPrismSource } from "./update";
 
@@ -43,18 +44,22 @@ export interface InitAnswers {
 	slackChannel?: string;
 }
 
+/** What `runInit` wrote: the config path and the commands it proposed, empty when none was. */
+export type InitResult = WriteOnboardingConfigResult & { commands: ProposedCommands };
+
 /**
  * Bootstraps `.ai-skills/config.json` for a cold consumer repo. Refuses when
  * a config already exists — callers should edit it directly or remove it to
  * re-init. Calls the existing `detectStack` and `writeOnboardingConfig`
  * helpers rather than reimplementing stack detection or config writing.
  *
- * Returns the path of the written config file.
+ * Writes the `commands` that `proposeCommands` finds in `package.json`
+ * scripts, so the verify stage has checks to run before Atlas ever runs.
  */
 export async function runInit(options: {
 	consumerRepoRoot: string;
 	answers: InitAnswers;
-}): Promise<WriteOnboardingConfigResult> {
+}): Promise<InitResult> {
 	const { consumerRepoRoot, answers } = options;
 
 	const configPath = path.join(consumerRepoRoot, ".ai-skills", "config.json");
@@ -73,7 +78,10 @@ export async function runInit(options: {
 		);
 	}
 
-	const detectedStack = await detectStack(consumerRepoRoot);
+	const [detectedStack, commands] = await Promise.all([
+		detectStack(consumerRepoRoot),
+		proposeCommands(consumerRepoRoot),
+	]);
 
 	const config: OnboardingConfig = {
 		project: answers.project,
@@ -88,12 +96,18 @@ export async function runInit(options: {
 		techStack: detectedStack,
 	};
 
-	return writeOnboardingConfig(consumerRepoRoot, config, {
+	if (Object.keys(commands).length > 0) {
+		config.commands = { ...commands };
+	}
+
+	const written = await writeOnboardingConfig(consumerRepoRoot, config, {
 		org: answers.org,
 		defaultBranch: answers.defaultBranch,
 		linearWorkspace: answers.linearWorkspace,
 		slackChannel: answers.slackChannel,
 	});
+
+	return { ...written, commands };
 }
 
 /**
@@ -290,6 +304,17 @@ export async function runInitCli(): Promise<void> {
 
 		const result = await runInit({ consumerRepoRoot, answers });
 		console.log(`prism init: wrote ${result.path}`);
+
+		const written = Object.entries(result.commands);
+		if (written.length === 0) {
+			console.log(
+				"prism init: no commands proposed from package.json — set them under commands in .ai-skills/config.json."
+			);
+		}
+
+		for (const [slot, command] of written) {
+			console.log(`prism init: commands.${slot} = ${command}`);
+		}
 	} finally {
 		rl?.close();
 	}
