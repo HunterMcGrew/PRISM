@@ -206,8 +206,8 @@ round 4: clean
   - → no promotion needed (the Curated seed twins section of `.prism/architect/_toolkit/install-layout.md` already says the build never rewrites a curated file)
 - **The 1.0.0 changelog names the three roles moving to Opus.** 1.0.0 is unpublished and consumers read its entry to learn what changed, so one line follows from the outcome. A separate release note lost because the entry is where the existing model line already sits.
   - → no promotion needed (the `CHANGELOG.md` line is the record)
-- **OPEN — TBD, needs Hunter input.** A small ticket has no `## Debugged Issues` and its builder never edits `plan.md`, so the intent's folder-plan bug home doesn't say who writes a mid-ticket root cause there. **Default path (used until resolved):** `prism-implement` names it in its closing summary and the session records it as a `## Decisions` entry, the same route a standard build's report paragraph takes.
-  - → no promotion needed (open until Hunter rules; the default path is built in the small-ticket bullet of `.ai-skills/skills/prism-implement/shared.md` and stays until then)
+- **On a small ticket, `prism-implement` names a mid-ticket root cause in its closing summary and the session records it as a `## Decisions` entry, accepted as final by Hunter, 2026-12-01: "default as final".** A small ticket has no `## Debugged Issues` and its builder never edits `plan.md`, so the intent's folder-plan bug home didn't say who writes a mid-ticket root cause there. The route is the same one a standard build's report paragraph takes.
+  - → no promotion needed (the small-ticket bullet of `.ai-skills/skills/prism-implement/shared.md` already states this route)
 
 ## Verification
 
