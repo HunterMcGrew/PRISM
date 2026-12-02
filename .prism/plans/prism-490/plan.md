@@ -249,16 +249,16 @@ round 3: resolved 2
 
 verdict: done
 base: 6b94e702
-head: 49829e98
+head: 07f62de7
 
 | check | result | evidence |
 | --- | --- | --- |
-| typecheck | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify2/typecheck.log |
-| test | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify2/test.log |
-| lint | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify2/lint.log |
+| typecheck | pass | /tmp/tmp.TwAM2rjqJ6/typecheck.log |
+| test | pass | /tmp/tmp.TwAM2rjqJ6/test.log |
+| lint | pass | /tmp/tmp.TwAM2rjqJ6/lint.log |
 | format | n/a: not configured | none |
-| build | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify2/build.log |
-| spec | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/verify2/spec.log |
+| build | pass | /tmp/tmp.TwAM2rjqJ6/build.log |
+| spec | pass | /tmp/tmp.TwAM2rjqJ6/spec.log |
 
 ### Failures
 
