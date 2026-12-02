@@ -18,6 +18,7 @@ import assert from "node:assert/strict";
 
 import { runInit, type InitAnswers } from "./init";
 import type { PrismOnDiskConfig } from "./lib/onboarding-config";
+import { runInitCli } from "./init";
 
 /**
  * Creates a temp directory seeded with a minimal package.json so detectStack
@@ -155,5 +156,142 @@ test("runInit throws the guard error when config.json already exists", async () 
 				return true;
 			}
 		);
+	});
+});
+
+// --- commands and stack names ---
+
+/** A temp consumer repo holding exactly `files`, for fixtures `withTempConsumerRepo`'s script-less package.json can't express. */
+async function withConsumerFiles<T>(
+	files: Record<string, string>,
+	build: (repoRoot: string) => Promise<T>
+): Promise<T> {
+	const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "prism-init-"));
+	try {
+		for (const [name, content] of Object.entries(files)) {
+			await fs.writeFile(path.join(tempRoot, name), content, "utf8");
+		}
+		return await build(tempRoot);
+	} finally {
+		await fs.rm(tempRoot, { force: true, recursive: true });
+	}
+}
+
+const FIVE_SCRIPT_REPO: Record<string, string> = {
+	"package.json": JSON.stringify({
+		name: "five-scripts",
+		scripts: {
+			typecheck: "tsc --noEmit",
+			test: "vitest run",
+			lint: "eslint .",
+			"format:check": "prettier --check .",
+			build: "tsc -p .",
+		},
+	}),
+	"pnpm-lock.yaml": "",
+};
+
+const FIVE_SCRIPT_COMMANDS = {
+	typecheck: "pnpm run typecheck",
+	test: "pnpm run test",
+	lint: "pnpm run lint",
+	format: "pnpm run format:check",
+	build: "pnpm run build",
+};
+
+test("runInit writes the proposed commands from package.json scripts and returns them", async () => {
+	await withConsumerFiles(FIVE_SCRIPT_REPO, async (root) => {
+		const result = await runInit({ consumerRepoRoot: root, answers: GITHUB_ISSUES_ANSWERS });
+
+		const parsed = JSON.parse(await fs.readFile(result.path, "utf8")) as PrismOnDiskConfig;
+		assert.deepEqual(parsed.commands, FIVE_SCRIPT_COMMANDS);
+		assert.deepEqual(result.commands, FIVE_SCRIPT_COMMANDS);
+	});
+});
+
+test("runInit writes no commands key when nothing is proposed", async () => {
+	await withTempConsumerRepo(async (root) => {
+		const result = await runInit({ consumerRepoRoot: root, answers: GITHUB_ISSUES_ANSWERS });
+
+		const parsed = JSON.parse(await fs.readFile(result.path, "utf8")) as Record<string, unknown>;
+		assert.equal("commands" in parsed, false);
+		assert.deepEqual(result.commands, {});
+	});
+});
+
+test("runInit succeeds on a Next.js repo and writes nextjs and react in techStack", async () => {
+	await withConsumerFiles(
+		{
+			"package.json": JSON.stringify({
+				name: "next-app",
+				dependencies: { next: "^14.0.0", react: "^18.0.0" },
+			}),
+		},
+		async (root) => {
+			const result = await runInit({ consumerRepoRoot: root, answers: GITHUB_ISSUES_ANSWERS });
+
+			const parsed = JSON.parse(await fs.readFile(result.path, "utf8")) as PrismOnDiskConfig;
+			assert.ok(parsed.techStack?.includes("nextjs"), JSON.stringify(parsed.techStack));
+			assert.ok(parsed.techStack?.includes("react"), JSON.stringify(parsed.techStack));
+			assert.equal(parsed.techStack?.includes("next"), false);
+		}
+	);
+});
+
+/** Runs `runInitCli` non-interactively against `root` and returns what it printed. */
+async function runInitCliCapturing(root: string): Promise<string[]> {
+	const printed: string[] = [];
+	const savedArgv = process.argv;
+	const savedLog = console.log;
+	process.argv = [
+		"node",
+		"prism",
+		"init",
+		"--consumer",
+		root,
+		"--project",
+		"ACME",
+		"--ticket-prefix",
+		"ACME",
+		"--ticket-system",
+		"github-issues",
+		"--github-owner",
+		"acmecorp",
+		"--github-repo",
+		"acme-app",
+	];
+	console.log = (...args: unknown[]) => {
+		printed.push(args.map(String).join(" "));
+	};
+	try {
+		await runInitCli();
+	} finally {
+		process.argv = savedArgv;
+		console.log = savedLog;
+	}
+
+	return printed;
+}
+
+test("runInitCli prints each written command, or where to set them when none was proposed", async () => {
+	await withConsumerFiles(FIVE_SCRIPT_REPO, async (root) => {
+		const printed = await runInitCliCapturing(root);
+
+		for (const [slot, command] of Object.entries(FIVE_SCRIPT_COMMANDS)) {
+			assert.equal(
+				printed.filter((line) => line.includes(`commands.${slot}`) && line.includes(command)).length,
+				1,
+				`one line for ${slot}: ${printed.join(" | ")}`
+			);
+		}
+	});
+
+	await withTempConsumerRepo(async (root) => {
+		const printed = await runInitCliCapturing(root);
+
+		const noneLines = printed.filter((line) => /no commands/i.test(line));
+		assert.equal(noneLines.length, 1, printed.join(" | "));
+		assert.match(noneLines[0], /\.ai-skills\/config\.json/);
+		assert.equal(printed.some((line) => /commands\.\w+ /.test(line)), false);
 	});
 });

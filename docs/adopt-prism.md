@@ -3,7 +3,7 @@ title: "Adopt PRISM into your repo"
 description: "How to adopt PRISM into a consumer repo — via npx (recommended), or via a local checkout for air-gapped environments and contributors."
 category: "getting-started"
 audience: "developer-user"
-last_updated: "2026-11-28"
+last_updated: "2026-12-01"
 ---
 
 # Adopt PRISM into your repo
@@ -164,6 +164,7 @@ npx @huntermcgrew/prism doctor
 `doctor` never writes anything; it's a read-only report. It checks:
 
 - **Config validity.** Same schema validation `adopt`/`update` run — the offending field is named directly.
+- **Verification commands.** Warns when `.ai-skills/config.json` sets no `commands` slot, because the verify stage then checks nothing. The warning leaves `doctor` healthy. It is skipped when the config is missing or doesn't parse, and when the push-gate warning (`hooks.pushVerification` on with `commands.lint` and `commands.format` both unset) already fired, so one cause gets one warning.
 - **Git repo.** Confirms the target is inside a git repository.
 - **Sync state.** Reads `.prism/.sync-manifest.json` and reports how many recorded files are PRISM-owned vs. consumer-owned, which PRISM-owned files have diverged from their recorded base (paired with any `.bak` siblings already on disk), and which recorded files are missing entirely. A repo that hasn't run `adopt` yet reports no manifest as informational, not an error.
 - **Seed delivery.** For an already-adopted repo, confirms `.prism/architect/manifest.json` and `.prism/SPEC.md` are actually on disk under those names rather than their seed names (`manifest.stub.json`, `SPEC.md.tmpl`). A repo that adopted before this check existed gets an error with the exact `mv` command to fix it; a repo that hasn't adopted yet is skipped, since it was never delivered a renamed file to be missing.
@@ -184,13 +185,13 @@ If you adopted before the seed-delivery check above existed, expect `doctor` to 
 
 ### `prism detect`
 
-`prism detect` reports your detected tech stack and doc layout as JSON:
+`prism detect` reports your detected tech stack, doc layout, and proposed verification commands as JSON:
 
 ```bash
 npx @huntermcgrew/prism detect
 ```
 
-It's read-only — it writes no file — so it's safe to run as many times as you like. The output has two keys: `stack` (languages, frameworks, and the evidence paths that led to each) and `docLayout` (the doc tool it found, and where your docs live).
+It's read-only — it writes no file — so it's safe to run as many times as you like. The output has three keys: `stack` (languages, frameworks, and the evidence paths that led to each), `docLayout` (the doc tool it found, and where your docs live), and `commands` (the verification commands `prism init` would propose from your `package.json` scripts, an empty object when it would propose none).
 
 Atlas calls `detect` itself during onboarding to answer the same questions it would otherwise need you to answer by hand, so you'll rarely need to run this directly — it's here mainly for scripting a stack check outside of an Atlas session, or for sanity-checking what Atlas is about to see.
 

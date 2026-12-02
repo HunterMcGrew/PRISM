@@ -1398,6 +1398,106 @@ test("runDoctor warns when push verification is on with no command to run", asyn
 	});
 });
 
+/** The `config` warnings `runDoctor` raises about the `commands` block. */
+function commandsWarnings(findings: Array<{ check: string; severity: string; message: string }>) {
+	return findings.filter(
+		(f) => f.check === "config" && f.severity === "warning" && /commands/.test(f.message)
+	);
+}
+
+test("runDoctor warns when no commands slot is set, and the report stays healthy", async () => {
+	await withTempRoots(async ({ prismSourceRoot, consumerRepoRoot }) => {
+		const report = await runDoctor({
+			consumerRepoRoot,
+			prismSourceRoot,
+			npmVersionFetcher: NEVER_FETCH,
+		});
+
+		assert.equal(report.healthy, true);
+		assert.equal(commandsWarnings(report.findings).length, 1);
+		assert.match(commandsWarnings(report.findings)[0].message, /verify stage will check nothing/);
+
+		const rendered = formatDoctorReport(report);
+		const warnLines = rendered.split("\n").filter((line) => line.startsWith("[WARN]"));
+		assert.equal(warnLines.filter((line) => line.includes("commands")).length, 1);
+		assert.doesNotMatch(rendered, /No issues found\./);
+		assert.match(rendered, /prism doctor: healthy\./);
+	});
+});
+
+test("runDoctor warns when every commands slot is empty or blank", async () => {
+	await withTempRoots(async ({ prismSourceRoot, consumerRepoRoot }) => {
+		await writeFile(
+			consumerRepoRoot,
+			".ai-skills/config.json",
+			`${JSON.stringify({ ...CONSUMER_CONFIG_JSON, commands: { test: "", lint: "   " } }, null, "\t")}\n`
+		);
+
+		const report = await runDoctor({
+			consumerRepoRoot,
+			prismSourceRoot,
+			npmVersionFetcher: NEVER_FETCH,
+		});
+
+		assert.equal(commandsWarnings(report.findings).length, 1);
+	});
+});
+
+test("runDoctor raises no commands warning once one slot is set", async () => {
+	await withTempRoots(async ({ prismSourceRoot, consumerRepoRoot }) => {
+		await writeFile(
+			consumerRepoRoot,
+			".ai-skills/config.json",
+			`${JSON.stringify({ ...CONSUMER_CONFIG_JSON, commands: { test: "pnpm run test" } }, null, "\t")}\n`
+		);
+
+		const report = await runDoctor({
+			consumerRepoRoot,
+			prismSourceRoot,
+			npmVersionFetcher: NEVER_FETCH,
+		});
+
+		assert.deepEqual(commandsWarnings(report.findings), []);
+	});
+});
+
+test("runDoctor prints only the push-gate warning when push verification is on with no commands", async () => {
+	await withTempRoots(async ({ prismSourceRoot, consumerRepoRoot }) => {
+		await seedGitGatesConsumer(consumerRepoRoot, { hooks: { pushVerification: true } });
+
+		const report = await runDoctor({
+			consumerRepoRoot,
+			prismSourceRoot,
+			npmVersionFetcher: NEVER_FETCH,
+		});
+
+		const warnings = report.findings.filter((f) => f.severity === "warning");
+		assert.equal(warnings.length, 1);
+		assert.equal(warnings[0].check, "hook-registration");
+		assert.match(warnings[0].message, /can never deny/);
+	});
+});
+
+test("runDoctor raises no commands warning when the config is absent or does not parse", async () => {
+	await withTempRoots(async ({ prismSourceRoot, consumerRepoRoot }) => {
+		await fs.rm(path.join(consumerRepoRoot, ".ai-skills", "config.json"), { force: true });
+		const absent = await runDoctor({
+			consumerRepoRoot,
+			prismSourceRoot,
+			npmVersionFetcher: NEVER_FETCH,
+		});
+		assert.deepEqual(commandsWarnings(absent.findings), []);
+
+		await writeFile(consumerRepoRoot, ".ai-skills/config.json", "{ not json");
+		const unparseable = await runDoctor({
+			consumerRepoRoot,
+			prismSourceRoot,
+			npmVersionFetcher: NEVER_FETCH,
+		});
+		assert.deepEqual(commandsWarnings(unparseable.findings), []);
+	});
+});
+
 test("runDoctor reports a hook runtime on disk that settings.json never registers", async () => {
 	await withTempRoots(async ({ prismSourceRoot, consumerRepoRoot }) => {
 		await writeFile(

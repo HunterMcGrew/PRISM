@@ -27,6 +27,8 @@ import {
 	type PrismOnDiskConfig,
 } from "./lib/onboarding-config";
 import type { OnboardingConfig } from "./lib/onboarding-types";
+import { validateConsumerConfigAgainstSchema } from "./lib/config-schema-validate";
+import type { DetectedLanguage } from "./lib/stack-detect";
 
 const SAMPLE_CONFIG: OnboardingConfig = {
 	project: "PRISM",
@@ -372,4 +374,237 @@ test("documentation block round-trips: same input produces byte-identical output
 
 		assert.equal(secondBytes, firstBytes);
 	});
+});
+
+// --- commands ---
+
+async function readConfig(root: string): Promise<{ raw: string; parsed: Record<string, unknown> }> {
+	const raw = await fs.readFile(path.join(root, ".ai-skills", "config.json"), "utf8");
+
+	return { raw, parsed: JSON.parse(raw) as Record<string, unknown> };
+}
+
+test("writeOnboardingConfig writes commands in identical bytes, between techStack and rules, slots in a fixed order", async () => {
+	await withTempRepo(async (root) => {
+		const config: OnboardingConfig = {
+			...SAMPLE_CONFIG,
+			commands: {
+				e2e: "pnpm run e2e",
+				build: "pnpm run build",
+				lint: "pnpm run lint",
+				a11y: "pnpm run a11y",
+				format: "pnpm run format:check",
+				test: "pnpm run test",
+				typecheck: "pnpm run typecheck",
+			},
+		};
+
+		await writeOnboardingConfig(root, config);
+		const first = await readConfig(root);
+		await writeOnboardingConfig(root, config);
+		const second = await readConfig(root);
+
+		assert.equal(second.raw, first.raw);
+
+		const topLevel = Object.keys(first.parsed);
+		assert.equal(topLevel.indexOf("commands"), topLevel.indexOf("techStack") + 1);
+		assert.equal(topLevel.indexOf("rules"), topLevel.indexOf("commands") + 1);
+		assert.deepEqual(Object.keys(first.parsed.commands as object), [
+			"typecheck",
+			"test",
+			"lint",
+			"format",
+			"build",
+			"a11y",
+			"e2e",
+		]);
+	});
+});
+
+test("writeOnboardingConfig keeps the on-disk commands block when its input has none", async () => {
+	await withTempRepo(async (root) => {
+		await writeOnboardingConfig(root, { ...SAMPLE_CONFIG, commands: { test: "pnpm run test", e2e: "pnpm e2e" } });
+		await writeOnboardingConfig(root, SAMPLE_CONFIG);
+
+		const { parsed } = await readConfig(root);
+		assert.deepEqual(parsed.commands, { test: "pnpm run test", e2e: "pnpm e2e" });
+	});
+});
+
+test("writeOnboardingConfig keeps the on-disk commands block a person added by hand", async () => {
+	await withTempRepo(async (root) => {
+		await writeOnboardingConfig(root, SAMPLE_CONFIG);
+		const configPath = path.join(root, ".ai-skills", "config.json");
+		const handEdited = JSON.parse(await fs.readFile(configPath, "utf8")) as Record<string, unknown>;
+		handEdited.commands = { lint: "make lint" };
+		await fs.writeFile(configPath, `${JSON.stringify(handEdited, null, "\t")}\n`, "utf8");
+
+		await writeOnboardingConfig(root, SAMPLE_CONFIG);
+
+		const { parsed } = await readConfig(root);
+		assert.deepEqual(parsed.commands, { lint: "make lint" });
+	});
+});
+
+test("writeOnboardingConfig replaces the whole on-disk commands block when its input carries one", async () => {
+	await withTempRepo(async (root) => {
+		await writeOnboardingConfig(root, { ...SAMPLE_CONFIG, commands: { test: "pnpm run test", e2e: "pnpm e2e" } });
+		await writeOnboardingConfig(root, { ...SAMPLE_CONFIG, commands: { lint: "pnpm run lint" } });
+
+		const { parsed } = await readConfig(root);
+		assert.deepEqual(parsed.commands, { lint: "pnpm run lint" });
+	});
+});
+
+test("writeOnboardingConfig writes no commands key when neither its input nor the file has one", async () => {
+	await withTempRepo(async (root) => {
+		await writeOnboardingConfig(root, SAMPLE_CONFIG);
+
+		const { parsed } = await readConfig(root);
+		assert.equal("commands" in parsed, false);
+	});
+});
+
+test("validateOnDiskConfig rejects a non-string commands slot and accepts an empty one", () => {
+	const base: PrismOnDiskConfig = {
+		org: "ACME",
+		project: "Widget",
+		ticketPrefix: "WGT",
+		ticketSystem: { kind: "github-issues" },
+	};
+
+	for (const commands of [{ test: 3 }, { lint: null }, { build: ["pnpm", "build"] }, ["pnpm test"], "pnpm test"]) {
+		assert.throws(
+			() => validateOnDiskConfig({ ...base, commands } as unknown as PrismOnDiskConfig),
+			(error: unknown) =>
+				error instanceof OnboardingConfigValidationError && error.field.startsWith("commands"),
+			JSON.stringify(commands)
+		);
+	}
+
+	assert.doesNotThrow(() => validateOnDiskConfig({ ...base, commands: { format: "", test: "pnpm test" } }));
+});
+
+test("writeOnboardingConfig rejects a non-string commands slot kept from disk and leaves the file untouched", async () => {
+	await withTempRepo(async (root) => {
+		await writeOnboardingConfig(root, SAMPLE_CONFIG);
+		const configPath = path.join(root, ".ai-skills", "config.json");
+		const handEdited = JSON.parse(await fs.readFile(configPath, "utf8")) as Record<string, unknown>;
+		handEdited.commands = { test: true };
+		const before = `${JSON.stringify(handEdited, null, "\t")}\n`;
+		await fs.writeFile(configPath, before, "utf8");
+
+		await assert.rejects(
+			writeOnboardingConfig(root, SAMPLE_CONFIG),
+			(error: unknown) =>
+				error instanceof OnboardingConfigValidationError && error.field === "commands.test"
+		);
+		assert.equal(await fs.readFile(configPath, "utf8"), before);
+	});
+});
+
+test("writeOnboardingConfig rejects an on-disk commands value that is not an object and leaves the file untouched", async () => {
+	for (const commands of ["pnpm test", ["pnpm test"], null]) {
+		await withTempRepo(async (root) => {
+			await writeOnboardingConfig(root, SAMPLE_CONFIG);
+			const configPath = path.join(root, ".ai-skills", "config.json");
+			const handEdited = JSON.parse(await fs.readFile(configPath, "utf8")) as Record<string, unknown>;
+			handEdited.commands = commands;
+			const before = `${JSON.stringify(handEdited, null, "\t")}\n`;
+			await fs.writeFile(configPath, before, "utf8");
+
+			await assert.rejects(
+				writeOnboardingConfig(root, SAMPLE_CONFIG),
+				(error: unknown) =>
+					error instanceof OnboardingConfigValidationError &&
+					error.field === "commands" &&
+					/must be an object/.test(error.message),
+				JSON.stringify(commands)
+			);
+			assert.equal(await fs.readFile(configPath, "utf8"), before, JSON.stringify(commands));
+		});
+	}
+});
+
+// --- detector names ---
+
+/** Every name `detectStack` can emit, per the inspectors in `lib/stack-detect.ts`. The `unknown` sentinel is skipped by `toOnDiskConfig`. */
+const DETECTOR_LANGUAGES: Array<DetectedLanguage["name"]> = [
+	"typescript",
+	"javascript",
+	"php",
+	"python",
+	"go",
+	"rust",
+	"ruby",
+	"elixir",
+	"java",
+];
+
+const DETECTOR_FRAMEWORKS = [
+	"react",
+	"next",
+	"vue",
+	"nuxt",
+	"svelte",
+	"sveltekit",
+	"express",
+	"fastify",
+	"nestjs",
+	"wordpress",
+	"laravel",
+	"symfony",
+	"django",
+	"flask",
+	"fastapi",
+	"actix-web",
+	"axum",
+	"rocket",
+	"warp",
+	"rails",
+	"sinatra",
+	"phoenix",
+	"spring",
+];
+
+function configDetecting(languages: Array<DetectedLanguage["name"]>, frameworks: string[]): OnboardingConfig {
+	return {
+		...SAMPLE_CONFIG,
+		techStack: {
+			languages: languages.map((name) => ({ name, confidence: "high" as const, evidence: [] })),
+			frameworks: frameworks.map((name) => ({ name, confidence: "high" as const, evidence: [] })),
+		},
+	};
+}
+
+test("every detector name passes validation by the writer and by the shipped schema", async () => {
+	for (const name of [...DETECTOR_LANGUAGES, ...DETECTOR_FRAMEWORKS]) {
+		const config = DETECTOR_LANGUAGES.includes(name as DetectedLanguage["name"])
+			? configDetecting([name as DetectedLanguage["name"]], [])
+			: configDetecting([], [name]);
+
+		assert.doesNotThrow(() => validateOnDiskConfig(toOnDiskConfig(config)), name);
+
+		await withTempRepo(async (root) => {
+			await writeOnboardingConfig(root, config);
+			assert.doesNotThrow(() => validateConsumerConfigAgainstSchema(root, process.cwd()), name);
+		});
+	}
+});
+
+test("toOnDiskConfig maps next to nextjs and sveltekit to svelte, deduplicated and sorted", () => {
+	const config = configDetecting(["typescript"], ["next", "react", "sveltekit", "svelte", "express"]);
+
+	assert.deepEqual(toOnDiskConfig(config).techStack, [
+		"express",
+		"nextjs",
+		"react",
+		"svelte",
+		"typescript",
+	]);
+	assert.deepEqual(
+		config.techStack.frameworks.map((f) => f.name),
+		["next", "react", "sveltekit", "svelte", "express"],
+		"the flow-internal techStack keeps detector names for the framework-guidelines generator"
+	);
 });

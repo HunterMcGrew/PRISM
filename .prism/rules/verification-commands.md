@@ -9,21 +9,21 @@ paths:
 
 # Verification Commands
 
-Canonical commands for building, testing, formatting, and linting. Commands live in `.ai-skills/config.json#commands` and are referenced as `{{commands.*}}` tokens — this file is the human-readable rendering of that data. Do not embed command strings in individual skill files; update config.json instead.
+Canonical commands for building, testing, formatting, and linting. Commands live in `.ai-skills/config.json#commands`, and skill prose names them by config key, such as `commands.test`. This file is the human-readable rendering of that data. Do not embed command strings in individual skill files; update config.json instead, so a command changes in one place.
 
 ---
 
 ## Command map (`.ai-skills/config.json#commands`)
 
-| Slot | Token | Command |
+| Slot | Config key | Command |
 | --- | --- | --- |
-| typecheck | `{{commands.typecheck}}` | `pnpm run prism:check-types` |
-| test | `{{commands.test}}` | `pnpm run prism:test` |
-| lint | `{{commands.lint}}` | `pnpm run prism:crossref-lint` |
-| format | `{{commands.format}}` | _(none — PRISM has no standalone formatter step)_ |
-| build | `{{commands.build}}` | `pnpm run prism:build` |
+| typecheck | `commands.typecheck` | `pnpm run prism:check-types` |
+| test | `commands.test` | `pnpm run prism:test` |
+| lint | `commands.lint` | `pnpm run prism:crossref-lint` |
+| format | `commands.format` | _(none — PRISM has no standalone formatter step)_ |
+| build | `commands.build` | `pnpm run prism:build` |
 
-**When Atlas onboards a new team**, it populates these slots from the detected tech stack and regenerates this file. The token column is the stable reference skill prose uses; the command column is what executes at runtime.
+**In a new install**, `prism init` proposes these slots from the repo's `package.json` scripts and prints each one it writes, and the team edits them in `.ai-skills/config.json`. Nothing rewrites this file from the config, so when a slot here changes, update the table by hand. The config-key column is the stable reference skill prose uses; the command column is what executes at runtime.
 
 ---
 
@@ -65,7 +65,7 @@ Prose cross-reference linter — checks ADR refs, install surface links, and ski
 
 ## Format
 
-No standalone formatter step for PRISM. The TypeScript build scripts follow the repo's editor config; Prettier is not installed as a project dependency. If a team adds a formatter, Atlas will populate `commands.format` during onboarding and this section updates.
+No standalone formatter step for PRISM. The TypeScript build scripts follow the repo's editor config; Prettier is not installed as a project dependency. In a team's repo, `prism init` proposes `commands.format` only from a check-mode script such as `format:check`, because the push gate runs it and must never rewrite files.
 
 ---
 
@@ -89,10 +89,10 @@ pnpm run prism:check
 
 When verifying a complete change set:
 
-1. **Type-check** — `{{commands.typecheck}}` (catches type errors first)
-2. **Lint** — `{{commands.lint}}` (catches prose reference errors)
-3. **Test** — `{{commands.test}}` (catches behavioral regressions)
-4. **Build** — `{{commands.build}}` (catches anything the above missed)
+1. **Type-check** — `commands.typecheck` (catches type errors first)
+2. **Lint** — `commands.lint` (catches prose reference errors)
+3. **Test** — `commands.test` (catches behavioral regressions)
+4. **Build** — `commands.build` (catches anything the above missed)
 
 Steps 1–3 can run in parallel (independent). Step 4 runs last.
 
@@ -102,7 +102,7 @@ The verify stage (`prism-verify`) runs every check `commands` configures, the bu
 
 ## Git gates (`.ai-skills/config.json#hooks`)
 
-Two opt-in gates ride the hook runtime. `hooks.commitCleanupPass` holds the first `git commit` on each HEAD until `.prism/references/cleanup-pass.md` has been read; `hooks.pushVerification` runs `{{commands.lint}}` and `{{commands.format}}` before every `git push` and denies on a non-zero exit. `format` is the check-mode command for exactly this reason — the gate must never rewrite files. Both are off until set. `PRISM_HOOK_DISABLE=1` turns off every agent hook for a session except the secrets gate and the approval guard, which ignore it. The git pre-commit and pre-push hooks are not agent hooks, and they read neither switch.
+Two opt-in gates ride the hook runtime. `hooks.commitCleanupPass` holds the first `git commit` on each HEAD until `.prism/references/cleanup-pass.md` has been read; `hooks.pushVerification` runs `commands.lint` and `commands.format` before every `git push` and denies on a non-zero exit. `format` is the check-mode command for exactly this reason — the gate must never rewrite files. Both are off until set. `PRISM_HOOK_DISABLE=1` turns off every agent hook for a session except the secrets gate and the approval guard, which ignore it. The git pre-commit and pre-push hooks are not agent hooks, and they read neither switch.
 
 ---
 
