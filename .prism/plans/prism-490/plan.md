@@ -2,7 +2,9 @@
 title: Populate commands and let Atlas finish in a consumer repo
 ticket: PRISM-490
 stage: plan
-status: draft
+status: approved
+approved_by: auto
+approved_at: 2026-12-01
 ---
 
 ## Tasks
