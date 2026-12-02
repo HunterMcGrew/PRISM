@@ -261,8 +261,8 @@ round 3: resolved 2
   - → no promotion needed (a placement ruling for one user-doc fix, now in `docs/getting-started.md`)
 - **docs/personas.md gets Atlas's new order, ruled by the session on part-2 review round 2 (2026-12-01).** Line 209 listed Atlas's activities in the old order (rules before the config write). It is a user doc outside every task's files and the spec's Affected systems, fixed in a review-fix commit as an unlisted file, on the same reasoning as the getting-started.md entry. Listed in the PR body for Hunter's veto.
   - → no promotion needed (a placement ruling for one user-doc fix, now in `docs/personas.md`)
-- **OPEN — TBD, needs Hunter input.** AC-11's Given no longer matches its test. The F5 fix removed the fixture's `test` script so the config-write order is observable, and `commands.test` now comes from the answers file. **Default path (used until resolved):** propose the adjustment "Given a fresh consumer repo whose package.json depends on next, with commands.test confirmed at the commands question", and leave the approved AC-11 text unchanged until Hunter accepts. AC-1 already covers init proposing from the script.
-  - → no promotion needed (still OPEN, waiting on Hunter's ruling on the AC-11 adjustment, so the entry stays as written to keep the question visible)
+- **AC-11's Given reads "Given a fresh consumer repo whose package.json depends on next, with commands.test confirmed at the commands question", accepted by Hunter, 2026-12-01: "accept ac 11".** The F5 fix removed the fixture's `test` script so the config-write order is observable, and `commands.test` comes from the answers file, so the old Given ("has a `test` script") no longer matched its test. AC-1 already covers init proposing from the script. The adjusted text is in `intent.md` AC-11 and spec requirement 21.
+  - → no promotion needed (an acceptance-criterion wording ruling for this ticket, now recorded in `intent.md` AC-11)
 
 ## Verification
 
