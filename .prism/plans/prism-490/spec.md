@@ -22,7 +22,7 @@ status: draft
 13. The `techStack` enum in `.ai-skills/config.schema.json` and `TECH_STACK_ENUM` in `onboarding-config.ts` gain the same names, so they stay identical: `elixir`, `express`, `fastify`, `nestjs`, `laravel`, `symfony`, `django`, `flask`, `fastapi`, `actix-web`, `axum`, `rocket`, `warp`, `rails`, `sinatra`, `phoenix`, and `spring`. No existing value is removed. (REQ-4, AC-6)
 14. Every name the detector can emit, other than `unknown`, passes `toOnDiskConfig` then `validateOnDiskConfig` without a throw, and `runInit` on a repo depending on `next` and `react` writes `nextjs` and `react` in `techStack`. (REQ-4, AC-6)
 15. `runDoctor` adds a `warning` finding with check `config` when `.ai-skills/config.json` parses as an object and no key of its `commands` holds a non-empty trimmed string. The message names `commands` and says the verify stage will check nothing. It adds none when the config is absent or doesn't parse, and none when the push-gate warning (`hooks.pushVerification is on but commands.lint and commands.format are both unset`) is already in the findings. `healthy` stays true, and `formatDoctorReport` no longer prints "No issues found." for that report. (REQ-5, AC-7)
-16. `templates/install/.prism/rules/verification-commands.md` and `.prism/rules/verification-commands.md` both say commands live in `.ai-skills/config.json#commands`, proposed by `prism init` and confirmed by Atlas. Neither says Winston or Atlas writes or regenerates the rule file, neither calls `{{commands.*}}` a substituted token, the stub doesn't tell teams to edit the file, and no step or example in the stub's format or lint slot rewrites files. (REQ-6, AC-8)
+16. `templates/install/.prism/rules/verification-commands.md` and `.prism/rules/verification-commands.md` both say commands live in `.ai-skills/config.json#commands`, proposed by `prism init` and confirmed by Atlas. Neither says Winston or Atlas writes or regenerates the rule file, neither calls `{{commands.*}}` a substituted token, the stub doesn't tell teams to edit the file, and no step or example in the stub's format or lint slot rewrites files. The pointers that send a reader to `verification-commands.md` for the commands, in `.ai-skills/skills/prism-implement/shared.md`, `.prism/review/regressions.md`, and `.prism/rules/code-standards.md`, name `.ai-skills/config.json#commands` instead. (REQ-6, AC-8)
 17. A `prism onboard` subcommand dispatched from `cli.ts` and listed in its `USAGE` runs `write-config --answers <file>`, `generate-rules --answers <file> [--force]`, `state`, and `state mark <step>...` against the root `resolveConsumerRoot` resolves, in a repo with no `scripts/ai-skills/`. (REQ-7, AC-9, AC-11)
 18. `onboard generate-rules` takes the stack from the answers file and never runs detection. It runs each `RULE_GENERATORS` entry in its own try/catch, reports a throwing generator as a skipped entry carrying the error, keeps running the rest, and exits 1 after printing when any generator threw. (REQ-7, AC-9)
 19. `onboard state mark <step>` creates the state with `initialState` when none exists, marks each named step complete, and saves. `onboard state` prints the state and its next incomplete step. An unknown step name exits 1 listing the known steps. (REQ-7, AC-9)
@@ -130,6 +130,21 @@ scripts/ai-skills/pack-adopt-doctor.test.ts
 .codex/rules/verification-commands.md
 .cursor/rules/verification-commands.mdc
 templates/install/.prism/rules/verification-commands.md
+.ai-skills/skills/prism-implement/shared.md
+.claude/skills/prism-implement/SKILL.md
+.cursor/skills/prism-implement/SKILL.md
+.claude/agents/prism-implement.md
+.codex/agents/prism-implement.toml
+.prism/review/regressions.md
+.claude/review/regressions.md
+.codex/review/regressions.md
+.cursor/review/regressions.md
+templates/install/.prism/review/regressions.md
+.prism/rules/code-standards.md
+.claude/rules/code-standards.md
+.codex/rules/code-standards.md
+.cursor/rules/code-standards.mdc
+templates/install/.prism/rules/code-standards.md
 docs/parameterization.md
 scripts/ai-skills/onboard.ts
 scripts/ai-skills/onboard.test.ts
