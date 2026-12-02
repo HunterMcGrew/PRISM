@@ -128,7 +128,7 @@ For the full conflict-resolution walkthrough — what to do with a `.bak` once i
 
 ## The sync manifest
 
-Every adopted repo carries a `.sync-manifest.json` inside `.prism/`, recording the hash of every PRISM-owned file as of the last sync, along with the PRISM version and source commit that produced it. This is what lets `update` tell "unchanged" apart from "you edited this" apart from "PRISM changed this since your last sync," and what lets `doctor` report drift without doing a full content diff. You never need to hand-edit this file — it's PRISM's own bookkeeping, written on `adopt`, rewritten by an `update` when the PRISM version or a shipped file's hash differs from the recorded one, and removed by `eject`.
+Every adopted repo carries a `.sync-manifest.json` inside `.prism/`, recording the hash of every PRISM-owned file as of the last sync, along with the PRISM version and source commit that produced it. This is what lets `update` tell "unchanged" apart from "you edited this" apart from "PRISM changed this since your last sync," and what lets `doctor` report drift without doing a full content diff. You never need to hand-edit this file — it's PRISM's own bookkeeping, written on `adopt`, rewritten by an `update` when the PRISM version, the set of shipped files, or any of their hashes differs from the recorded one, and removed by `eject`.
 
 ## Related pages
 
