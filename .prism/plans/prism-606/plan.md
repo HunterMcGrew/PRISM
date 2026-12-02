@@ -28,7 +28,22 @@ behavior change: adopt's messages now name what a consumer can run, so adopt.tes
 
 ## Verification
 
-<!-- What was run to prove the work, and what it showed. -->
+verdict: done
+base: 098e9b6c
+head: 852dff11
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.qGZvP3NlP4/typecheck.log |
+| test | pass | /tmp/tmp.qGZvP3NlP4/test.log |
+| lint | pass | /tmp/tmp.qGZvP3NlP4/lint.log |
+| format | n/a: not configured | none |
+| build | pass | /tmp/tmp.qGZvP3NlP4/build.log |
+| spec | pass | /tmp/tmp.qGZvP3NlP4/spec.log |
+
+### Failures
+
+- none
 
 ## Review
 
