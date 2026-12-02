@@ -56,6 +56,12 @@ export interface OnboardingConfig {
 	existingStandards: string[];
 	/** Present when the user has answered the documentation question set. */
 	documentation?: DocumentationConfig;
+	/**
+	 * Verification commands by slot (`typecheck`, `test`, `lint`, `format`,
+	 * `build`, or a team's own). When present it replaces the whole on-disk
+	 * block; when absent the write keeps the block already on disk.
+	 */
+	commands?: Record<string, string>;
 }
 
 /**

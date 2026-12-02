@@ -53,6 +53,8 @@ export interface PrismOnDiskConfig {
 	};
 	defaultBranch?: string;
 	techStack?: string[];
+	/** Verification commands by slot. Every value is a string, empty when a team has no such step. */
+	commands?: Record<string, string>;
 	rules?: {
 		universal?: "all";
 		optIn?: string[];
@@ -100,7 +102,7 @@ export interface WriteOnboardingConfigResult {
 /**
  * Canonical ordered list of top-level keys in `.ai-skills/config.json`. Order
  * here controls the serialization order in the output file. Both
- * `serializeConfig` and `readUnknownFields` derive from this constant so the
+ * `serializeConfig` and `pickUnknownFields` derive from this constant so the
  * two functions always agree on which keys are "known."
  */
 const ORDERED_TOP_LEVEL_KEYS: ReadonlyArray<keyof PrismOnDiskConfig> = [
@@ -111,6 +113,7 @@ const ORDERED_TOP_LEVEL_KEYS: ReadonlyArray<keyof PrismOnDiskConfig> = [
 	"github",
 	"defaultBranch",
 	"techStack",
+	"commands",
 	"rules",
 	"slackChannel",
 	"productDomain",
@@ -147,7 +150,37 @@ const TECH_STACK_ENUM: ReadonlySet<string> = new Set([
 	"apollo",
 	"rest",
 	"prisma",
+	"elixir",
+	"express",
+	"fastify",
+	"nestjs",
+	"laravel",
+	"symfony",
+	"django",
+	"flask",
+	"fastapi",
+	"actix-web",
+	"axum",
+	"rocket",
+	"warp",
+	"rails",
+	"sinatra",
+	"phoenix",
+	"spring",
 ]);
+
+/**
+ * Detector names whose schema value is spelled differently. Only the writer
+ * maps them: `OnboardingConfig.techStack` keeps the detector's names because
+ * the framework-guidelines generator keys on them (`next-guidelines.md`).
+ */
+const STACK_NAME_TO_SCHEMA: Readonly<Record<string, string>> = {
+	next: "nextjs",
+	sveltekit: "svelte",
+};
+
+/** Slot order in the written `commands` block. Any other slot follows in sorted order. */
+const ORDERED_COMMAND_SLOTS: readonly string[] = ["typecheck", "test", "lint", "format", "build"];
 
 const TICKET_PREFIX_PATTERN = /^[A-Z][A-Z0-9]+$/;
 
@@ -181,11 +214,11 @@ export function toOnDiskConfig(
 	const techStackValues = new Set<string>();
 	for (const lang of config.techStack.languages) {
 		if (lang.name !== "unknown") {
-			techStackValues.add(lang.name);
+			techStackValues.add(toSchemaStackName(lang.name));
 		}
 	}
 	for (const framework of config.techStack.frameworks) {
-		techStackValues.add(framework.name);
+		techStackValues.add(toSchemaStackName(framework.name));
 	}
 
 	// When a non-empty linearTeam is provided the ticket system is Linear;
@@ -222,6 +255,10 @@ export function toOnDiskConfig(
 
 	if (config.productDomain.trim().length > 0) {
 		onDisk.productDomain = config.productDomain;
+	}
+
+	if (config.commands !== undefined) {
+		onDisk.commands = { ...config.commands };
 	}
 
 	if (config.documentation !== undefined) {
@@ -294,6 +331,24 @@ export function validateOnDiskConfig(config: PrismOnDiskConfig): void {
 			seen.add(item);
 		}
 	}
+
+	if (config.commands !== undefined) {
+		if (config.commands === null || typeof config.commands !== "object" || Array.isArray(config.commands)) {
+			throw new OnboardingConfigValidationError(
+				"commands",
+				`must be an object of command strings (got ${describeType(config.commands)})`
+			);
+		}
+
+		for (const [slot, value] of Object.entries(config.commands)) {
+			if (typeof value !== "string") {
+				throw new OnboardingConfigValidationError(
+					`commands.${slot}`,
+					`must be a string (got ${describeType(value)})`
+				);
+			}
+		}
+	}
 }
 
 /**
@@ -318,17 +373,25 @@ export async function writeOnboardingConfig(
 	config: OnboardingConfig,
 	options: WriteOnboardingConfigOptions = {}
 ): Promise<WriteOnboardingConfigResult> {
-	const onDisk = toOnDiskConfig(config, options);
-	validateOnDiskConfig(onDisk);
-
 	const targetDir = path.join(repoRoot, ".ai-skills");
 	const targetPath = path.join(targetDir, "config.json");
 	const tmpPath = path.join(targetDir, "config.json.tmp");
 
+	const existing = await readExistingConfig(targetPath);
+	const onDisk = toOnDiskConfig(config, options);
+
+	// A write with no commands answer, such as a reconfigure, would otherwise
+	// delete the block, because `commands` is a known key and skips the
+	// unknown-field carry-over below.
+	if (onDisk.commands === undefined && isPlainObject(existing?.commands)) {
+		onDisk.commands = existing.commands as Record<string, string>;
+	}
+
+	validateOnDiskConfig(onDisk);
+
 	await fs.mkdir(targetDir, { recursive: true });
 
-	const unknownFields = await readUnknownFields(targetPath);
-	const serialized = serializeConfig(onDisk, unknownFields);
+	const serialized = serializeConfig(onDisk, pickUnknownFields(existing));
 
 	await fs.writeFile(tmpPath, serialized, "utf8");
 
@@ -343,20 +406,18 @@ export async function writeOnboardingConfig(
 }
 
 /**
- * Reads the existing `config.json` (if any) and returns any top-level keys
- * not present in `ORDERED_TOP_LEVEL_KEYS`. These are fields set manually after
- * install (e.g. `features.mainSessionMayMerge`) that the write path should
- * preserve across reconfigure runs.
+ * Reads the existing `config.json` as a top-level object.
  *
- * Returns an empty object when the file is absent, unreadable, or not valid JSON.
+ * Returns `null` when the file is absent, unreadable, not valid JSON, or not
+ * an object, so a write over a broken file starts fresh.
  */
-async function readUnknownFields(targetPath: string): Promise<Record<string, unknown>> {
+async function readExistingConfig(targetPath: string): Promise<Record<string, unknown> | null> {
 	let raw: string;
 
 	try {
 		raw = await fs.readFile(targetPath, "utf8");
 	} catch {
-		return {};
+		return null;
 	}
 
 	let parsed: unknown;
@@ -364,18 +425,23 @@ async function readUnknownFields(targetPath: string): Promise<Record<string, unk
 	try {
 		parsed = JSON.parse(raw);
 	} catch {
-		return {};
+		return null;
 	}
 
-	if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-		return {};
-	}
+	return isPlainObject(parsed) ? parsed : null;
+}
 
+/**
+ * Returns the existing config's top-level keys not present in
+ * `ORDERED_TOP_LEVEL_KEYS`. These are fields set manually after install (e.g.
+ * `features.mainSessionMayMerge`) that the write path should preserve across
+ * reconfigure runs.
+ */
+function pickUnknownFields(existing: Record<string, unknown> | null): Record<string, unknown> {
 	const knownKeys = new Set<string>(ORDERED_TOP_LEVEL_KEYS);
-
 	const unknown: Record<string, unknown> = {};
 
-	for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+	for (const [key, value] of Object.entries(existing ?? {})) {
 		if (!knownKeys.has(key)) {
 			unknown[key] = value;
 		}
@@ -464,6 +530,20 @@ function serializeConfig(config: PrismOnDiskConfig, unknownFields: Record<string
 			continue;
 		}
 
+		if (key === "commands" && config.commands) {
+			const extraSlots = Object.keys(config.commands)
+				.filter((slot) => !ORDERED_COMMAND_SLOTS.includes(slot))
+				.sort();
+			const commands: Record<string, unknown> = {};
+			for (const slot of [...ORDERED_COMMAND_SLOTS, ...extraSlots]) {
+				if (config.commands[slot] !== undefined) {
+					commands[slot] = config.commands[slot];
+				}
+			}
+			renderedTopLevel[key] = commands;
+			continue;
+		}
+
 		if (key === "documentation" && config.documentation) {
 			const doc: Record<string, unknown> = {};
 			for (const docKey of orderedDocumentation) {
@@ -484,6 +564,14 @@ function serializeConfig(config: PrismOnDiskConfig, unknownFields: Record<string
 	}
 
 	return `${JSON.stringify(renderedTopLevel, null, "\t")}\n`;
+}
+
+function toSchemaStackName(name: string): string {
+	return STACK_NAME_TO_SCHEMA[name] ?? name;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function describeType(value: unknown): string {
