@@ -382,8 +382,9 @@ export async function writeOnboardingConfig(
 
 	// A write with no commands answer, such as a reconfigure, would otherwise
 	// delete the block, because `commands` is a known key and skips the
-	// unknown-field carry-over below.
-	if (onDisk.commands === undefined && isPlainObject(existing?.commands)) {
+	// unknown-field carry-over below. A malformed block is carried too, so
+	// validation rejects it rather than the write dropping it unseen.
+	if (onDisk.commands === undefined && existing?.commands !== undefined) {
 		onDisk.commands = existing.commands as Record<string, string>;
 	}
 

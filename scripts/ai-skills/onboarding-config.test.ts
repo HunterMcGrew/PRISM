@@ -503,6 +503,29 @@ test("writeOnboardingConfig rejects a non-string commands slot kept from disk an
 	});
 });
 
+test("writeOnboardingConfig rejects an on-disk commands value that is not an object and leaves the file untouched", async () => {
+	for (const commands of ["pnpm test", ["pnpm test"], null]) {
+		await withTempRepo(async (root) => {
+			await writeOnboardingConfig(root, SAMPLE_CONFIG);
+			const configPath = path.join(root, ".ai-skills", "config.json");
+			const handEdited = JSON.parse(await fs.readFile(configPath, "utf8")) as Record<string, unknown>;
+			handEdited.commands = commands;
+			const before = `${JSON.stringify(handEdited, null, "\t")}\n`;
+			await fs.writeFile(configPath, before, "utf8");
+
+			await assert.rejects(
+				writeOnboardingConfig(root, SAMPLE_CONFIG),
+				(error: unknown) =>
+					error instanceof OnboardingConfigValidationError &&
+					error.field === "commands" &&
+					/must be an object/.test(error.message),
+				JSON.stringify(commands)
+			);
+			assert.equal(await fs.readFile(configPath, "utf8"), before, JSON.stringify(commands));
+		});
+	}
+});
+
 // --- detector names ---
 
 /** Every name `detectStack` can emit, per the inspectors in `lib/stack-detect.ts`. The `unknown` sentinel is skipped by `toOnDiskConfig`. */
