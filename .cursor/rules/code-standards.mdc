@@ -90,4 +90,4 @@ Follow `.prism/rules/code-comments.md`.
 
 ## Dedicated Standards
 
-Atlas generates language- and framework-specific rules into `.prism/rules/` during onboarding, from the team's own code. Build and test commands live in `verification-commands.md`.
+Atlas generates language- and framework-specific rules into `.prism/rules/` during onboarding, from the team's own code. Build and test commands live in `.ai-skills/config.json#commands`, which `verification-commands.md` describes.
