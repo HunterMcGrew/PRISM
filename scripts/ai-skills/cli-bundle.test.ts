@@ -26,6 +26,10 @@ import { buildBundle } from "./bundle";
  * eject`), so a bare `prism eject` marker would false-positive against the
  * banner itself. Each alternative is drawn from a subcommand's own report
  * body rather than its name.
+ *
+ * A bundled `prism onboard` main given `--help` or no arguments prints its
+ * usage to stderr, not stdout, so for it the empty-`stderr` assert is the
+ * real guard and the `prism onboard —` marker only backs it up.
  */
 const NO_SUBCOMMAND_OUTPUT =
 	/prism:adopt|prism adopt:|Sync state:|Version:|PRISM-owned file\(s\) removed|docLayout|prism onboard —|"next":/;
