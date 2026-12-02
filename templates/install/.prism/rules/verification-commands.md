@@ -24,8 +24,8 @@ The commands that build, test, format, and lint this repo live in `.ai-skills/co
 | --- | --- | --- |
 | `typecheck` | The type checker. Exit 0 means types pass. | a `typecheck`, `type-check`, or `check-types` script |
 | `test` | The full test suite. | a `test` script, unless it is npm's default placeholder |
-| `lint` | The linter, without fixing anything. | a `lint` script that passes no fix or write flag |
-| `format` | The formatter in check mode, which reports and changes nothing. | a `format:check`, `format-check`, or `prettier:check` script that passes no fix or write flag |
+| `lint` | The linter, without fixing anything. | a `lint` script that passes no `--fix` or `--write` flag |
+| `format` | The formatter in check mode, which reports and changes nothing. | a `format:check`, `format-check`, or `prettier:check` script that passes no `--fix` or `--write` flag |
 | `build` | The full build. | a `build` script |
 
 Each value is the full shell command, run from the repo root. A team may add its own slots, such as `e2e`. The package manager comes from the lockfile: `pnpm-lock.yaml` gives `pnpm run <script>`, `yarn.lock` gives `yarn run`, `bun.lockb` or `bun.lock` gives `bun run`, and anything else gives `npm run`.
