@@ -186,3 +186,9 @@ test("returns an empty map for a missing, unparseable, or script-less package.js
 		assert.deepEqual(await proposeCommands(dir), {});
 	});
 });
+
+test("never proposes format from a plain format script, even one that writes nothing", async () => {
+	await withRepo({ "package.json": packageJson({ format: "biome format ." }) }, async (dir) => {
+		assert.equal("format" in (await proposeCommands(dir)), false);
+	});
+});
