@@ -16,10 +16,15 @@ import assert from "node:assert/strict";
 import {
 	copyContentToPlatformDir,
 	removeDeletedManagedContent,
+	removeManagedContentAreas,
+	type ReplacedContentFile,
+	syncAllPlatformContentCopies,
 	syncPlatformContentCopy,
 } from "./build";
 import { deriveTokenMap, loadConfig, substituteTokens } from "./lib/tokens";
 import { cursorRuleDialect } from "./rule-dialect";
+import { verbatimRuleDialect } from "./rule-dialect";
+import { backupConsumerFile } from "./update";
 import { MANAGED_MARKER } from "./utils";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -509,6 +514,178 @@ test("removeDeletedManagedContent refuses to delete from a directory missing the
 			assert.equal(changedPaths.length, 0);
 		}
 	);
+});
+
+/**
+ * Builds a consumer's platform dirs as they stand after an earlier adopt:
+ * marked areas holding PRISM's copies of `rules/alpha.md` and `rules/beta.md`
+ * beside the host's own rule files, plus a marked `review/` area whose source
+ * area the consumer no longer has. `beta.md`'s source is gone.
+ */
+async function buildAdoptedConsumer(tempRoot: string): Promise<{
+	contentRoot: string;
+	claudeDir: string;
+	cursorDir: string;
+}> {
+	const contentRoot = path.join(tempRoot, ".prism");
+	const claudeDir = path.join(tempRoot, ".claude");
+	const cursorDir = path.join(tempRoot, ".cursor");
+	const files: Record<string, string> = {
+		[path.join(contentRoot, "rules", "alpha.md")]: "# Alpha\n",
+		[path.join(claudeDir, "rules", MANAGED_MARKER)]: "Managed\n",
+		[path.join(claudeDir, "rules", "alpha.md")]: "# Alpha\n",
+		[path.join(claudeDir, "rules", "beta.md")]: "# Beta\n",
+		[path.join(claudeDir, "rules", "host-own.md")]: "# Host rule\n",
+		[path.join(claudeDir, "review", MANAGED_MARKER)]: "Managed\n",
+		[path.join(claudeDir, "review", "host-pass.md")]: "# Host pass\n",
+		[path.join(cursorDir, "rules", MANAGED_MARKER)]: "Managed\n",
+		[path.join(cursorDir, "rules", "alpha.mdc")]: "---\nalwaysApply: true\n---\n# Alpha\n",
+		[path.join(cursorDir, "rules", "beta.mdc")]: "---\nalwaysApply: true\n---\n# Beta\n",
+		[path.join(cursorDir, "rules", "next-image.mdc")]: "# Host cursor rule\n",
+	};
+	for (const [filePath, content] of Object.entries(files)) {
+		await fs.mkdir(path.dirname(filePath), { recursive: true });
+		await fs.writeFile(filePath, content, "utf8");
+	}
+
+	return { contentRoot, claudeDir, cursorDir };
+}
+
+async function withTempDir(run: (tempRoot: string) => Promise<void>): Promise<void> {
+	const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "prism-content-consumer-"));
+	try {
+		await run(tempRoot);
+	} finally {
+		await fs.rm(tempRoot, { force: true, recursive: true });
+	}
+}
+
+async function checkExists(filePath: string): Promise<boolean> {
+	try {
+		await fs.access(filePath);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+const RECORDED_ALPHA_AND_BETA = new Set(["rules/alpha.md", "rules/beta.md"]);
+
+test("a consumer content sync keeps the host's own rule files and removes a recorded copy whose source is gone", async () => {
+	await withTempDir(async (tempRoot) => {
+		const { contentRoot, claudeDir, cursorDir } = await buildAdoptedConsumer(tempRoot);
+		const replaced: ReplacedContentFile[] = [];
+
+		await syncAllPlatformContentCopies(
+			contentRoot,
+			[
+				{ dir: claudeDir, dialect: verbatimRuleDialect },
+				{ dir: cursorDir, dialect: cursorRuleDialect },
+			],
+			false,
+			[],
+			new Map(),
+			"",
+			{ recordedSources: RECORDED_ALPHA_AND_BETA, replaced, backupFile: backupConsumerFile }
+		);
+
+		assert.equal(await fs.readFile(path.join(claudeDir, "rules", "host-own.md"), "utf8"), "# Host rule\n");
+		assert.equal(await fs.readFile(path.join(claudeDir, "review", "host-pass.md"), "utf8"), "# Host pass\n");
+		assert.equal(
+			await fs.readFile(path.join(cursorDir, "rules", "next-image.mdc"), "utf8"),
+			"# Host cursor rule\n"
+		);
+		assert.equal(await checkExists(path.join(claudeDir, "rules", "beta.md")), false);
+		assert.equal(await checkExists(path.join(cursorDir, "rules", "beta.mdc")), false);
+		assert.equal(await checkExists(path.join(claudeDir, "rules", "alpha.md")), true);
+		assert.deepEqual(replaced, []);
+	});
+});
+
+test("removeManagedContentAreas on a consumer run removes only recorded copies, then the marker and emptied dirs", async () => {
+	await withTempDir(async (tempRoot) => {
+		const { claudeDir, cursorDir } = await buildAdoptedConsumer(tempRoot);
+		const templatesArea = path.join(claudeDir, "templates");
+		await fs.mkdir(path.join(templatesArea, "nested"), { recursive: true });
+		await fs.writeFile(path.join(templatesArea, MANAGED_MARKER), "Managed\n", "utf8");
+		await fs.writeFile(path.join(templatesArea, "nested", "plan.md"), "# Plan\n", "utf8");
+		const consumerRun = {
+			recordedSources: new Set([...RECORDED_ALPHA_AND_BETA, "templates/nested/plan.md"]),
+			replaced: [],
+			backupFile: backupConsumerFile,
+		};
+
+		await removeManagedContentAreas(claudeDir, false, [], verbatimRuleDialect, consumerRun);
+		await removeManagedContentAreas(cursorDir, false, [], cursorRuleDialect, consumerRun);
+
+		assert.equal(await fs.readFile(path.join(claudeDir, "rules", "host-own.md"), "utf8"), "# Host rule\n");
+		assert.equal(await fs.readFile(path.join(claudeDir, "review", "host-pass.md"), "utf8"), "# Host pass\n");
+		assert.equal(
+			await fs.readFile(path.join(cursorDir, "rules", "next-image.mdc"), "utf8"),
+			"# Host cursor rule\n"
+		);
+		assert.equal(await checkExists(path.join(claudeDir, "rules", "alpha.md")), false);
+		assert.equal(await checkExists(path.join(cursorDir, "rules", "alpha.mdc")), false);
+		assert.equal(await checkExists(path.join(claudeDir, "rules", MANAGED_MARKER)), false);
+		assert.equal(await checkExists(templatesArea), false);
+	});
+});
+
+test("a consumer content sync backs up a host file at a target name before PRISM's copy replaces it", async () => {
+	await withTempDir(async (tempRoot) => {
+		const contentRoot = path.join(tempRoot, ".prism");
+		const claudeDir = path.join(tempRoot, ".claude");
+		await fs.mkdir(path.join(contentRoot, "rules"), { recursive: true });
+		await fs.mkdir(path.join(claudeDir, "rules"), { recursive: true });
+		await fs.writeFile(path.join(contentRoot, "rules", "alpha.md"), "# Alpha\n", "utf8");
+		await fs.writeFile(path.join(contentRoot, "rules", "same.md"), "# Same\n", "utf8");
+		const target = path.join(claudeDir, "rules", "alpha.md");
+		await fs.writeFile(target, "# The host's alpha\n", "utf8");
+		await fs.writeFile(path.join(claudeDir, "rules", "same.md"), "# Same\n", "utf8");
+		const replaced: ReplacedContentFile[] = [];
+
+		await syncAllPlatformContentCopies(
+			contentRoot,
+			[{ dir: claudeDir, dialect: verbatimRuleDialect }],
+			false,
+			[],
+			new Map(),
+			"",
+			{ recordedSources: null, replaced, backupFile: backupConsumerFile }
+		);
+
+		assert.equal(await fs.readFile(`${target}.bak`, "utf8"), "# The host's alpha\n");
+		assert.equal(await fs.readFile(target, "utf8"), "# Alpha\n");
+		assert.deepEqual(replaced, [{ path: target, backupPath: `${target}.bak` }]);
+		assert.equal(await checkExists(path.join(claudeDir, "rules", "same.md.bak")), false);
+	});
+});
+
+test("a consumer content sync rewrites its own recorded copy without a backup", async () => {
+	await withTempDir(async (tempRoot) => {
+		const contentRoot = path.join(tempRoot, ".prism");
+		const claudeDir = path.join(tempRoot, ".claude");
+		await fs.mkdir(path.join(contentRoot, "rules"), { recursive: true });
+		await fs.mkdir(path.join(claudeDir, "rules"), { recursive: true });
+		await fs.writeFile(path.join(contentRoot, "rules", "alpha.md"), "# Alpha v2\n", "utf8");
+		const target = path.join(claudeDir, "rules", "alpha.md");
+		await fs.writeFile(target, "# Alpha v1\n", "utf8");
+		const replaced: ReplacedContentFile[] = [];
+
+		await syncAllPlatformContentCopies(
+			contentRoot,
+			[{ dir: claudeDir, dialect: verbatimRuleDialect }],
+			false,
+			[],
+			new Map(),
+			"",
+			{ recordedSources: new Set(["rules/alpha.md"]), replaced, backupFile: backupConsumerFile }
+		);
+
+		assert.equal(await fs.readFile(target, "utf8"), "# Alpha v2\n");
+		assert.equal(await checkExists(`${target}.bak`), false);
+		assert.deepEqual(replaced, []);
+	});
 });
 
 test("copyContentToPlatformDir resolves every token across the real install seed without throwing", async () => {
