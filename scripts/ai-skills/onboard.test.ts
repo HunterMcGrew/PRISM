@@ -4,6 +4,7 @@
  * reading and marking onboarding state, all in a repo with no
  * `scripts/ai-skills/` directory, as a consumer has.
  */
+import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -18,6 +19,7 @@ import {
 	runOnboardStateMark,
 	runOnboardWriteConfig,
 } from "./onboard";
+import { assertInsideGitRepo } from "./lib/consumer-root";
 import { validateOnDiskConfig, type PrismOnDiskConfig } from "./lib/onboarding-config";
 import { RULE_GENERATORS } from "./lib/onboarding-run";
 import { REASONS } from "./lib/rule-generators/types";
@@ -48,6 +50,7 @@ async function withConsumer<T>(
 	const root = path.join(tempRoot, "consumer");
 	const answersPath = path.join(tempRoot, "answers.json");
 	await fs.mkdir(root);
+	execFileSync("git", ["init", "-q"], { cwd: root, stdio: "ignore" });
 	await fs.writeFile(answersPath, JSON.stringify(answers), "utf8");
 	try {
 		return await fn(root, answersPath);
@@ -342,6 +345,35 @@ test("prism onboard exits 1 with a message on a usage error or a failed action",
 			const run = await runCliCapturing(argv);
 			assert.equal(run.code, 1, argv.join(" "));
 			assert.notEqual(run.err, "", argv.join(" "));
+		}
+	});
+});
+
+test("prism onboard refuses a directory outside git with adopt's message and writes nothing", async () => {
+	await withConsumer(ANSWERS, async (_root, answersPath) => {
+		const outside = await fs.mkdtemp(path.join(os.tmpdir(), "prism-onboard-nogit-"));
+		try {
+			let expected = "";
+			try {
+				assertInsideGitRepo(outside);
+			} catch (error) {
+				expected = (error as Error).message;
+			}
+			assert.match(expected, /is not inside a git repository/);
+
+			for (const argv of [
+				["write-config", "--answers", answersPath],
+				["generate-rules", "--answers", answersPath],
+				["state"],
+				["state", "mark", "project-name", "--mode", "first-contact"],
+			]) {
+				const run = await runCliCapturing([...argv, "--consumer", outside]);
+				assert.equal(run.code, 1, argv.join(" "));
+				assert.equal(run.err, expected, argv.join(" "));
+			}
+			assert.deepEqual(await fs.readdir(outside), []);
+		} finally {
+			await fs.rm(outside, { recursive: true, force: true });
 		}
 	});
 });

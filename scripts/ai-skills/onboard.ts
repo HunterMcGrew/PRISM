@@ -15,7 +15,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { isDirectCliEntry } from "./lib/cli-entry";
-import { resolveConsumerRoot } from "./lib/consumer-root";
+import { assertInsideGitRepo, resolveConsumerRoot } from "./lib/consumer-root";
 import {
 	writeOnboardingConfig,
 	type WriteOnboardingConfigOptions,
@@ -251,6 +251,7 @@ export async function runOnboardCli(argv: string[]): Promise<number> {
 			cwd: process.cwd(),
 			selfPrismRoot: resolveSelfPrismSource(),
 		});
+		assertInsideGitRepo(consumerRepoRoot);
 		const [action, ...rest] = positional;
 
 		if (action === "write-config" && rest.length === 0) {

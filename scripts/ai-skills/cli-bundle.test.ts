@@ -110,6 +110,8 @@ test("prism onboard state on an empty repo prints only its own JSON", async () =
 		"utf8"
 	);
 	const consumer = await fs.mkdtemp(path.join(tempDir, "consumer-"));
+	// prism onboard refuses a directory outside git, as adopt and update do.
+	spawnSync("git", ["init", "-q"], { cwd: consumer, stdio: "ignore" });
 
 	const result = spawnSync(process.execPath, [bundlePath, "onboard", "state"], {
 		cwd: consumer,
