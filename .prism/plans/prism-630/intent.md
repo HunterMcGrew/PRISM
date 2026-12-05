@@ -2,7 +2,9 @@
 title: Make adopt and eject safe on a repo with its own AI tooling
 ticket: PRISM-630
 stage: intent
-status: draft
+status: approved
+approved_by: Hunter McGrew
+approved_at: 2026-12-05
 size: standard
 ---
 
