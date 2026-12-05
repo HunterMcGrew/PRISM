@@ -23,7 +23,21 @@ behavior change: a blank title is now rejected, so the parser test's empty-title
 
 ## Verification
 
-<!-- What was run to prove the work, and what it showed. -->
+verdict: done
+base: a82d85ec
+head: f367aabe
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.zMdHt1j165/prism:check-types.log |
+| lint | pass | /tmp/tmp.zMdHt1j165/prism:crossref-lint.log |
+| test | pass | /tmp/tmp.zMdHt1j165/prism:test.log |
+| format | n/a: not configured | none |
+| build | pass | /tmp/tmp.zMdHt1j165/prism:build.log |
+
+### Failures
+
+- none
 
 ## Review
 
