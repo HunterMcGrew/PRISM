@@ -14,7 +14,7 @@ Leave status at draft. Only the auto-approval script, or the approval script aft
 ## Tasks
 
 Part 1 of 3: T1-T6
-Part 2 of 3: T7-T14
+Part 2 of 3: T7, T8, T10-T14
 Part 3 of 3: T15
 
 Group 1: T1
@@ -26,7 +26,7 @@ Group 1: T1
 - proof fails on main: yes
 - depends on: none
 
-`ensureConsumerPathDefinitions` merges and returns the keys it added and the conflicts it kept, and an unparseable host file is backed up as `.bak` before the package copy is provisioned; T4's AC-1 case proves the merge, because adopt.test.ts imports files later tasks own.
+`ensureConsumerPathDefinitions` merges and returns the keys it added and the conflicts it kept (an unparseable host file is backed up as `.bak`, then provisioned), and `resolveRunPathDefinitions` computes the same merge in memory on a dry run; T4's AC-1 and AC-8 cases prove both.
 `removeDeletedManagedSkills` and `removeDeletedManagedAgentFiles` take the `checkIsPrismSkillId` gate as an option, so PRISM's own build keeps its current prune.
 
 ### T2: Limit consumer content cleanup to manifest-recorded paths and back up host files before replacing them
@@ -36,7 +36,7 @@ Group 1: T1
 - proof fails on main: yes
 - depends on: T1
 
-The backup step returns each replaced path and its backup, which T10 passes up and T11 records; overlay `custom/` cleanup stays marker-based, per the overlay Decision.
+A target is host-owned when the previous sync manifest, loaded before `applyFilePass` rewrites it, has no entry for its source; the backup step returns each replaced path and its backup for T10 and T11.
 Only the backup half of requirement 5 lands in part 1; recording the replacement is T10 and T11, per the stack-cut Decision.
 
 ### T3: Pass the consumer-run option through prism update, including the dropped-host sweep
@@ -47,7 +47,8 @@ Only the backup half of requirement 5 lands in part 1; recording the replacement
 - depends on: T2
 - behavior change: update.test.ts's "the Codex config is removed only when it still carries PRISM's generated header" now expects a header-only `codex-config.toml` to stay with a printed line when codex is dropped, because the header alone no longer proves PRISM wrote it
 
-The previous sync manifest's PRISM-owned paths are the only cleanup candidates; an install with no previous manifest removes nothing.
+Use the `consumerManifest` `runUpdate` loads up front, since a re-read after `applyFilePass` records every source; an install with no previous manifest removes nothing.
+After a dropped host's scoped sweep, remove the area marker and any directory left empty, so the existing dropped-host test still sees `.claude/rules` gone when it held only PRISM's copies.
 
 ### T4: Adopt keeps the host's paths.json keys and files, and its dry run counts match
 
@@ -58,7 +59,7 @@ The previous sync manifest's PRISM-owned paths are the only cleanup candidates; 
 - behavior change: adopt.test.ts's Mode B repair case and any case asserting a byte-for-byte package copy of paths.json now expect a merge that keeps the consumer's keys, because requirement 1 reverses the full-replace
 
 The fixture builder is the spec's Background repo with options for `core.hooksPath` unset and for no `.gitignore`, `.gitattributes`, or `.codex/config.toml`; every later fixture test imports it, and part 2 does not edit it.
-A dry run resolves paths the same way the real run does (the merged file, not the package copy), so a conflicting host key gives equal counts.
+A conflicting host key must give equal dry-run and real counts, which T1's in-memory merge in `resolveRunPathDefinitions` makes possible.
 
 ### T5: Print per-subcommand usage on --help and -h
 
@@ -95,15 +96,6 @@ Pack after rebuilding `dist/cli.js`, since `npm pack --ignore-scripts` ships wha
 
 Add a helper rather than change `replaceTier1Block`'s return type, because its callers in build.ts and update.ts belong to other tasks.
 
-### T9: Expose the prior core.hooksPath from the installer's scope reader
-
-- files: scripts/ai-skills/hooks/git-hooks/install.mjs, scripts/ai-skills/hooks/git-hooks/install.d.mts, scripts/ai-skills/git-hooks-install.test.ts
-- proof: pnpm exec tsx --test scripts/ai-skills/git-hooks-install.test.ts (the exported reader returns local and worktree-scope values, null when unset, before `installGitHooks` changes anything)
-- proof fails on main: yes
-- depends on: none
-
-The module stays zero-dependency `.mjs` with its `.d.mts` sidecar.
-
 ### T10: Report update's shared-file edits and keep the record current
 
 - files: scripts/ai-skills/update.ts, scripts/ai-skills/update.test.ts, scripts/ai-skills/codex-project-doc.ts, scripts/ai-skills/codex-project-doc.test.ts
@@ -119,9 +111,9 @@ The module stays zero-dependency `.mjs` with its `.d.mts` sidecar.
 - files: scripts/ai-skills/adopt.ts, scripts/ai-skills/adopt.test.ts
 - proof: pnpm exec tsx --test scripts/ai-skills/adopt.test.ts (on the fixture the record lists created files with hashes, created dirs, replacements with backups, every shared-file edit, and the prior `core.hooksPath`; a dry run and a failed adopt write none)
 - proof fails on main: yes
-- depends on: T9, T10
+- depends on: T10
 
-Created paths come from a before-and-after listing of the roots the spec names; `replaced` entries come from `runUpdate`'s replaced list, since a listing sees only new paths.
+The prior `core.hooksPath` is `readGitHooksState(repo).scopes` from install.mjs, read before `runUpdate`; created paths come from a before-and-after listing of the roots the spec names; `replaced` entries come from `runUpdate`'s replaced list, since a listing sees only new paths.
 Shared files a writer created (`.gitignore`, `.gitattributes`, `.codex/config.toml`) are recorded through the edit's `created` flag, proven on the fixture option with none of them.
 
 ### T12: Eject reverses the record, or falls back to markers and patterns without one
@@ -138,9 +130,9 @@ In the fallback, `core.hooksPath` is unset only when it is `.githooks` and `.git
 ### T13: Doctor fails when an active host is missing projected skills or agents
 
 - files: scripts/ai-skills/doctor.ts, scripts/ai-skills/doctor.test.ts
-- proof: pnpm exec tsx --test scripts/ai-skills/doctor.test.ts (AC-7: deleting one `prism-*` skill dir gives an error naming the path and a non-zero exit; a complete projection reports nothing; a never-adopted repo is not checked)
+- proof: pnpm exec tsx --test scripts/ai-skills/doctor.test.ts scripts/ai-skills/pack-adopt-doctor.test.ts (the packed install's healthy doctor report is the real-roster positive control; AC-7: deleting one `prism-*` skill dir gives an error naming the path and a non-zero exit; a complete projection reports nothing; a never-adopted repo is not checked)
 - proof fails on main: yes
-- depends on: T8, T9, T10
+- depends on: T8, T10
 
 Gate the check at the `runDoctor` call site on the sync manifest, beside `checkSeedDelivery`.
 Derive the roster with the rules `generatePlatformSkills` uses, so a utility skill with no agent file is not reported missing.
@@ -187,6 +179,14 @@ round 2: blocking 1
   - T13 (non-blocking): `depends on: none` while doctor.ts imports files T8, T9, and T10 own, so `bundles.mjs` adds three edges; declare them
   - plan (non-blocking): the test-file proofs for T1 to T5 and T8 to T13 run whole existing files that pass on the pre-change tree, so the proofs cannot fail before the builder writes the new cases first
 
+round 3: blocking 2
+  - T9 (blocking): scripts/ai-skills/hooks/git-hooks/install.mjs already exports `readGitHooksState`, typed in install.d.mts, whose `scopes.local` and `scopes.worktree` are the prior values, doctor.ts already calls it, and git-hooks-install.test.ts already asserts `scopes.local`, so no new test can fail on main; drop T9, have T11 read `readGitHooksState` before `runUpdate`, and remove T9 from the T11 and T13 `depends on`
+  - T4 (blocking): the gotcha makes the dry run resolve the merged paths.json, but `resolveRunPathDefinitions` in scripts/ai-skills/utils.ts returns the package copy on a dry run and `runUpdate` calls it, so adopt.ts cannot make AC-8 hold for a conflicting host key; add the in-memory merge to T1's text, which owns utils.ts
+  - T2 (non-blocking): the plan never says how a pre-existing target counts as host-owned; state it as "the previous sync manifest has no entry for its source", and note `applyFilePass` rewrites the manifest before `refreshPlatformDirs`, so T2 and T3 must use the `consumerManifest` `runUpdate` loads up front
+  - T3 (non-blocking): a manifest-only sweep of a dropped host leaves PRISM's copies of consumer-owned sources such as architect/manifest.json and flat architect docs, and the existing test "runUpdate takes back a dropped host's roster, agent files, and content copies" expects `.claude/rules` gone, so remove the area marker and empty directories after the sweep
+  - plan (non-blocking): ran 13 test-file proofs and the T14 and T15 grep checks (both print lines on the pre-change tree), left T14's build and crossref commands unrun, and no proof wrote the tree; the test-file proofs all exit 0 on the pre-change tree with no new cases yet, as in round 2, and install-record.test.ts alone fails (exit 1, file absent)
+  - T13 (non-blocking): add pack-adopt-doctor.test.ts to the proof command as the real-roster positive control, since it asserts a healthy doctor report on a packed install
+
 ## Decisions
 
 <!--
@@ -203,7 +203,7 @@ At close, add a verdict line under each entry: "→ promoted to <path>" or "→ 
 - **Overlay cleanup under `custom/` stays marker-based.** Overlay copies come from consumer-owned `.prism/custom/`, which the sync manifest never records, so manifest-only cleanup would never remove an orphaned overlay copy. The `custom/` subdir and its marker are written only by PRISM's overlay pass, so the existing source-is-gone rule stays safe there; widening the manifest to record overlay sources was rejected because it changes a format update, doctor, and eject all read.
 - **The record schema adds `created` to `lines` and `toml-key` edits, and `prior` to `toml-key`.** A host with no `.gitignore`, `.gitattributes`, or `.codex/config.toml` would otherwise get an empty file left after eject, and `syncCodexProjectDocLimit` raises a host's smaller value, so removing the key would delete the host's own setting. Both follow from the approved outcome's pre-adopt state, and requirement 13 already says a created shared file is deleted when only PRISM's content was in it.
 - **Adopt tests may go red between T1 and T4.** The `paths.json` merge lands in utils.ts (T1) but is proven in adopt.test.ts (T4), because adopt.test.ts imports files T3 and T4 own. The part ships as one PR and verify runs at its head, so the red window never reaches a merge; moving the merge into T4 was rejected because utils.ts would then need two owners.
-- **OPEN — TBD, needs Hunter input.** `pnpm prism:plan-citations` fails on a section sign in intent.md (AC-11 evidence) and spec.md (requirement 22), so `prism:check` fails on this branch until both name the section in words. The plan stage edits neither file. **Default path (used until resolved):** `prism-spec` rewords the spec line, and the intent line waits for Hunter's fresh `approve` of a one-word edit, before part 3's PR is called ready.
+- **OPEN — TBD, needs Hunter input.** `pnpm prism:plan-citations` fails on a section sign in intent.md (AC-11 evidence) and spec.md (requirement 22), so `prism:check` fails on this branch until both name the section in words. The plan stage edits neither file. **Default path (used until resolved):** `prism-spec` rewords the spec line, and the intent line waits for Hunter's fresh `approve` of a one-word edit, before part 1's PR is called ready, because CI runs `prism:check` on every part.
 - **One task owns each source file within a part.** `bundles.mjs` adds a dependency from every task whose listed file imports a file another open task owns, so two tasks sharing `utils.ts`, `update.ts`, or `adopt.ts` formed a cycle. Tasks follow the import order instead (utils and generate-skills, then build, update, adopt, cli), and a behavior proven only through a higher module, such as the `paths.json` merge, is proven by the task that owns that module's test.
 
 ## Verification
