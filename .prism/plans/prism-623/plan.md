@@ -17,6 +17,10 @@ A commit that edits or removes a test line older than the branch needs a `behavi
 behavior change: a blank title is now rejected, so the parser test's empty-title case expects an error
 -->
 
+## Decisions
+
+- **`cli-bundle.test.ts`'s `onboard state` fixture gains a `git init`.** The intent's regression list named only `onboard.test.ts`, but the bundle test runs `prism onboard state` in a plain temp directory, which the new guard now rejects. It follows from the approved outcome, so the fixture changed rather than the guard. The edit is additions only, so no `behavior change:` line is needed.
+
 ## Verification
 
 <!-- What was run to prove the work, and what it showed. -->
