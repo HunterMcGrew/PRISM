@@ -2,7 +2,9 @@
 title: Make adopt documentation and consumer skill headers precise
 ticket: PRISM-627
 stage: intent
-status: draft
+status: approved
+approved_by: Hunter McGrew
+approved_at: 2026-12-05
 size: small
 ---
 
