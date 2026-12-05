@@ -7,6 +7,8 @@ approved_by: Hunter McGrew
 approved_at: 2026-12-05
 ---
 
+> Closed: 2026-12-05
+
 <!--
 The plan of a small ticket. The approval script copies this file to .prism/plans/<ticket>/plan.md when the person approves an intent that says size: small, filling the title, the ticket, and the approval lines. Don't copy it by hand.
 
@@ -20,6 +22,7 @@ behavior change: a blank title is now rejected, so the parser test's empty-title
 ## Decisions
 
 - **`cli-bundle.test.ts`'s `onboard state` fixture gains a `git init`.** The intent's regression list named only `onboard.test.ts`, but the bundle test runs `prism onboard state` in a plain temp directory, which the new guard now rejects. It follows from the approved outcome, so the fixture changed rather than the guard. The edit is additions only, so no `behavior change:` line is needed.
+  - → no promotion needed (a one-test fixture detail, which the test file and its diff already state)
 
 ## Verification
 
@@ -48,4 +51,4 @@ head: f367aabe
 
 <!-- The retro's close step always runs and fills the Retro line with the report's path, or with `none — no trigger` when retro-trigger.mjs finds no trigger and no report runs. -->
 
-Retro:
+Retro: none — no trigger

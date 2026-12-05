@@ -595,3 +595,11 @@ Lessons that were once active in `.prism/lessons.md` and have been archived by Z
 **How to apply:** the removal-and-rename-completeness section of the always-on code standards already owns this; it reads as being about a changed *predicate*, and this is a changed *actor*. When a change moves a step from one component to another, run a prose search for the old performer's name across every doc describing the step, alongside the symbol grep rather than instead of it — a grep for deleted symbols cannot see a sentence whose only stale token is a persona's name.
 
 **Archived:** 2026-12-02 — `prism-retro` lessons exits for PRISM-606: dated before 2026-09-03, and no plan, rule, ADR, or architect doc cited it in the 90 days since.
+
+## AC evidence commands are code — dry-run them at authoring time
+
+**Why:** 2026-07-22 (followup-port-2196-worktree-lifecycle, per-PR retro) — two of the plan's twelve machine-evidence AC clauses could never return their asserted result as authored: AC-9 asserted a grep count of `0` that the plan's own task 2 made `1` by design, and AC-8's pattern `"rev-list --count"` can never match code that passes `"rev-list"` and `"--count"` as separate `execFile` argv elements. Each survived a full review pass before self-review caught it, and AC-8's original clause would have passed-by-vacuous-miss if run uncritically.
+
+**How to apply:** When an AC's evidence is a command with an asserted result, execute it — against the tree, or reasoned against the plan's own tasks — before the plan ships. A grep meant to match code must account for argv-array invocation style: a shell command written as prose never appears as a joined string in `execFile` calls.
+
+**Archived:** 2026-12-05 — `prism-retro` lessons exits for PRISM-623: dated 2026-07-22, and no plan, rule, ADR, or architect doc cited it in the 90 days since.
