@@ -257,11 +257,20 @@ export async function writeFileIfChanged(
 	await fs.writeFile(filePath, content, "utf8");
 }
 
+/**
+ * Removes marker-bearing skill dirs under `outputRoot` whose ID is not in
+ * `validSkillIds`.
+ *
+ * `isOwnedId` narrows the candidates further: a consumer run passes
+ * `checkIsPrismSkillId`, because a host's own generator can write the same
+ * marker, and only PRISM's IDs are PRISM's to prune there.
+ */
 export async function removeDeletedManagedSkills(
 	outputRoot: string,
 	validSkillIds: Set<string>,
 	checkMode: boolean,
-	changedPaths: string[]
+	changedPaths: string[],
+	isOwnedId?: (skillId: string) => boolean
 ): Promise<void> {
 	if (!(await pathExists(outputRoot))) {
 		return;
@@ -273,7 +282,7 @@ export async function removeDeletedManagedSkills(
 			continue;
 		}
 
-		if (validSkillIds.has(entry.name)) {
+		if (validSkillIds.has(entry.name) || (isOwnedId && !isOwnedId(entry.name))) {
 			continue;
 		}
 
@@ -340,6 +349,36 @@ export async function loadPathDefinitions(
 }
 
 /**
+ * Dotted keys of every `paths.json` value that `buildPlatformDirs` and
+ * `resolveConsumerSkillTargetRoots` dereference. Completeness and the adopt
+ * merge read this one list, so the merge adds exactly what the check requires.
+ */
+const REQUIRED_PATH_DEFINITION_KEYS = [
+	"generated.claudeSkillsRoot",
+	"generated.claudeAgentsRoot",
+	"generated.codexSkillsRoot",
+	"generated.codexAgentsRoot",
+	"generated.codexConfigFile",
+	"generated.cursorSkillsRoot",
+	"generated.platformContentCopies.claude",
+	"generated.platformContentCopies.codex",
+	"generated.platformContentCopies.cursor",
+] as const;
+
+function readDottedKey(value: unknown, dottedKey: string): unknown {
+	let current = value;
+	for (const segment of dottedKey.split(".")) {
+		if (typeof current !== "object" || current === null) {
+			return undefined;
+		}
+
+		current = (current as Record<string, unknown>)[segment];
+	}
+
+	return current;
+}
+
+/**
  * Returns true when a consumer's parsed paths.json is structurally complete —
  * meaning it has every key that buildPlatformDirs and resolveConsumerSkillTargetRoots
  * will dereference. A file that parses but lacks generated.platformContentCopies
@@ -347,44 +386,8 @@ export async function loadPathDefinitions(
  * of crashing.
  */
 export function isPathDefinitionsComplete(value: unknown): value is PathDefinitions {
-	if (typeof value !== "object" || value === null) {
-		return false;
-	}
-
-	const generated = (value as { generated?: unknown }).generated;
-
-	if (typeof generated !== "object" || generated === null) {
-		return false;
-	}
-
-	const g = generated as Record<string, unknown>;
-	const requiredStringKeys = [
-		"claudeSkillsRoot",
-		"claudeAgentsRoot",
-		"codexSkillsRoot",
-		"codexAgentsRoot",
-		"codexConfigFile",
-		"cursorSkillsRoot",
-	];
-
-	for (const key of requiredStringKeys) {
-		if (typeof g[key] !== "string") {
-			return false;
-		}
-	}
-
-	const copies = g.platformContentCopies;
-
-	if (typeof copies !== "object" || copies === null) {
-		return false;
-	}
-
-	const c = copies as Record<string, unknown>;
-
-	return (
-		typeof c.claude === "string" &&
-		typeof c.codex === "string" &&
-		typeof c.cursor === "string"
+	return REQUIRED_PATH_DEFINITION_KEYS.every(
+		(key) => typeof readDottedKey(value, key) === "string"
 	);
 }
 
@@ -416,37 +419,171 @@ async function readCompletePathDefinitionsIfPresent(
 	return null;
 }
 
+/** A key PRISM requires that the host's `paths.json` already holds with another value. */
+export interface PathDefinitionsConflict {
+	key: string;
+	hostValue: string;
+	prismValue: string;
+}
+
+/**
+ * What `ensureConsumerPathDefinitions` did, or would do on a dry run.
+ *
+ * `added` maps each dotted key written into an existing host file to its value.
+ * `created` is true when no host file existed and the package copy was
+ * provisioned. `backupPath` is the `.bak` an unparseable host file was copied to
+ * before the package copy replaced it.
+ */
+export interface PathDefinitionsMergeResult {
+	outcome: "written" | "ok";
+	created: boolean;
+	added: Record<string, string>;
+	conflicts: PathDefinitionsConflict[];
+	backupPath: string | null;
+}
+
+function parseJsonOrUndefined(raw: string): unknown {
+	try {
+		return JSON.parse(raw);
+	} catch {
+		return undefined;
+	}
+}
+
+interface PathDefinitionsMerge {
+	/** Bytes to write, or null when the host file stays as it is. */
+	content: string | null;
+	value: unknown;
+	created: boolean;
+	replacesUnparseable: boolean;
+	added: Record<string, string>;
+	conflicts: PathDefinitionsConflict[];
+}
+
+/**
+ * Merges the package `paths.json` into the host's, in memory.
+ *
+ * Adds only the required keys the host lacks and keeps every key and value the
+ * host has, so a host whose generator reads its own `paths.json` keeps working.
+ * A host file that is absent, unparseable, or not a JSON object takes the
+ * package copy whole.
+ */
+function mergePathDefinitions(
+	hostRaw: string | null,
+	packageRaw: string,
+	packagePathsFile: string
+): PathDefinitionsMerge {
+	// The package copy is parsed only when a host file is merged with it. Taken
+	// whole, it is written as is, and a corrupt copy reaches the strict loader's
+	// error rather than a parse error here.
+	const takePackage = (created: boolean): PathDefinitionsMerge => ({
+		content: packageRaw,
+		value: parseJsonOrUndefined(packageRaw),
+		created,
+		replacesUnparseable: !created,
+		added: {},
+		conflicts: [],
+	});
+
+	if (hostRaw === null) {
+		return takePackage(true);
+	}
+
+	let hostValue: unknown;
+	try {
+		hostValue = JSON.parse(hostRaw);
+	} catch {
+		return takePackage(false);
+	}
+
+	if (typeof hostValue !== "object" || hostValue === null || Array.isArray(hostValue)) {
+		return takePackage(false);
+	}
+
+	const packageValue = parseJsonOrUndefined(packageRaw);
+	const added: Record<string, string> = {};
+	const conflicts: PathDefinitionsConflict[] = [];
+	for (const key of REQUIRED_PATH_DEFINITION_KEYS) {
+		const prismValue = readDottedKey(packageValue, key);
+		if (typeof prismValue !== "string") {
+			throw new Error(
+				`Path definitions at ${packagePathsFile} are not valid JSON or lack the required key ${key}.`
+			);
+		}
+
+		const existing = readDottedKey(hostValue, key);
+		if (typeof existing === "string") {
+			if (existing !== prismValue) {
+				conflicts.push({ key, hostValue: existing, prismValue });
+			}
+			continue;
+		}
+
+		const segments = key.split(".");
+		let parent = hostValue as Record<string, unknown>;
+		for (const segment of segments.slice(0, -1)) {
+			const child = parent[segment];
+			// A non-object here holds no keys PRISM could keep beside its own.
+			if (typeof child !== "object" || child === null || Array.isArray(child)) {
+				parent[segment] = {};
+			}
+			parent = parent[segment] as Record<string, unknown>;
+		}
+		parent[segments[segments.length - 1]] = prismValue;
+		added[key] = prismValue;
+	}
+
+	if (Object.keys(added).length === 0) {
+		return {
+			content: null,
+			value: hostValue,
+			created: false,
+			replacesUnparseable: false,
+			added,
+			conflicts,
+		};
+	}
+
+	// Keep the host's indentation and final newline so the diff shows only the added keys.
+	const indent = /^([ \t]+)"/m.exec(hostRaw)?.[1] ?? "\t";
+	const finalNewline = hostRaw.endsWith("\n") ? "\n" : "";
+	const content = `${JSON.stringify(hostValue, null, indent)}${finalNewline}`;
+
+	return {
+		content,
+		value: hostValue,
+		created: false,
+		replacesUnparseable: false,
+		added,
+		conflicts,
+	};
+}
+
 /**
  * Ensures the consumer has a structurally complete
- * `.ai-skills/definitions/paths.json` before prism:update reads it. Writes the
- * PRISM package's own paths.json when the consumer's is absent OR structurally
- * incomplete (a generated block that omits platformContentCopies). A consumer
- * file that is already complete is left untouched — a customized-but-complete
- * paths.json is never clobbered. Full-replace, not merge-missing-keys: a file
- * missing platformContentCopies is broken, not customized, and the package copy
- * is the correct shape.
+ * `.ai-skills/definitions/paths.json` before prism:update reads it.
  *
- * Returns "written" when it provisioned or repaired, "ok" when the consumer
- * file was already complete. `dryRun` still performs both existence/completeness
- * checks and returns the outcome that would result, but skips the write —
- * consistent with the "compute, then guard the write" split the rest of the
- * dry-run seams use.
+ * An absent file is provisioned from the PRISM package copy. An existing file
+ * is merged: PRISM adds only the required keys it lacks, and a required key the
+ * host holds with another value keeps the host's value and is returned as a
+ * conflict for the caller to report. A host may run its own generator off the
+ * same file, so replacing it would break that generator. A file that does not
+ * parse as a JSON object is copied to `.bak` and then replaced by the package
+ * copy, so the host's bytes survive.
+ *
+ * `dryRun` computes the same result and writes nothing.
  */
 export async function ensureConsumerPathDefinitions(
 	prismSourceRoot: string,
 	consumerRepoRoot: string,
 	dryRun = false
-): Promise<"written" | "ok"> {
+): Promise<PathDefinitionsMergeResult> {
 	const consumerPathsFile = path.join(
 		consumerRepoRoot,
 		".ai-skills",
 		"definitions",
 		"paths.json"
 	);
-	if ((await readCompletePathDefinitionsIfPresent(consumerPathsFile)) !== null) {
-		return "ok";
-	}
-
 	const packagePathsFile = path.join(
 		prismSourceRoot,
 		".ai-skills",
@@ -461,43 +598,79 @@ export async function ensureConsumerPathDefinitions(
 		);
 	}
 
-	if (!dryRun) {
+	const merge = mergePathDefinitions(
+		await readFileIfExists(consumerPathsFile),
+		packageRaw,
+		packagePathsFile
+	);
+	const backupPath = merge.replacesUnparseable ? `${consumerPathsFile}.bak` : null;
+
+	if (!dryRun && merge.content !== null) {
+		if (backupPath !== null) {
+			await fs.copyFile(consumerPathsFile, backupPath);
+		}
+
 		await ensureDirectory(path.dirname(consumerPathsFile));
-		await fs.writeFile(consumerPathsFile, packageRaw, "utf8");
+		await fs.writeFile(consumerPathsFile, merge.content, "utf8");
 	}
 
-	return "written";
+	return {
+		outcome: merge.content === null ? "ok" : "written",
+		created: merge.created,
+		added: merge.added,
+		conflicts: merge.conflicts,
+		backupPath,
+	};
 }
 
 /**
  * Resolves the path definitions a run builds platform dirs from, tolerating a
- * fresh consumer under `--dry-run`. A real run always has a provisioned
- * consumer `paths.json` (`ensureConsumerPathDefinitions` wrote it); `--dry-run`
- * skips that write (compute-don't-write), so when the consumer file is absent
- * or structurally incomplete this falls back to the PRISM package's own
- * `paths.json` — the exact file a real adopt would have provisioned —
- * preserving preview fidelity instead of crashing. A real run with a
- * missing/incomplete file still defers to the strict loader so its throw
- * semantics are unchanged.
+ * fresh consumer under `--dry-run`.
+ *
+ * A real run always has a complete consumer `paths.json`, because
+ * `ensureConsumerPathDefinitions` merged it. `--dry-run` skips that write, so
+ * when the consumer file is absent or incomplete this computes the same merge
+ * in memory, giving the exact definitions a real run would use, host values
+ * included, instead of crashing. A real run with a missing or incomplete file
+ * still defers to the strict loader so its throw semantics are unchanged.
  */
 export async function resolveRunPathDefinitions(
 	prismSourceRoot: string,
 	consumerRepoRoot: string,
 	dryRun: boolean
 ): Promise<PathDefinitions> {
-	const consumerComplete = await readCompletePathDefinitionsIfPresent(
-		path.join(consumerRepoRoot, ".ai-skills", "definitions", "paths.json")
+	const consumerPathsFile = path.join(
+		consumerRepoRoot,
+		".ai-skills",
+		"definitions",
+		"paths.json"
 	);
+	const consumerComplete = await readCompletePathDefinitionsIfPresent(consumerPathsFile);
 	if (consumerComplete !== null) {
 		return consumerComplete;
 	}
 
 	if (dryRun) {
-		const packageComplete = await readCompletePathDefinitionsIfPresent(
-			path.join(prismSourceRoot, ".ai-skills", "definitions", "paths.json")
+		const packagePathsFile = path.join(
+			prismSourceRoot,
+			".ai-skills",
+			"definitions",
+			"paths.json"
 		);
-		if (packageComplete !== null) {
-			return packageComplete;
+		const packageRaw = await readFileIfExists(packagePathsFile);
+		if (packageRaw !== null) {
+			try {
+				const merged = mergePathDefinitions(
+					await readFileIfExists(consumerPathsFile),
+					packageRaw,
+					packagePathsFile
+				).value;
+				if (isPathDefinitionsComplete(merged)) {
+					return merged;
+				}
+			} catch {
+				// An unusable package copy falls through to the strict loader below.
+			}
 		}
 	}
 
