@@ -1161,7 +1161,7 @@ test("the Cursor skills sweep removes a marked skill and leaves an unmarked one,
 	);
 });
 
-test("the Codex config is removed only when it still carries PRISM's generated header", async () => {
+test("a dropped host's Codex config is never removed on the generated header alone", async () => {
 	await withTempRepoRoots(
 		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
 			await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
@@ -1179,16 +1179,22 @@ test("the Codex config is removed only when it still carries PRISM's generated h
 			);
 
 			await writeHostsConfig(consumerRepoRoot, ["claude"]);
-			await runUpdate({
-				prismRepoRoot,
-				consumerRepoRoot,
-				prismContentRoot,
-				consumerContentRoot,
-			});
+			const { warnings } = await withCapturedWarnings(() =>
+				runUpdate({
+					prismRepoRoot,
+					consumerRepoRoot,
+					prismContentRoot,
+					consumerContentRoot,
+				})
+			);
 			assert.equal(
 				await fileExists(consumerRepoRoot, ".codex/codex-config.toml"),
-				false,
-				"a Codex config still carrying PRISM's header is removed when codex is dropped"
+				true,
+				"a host's generator can write the same header, so the header alone never removes the file"
+			);
+			assert.ok(
+				warnings.some((warning) => warning.includes(".codex/codex-config.toml")),
+				"the kept Codex config is named in a printed line"
 			);
 		}
 	);
@@ -1259,6 +1265,116 @@ test("runUpdate --dry-run previews a dropped host's removals without performing 
 					`${survivingPath} is still on disk after a dry-run that only previews the drop`
 				);
 			}
+		}
+	);
+});
+
+/**
+ * Writes host-owned files a repo with its own generator has before adopt: a
+ * marker-bearing skill dir, header-bearing agent files, and rule files, under
+ * the paths PRISM also writes to.
+ */
+async function writeHostOwnedTooling(consumerRepoRoot: string): Promise<void> {
+	await writeFile(consumerRepoRoot, ".claude/skills/acme-own/SKILL.md", "# Acme skill\n");
+	await writeFile(consumerRepoRoot, ".claude/skills/acme-own/.ai-skill-generated", "acme\n");
+	await writeFile(
+		consumerRepoRoot,
+		".claude/agents/acme-own.md",
+		"<!-- AUTO-GENERATED FILE. DO NOT EDIT DIRECTLY. -->\n# Acme agent\n"
+	);
+	await writeFile(
+		consumerRepoRoot,
+		".codex/agents/acme-own.toml",
+		"# AUTO-GENERATED FILE. DO NOT EDIT DIRECTLY.\nname = \"acme-own\"\n"
+	);
+	await writeFile(consumerRepoRoot, ".claude/rules/host-own.md", "# Host rule\n");
+	await writeFile(consumerRepoRoot, ".cursor/rules/next-image.mdc", "# Host cursor rule\n");
+}
+
+const HOST_OWNED_PATHS = [
+	".claude/skills/acme-own/SKILL.md",
+	".claude/agents/acme-own.md",
+	".codex/agents/acme-own.toml",
+	".claude/rules/host-own.md",
+	".cursor/rules/next-image.mdc",
+];
+
+test("runUpdate keeps a host's own skills, agents, and rule files across repeated updates", async () => {
+	await withTempRepoRoots(
+		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+			await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+			await writeHostOwnedTooling(consumerRepoRoot);
+			const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+
+			await runUpdate(roots);
+			await runUpdate(roots);
+
+			for (const hostPath of HOST_OWNED_PATHS) {
+				assert.equal(await fileExists(consumerRepoRoot, hostPath), true, `${hostPath} survives`);
+			}
+			assert.equal(await fileExists(consumerRepoRoot, ".claude/rules/shipped.md"), true);
+		}
+	);
+});
+
+test("dropping a host sweeps only PRISM's skills, agents, and recorded content copies", async () => {
+	await withTempRepoRoots(
+		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+			await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+			await writeHostOwnedTooling(consumerRepoRoot);
+			const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+			await runUpdate(roots);
+
+			await writeHostsConfig(consumerRepoRoot, ["cursor"]);
+			await runUpdate(roots);
+
+			for (const hostPath of HOST_OWNED_PATHS) {
+				assert.equal(await fileExists(consumerRepoRoot, hostPath), true, `${hostPath} survives the drop`);
+			}
+			for (const prismPath of [
+				".claude/skills/prism-sample",
+				".claude/agents/prism-sample.md",
+				".codex/agents/prism-sample.toml",
+				".claude/rules/shipped.md",
+				".claude/rules/.ai-skill-generated",
+			]) {
+				assert.equal(await fileExists(consumerRepoRoot, prismPath), false, `${prismPath} is swept`);
+			}
+		}
+	);
+});
+
+test("an orphaned overlay copy under rules/custom/ is still removed", async () => {
+	await withTempRepoRoots(
+		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+			await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+			await writeFile(consumerContentRoot, "custom/rules/extra.md", "# Extra\n");
+			const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+			await runUpdate(roots);
+			assert.equal(await fileExists(consumerRepoRoot, ".claude/rules/custom/extra.md"), true);
+
+			await fs.rm(path.join(consumerContentRoot, "custom", "rules", "extra.md"));
+			await runUpdate(roots);
+
+			assert.equal(await fileExists(consumerRepoRoot, ".claude/rules/custom/extra.md"), false);
+		}
+	);
+});
+
+test("a host's codex-config.toml is backed up once before PRISM's lands", async () => {
+	await withTempRepoRoots(
+		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+			await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+			const hostConfig = "# AUTO-GENERATED FILE. DO NOT EDIT DIRECTLY.\n[agents]\nmax_threads = 2\n";
+			await writeFile(consumerRepoRoot, ".codex/codex-config.toml", hostConfig);
+			const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+
+			await runUpdate(roots);
+			await runUpdate(roots);
+
+			assert.equal(await readFile(consumerRepoRoot, ".codex/codex-config.toml.bak"), hostConfig);
+			assert.match(await readFile(consumerRepoRoot, ".codex/codex-config.toml"), /max_threads = 6/);
+			assert.equal(await fileExists(consumerRepoRoot, ".codex/codex-config.toml.bak.1"), false);
 		}
 	);
 });
