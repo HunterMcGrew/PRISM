@@ -105,6 +105,7 @@ Add a helper rather than change `replaceTier1Block`'s return type, because its c
 - behavior change: update.test.ts's Codex config drop case now expects removal only with a record listing the file as created, which completes the T3 change
 
 `prior` bytes are kept only for the JSON files adopt rewrites and the AGENTS.md block, per the spec's Install record design.
+The `.bak` `refreshHookRuntime` makes of a host's unmarked file at a delivered `.claude/hooks/` path joins the replaced list too, so eject can restore it.
 
 ### T11: Write the install record at the end of a successful adopt
 
@@ -135,7 +136,7 @@ In the fallback, `core.hooksPath` is unset only when it is `.githooks` and `.git
 - depends on: T8, T10
 
 Gate the check at the `runDoctor` call site on the sync manifest, beside `checkSeedDelivery`.
-Derive the roster with the rules `generatePlatformSkills` uses, so a utility skill with no agent file is not reported missing.
+Derive the roster with the rules `generatePlatformSkills` uses, so a utility skill with no agent file is not reported missing, and report nothing, without throwing, when the source has no skills dir or `roles.json`.
 
 ### T14: Update the install and eject architect docs and the changelog
 
@@ -186,6 +187,12 @@ round 3: blocking 2
   - T3 (non-blocking): a manifest-only sweep of a dropped host leaves PRISM's copies of consumer-owned sources such as architect/manifest.json and flat architect docs, and the existing test "runUpdate takes back a dropped host's roster, agent files, and content copies" expects `.claude/rules` gone, so remove the area marker and empty directories after the sweep
   - plan (non-blocking): ran 13 test-file proofs and the T14 and T15 grep checks (both print lines on the pre-change tree), left T14's build and crossref commands unrun, and no proof wrote the tree; the test-file proofs all exit 0 on the pre-change tree with no new cases yet, as in round 2, and install-record.test.ts alone fails (exit 1, file absent)
   - T13 (non-blocking): add pack-adopt-doctor.test.ts to the proof command as the real-roster positive control, since it asserts a healthy doctor report on a packed install
+
+round 4: resolved 2
+  - plan (non-blocking): `pnpm run prism:plan-citations` still exits 1 on a section sign at .prism/plans/prism-630/intent.md line 90 and .prism/plans/prism-630/spec.md line 44, the open Decision's default path covers it
+  - plan (non-blocking): the test-file proofs for T1 to T5, T8, and T10 to T13 exit 0 on the pre-change tree and install-record.test.ts alone fails, so the builder writes each new case before running its proof
+  - T13 (non-blocking): the new roster check must report nothing, and not throw, when the source root has no skills directory or roles.json, since the existing doctor.test.ts manifest-gated cases use a temp source root with neither
+  - T10 (non-blocking): `replaced` covers only T2's backup step, so a host's unmarked file at a delivered `.claude/hooks/` path, which `refreshHookRuntime` already backs up as `.bak`, is not restored by eject
 
 ## Decisions
 
