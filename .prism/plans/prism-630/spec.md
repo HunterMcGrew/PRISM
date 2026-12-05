@@ -41,7 +41,7 @@ Smoke evidence: a packed 1.0.0 tarball adopted into a clone of a repo with its o
 
 ### Part 3: user docs
 
-22. `docs/adopt-prism.md` § Ejecting PRISM, `docs/what-prism-writes.md` § What `prism eject` removes, `docs/adopting-into-existing-repos.md`, and `docs/troubleshooting.md` state what eject removes, reverses, keeps, and reports, and none says eject leaves the hooks behind. (REQ-7, AC-11)
+22. the "Ejecting PRISM" section of `docs/adopt-prism.md`, the "What `prism eject` removes" section of `docs/what-prism-writes.md`, `docs/adopting-into-existing-repos.md`, and `docs/troubleshooting.md` state what eject removes, reverses, keeps, and reports, and none says eject leaves the hooks behind. (REQ-7, AC-11)
 23. The docs name the install record, the `paths.json` merge, the doctor projection check, and the working tarball form `npx --package <tgz> prism <command>`, with the reason the positional `npx <tgz>` form fails. (REQ-6, REQ-7, AC-10, AC-11)
 
 ## Design
