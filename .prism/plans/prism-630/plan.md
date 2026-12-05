@@ -86,12 +86,14 @@ Pack after rebuilding `dist/cli.js`, since `npm pack --ignore-scripts` ships wha
 `toml-key` carries `prior` (null when the key was absent) and `lines` and `toml-key` carry `created`, extending the spec's schema per the record-schema Decision.
 `classifyPath` must keep `.prism/.install-record.json` as `unknown`, so the file pass never touches it.
 
-### T8: Have the Codex config and AGENTS.md writers report what they changed
+### T8: Read the prior AGENTS.md block text
 
-- files: scripts/ai-skills/codex-project-doc.ts, scripts/ai-skills/codex-project-doc.test.ts, scripts/ai-skills/agents-md-block.ts, scripts/ai-skills/agents-md-block.test.ts
-- proof: pnpm exec tsx --test scripts/ai-skills/codex-project-doc.test.ts scripts/ai-skills/agents-md-block.test.ts (`syncCodexProjectDocLimit` returns the value it set, the prior value or null when the key was absent, and whether it created the file, or nothing when it changed nothing; the block refresh returns the prior inner block text)
+- files: scripts/ai-skills/agents-md-block.ts, scripts/ai-skills/agents-md-block.test.ts
+- proof: pnpm exec tsx --test scripts/ai-skills/agents-md-block.test.ts (a new helper returns the inner text of the generated block, or null when the file has none)
 - proof fails on main: yes
 - depends on: none
+
+Add a helper rather than change `replaceTier1Block`'s return type, because its callers in build.ts and update.ts belong to other tasks.
 
 ### T9: Expose the prior core.hooksPath from the installer's scope reader
 
@@ -104,8 +106,8 @@ The module stays zero-dependency `.mjs` with its `.d.mts` sidecar.
 
 ### T10: Report update's shared-file edits and keep the record current
 
-- files: scripts/ai-skills/update.ts, scripts/ai-skills/update.test.ts
-- proof: pnpm exec tsx --test scripts/ai-skills/update.test.ts (the `.gitignore`, `.gitattributes`, and hook-registration writers return what they added and whether they created the file; `runUpdate` returns written and created paths, edits, and the replaced paths with their backups from T2's backup step; update adds, drops, and rehashes record entries and writes no record when none exists; dropping codex removes a `codex-config.toml` the record lists as created)
+- files: scripts/ai-skills/update.ts, scripts/ai-skills/update.test.ts, scripts/ai-skills/codex-project-doc.ts, scripts/ai-skills/codex-project-doc.test.ts
+- proof: pnpm exec tsx --test scripts/ai-skills/update.test.ts scripts/ai-skills/codex-project-doc.test.ts (`syncCodexProjectDocLimit` returns the value it set, the prior value or null when the key was absent, and whether it created the file; the `.gitignore`, `.gitattributes`, and hook-registration writers return what they added and whether they created the file; `runUpdate` returns written and created paths, edits, and the replaced paths with their backups from T2's backup step; update adds, drops, and rehashes record entries and writes no record when none exists; dropping codex removes a `codex-config.toml` the record lists as created)
 - proof fails on main: yes
 - depends on: T7, T8
 - behavior change: update.test.ts's Codex config drop case now expects removal only with a record listing the file as created, which completes the T3 change
@@ -138,7 +140,7 @@ In the fallback, `core.hooksPath` is unset only when it is `.githooks` and `.git
 - files: scripts/ai-skills/doctor.ts, scripts/ai-skills/doctor.test.ts
 - proof: pnpm exec tsx --test scripts/ai-skills/doctor.test.ts (AC-7: deleting one `prism-*` skill dir gives an error naming the path and a non-zero exit; a complete projection reports nothing; a never-adopted repo is not checked)
 - proof fails on main: yes
-- depends on: none
+- depends on: T8, T9, T10
 
 Gate the check at the `runDoctor` call site on the sync manifest, beside `checkSeedDelivery`.
 Derive the roster with the rules `generatePlatformSkills` uses, so a utility skill with no agent file is not reported missing.
@@ -178,6 +180,13 @@ round 1: blocking 6
   - T12 (non-blocking): path validation refuses only root escape, so a tampered record can still name `src/` files or `.git/config` and get them removed
   - T11 (non-blocking): the plan does not say how `replaced` entries are detected, since a before-and-after listing sees only created paths
 
+round 2: blocking 1
+  - T8 (blocking): T8 owns scripts/ai-skills/codex-project-doc.ts, which imports `FileOutcome` from scripts/ai-skills/update.ts that T10 owns, while T10 depends on T8, so `bundles.mjs` reports `Dependency cycle: T8 -> T10 -> T8`; move codex-project-doc.ts and codex-project-doc.test.ts from T8 into T10
+  - plan (non-blocking): `pnpm run prism:plan-citations` fails on the tree, with a section sign at .prism/plans/prism-630/intent.md line 90 and at .prism/plans/prism-630/spec.md line 44, so `prism:check` would fail the PR
+  - T8 (non-blocking): the block refresh that returns the prior inner text should be a new helper in scripts/ai-skills/agents-md-block.ts, not a changed return type on `replaceTier1Block`, which scripts/ai-skills/build.ts and scripts/ai-skills/update.ts call
+  - T13 (non-blocking): `depends on: none` while doctor.ts imports files T8, T9, and T10 own, so `bundles.mjs` adds three edges; declare them
+  - plan (non-blocking): the test-file proofs for T1 to T5 and T8 to T13 run whole existing files that pass on the pre-change tree, so the proofs cannot fail before the builder writes the new cases first
+
 ## Decisions
 
 <!--
@@ -194,6 +203,7 @@ At close, add a verdict line under each entry: "→ promoted to <path>" or "→ 
 - **Overlay cleanup under `custom/` stays marker-based.** Overlay copies come from consumer-owned `.prism/custom/`, which the sync manifest never records, so manifest-only cleanup would never remove an orphaned overlay copy. The `custom/` subdir and its marker are written only by PRISM's overlay pass, so the existing source-is-gone rule stays safe there; widening the manifest to record overlay sources was rejected because it changes a format update, doctor, and eject all read.
 - **The record schema adds `created` to `lines` and `toml-key` edits, and `prior` to `toml-key`.** A host with no `.gitignore`, `.gitattributes`, or `.codex/config.toml` would otherwise get an empty file left after eject, and `syncCodexProjectDocLimit` raises a host's smaller value, so removing the key would delete the host's own setting. Both follow from the approved outcome's pre-adopt state, and requirement 13 already says a created shared file is deleted when only PRISM's content was in it.
 - **Adopt tests may go red between T1 and T4.** The `paths.json` merge lands in utils.ts (T1) but is proven in adopt.test.ts (T4), because adopt.test.ts imports files T3 and T4 own. The part ships as one PR and verify runs at its head, so the red window never reaches a merge; moving the merge into T4 was rejected because utils.ts would then need two owners.
+- **OPEN — TBD, needs Hunter input.** `pnpm prism:plan-citations` fails on a section sign in intent.md (AC-11 evidence) and spec.md (requirement 22), so `prism:check` fails on this branch until both name the section in words. The plan stage edits neither file. **Default path (used until resolved):** `prism-spec` rewords the spec line, and the intent line waits for Hunter's fresh `approve` of a one-word edit, before part 3's PR is called ready.
 - **One task owns each source file within a part.** `bundles.mjs` adds a dependency from every task whose listed file imports a file another open task owns, so two tasks sharing `utils.ts`, `update.ts`, or `adopt.ts` formed a cycle. Tasks follow the import order instead (utils and generate-skills, then build, update, adopt, cli), and a behavior proven only through a higher module, such as the `paths.json` merge, is proven by the task that owns that module's test.
 
 ## Verification
