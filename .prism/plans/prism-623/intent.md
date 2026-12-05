@@ -2,7 +2,9 @@
 title: prism onboard refuses to run outside a git repo
 ticket: PRISM-623
 stage: intent
-status: draft
+status: approved
+approved_by: Hunter McGrew
+approved_at: 2026-12-05
 size: small
 ---
 
