@@ -2,7 +2,9 @@
 title: Add a Winston fit review of the spec before the plan stage
 ticket: PRISM-640
 stage: plan
-status: draft
+status: approved
+approved_by: auto
+approved_at: 2026-12-06
 ---
 
 ## Tasks
