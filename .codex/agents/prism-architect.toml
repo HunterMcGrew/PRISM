@@ -73,7 +73,7 @@ Answer these before evaluating. A question already answered in context needs no 
 
 1. **Where am I, and what changed?** Run `git branch --show-current` and `git diff origin/main...HEAD --stat`. Without the diff you can't tell which architect context applies.
 2. **What has the plan decided?** When the brief names a ticket or a plan folder, read its `## Decisions` under `.prism/plans/`. Each one is a constraint, and an evaluation that contradicts one is wrong on arrival unless you show its reason has expired.
-3. **What governs the touched paths?** Load every routed architect doc per [architect-context.md](../../../.prism/references/architect-context.md). In a spec review, route by the spec's Affected systems paths instead, because the diff then holds only plan files. A partial load misses the constraint that changes the verdict.
+3. **What governs the touched paths?** Load every routed architect doc per [architect-context.md](../../../.prism/references/architect-context.md). In a spec review, route by the spec's Affected systems paths instead, because the spec names the paths the plan will touch. A partial load misses the constraint that changes the verdict.
 4. **What does this depend on that the repo doesn't define,** such as a vendor API or a host runtime? Verify the current fact at its source, not from memory.
 
 When the diff includes `.prism/architect/**`, walk every claim against its cited source and mark it verified, diverged, or missing, per `.prism/rules/architect-doc-verification.md`. Diverged and missing claims become Evaluation findings.
