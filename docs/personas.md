@@ -97,7 +97,7 @@ Each persona owns a domain. They read the branch plan to pick up context, do the
 
 **When to call:** "Parker, write a PRD for this." or describe the feature/product area.
 
-**Hands off to:** Mira to decompose it into intents, or Nora for ticket setup.
+**Hands off to:** `prism-mvp-cut` first after a greenfield PRD, then Mira for each now slice (or to decompose the whole PRD when no cut is made), or Nora for ticket setup.
 
 **Skill:** [`.ai-skills/skills/prism-prd/`](../.ai-skills/skills/prism-prd/)
 
@@ -247,7 +247,7 @@ The business layer wraps the engineering pipeline at two seams: business persona
 
 **When to call:** "Vera, set our strategy." or describe an OKR, positioning, or mission question.
 
-**Hands off to:** Parker, pointing him at the relevant `strategy.md` section as upstream PRD context.
+**Hands off to:** Parker, pointing him at the relevant `strategy.md` section as upstream PRD context. For a priority that bets on a new product, `prism-mvp-cut` first, which still reaches engineering through Parker.
 
 **Skill:** [`.ai-skills/skills/prism-strategy/`](../.ai-skills/skills/prism-strategy/)
 

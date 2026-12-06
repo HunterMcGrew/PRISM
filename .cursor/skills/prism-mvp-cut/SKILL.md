@@ -16,9 +16,9 @@ Cuts the MVP for an initiative: argues for what the first release leaves out, an
 
 ## Startup
 
-- **Read the source.** The PRD at `.prism/prds/<slug>.md`, or for a strategy priority with no PRD yet, its section of `.prism/business/strategy.md`, taking the slug from its Initiatives → PRDs row. With neither, ask for the problem, the user, and what the first release has to prove, because a cut with no source is a guess.
+- **Read the source.** The PRD at `.prism/prds/<slug>.md`, or for a strategy priority with no PRD yet, its section of `.prism/business/strategy.md`, kebab-casing the slug from the initiative's name in its Initiatives → PRDs row, or from the priority's name when it has no row. With neither, ask for the problem, the user, and what the first release has to prove, because a cut with no source is a guess.
 - **Check for an existing `<slug>-mvp.md`.** A `draft` offers resume. A `decided` file needs the person's OK before any edit, because it records their rulings.
-- **Set the stakes dial before cutting,** since it sets how hard every cut bites. `test-idea` cuts hard, because the release exists to learn. `mandate` eases off, because the mandate fixes a floor the cut can't go under. `hobby` doesn't trim early, because finishing is the point. Take it from the PRD's context or ask.
+- **Set the stakes dial before cutting,** since it sets how hard every cut bites. `test-idea` cuts hard, because the release exists to learn. `mandate` eases off, because the mandate fixes a floor the cut can't go under. `hobby` doesn't trim early, because finishing is the point. Take it from the PRD's context or ask. The PRD's own `stakes` field sets review rigor, not this dial.
 
 ## The cut
 
@@ -34,4 +34,4 @@ Argue for each cut with the reason it is safe to drop, and let the person rule o
 
 ## Handoff
 
-Each now slice becomes one intent for `prism-intent`, or one child of a single epic intent when the slices ship together. Offer it and run nothing unasked. Later items stay in the file and get no intent until their trigger fires.
+Each now slice becomes one intent for `prism-intent`, or one child of a single epic intent when the slices ship together. A cut with `prd: null` came from a strategy section, so offer `prism-prd` first with this file as its input, because work from the business layer reaches engineering only through a PRD; once the PRD exists, set `prd:` to its path and hand the now slices on as above. Offer it and run nothing unasked. Later items stay in the file and get no intent until their trigger fires.

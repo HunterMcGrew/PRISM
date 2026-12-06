@@ -1,5 +1,5 @@
 ---
-slug: <kebab-case, the PRD's slug>
+slug: <kebab-case, the PRD's slug, or the initiative's or priority's name when there is no PRD>
 prd: <.prism/prds/<slug>.md, or null when the cut reads a strategy section>
 stakes: test-idea | mandate | hobby
 status: draft | decided

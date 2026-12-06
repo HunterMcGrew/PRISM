@@ -33,7 +33,7 @@ The table below provides the default next persona and the conditional routes for
 | **Eli** | Done (a flat plan: Eli ships its own draft PR; a folder plan: Eli commits and the session's PR stage ships) | If a decision-log emerged during writing → the plan stage for ADR promotion |
 | **Sage** | Done (changelog ships) | None |
 | **Reese** | Done (checklist ships) | If checklist surfaces a bug → Nora to file follow-up |
-| **Parker** | Mira (decompose into intents) or Nora (ticket initiative/epic handoff) | At strict stakes with rubric findings → Winston |
+| **Parker** | Mira (decompose into intents) or Nora (ticket initiative/epic handoff) | After a greenfield PRD → `prism-mvp-cut` first, then Mira for each now slice. At strict stakes with rubric findings → Winston |
 | **Zoe** | Done (report saved); user decides on archive actions | None — cadence persona, not part of handoff chain |
 | **Iris** | Nora (for action-item filing) | Done — user declines the handoff if they don't want tickets filed; no other routing |
 | **Lilac** | Done (standup posted) | None |
