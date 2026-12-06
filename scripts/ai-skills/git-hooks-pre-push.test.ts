@@ -269,6 +269,57 @@ test("a config with no gitHooks block skips", () => {
 	});
 });
 
+test("a ! glob is an exclude: a pushed file under it never reaches the linter", () => {
+	withFixture(
+		{ config: { gitHooks: { prePush: { ...DEFAULT_PRE_PUSH, globs: ["**/*.txt", "!.claude/**"] } } } },
+		({ root, env, commit, lintRuns }) => {
+			const head = commit({ ".claude/x.txt": "LINT_ERROR\n", "src/a.txt": "fine\n" });
+
+			const result = runPrePush({ toplevel: root, remote: "origin", stdinText: refLine(head), env });
+
+			assert.equal(result.exitCode, 0);
+			assert.deepEqual(lintRuns(), ["src/a.txt"]);
+		}
+	);
+});
+
+test("a globs list of only excludes skips with a notice instead of linting every file", () => {
+	withFixture(
+		{ config: { gitHooks: { prePush: { ...DEFAULT_PRE_PUSH, globs: ["!.claude/**", "!AGENTS.md"] } } } },
+		({ root, env, commit, lintRuns }) => {
+			const head = commit({ "a.txt": "LINT_ERROR\n" });
+
+			const result = runPrePush({ toplevel: root, remote: "origin", stdinText: refLine(head), env });
+
+			assert.equal(result.exitCode, 0);
+			assert.equal(
+				result.stderr,
+				"pre-push: skipped (gitHooks.prePush.globs has no positive glob)\n"
+			);
+			assert.deepEqual(lintRuns(), []);
+		}
+	);
+});
+
+test("GIT_LITERAL_PATHSPECS=1 in the hook's env still lints the pushed files", () => {
+	withFixture(
+		{ config: { gitHooks: { prePush: { ...DEFAULT_PRE_PUSH, globs: ["**/*.txt", "!.claude/**"] } } } },
+		({ root, env, commit, lintRuns }) => {
+			const head = commit({ "a.txt": "LINT_ERROR\n", ".claude/x.txt": "fine\n" });
+
+			const result = runPrePush({
+				toplevel: root,
+				remote: "origin",
+				stdinText: refLine(head),
+				env: { ...env, GIT_LITERAL_PATHSPECS: "1" },
+			});
+
+			assert.equal(result.exitCode, 1);
+			assert.deepEqual(lintRuns(), ["a.txt"]);
+		}
+	);
+});
+
 test("a non-ASCII name reaches the linter unquoted", () => {
 	withFixture({}, ({ root, env, commit, lintRuns }) => {
 		const head = commit({ "café.txt": "fine\n" });
