@@ -162,5 +162,8 @@ docs/what-prism-writes.md
 docs/adopting-into-existing-repos.md
 docs/troubleshooting.md
 docs/publishing-prism.md
+docs/getting-started.md
+docs/distribution.md
+README.md
 CHANGELOG.md
 ```

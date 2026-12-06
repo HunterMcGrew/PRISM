@@ -153,7 +153,9 @@ The changelog names the doctor exit-code change and links with absolute GitHub U
 ### T15: Rewrite the user docs for the fixed adopt and eject
 
 - files: docs/adopt-prism.md, docs/what-prism-writes.md, docs/adopting-into-existing-repos.md, docs/troubleshooting.md, docs/publishing-prism.md, README.md, docs/getting-started.md, docs/distribution.md
-- amended: README.md, docs/getting-started.md, docs/distribution.md: the adopt doc items moved from PRISM-627 (Decision "PRISM-627's adopt doc fixes move into part 3") name these pages, which leave `.agents/skills` out of adopt's output dirs and describe seed contents and a sync state file adopt does not write
+- amended: README.md: the adopt doc items moved from PRISM-627 (Decision "PRISM-627's adopt doc fixes move into part 3") name this page, which leaves `.agents/skills` out of adopt's output dirs and describes seed contents adopt does not write
+- amended: docs/getting-started.md: the adopt doc items moved from PRISM-627 (Decision "PRISM-627's adopt doc fixes move into part 3") name this page, which leaves `.agents/skills` out of adopt's output dirs
+- amended: docs/distribution.md: the adopt doc items moved from PRISM-627 (Decision "PRISM-627's adopt doc fixes move into part 3") name this page, which claims opt-in rules, shipped ADRs, and a sync state file adopt does not write
 - proof: git grep -nE "What it leaves behind|does not yet remove the hook runtime|keep running after an eject" -- docs prints nothing (it prints two lines on main); grep -n "install-record" docs/what-prism-writes.md and grep -n "npx --package" docs/troubleshooting.md each match; a human walks each eject claim against eject.ts (AC-11)
 - depends on: T14
 
