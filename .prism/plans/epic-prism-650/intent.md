@@ -7,7 +7,7 @@ size: epic
 ---
 
 <!--
-size: epic. The work splits into six stories under one tracker parent (#650), across a new verify script, two templates, the verify and review skills, the PR body, and two always-on rules. Three of them can start at once and the rest build on their results, which one ticket can't run in parallel.
+size: epic. The work splits into six stories under one tracker parent (#650), across a new verify script, two templates, the verify and review skills, the PR body, the review rulebook, and the rules that hold the stop-and-explain check-in. Three of them can start at once and the rest build on their results, which one ticket can't run in parallel.
 -->
 
 ## Problem
@@ -25,11 +25,12 @@ Hunter's decisions on 2026-12-06: this ships in PRISM 1.0 and applies to PRISM a
 ## Proposed outcome
 
 - Every acceptance criterion's Evidence line names a proof kind (a catching test, a before-and-after measurement, a captured screenshot or video, or a log), and a `human` Evidence line points at a captured artifact, never at someone reading the code.
-- Verify writes one evidence record per criterion: the criterion ID, the proof kind, the artifact, the head commit, and the result.
+- Verify writes one evidence record per machine-checkable criterion: the criterion ID, the proof kind, the artifact, the head commit, and the result. The record format lives in one place with one writer, a criterion with no proof yet reads as missing and never as met, and a second verify run at the same head adds no duplicate records.
 - A catching-test check runs new or changed tests on the base commit and at head. Per Hunter's Q19 ruling, it fails only for tests on a task marked `proof fails on main: yes` and for bug fixes; every other new test is reported, not failed.
 - Review grades each criterion on its evidence record, so a criterion with missing or weak evidence is unmet whatever the code looks like. The PR body opens with the evidence table.
-- Risky areas (stop paths, hooks and gates, shared utilities) get stronger automatic checks instead of a human tier. Per Hunter's Q18 ruling, the "stop and explain" check-ins for public APIs, shared types, and shared utilities come out of `.prism/rules/core-principles.md` and `.prism/rules/autonomous-bug-fixing.md`. A new dependency stays a proposal to Hunter.
-- Constraints: the always-on rules don't grow, because that set sits a few words under its 5,000-word budget; the catching-test check leaves the working tree and index as it found them; no new package without Hunter's approval.
+- Risky areas (stop paths, hooks and gates, shared utilities) get stronger automatic checks instead of a human tier: verify enforces the catching-test check on their new tests whatever the task's marker says, and a change to a shared utility runs the full test suite of its consumers.
+- Per Hunter's Q18 ruling, the "stop and explain" check-ins for public APIs, shared types, and shared utilities come out of `.prism/rules/core-principles.md` and `.prism/rules/autonomous-bug-fixing.md`. The same check-in has copies elsewhere, and B5 sweeps them too so no copy keeps asking (see open question 4): the General section of `.prism/rules/code-standards.md`, the "When a review pauses" section of `REVIEW.md`, the lines in `prism-implement` and `prism-architect` that hold a public-API or shared-type change for the person, and the reasoning in the Stop paths section of `.prism/architect/_toolkit/plan-chain-scripts.md` that leans on the review's pause. A new dependency stays a proposal to Hunter, and destructive git stays a pause.
+- Constraints: the catching-test check leaves the working tree and index as it found them, and no new package lands without Hunter's approval. The always-on rules don't grow. That set measured 4,993 of its 5,000-word ceiling on main at afe6a44f on 2026-12-06, and the I1 epic draws on the same budget. B5's Q18 rewrite removes words from two always-on rules, so it should free room rather than spend it. B2a keeps any change to `.prism/rules/acceptance-criteria.md`, a path-tier rule, out of the always-on set.
 
 **Intended children,** from Nora's backlog proposal that Hunter approved on 2026-12-06. The epic spec sets the final children and merge order.
 
@@ -38,6 +39,10 @@ Hunter's decisions on 2026-12-06: this ships in PRISM 1.0 and applies to PRISM a
 - Group 3: B5, risk handled by checks plus the Q18 rule rewrite, depending on B1 and B3 (#663).
 
 **Parallel writers.** Hunter raised the cap to 15 parallel writers for the I1 and I2 work on 2026-12-06, from the workflow rule's default of 3. Each writer still owns files no other writer touches, and each group's stories were cut so their files don't overlap.
+
+**Waits on other work.** No I2 story waits on #641 or on the F1 follow-up to #630. Within the I1 epic (#649), A3 waits on F1 and A7 waits on #641. The one shared file is `.prism/architect/_toolkit/hook-runtime.md`, which F1 changes and B1 may document its script in, so whichever lands second merges the other's edit.
+
+**Shared files with the I1 epic (#649).** B5 and I1's A2 can both edit `.ai-skills/config.schema.json`, and B1 and A2 can both edit `hook-runtime.md`. The two epic specs order those children so no two writers hold one file at once.
 
 ## Approach
 
@@ -52,10 +57,11 @@ Unknown: whether a consumer's test runner can run a named subset of tests on a b
 - **Review grades.** Grading on evidence can turn a criterion that review used to mark met into unmet. That is intended for new plans, and the spec decides how plans already past verify are treated.
 - **PR bodies.** The template change reorders sections the shipping flow rewrites on every push; user-added sections must survive, per `.prism/rules/pr-description.md`.
 - **Always-on rules.** The Q18 rewrite edits two always-on rules, so the build's word-budget check applies, and the new-dependency proposal must survive the edit.
+- **The review's pause and the stop-path exemption.** The "When a review pauses" section of `REVIEW.md` asks the person before a shared type or public API changes, and the Stop paths section of `plan-chain-scripts.md` names that pause as the control behind its one-line Affected systems exemption. Sweeping the pause out has to keep the dependency and destructive-git pauses, and has to restate the exemption's control (the spec stage and the stronger checks), or the doc describes a safeguard that no longer runs.
 
 ## Security surface
 
-- **Removing a human checkpoint.** Q18 drops a stop-and-explain step before changes to public APIs, shared types, and shared utilities. B5 replaces it with stronger automatic checks on those areas, and lands the rule change with the checks so the gap never opens. New dependencies still go to Hunter.
+- **Removing a human checkpoint.** Q18 drops a stop-and-explain step before changes to public APIs, shared types, and shared utilities, in the two rules and in each copy B5 sweeps. B5 replaces it with stronger automatic checks on those areas, and lands the rule change with the checks so the gap never opens. New dependencies still go to Hunter.
 - **Logs in committed records.** An evidence record can quote a test log, and a log can hold an environment value or token. Records keep excerpts short, and the commit still passes through the existing secrets gate.
 - **Running base-commit code.** The catching-test check runs tests at the base commit, which is code already in the repo's history and carries the same trust as running the suite today.
 
@@ -71,4 +77,5 @@ none — this is an epic, and each child story carries its own criteria, seeded 
 
 1. **Where do evidence records live?** Recommended: one `evidence.md` in the plan folder beside `plan.md`, written only through a verify script. `plan.md` stays short, and the verify stage has no Edit or Write tool, so a script is already how it records results.
 2. **Does a new test that fails on base only because the code it imports doesn't exist yet count as catching?** Recommended: yes. The behavior it checks was absent on base, which is the case Meta's catching tests count, and telling an import error apart from a failed assertion would need per-runner parsing.
-3. **How are risky areas defined?** Recommended: extend the `stopPaths` config in `.ai-skills/config.schema.json`, which plan approval and the commit gate already read (its `dependency` and `contract` kinds), with a kind for hooks, gates, and shared utilities that PRISM fills by default and a repo can override. One list keeps the plan gates and the risk checks from disagreeing about what is risky.
+3. **How are risky areas defined?** Recommended: a new `riskPaths` key in `.ai-skills/config.json`, with PRISM defaults for hooks, gates, and shared utilities that a repo can override, matched with the same glob matcher `stopPaths` uses. It should not be a new `stopPaths` kind. Any `stopPaths` match stops plan auto-approval and sends the plan to a person (the Stop paths section of `.prism/architect/_toolkit/plan-chain-scripts.md`), which would bring back the human tier Hunter ruled out. A risk path should only make verify run stronger checks. The existing `stopPaths` kinds keep their meaning: a new dependency still goes to Hunter, and `contract` stays empty unless a repo opts in.
+4. **Does the Q18 sweep reach past the two rules Hunter named?** Recommended: yes. Remove the public-API, shared-type, and shared-utility check-in from every copy listed under Proposed outcome, and keep the dependency and destructive-git pauses. A copy left in `REVIEW.md` or `code-standards.md` would keep stopping work the two rewritten rules no longer stop, and `.prism/rules/core-principles.md` asks a removal to sweep every reference. A change the approved intent doesn't call for still goes to the person, because that is an intent change. B5's plan names each swept path, which `.prism/rules/followup-scope.md` requires before a canonical rule, skill body, or `REVIEW.md` changes.
