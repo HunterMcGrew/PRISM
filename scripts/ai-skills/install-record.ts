@@ -45,11 +45,14 @@ export interface InstallRecord {
 
 /**
  * Where a recorded path may point: the directories adopt writes under, and
- * the single files it creates or edits outside them.
+ * the single files it creates or edits outside them. `excluded` lists the
+ * directories under a root that belong to neither, which the scope walk never
+ * enters and path validation refuses.
  */
 export interface InstallRecordScope {
 	roots: string[];
 	files: string[];
+	excluded: string[];
 }
 
 export type RecordedPathResult =
@@ -75,41 +78,42 @@ const SHARED_FILES = [
 
 const FIXED_ROOTS = [".prism", ".claude/hooks", ".githooks"];
 
-const EDIT_KINDS: readonly InstallRecordEdit["kind"][] = [
-	"json-keys",
-	"hook-registration",
-	"lines",
-	"toml-key",
-	"agents-md-block",
-];
-
 /**
  * Builds the scope from the consumer's merged `paths.json`, since a host may
  * point its skill roots somewhere other than PRISM's defaults.
  *
  * A configured root that is the repo root, leaves it, or sits under `.git/` is
  * dropped, because a record naming paths there could delete the host's own
- * source or git state.
+ * source or git state. Each platform dir's `worktrees/` is excluded, because a
+ * host tool keeps whole nested checkouts there, and listing one would record
+ * the host's own files as created by PRISM.
  */
 export function buildInstallRecordScope(pathDefinitions: PathDefinitions): InstallRecordScope {
 	const { generated } = pathDefinitions;
+	const platformDirs = [
+		generated.platformContentCopies.claude,
+		generated.platformContentCopies.codex,
+		generated.platformContentCopies.cursor,
+	];
 	const configuredRoots = [
 		generated.claudeSkillsRoot,
 		generated.claudeAgentsRoot,
 		generated.codexSkillsRoot,
 		generated.codexAgentsRoot,
 		generated.cursorSkillsRoot,
-		generated.platformContentCopies.claude,
-		generated.platformContentCopies.codex,
-		generated.platformContentCopies.cursor,
+		...platformDirs,
 	];
 	const roots = [...FIXED_ROOTS, ...configuredRoots]
 		.map(normalizeConfiguredPath)
 		.filter((root): root is string => root !== null);
 	const codexConfigFile = normalizeConfiguredPath(generated.codexConfigFile);
 	const files = codexConfigFile === null ? SHARED_FILES : [...SHARED_FILES, codexConfigFile];
+	const excluded = platformDirs
+		.map(normalizeConfiguredPath)
+		.filter((dir): dir is string => dir !== null)
+		.map((dir) => `${dir}/worktrees`);
 
-	return { roots: [...new Set(roots)], files: [...new Set(files)] };
+	return { roots: [...new Set(roots)], files: [...new Set(files)], excluded: [...new Set(excluded)] };
 }
 
 /**
@@ -117,9 +121,11 @@ export function buildInstallRecordScope(pathDefinitions: PathDefinitions): Insta
  * it is refused.
  *
  * Refused: an empty, absolute, or backslashed path, a `..` segment, a path
- * outside the scope, a path whose nearest existing ancestor resolves outside
- * the repo through a symlink, and a symlink at the target itself, so eject
- * never follows one. An absent target is accepted, since acting on it is a
+ * outside the scope, a path with a symlinked directory between the repo root
+ * and the target, and a symlink at the target itself, so eject never follows
+ * one. A symlinked ancestor is refused even when it points inside the repo,
+ * because it can lead to the host's source or `.git/`, which the scope check
+ * alone would pass. An absent target is accepted, since acting on it is a
  * no-op.
  */
 export async function resolveRecordedPath(
@@ -145,15 +151,14 @@ export async function resolveRecordedPath(
 		return { ok: false, reason: "is outside the paths adopt writes" };
 	}
 
-	const realRepoRoot = await fs.realpath(repoRoot);
-	const absolutePath = path.join(repoRoot, ...segments);
-	const realAncestor = await resolveNearestExistingAncestor(path.dirname(absolutePath));
-	const relativeToRepo = path.relative(realRepoRoot, realAncestor);
-
-	if (relativeToRepo.startsWith("..") || path.isAbsolute(relativeToRepo)) {
-		return { ok: false, reason: "resolves outside the repo through a symlink" };
+	if (await checkHasSymlinkedAncestor(repoRoot, segments)) {
+		return {
+			ok: false,
+			reason: "passes through a symlinked directory, which can lead outside the repo or the paths adopt writes",
+		};
 	}
 
+	const absolutePath = path.join(repoRoot, ...segments);
 	const targetStat = await fs.lstat(absolutePath).catch(() => null);
 	if (targetStat?.isSymbolicLink()) {
 		return { ok: false, reason: "is a symlink" };
@@ -221,26 +226,34 @@ function normalizeConfiguredPath(configured: string): string | null {
 }
 
 function checkIsInScope(recordedPath: string, scope: InstallRecordScope): boolean {
+	const isUnder = (dir: string): boolean => recordedPath === dir || recordedPath.startsWith(`${dir}/`);
+
 	if (scope.files.includes(recordedPath)) {
 		return true;
 	}
 
-	return scope.roots.some((root) => recordedPath === root || recordedPath.startsWith(`${root}/`));
+	return scope.roots.some(isUnder) && !scope.excluded.some(isUnder);
 }
 
-async function resolveNearestExistingAncestor(directory: string): Promise<string> {
-	let current = directory;
-	for (;;) {
-		try {
-			return await fs.realpath(current);
-		} catch {
-			const parent = path.dirname(current);
-			if (parent === current) {
-				return current;
-			}
-			current = parent;
+/**
+ * Walks the recorded path's parent directories below the repo root. The walk
+ * stops at the first one that does not exist, since nothing below it can be a
+ * symlink.
+ */
+async function checkHasSymlinkedAncestor(repoRoot: string, segments: string[]): Promise<boolean> {
+	let current = repoRoot;
+	for (const segment of segments.slice(0, -1)) {
+		current = path.join(current, segment);
+		const stat = await fs.lstat(current).catch(() => null);
+		if (stat === null) {
+			return false;
+		}
+		if (stat.isSymbolicLink()) {
+			return true;
 		}
 	}
+
+	return false;
 }
 
 function assertInstallRecordShape(value: unknown, recordPath: string): asserts value is InstallRecord {
@@ -281,14 +294,34 @@ function assertInstallRecordShape(value: unknown, recordPath: string): asserts v
 		fail("edits");
 	}
 
+	const isNullableString = (candidate: unknown): boolean => candidate === null || typeof candidate === "string";
+	const isStringRecord = (candidate: unknown): boolean =>
+		isPlainObject(candidate) && Object.values(candidate).every((entry) => typeof entry === "string");
+
+	// Every field eject reads is checked here, so a hand-edited edit fails the
+	// read before eject has removed anything, not partway through the reversal.
 	for (const edit of Object.values(value.edits as Record<string, unknown>)) {
-		if (!isPlainObject(edit) || !EDIT_KINDS.includes(edit.kind as InstallRecordEdit["kind"])) {
+		const isValid =
+			isPlainObject(edit) &&
+			((edit.kind === "json-keys" && isStringRecord(edit.added) && typeof edit.prior === "string") ||
+				(edit.kind === "hook-registration" && isNullableString(edit.prior)) ||
+				(edit.kind === "lines" &&
+					Array.isArray(edit.added) &&
+					edit.added.every((line) => typeof line === "string") &&
+					typeof edit.addedSeparator === "boolean" &&
+					typeof edit.created === "boolean") ||
+				(edit.kind === "toml-key" &&
+					typeof edit.key === "string" &&
+					typeof edit.value === "number" &&
+					(edit.prior === null || typeof edit.prior === "number") &&
+					typeof edit.created === "boolean") ||
+				(edit.kind === "agents-md-block" && typeof edit.prior === "string"));
+		if (!isValid) {
 			fail("edit");
 		}
 	}
 
 	const hooksPath = value.gitHooksPath;
-	const isNullableString = (candidate: unknown): boolean => candidate === null || typeof candidate === "string";
 	if (!isPlainObject(hooksPath) || !isNullableString(hooksPath.local) || !isNullableString(hooksPath.worktree)) {
 		fail("gitHooksPath");
 	}

@@ -218,3 +218,60 @@ test("buildInstallRecordScope drops a configured root that is the repo root, esc
 		}
 	});
 });
+
+test("resolveRecordedPath refuses a path whose in-repo ancestor is a symlink, even to a dir inside the repo", async () => {
+	await withTempRepo(async (repoRoot) => {
+		const scope = buildInstallRecordScope(PATH_DEFINITIONS);
+		await fs.mkdir(path.join(repoRoot, "src"), { recursive: true });
+		await fs.writeFile(path.join(repoRoot, "src", "app.ts"), "keep");
+		await fs.symlink("src", path.join(repoRoot, ".githooks"), "dir");
+
+		const intoSource = await resolveRecordedPath(repoRoot, ".githooks/app.ts", scope);
+		assert.equal(intoSource.ok, false, "a symlinked .githooks would hand eject the host's src/app.ts");
+
+		await fs.rm(path.join(repoRoot, ".githooks"));
+		await fs.mkdir(path.join(repoRoot, ".git"), { recursive: true });
+		await fs.symlink(".git", path.join(repoRoot, ".githooks"), "dir");
+
+		const intoGit = await resolveRecordedPath(repoRoot, ".githooks/config", scope);
+		assert.equal(intoGit.ok, false, "a symlinked .githooks would hand eject .git/config");
+	});
+});
+
+test("resolveRecordedPath refuses a path inside a host tool's nested worktrees", async () => {
+	await withTempRepo(async (repoRoot) => {
+		const scope = buildInstallRecordScope(PATH_DEFINITIONS);
+
+		for (const recorded of [".claude/worktrees", ".claude/worktrees/feature/AGENTS.md", ".codex/worktrees/x/.prism/lessons.md"]) {
+			const result = await resolveRecordedPath(repoRoot, recorded, scope);
+			assert.equal(result.ok, false, recorded);
+		}
+		assert.equal(
+			(await resolveRecordedPath(repoRoot, ".claude/worktrees-notes.md", scope)).ok,
+			true,
+			"only the worktrees directory itself is excluded"
+		);
+	});
+});
+
+test("readInstallRecord throws on an edit whose fields do not match its kind", async () => {
+	await withTempRepo(async (repoRoot) => {
+		const recordPath = path.join(repoRoot, ".prism", INSTALL_RECORD_FILENAME);
+		await fs.mkdir(path.dirname(recordPath), { recursive: true });
+
+		for (const edit of [
+			{ kind: "lines" },
+			{ kind: "lines", added: [1], addedSeparator: false, created: false },
+			{ kind: "lines", added: [], addedSeparator: "yes", created: false },
+			{ kind: "toml-key", key: "project_doc_max_bytes", value: "196608", prior: null, created: false },
+			{ kind: "toml-key", key: "project_doc_max_bytes", value: 196608, prior: null },
+			{ kind: "json-keys", added: { a: 1 }, prior: "{}" },
+			{ kind: "json-keys", added: {} },
+			{ kind: "hook-registration" },
+			{ kind: "agents-md-block", prior: 3 },
+		]) {
+			await fs.writeFile(recordPath, JSON.stringify({ ...SAMPLE_RECORD, edits: { ".gitignore": edit } }));
+			await assert.rejects(readInstallRecord(repoRoot), /edit/, JSON.stringify(edit));
+		}
+	});
+});
