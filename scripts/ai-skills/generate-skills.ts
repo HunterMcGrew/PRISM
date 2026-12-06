@@ -592,7 +592,7 @@ export function buildRoleMap(
 			const firstClaimant = personaClaimants.get(personaKey);
 			if (firstClaimant !== undefined) {
 				throw new Error(
-					`Persona '${personaKey}' is claimed by both '${firstClaimant}' and '${role.id}' in .ai-skills/definitions/roles.json — a persona name is its skill's trigger word, so each must be unique.`
+					`Persona '${personaKey}' is claimed by both '${firstClaimant}' and '${role.id}' in .ai-skills/definitions/roles.json — a persona name is its skill's trigger word, so each must be unique. To give the persona a second skill, add "sharesPersonaWith": "${firstClaimant}" to '${role.id}'.`
 				);
 			}
 			personaClaimants.set(personaKey, role.id);

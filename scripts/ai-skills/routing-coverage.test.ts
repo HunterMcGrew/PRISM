@@ -12,6 +12,9 @@
  *   - every `prism-*` id referenced anywhere in the rule exists in
  *     `roles.json` — no ghost routes
  *   - every persona in `roles.json` appears in `skills-ecosystem.md`'s roster
+ *   - the id of every role that shares a persona appears in that roster too
+ *   - a role that shares a persona sits in a row below its owner's row, because
+ *     a bare persona name routes to that persona's first row
  *   - no signal phrase appears in two routing-table rows, and the
  *     broken-behavior phrases stay in the `prism-debug` row
  *
@@ -35,6 +38,7 @@ interface RoleEntry {
 	persona?: string;
 	type?: "persona" | "utility";
 	routing?: "auto" | "named-only";
+	sharesPersonaWith?: string;
 }
 
 async function loadRoles(): Promise<RoleEntry[]> {
@@ -131,6 +135,22 @@ async function assertRoutingRuleAgreesWithRoles(
 		}
 	}
 
+	// A bare persona name routes to that persona's first row, so the owner's
+	// row has to come before the row of any role that shares its name.
+	const rowIndexOf = (id: string): number =>
+		tableRows.findIndex((row) => row.includes(`\`${id}\``));
+	for (const role of roles) {
+		if (!role.sharesPersonaWith || role.routing !== "auto") {
+			continue;
+		}
+		const ownerRow = rowIndexOf(role.sharesPersonaWith);
+		const sharerRow = rowIndexOf(role.id);
+		assert.ok(
+			ownerRow !== -1 && ownerRow < sharerRow,
+			`${rulePath}: '${role.id}' shares a persona with '${role.sharesPersonaWith}', so its routing row must sit below the owner's row`
+		);
+	}
+
 	// The router reads the table with no tie-break, so a phrase in two rows
 	// routes ambiguously.
 	const rowByPhrase = new Map<string, string>();
@@ -204,6 +224,14 @@ async function assertEcosystemRosterAgreesWithRoles(
 			raw.includes(`**${role.persona}**`),
 			`${ecosystemPath}: persona '${role.persona}' (${role.id}) is missing from the roster`
 		);
+		// The persona name is already in the roster through its owner, so a
+		// sharing role needs its own id there or its lane goes undocumented.
+		if (role.sharesPersonaWith) {
+			assert.ok(
+				raw.includes(role.id),
+				`${ecosystemPath}: '${role.id}' shares the persona '${role.persona}' but is missing from the roster`
+			);
+		}
 	}
 }
 
