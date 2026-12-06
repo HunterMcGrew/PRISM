@@ -4,7 +4,8 @@ ticket: PRISM-627
 stage: intent
 status: approved
 approved_by: Hunter McGrew
-approved_at: 2026-12-05
+approved_at: 2026-12-06
+approved_via: chat
 size: small
 ---
 
