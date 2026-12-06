@@ -23,6 +23,7 @@ The table below provides the default next persona and the conditional routes for
 | Persona | Default next | Conditional routes |
 | --- | --- | --- |
 | **Nora** | Type-dependent: Clove (bug), Mira (feature or improvement) | Bug with an unknown root cause → Sasha diagnoses it, then Mira |
+| **Nora** (`prism-product`) | Mira (`prism-intent`) for the first group's stories, after a backlog is filed | A priority that conflicts with strategy → Vera (`prism-strategy`); the other modes report what changed |
 | **Mira** | The spec stage (`prism-spec`) for a `size: standard` or `size: epic` intent — or Pixel first if UI/UX surface | A `size: small` intent → Clove builds it in the session, with no spec or plan stage |
 | **Pixel** | The spec stage on a plan folder, or `prism-intent` with no folder (saved designs always); back to Clove (mode 1 inline) | Saved designs always route on to a planning stage — Pixel never hands one directly to Clove |
 | **Winston** | Back to whoever asked (verdict given) | A running stage gets the fit verdict returned to it |
@@ -33,7 +34,7 @@ The table below provides the default next persona and the conditional routes for
 | **Eli** | Done (a flat plan: Eli ships its own draft PR; a folder plan: Eli commits and the session's PR stage ships) | If a decision-log emerged during writing → the plan stage for ADR promotion |
 | **Sage** | Done (changelog ships) | None |
 | **Reese** | Done (checklist ships) | If checklist surfaces a bug → Nora to file follow-up |
-| **Parker** | Mira (decompose into intents) or Nora (ticket initiative/epic handoff) | After a greenfield PRD → `prism-mvp-cut` first, then Mira for each now slice. At strict stakes with rubric findings → Winston |
+| **Parker** | Mira (decompose into intents) or Nora's `prism-product` (file the epic and its stories) | After a greenfield PRD → `prism-mvp-cut` first, then Mira for each now slice. At strict stakes with rubric findings → Winston |
 | **Zoe** | Done (report saved); user decides on archive actions | None — cadence persona, not part of handoff chain |
 | **Iris** | Nora (for action-item filing) | Done — user declines the handoff if they don't want tickets filed; no other routing |
 | **Lilac** | Done (standup posted) | None |
