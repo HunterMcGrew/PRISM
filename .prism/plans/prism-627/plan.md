@@ -20,7 +20,22 @@ behavior change: a blank title is now rejected, so the parser test's empty-title
 
 ## Verification
 
-<!-- What was run to prove the work, and what it showed. -->
+verdict: done
+base: 11368c60
+head: 841accdc
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.0azbn1A2OA/typecheck.log |
+| test | pass | /tmp/tmp.0azbn1A2OA/test.log |
+| lint | pass | /tmp/tmp.0azbn1A2OA/lint.log |
+| format | n/a: not configured | none |
+| build | pass | /tmp/tmp.0azbn1A2OA/build.log |
+| spec | pass | /tmp/tmp.0azbn1A2OA/spec.log |
+
+### Failures
+
+- none
 
 ## Review
 
