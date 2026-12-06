@@ -403,5 +403,10 @@ test("a help flag after -- or as an onboard flag value is not a help request", a
 
 		const asFlagValue = runCli(repoRoot, ["onboard", "state", "mark", "x", "--mode", "-h"]);
 		assert.doesNotMatch(asFlagValue.stdout, /^Usage:/);
+
+		for (const flag of ["--ticket-system", "--slack-channel", "--answers", "--consumer"]) {
+			const asValue = runCli(repoRoot, ["init", flag, "-h"]);
+			assert.doesNotMatch(asValue.stdout, /^Usage:/, flag);
+		}
 	});
 });

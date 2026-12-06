@@ -44,7 +44,7 @@ const TARGET_FLAGS = "[--consumer <path>] [--prism-source <path>]";
 
 /** Each subcommand's help, opening with its `Usage: prism <subcommand>` line. */
 const SUBCOMMAND_USAGE: Record<string, string> = {
-	init: `Usage: prism init [--project <name>] [--ticket-prefix <prefix>] [--ticket-system linear|github-issues] [--github-owner <owner>] [--github-repo <repo>] [--linear-team <key>] [--linear-workspace <slug>] [--org <org>] [--default-branch <branch>] [--slack-channel <channel>]
+	init: `Usage: prism init [--project <name>] [--ticket-prefix <prefix>] [--ticket-system <linear|github-issues>] [--github-owner <owner>] [--github-repo <repo>] [--linear-team <key>] [--linear-workspace <slug>] [--org <org>] [--default-branch <branch>] [--slack-channel <channel>]
 
 Write .ai-skills/config.json so this repo can adopt PRISM. Prompts for each
 missing value on a terminal, and fails naming the flag when there is none.`,
@@ -75,24 +75,14 @@ Remove PRISM from this repo. Without --yes it previews what it would remove.`,
 
 /**
  * Flags whose next word is their value, across every subcommand, so a value
- * such as `--mode -h` is never read as a help request.
+ * such as `--mode -h` is never read as a help request. Read from each usage's
+ * `--flag <value>` spelling, so a flag added to a usage is covered here too.
  */
-const VALUE_FLAGS = new Set([
-	"--answers",
-	"--consumer",
-	"--default-branch",
-	"--github-owner",
-	"--github-repo",
-	"--linear-team",
-	"--linear-workspace",
-	"--mode",
-	"--org",
-	"--prism-source",
-	"--project",
-	"--slack-channel",
-	"--ticket-prefix",
-	"--ticket-system",
-]);
+const VALUE_FLAGS = new Set(
+	Object.values(SUBCOMMAND_USAGE).flatMap((usage) =>
+		[...usage.matchAll(/(--[a-z][a-z-]*) <[^>]+>/g)].map((match) => match[1])
+	)
+);
 
 /**
  * Whether the words after the subcommand ask for help: `--help` or `-h` in
