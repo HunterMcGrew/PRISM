@@ -179,6 +179,13 @@ test("npx --package <tgz> runs the packed prism bin", async (t) => {
 		execFileSync("tar", ["-xzf", packed.tarball, "-C", tempRoot]);
 		const packageRoot = path.join(tempRoot, "package");
 		await buildBundle(path.join(packageRoot, "dist", "cli.js"));
+		// The package's prepack and prepare scripts run scripts/ai-skills/bundle.ts,
+		// which the tarball does not ship, and CI's npm ran prepack despite
+		// --ignore-scripts, so the repack drops them.
+		const packageJsonPath = path.join(packageRoot, "package.json");
+		const packageJson = JSON.parse(await fs.readFile(packageJsonPath, "utf8"));
+		delete packageJson.scripts;
+		await fs.writeFile(packageJsonPath, JSON.stringify(packageJson, null, 2));
 		const repackDir = path.join(tempRoot, "repacked");
 		await fs.mkdir(repackDir);
 		const repack = spawnSync(
