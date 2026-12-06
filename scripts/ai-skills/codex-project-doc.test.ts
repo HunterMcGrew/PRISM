@@ -289,3 +289,50 @@ test("syncCodexProjectDocLimit with dryRun reports the outcome and writes nothin
 		assert.equal(await readIfExists(path.join(repoRoot, ".codex")), null);
 	});
 });
+
+test("syncCodexProjectDocLimit reports the value it set, no prior value, and a created file when no config existed", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await fs.writeFile(path.join(repoRoot, "AGENTS.md"), "a".repeat(40_000), "utf8");
+
+		const result = await syncCodexProjectDocLimit(repoRoot, false);
+
+		assert.deepEqual(result?.edit, { value: 131_072, prior: null, created: true });
+	});
+});
+
+test("syncCodexProjectDocLimit reports the host's smaller prior value when it raises the key", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await fs.writeFile(path.join(repoRoot, "AGENTS.md"), "a".repeat(40_000), "utf8");
+		await fs.mkdir(path.join(repoRoot, ".codex"));
+		await fs.writeFile(path.join(repoRoot, CODEX_CONFIG_RELATIVE_PATH), "project_doc_max_bytes = 65536\n", "utf8");
+
+		const result = await syncCodexProjectDocLimit(repoRoot, false);
+
+		assert.deepEqual(result?.edit, { value: 131_072, prior: 65_536, created: false });
+	});
+});
+
+test("syncCodexProjectDocLimit reports a null prior value when an existing config lacked the key", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await fs.writeFile(path.join(repoRoot, "AGENTS.md"), "a".repeat(40_000), "utf8");
+		await fs.mkdir(path.join(repoRoot, ".codex"));
+		await fs.writeFile(path.join(repoRoot, CODEX_CONFIG_RELATIVE_PATH), 'model = "x"\n', "utf8");
+
+		const result = await syncCodexProjectDocLimit(repoRoot, false);
+
+		assert.deepEqual(result?.edit, { value: 131_072, prior: null, created: false });
+	});
+});
+
+test("syncCodexProjectDocLimit reports no edit when it leaves a larger value in place", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await fs.writeFile(path.join(repoRoot, "AGENTS.md"), "a".repeat(40_000), "utf8");
+		await fs.mkdir(path.join(repoRoot, ".codex"));
+		await fs.writeFile(path.join(repoRoot, CODEX_CONFIG_RELATIVE_PATH), "project_doc_max_bytes = 999999\n", "utf8");
+
+		const result = await syncCodexProjectDocLimit(repoRoot, false);
+
+		assert.equal(result?.outcome.action, "no-op");
+		assert.equal(result?.edit, undefined);
+	});
+});

@@ -22,15 +22,18 @@ import assert from "node:assert/strict";
 import { AGENTS_MD_BLOCK_BEGIN, AGENTS_MD_BLOCK_END } from "./agents-md-block";
 import {
 	appendHookStateGitignoreLines,
+	appendReviewMissesAttribute,
 	applyFilePass,
 	assertSourceIsPlausible,
+	listInstallScopePaths,
 	mergeHookCodexRegistration,
 	mergeHookSettingsRegistration,
 	refreshHookRuntime,
 	resolvePrismContentRoot,
 	runUpdate,
 } from "./update";
-import { hashContent, pathExists } from "./utils";
+import { hashContent, loadPathDefinitions, pathExists } from "./utils";
+import { buildInstallRecordScope, type InstallRecord, readInstallRecord, writeInstallRecord } from "./install-record";
 import {
 	SYNC_MANIFEST_FILENAME,
 	type SyncManifest,
@@ -3423,5 +3426,352 @@ test("appendHookStateGitignoreLines: running twice leaves exactly one copy of ea
 				`${expected} appears exactly once after a repeat run`
 			);
 		}
+	});
+});
+
+// --- install record upkeep ---
+
+/** A record as adopt would leave it: every created path with its current hash. */
+async function writeRecordOfCreated(consumerRepoRoot: string, createdPaths: string[]): Promise<InstallRecord> {
+	const created: Record<string, string> = {};
+	for (const createdPath of createdPaths) {
+		created[createdPath] = hashContent(await readFile(consumerRepoRoot, createdPath));
+	}
+	const record: InstallRecord = {
+		schemaVersion: 1,
+		created,
+		createdDirs: [],
+		replaced: {},
+		edits: {},
+		gitHooksPath: { local: null, worktree: null },
+	};
+	await writeInstallRecord(consumerRepoRoot, record);
+
+	return record;
+}
+
+test("appendHookStateGitignoreLines reports the lines it added, the separator, and whether it created the file", async () => {
+	const repoRoot = await fs.mkdtemp(path.join(os.tmpdir(), "prism-gitignore-edit-"));
+	try {
+		const created = await appendHookStateGitignoreLines(repoRoot, false);
+		assert.equal(created?.created, true);
+		assert.equal(created?.addedSeparator, false);
+		assert.equal(created?.added.length, 4);
+		assert.equal(await appendHookStateGitignoreLines(repoRoot, false), null, "nothing added on a second run");
+
+		await fs.writeFile(path.join(repoRoot, ".gitignore"), "node_modules");
+		const appended = await appendHookStateGitignoreLines(repoRoot, false);
+		assert.deepEqual(
+			{ created: appended?.created, addedSeparator: appended?.addedSeparator, count: appended?.added.length },
+			{ created: false, addedSeparator: true, count: 4 }
+		);
+	} finally {
+		await fs.rm(repoRoot, { force: true, recursive: true });
+	}
+});
+
+test("appendReviewMissesAttribute reports the line it added and returns null when the line is present", async () => {
+	const repoRoot = await fs.mkdtemp(path.join(os.tmpdir(), "prism-gitattributes-edit-"));
+	try {
+		await fs.writeFile(path.join(repoRoot, ".gitattributes"), "*.png binary");
+		const edit = await appendReviewMissesAttribute(repoRoot, false);
+		assert.equal(edit?.created, false);
+		assert.equal(edit?.addedSeparator, true);
+		assert.equal(edit?.added.length, 1);
+		assert.equal(await appendReviewMissesAttribute(repoRoot, false), null);
+	} finally {
+		await fs.rm(repoRoot, { force: true, recursive: true });
+	}
+});
+
+test("mergeHookSettingsRegistration reports the prior bytes when it writes and null when nothing changes", async () => {
+	await withHookMergeRoots(async ({ prismRepoRoot, consumerRepoRoot }) => {
+		const hostSettings = '{ "permissions": { "allow": [] } }\n';
+		await writeFile(consumerRepoRoot, ".claude/settings.json", hostSettings);
+
+		assert.deepEqual(await mergeHookSettingsRegistration(prismRepoRoot, consumerRepoRoot, false), {
+			prior: hostSettings,
+		});
+		assert.equal(await mergeHookSettingsRegistration(prismRepoRoot, consumerRepoRoot, false), null);
+	});
+
+	await withHookMergeRoots(async ({ prismRepoRoot, consumerRepoRoot }) => {
+		assert.deepEqual(await mergeHookCodexRegistration(prismRepoRoot, consumerRepoRoot, false), { prior: null });
+	});
+});
+
+test("runUpdate returns the paths it wrote and created and the shared-file edits it made", async () => {
+	await withTempRepoRoots(
+		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+			const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+			await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+
+			const summary = await runUpdate(roots);
+
+			for (const createdPath of [".prism/rules/shipped.md", ".claude/rules/shipped.md", ".codex/codex-config.toml"]) {
+				assert.ok(summary.createdPaths.includes(createdPath), `${createdPath} is created`);
+				assert.ok(summary.writtenPaths.includes(createdPath), `${createdPath} is written`);
+			}
+			assert.ok(summary.createdDirs.includes(".claude/rules"));
+			assert.equal(summary.createdPaths.includes(".prism/.sync-manifest.json"), false);
+			const attributesEdit = summary.edits[".gitattributes"];
+			assert.equal(attributesEdit?.kind, "lines");
+			assert.deepEqual(
+				attributesEdit?.kind === "lines"
+					? { created: attributesEdit.created, count: attributesEdit.added.length }
+					: null,
+				{ created: true, count: 1 }
+			);
+			assert.equal(await readInstallRecord(consumerRepoRoot), null, "an install with no record gets none");
+
+			const second = await runUpdate(roots);
+			assert.deepEqual(second.createdPaths, []);
+			assert.deepEqual(second.edits, {});
+		}
+	);
+});
+
+test("runUpdate keeps an existing install record current: adds, drops, and rehashes entries", async () => {
+	await withTempRepoRoots(
+		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+			const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+			await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+			await writeFile(prismContentRoot, "rules/retired.md", "# Retired rule\n");
+			const first = await runUpdate(roots);
+			await writeRecordOfCreated(consumerRepoRoot, first.createdPaths);
+
+			await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule, revised\n");
+			await fs.rm(path.join(prismContentRoot, "rules", "retired.md"));
+			await writeFile(prismContentRoot, "rules/added.md", "# Added rule\n");
+			await runUpdate(roots);
+
+			const record = await readInstallRecord(consumerRepoRoot);
+			assert.ok(record);
+			assert.equal(record.created[".claude/rules/shipped.md"], hashContent("# Shipped rule, revised\n"));
+			assert.equal(record.created[".claude/rules/added.md"], hashContent("# Added rule\n"));
+			assert.equal(record.created[".claude/rules/retired.md"], undefined);
+			assert.equal(record.created[".prism/rules/retired.md"], undefined);
+		}
+	);
+});
+
+test("runUpdate drops a replaced entry whose path is gone and keeps one still on disk", async () => {
+	await withTempRepoRoots(
+		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+			const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+			await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+			await writeFile(prismContentRoot, "rules/retired.md", "# Retired rule\n");
+			await runUpdate(roots);
+			const record = await writeRecordOfCreated(consumerRepoRoot, []);
+			for (const replacedPath of [".claude/rules/shipped.md", ".claude/rules/retired.md"]) {
+				await writeFile(consumerRepoRoot, `${replacedPath}.bak`, "# The host's own rule\n");
+				record.replaced[replacedPath] = {
+					backup: `${replacedPath}.bak`,
+					hash: hashContent(await readFile(consumerRepoRoot, replacedPath)),
+				};
+			}
+			await writeInstallRecord(consumerRepoRoot, record);
+
+			await fs.rm(path.join(prismContentRoot, "rules", "retired.md"));
+			await runUpdate(roots);
+
+			assert.equal(await fileExists(consumerRepoRoot, ".claude/rules/retired.md"), false);
+			const next = await readInstallRecord(consumerRepoRoot);
+			assert.equal(
+				next?.replaced[".claude/rules/retired.md"],
+				undefined,
+				"a kept entry makes eject report a removed path as changed after adopt"
+			);
+			assert.deepEqual(next?.replaced[".claude/rules/shipped.md"], record.replaced[".claude/rules/shipped.md"]);
+		}
+	);
+});
+
+test("listInstallScopePaths never enters a host tool's nested worktrees", async () => {
+	await withTempRepoRoots(async ({ consumerRepoRoot }) => {
+		await writeFile(consumerRepoRoot, ".claude/rules/kept.md", "# Kept\n");
+		await writeFile(consumerRepoRoot, ".claude/worktrees/feature/AGENTS.md", "# A nested checkout's file\n");
+		await writeFile(consumerRepoRoot, ".codex/worktrees/other/.prism/lessons.md", "# Lessons\n");
+
+		const scope = buildInstallRecordScope(await loadPathDefinitions(consumerRepoRoot));
+		const listing = await listInstallScopePaths(consumerRepoRoot, scope);
+
+		assert.ok(listing.files.has(".claude/rules/kept.md"));
+		const nested = [...listing.files, ...listing.dirs].filter((listed) => listed.includes("/worktrees"));
+		assert.deepEqual(nested, [], "a nested checkout's files would be recorded as created by PRISM");
+	});
+});
+
+test("a shared file update creates is recorded once, as an edit, so eject keeps a user's later hook in it", async () => {
+	await withTempRepoRoots(
+		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+			const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+			await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+			await writeFile(prismRepoRoot, "templates/install/.claude/settings.json", `${JSON.stringify(PRISM_HOOK_SETTINGS, null, "\t")}\n`);
+			await writeFile(prismRepoRoot, "templates/install/.codex/hooks.json", `${JSON.stringify(PRISM_CODEX_HOOKS, null, "\t")}\n`);
+			await writeFile(prismRepoRoot, "scripts/ai-skills/hooks/hook.mjs", prismRuntimeSource("hook.mjs"));
+			await writeHostsConfig(consumerRepoRoot, ["claude"]);
+			await runUpdate(roots);
+			await writeRecordOfCreated(consumerRepoRoot, []);
+			assert.equal(await fileExists(consumerRepoRoot, ".codex/hooks.json"), false);
+
+			await writeHostsConfig(consumerRepoRoot, ["claude", "codex"]);
+			await runUpdate(roots);
+			const hooks = JSON.parse(await readFile(consumerRepoRoot, ".codex/hooks.json")) as { hooks: Record<string, unknown[]> };
+			hooks.hooks.Stop = [{ hooks: [{ type: "command", command: "node scripts/my-own-hook.mjs" }] }];
+			await writeFile(consumerRepoRoot, ".codex/hooks.json", `${JSON.stringify(hooks, null, "\t")}\n`);
+			await runUpdate(roots);
+
+			const record = await readInstallRecord(consumerRepoRoot);
+			assert.equal(
+				record?.created[".codex/hooks.json"],
+				undefined,
+				"a created entry would make eject back up and delete the file, user hook included"
+			);
+			assert.deepEqual(record?.edits[".codex/hooks.json"], { kind: "hook-registration", prior: null });
+		}
+	);
+});
+
+test("an AGENTS.md the record lists as created keeps a hash of PRISM's latest block write and gains no edit", async () => {
+	await withTempRepoRoots(
+		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+			const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+			await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+			await writeFile(
+				consumerRepoRoot,
+				"AGENTS.md",
+				["# Agent Behavior Rules", "", AGENTS_MD_BLOCK_BEGIN, "", "seeded fill", "", AGENTS_MD_BLOCK_END, ""].join("\n")
+			);
+			await writeRecordOfCreated(consumerRepoRoot, ["AGENTS.md"]);
+			await writeFile(consumerContentRoot, "rules/always.md", "---\nload: always\n---\n\n# Always Rule\n");
+
+			const summary = await runUpdate(roots);
+
+			assert.equal(summary.agentsMdRefresh.refreshed, true);
+			const record = await readInstallRecord(consumerRepoRoot);
+			assert.equal(record?.created["AGENTS.md"], hashContent(await readFile(consumerRepoRoot, "AGENTS.md")));
+			assert.equal(record?.edits["AGENTS.md"], undefined, "a created AGENTS.md is removed whole, never block-reversed");
+		}
+	);
+});
+
+test("dropping codex removes a codex-config.toml the install record lists as created", async () => {
+	await withTempRepoRoots(
+		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+			const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+			await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+			const first = await runUpdate(roots);
+			await writeRecordOfCreated(consumerRepoRoot, first.createdPaths);
+
+			await writeHostsConfig(consumerRepoRoot, ["claude"]);
+			await runUpdate(roots);
+
+			assert.equal(await fileExists(consumerRepoRoot, ".codex/codex-config.toml"), false);
+			const record = await readInstallRecord(consumerRepoRoot);
+			assert.equal(record?.created[".codex/codex-config.toml"], undefined);
+		}
+	);
+});
+
+test("a codex-config.toml the record lists as PRISM's is re-rendered with no backup", async () => {
+	await withTempRepoRoots(
+		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+			const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+			await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+			const olderRender = "# AUTO-GENERATED FILE. DO NOT EDIT DIRECTLY.\n[agents]\nmax_threads = 2\n";
+			await writeFile(consumerRepoRoot, ".codex/codex-config.toml", olderRender);
+			await writeRecordOfCreated(consumerRepoRoot, [".codex/codex-config.toml"]);
+
+			await runUpdate(roots);
+
+			assert.equal(await fileExists(consumerRepoRoot, ".codex/codex-config.toml.bak"), false);
+			const record = await readInstallRecord(consumerRepoRoot);
+			assert.equal(
+				record?.created[".codex/codex-config.toml"],
+				hashContent(await readFile(consumerRepoRoot, ".codex/codex-config.toml"))
+			);
+		}
+	);
+});
+
+test("with an install record, update removes the recorded copies of deleted flat docs and keeps an unrecorded host file", async () => {
+	await withTempRepoRoots(
+		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+			const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+			await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+			await writeFile(consumerContentRoot, "architect/created-doc.md", "# Created doc\n");
+			await writeFile(consumerContentRoot, "architect/replaced-doc.md", "# Replaced doc\n");
+			await writeFile(consumerRepoRoot, ".claude/architect/host-notes.md", "# Host notes\n");
+			const first = await runUpdate(roots);
+			const record = await writeRecordOfCreated(consumerRepoRoot, first.createdPaths);
+			const replacedCopy = ".claude/architect/replaced-doc.md";
+			assert.ok(record.created[replacedCopy], "the first update created the copy");
+			record.replaced[replacedCopy] = { backup: `${replacedCopy}.bak`, hash: record.created[replacedCopy] };
+			delete record.created[replacedCopy];
+			await writeInstallRecord(consumerRepoRoot, record);
+
+			await fs.rm(path.join(consumerContentRoot, "architect", "created-doc.md"));
+			await fs.rm(path.join(consumerContentRoot, "architect", "replaced-doc.md"));
+			await runUpdate(roots);
+
+			for (const recordedCopy of [".claude/architect/created-doc.md", replacedCopy]) {
+				assert.equal(await fileExists(consumerRepoRoot, recordedCopy), false, `${recordedCopy} is removed`);
+				assert.equal(await fileExists(consumerRepoRoot, `${recordedCopy}.bak`), false, `${recordedCopy} gets no backup`);
+			}
+			assert.equal(
+				await fs.readFile(path.join(consumerRepoRoot, ".claude/architect/host-notes.md"), "utf8"),
+				"# Host notes\n"
+			);
+			assert.equal(await fileExists(consumerRepoRoot, ".claude/architect/host-notes.md.bak"), false);
+		}
+	);
+});
+
+test("runUpdate records a replaced host codex-config.toml and the exclude line that hides its backup", async () => {
+	await withTempRepoRoots(
+		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+			const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+			await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+			await writeFile(consumerRepoRoot, ".gitignore", "/.codex/codex-config.toml\n");
+			await writeFile(consumerRepoRoot, ".codex/codex-config.toml", "[agents]\nmax_threads = 2\n");
+			await writeRecordOfCreated(consumerRepoRoot, []);
+
+			const summary = await runUpdate(roots);
+
+			assert.deepEqual(summary.replacements, [
+				{ path: ".codex/codex-config.toml", backupPath: ".codex/codex-config.toml.bak" },
+			]);
+			const record = await readInstallRecord(consumerRepoRoot);
+			assert.deepEqual(record?.replaced[".codex/codex-config.toml"], {
+				backup: ".codex/codex-config.toml.bak",
+				hash: hashContent(await readFile(consumerRepoRoot, ".codex/codex-config.toml")),
+			});
+			assert.deepEqual(
+				Object.keys(record?.created ?? {}).filter((recorded) => recorded.includes(".bak")),
+				[],
+				"a backup holds the host's bytes, so it is never a created file eject would delete"
+			);
+			const excludeEdit = record?.edits[".git/info/exclude"];
+			assert.equal(excludeEdit?.kind, "lines");
+			assert.deepEqual(excludeEdit?.kind === "lines" ? excludeEdit.added : [], ["/.codex/codex-config.toml.bak"]);
+		}
+	);
+});
+
+test("refreshHookRuntime reports a host file it backed up and the shared-file edits it made", async () => {
+	await withHookRuntimeRoots(async ({ prismRepoRoot, consumerRepoRoot }) => {
+		await writeFile(consumerRepoRoot, ".claude/hooks/hook.mjs", "// the host's own hook\n");
+		const collector = { edits: {}, replaced: [] as { path: string; backupPath: string }[] };
+
+		await refreshHookRuntime(prismRepoRoot, consumerRepoRoot, false, ["claude"], collector);
+
+		assert.deepEqual(collector.replaced, [
+			{
+				path: path.join(consumerRepoRoot, ".claude", "hooks", "hook.mjs"),
+				backupPath: path.join(consumerRepoRoot, ".claude", "hooks", "hook.mjs.bak"),
+			},
+		]);
+		assert.deepEqual(Object.keys(collector.edits).sort(), [".claude/settings.json", ".gitignore"]);
 	});
 });

@@ -29,23 +29,35 @@ import {
 	parseDryRunFlag,
 	parseSeedAgentsMdFlag,
 } from "./lib/consumer-root";
+import { readGitHooksState } from "./hooks/git-hooks/install.mjs";
+import {
+	buildInstallRecordScope,
+	type InstallRecord,
+	type InstallRecordScope,
+	writeInstallRecord,
+} from "./install-record";
 import { isDirectCliEntry } from "./lib/cli-entry";
 import { validateConsumerConfigAgainstSchema } from "./lib/config-schema-validate";
 import { invertRenames, loadSeedCurationRenames } from "./lib/seed-curation";
 import { loadSyncManifest } from "./sync-manifest";
 import {
 	formatVersionDeltaLine,
+	listInstallScopePaths,
 	resolvePrismContentRoot,
 	resolvePrismSource,
 	resolveSelfPrismSource,
 	runUpdate,
+	type RunUpdateSummary,
 	type UpdateSummary,
 } from "./update";
 import {
 	ensureConsumerPathDefinitions,
 	ensureDirectory,
+	hashFile,
 	pathExists,
 	type PathDefinitionsMergeResult,
+	readFileIfExists,
+	resolveRunPathDefinitions,
 } from "./utils";
 
 export interface SeedSummary {
@@ -245,6 +257,16 @@ export async function runAdopt(options: {
 
 	await assertConsumerIsEstablished(consumerContentRoot);
 
+	// The prior state the install record keeps is read before anything writes.
+	// The scope comes from the merged paths.json the run will use, computed in
+	// memory because the file itself is not merged yet.
+	const recordScope = dryRun
+		? null
+		: buildInstallRecordScope(await resolveRunPathDefinitions(prismSourceRoot, consumerRepoRoot, true));
+	const scopeBefore = recordScope === null ? null : await listInstallScopePaths(consumerRepoRoot, recordScope);
+	const priorHooksPath = readGitHooksState(consumerRepoRoot).scopes;
+	const priorPathsJson = await readFileIfExists(path.join(consumerRepoRoot, PATHS_JSON_RELATIVE_PATH));
+
 	const pathDefinitions = await ensureConsumerPathDefinitions(
 		prismSourceRoot,
 		consumerRepoRoot,
@@ -280,9 +302,86 @@ export async function runAdopt(options: {
 		predictSeededFilesAsCurrent(update, seed);
 	}
 
+	if (recordScope !== null && scopeBefore !== null) {
+		await writeInstallRecord(
+			consumerRepoRoot,
+			await buildAdoptInstallRecord(consumerRepoRoot, recordScope, scopeBefore, {
+				update,
+				pathDefinitions,
+				priorPathsJson,
+				gitHooksPath: { local: priorHooksPath.local, worktree: priorHooksPath.worktree },
+			})
+		);
+	}
+
 	const rootFileNotices = agentsMdSeeded ? [] : await collectRootFileNotices(consumerRepoRoot);
 
 	return { pathDefinitions, seed, update, rootFileNotices, agentsMdSeeded };
+}
+
+const PATHS_JSON_RELATIVE_PATH = ".ai-skills/definitions/paths.json";
+
+/**
+ * Builds the install record from a listing of the scope before and after the
+ * run, the sync's own report, and the prior state read up front.
+ *
+ * A shared file is recorded once: as an edit when a writer changed it, with
+ * the edit's `created` flag when the writer brought it into being, and not
+ * also as a created file. `AGENTS.md` is the exception, because a seeded file
+ * is PRISM's whole and eject removes it rather than reversing its block.
+ */
+async function buildAdoptInstallRecord(
+	repoRoot: string,
+	scope: InstallRecordScope,
+	before: { files: Set<string>; dirs: Set<string> },
+	state: {
+		update: RunUpdateSummary;
+		pathDefinitions: PathDefinitionsMergeResult;
+		priorPathsJson: string | null;
+		gitHooksPath: InstallRecord["gitHooksPath"];
+	}
+): Promise<InstallRecord> {
+	const after = await listInstallScopePaths(repoRoot, scope);
+	const hashRelative = (relativePath: string): Promise<string> =>
+		hashFile(path.join(repoRoot, ...relativePath.split("/")));
+	const edits = { ...state.update.edits };
+	const replaced: InstallRecord["replaced"] = {};
+
+	for (const replacement of state.update.replacements) {
+		replaced[replacement.path] = { backup: replacement.backupPath, hash: await hashRelative(replacement.path) };
+	}
+
+	const { pathDefinitions, priorPathsJson } = state;
+	if (pathDefinitions.backupPath !== null) {
+		replaced[PATHS_JSON_RELATIVE_PATH] = {
+			backup: path.relative(repoRoot, pathDefinitions.backupPath).split(path.sep).join("/"),
+			hash: await hashRelative(PATHS_JSON_RELATIVE_PATH),
+		};
+	} else if (priorPathsJson !== null && Object.keys(pathDefinitions.added).length > 0) {
+		edits[PATHS_JSON_RELATIVE_PATH] = { kind: "json-keys", added: pathDefinitions.added, prior: priorPathsJson };
+	}
+
+	const created: InstallRecord["created"] = {};
+	for (const file of [...after.files].sort()) {
+		const isEditedSharedFile = edits[file] !== undefined && file !== "AGENTS.md";
+		if (before.files.has(file) || isEditedSharedFile || replaced[file] !== undefined) {
+			continue;
+		}
+		created[file] = await hashRelative(file);
+	}
+
+	if (created["AGENTS.md"] !== undefined) {
+		delete edits["AGENTS.md"];
+	}
+
+	return {
+		schemaVersion: 1,
+		created,
+		createdDirs: [...after.dirs].filter((dir) => !before.dirs.has(dir)).sort(),
+		replaced,
+		edits,
+		gitHooksPath: state.gitHooksPath,
+	};
 }
 
 /**
