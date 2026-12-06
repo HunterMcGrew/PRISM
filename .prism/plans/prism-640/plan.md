@@ -117,6 +117,23 @@ round 2: resolved 1
 
 ## Verification
 
+verdict: done
+base: 9bc5cc95
+head: c6ecf9b4
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.wmJgec7NM7/typecheck.log |
+| test | pass | /tmp/tmp.wmJgec7NM7/test.log |
+| lint | pass | /tmp/tmp.wmJgec7NM7/lint.log |
+| format | n/a: not configured | none |
+| build | pass | /tmp/tmp.wmJgec7NM7/build.log |
+| spec | pass | /tmp/tmp.wmJgec7NM7/spec.log |
+
+### Failures
+
+- none
+
 ## Review
 
 <!-- One line per review round, "- review round <n> at <sha>[ (part <k> of <m>)]: <verdict>", written by review/record.mjs per REVIEW.md. -->
