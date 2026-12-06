@@ -135,7 +135,9 @@ function applyAnchorsThenTokens(
  * stage, and the intent because it sets the scope every later stage builds
  * against. The implement agent (Clove) inherits the session's model, because
  * the builder writes the code and should not drop below the session that
- * dispatched it. Every other persona defaults to the cheaper tier.
+ * dispatched it. The product agent (Nora's backlog mode) is pinned to sonnet
+ * by name, so a change to the fallback tier does not move it. Every other
+ * persona defaults to the cheaper tier.
  */
 export const CLAUDE_AGENT_MODEL_DEFAULTS = new Map<string, string>([
 	["prism-architect", "opus"],
@@ -143,6 +145,7 @@ export const CLAUDE_AGENT_MODEL_DEFAULTS = new Map<string, string>([
 	["prism-spec", "opus"],
 	["prism-intent", "opus"],
 	["prism-implement", "inherit"],
+	["prism-product", "sonnet"],
 ]);
 const DEFAULT_CLAUDE_AGENT_MODEL = "sonnet";
 const TOOL_NAME_PATTERN = /^[A-Z][A-Za-z]*$/;
