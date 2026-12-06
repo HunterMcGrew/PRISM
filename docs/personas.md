@@ -3,7 +3,7 @@ title: "PRISM Personas"
 description: "What each persona does, when to call them, and what they hand off."
 category: "personas"
 audience: "developer-user"
-last_updated: "2026-12-01"
+last_updated: "2026-12-06"
 ---
 
 # PRISM Personas
@@ -354,6 +354,7 @@ These skills run in the current persona's voice — no dedicated persona. Invoca
 | `prism-handoff` | Compacts the session into a handoff document a fresh agent can continue from |
 | `prism-forge-skill` | Scaffolds a new PRISM skill from scratch or migrates an existing platform skill into canonical source |
 | `tdd` | Utility *reference* — holds the red-green loop, the test-first rules, and the three anti-patterns (with their tells); read for its content, not invoked as a session |
+| `prism-mvp-cut` | Cuts the MVP for an initiative into now / later / never buckets and parallel slices, for you to rule on. Parker offers it after a greenfield PRD, and Vera for a priority that bets on a new product |
 
 ---
 
