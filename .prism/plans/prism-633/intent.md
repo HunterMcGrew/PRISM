@@ -41,7 +41,7 @@ Unknown: whether `prism adopt` and `prism update` can add keys to the config wit
 
 ## Regression surface
 
-- **Every agent commit and push in a fresh install changes.** The cleanup-pass hold denies the first commit per HEAD once, and push verification runs `commands.lint` and `commands.format` before each push (up to twice the 120 s budget). A wrong detected command fails commits or pushes: the pre-commit hook skips on exit 127, but a package-runner miss such as `pnpm exec prettier` exits 1 and fails the commit (`git-hooks.md` § Configuration and the skip rule). Noticed through init and adopt fixture tests plus a smoke run in a scratch repo.
+- **Every agent commit and push in a fresh install changes.** The cleanup-pass hold denies the first commit per HEAD once, and push verification runs `commands.lint` and `commands.format` before each push (up to twice the 120 s budget). A wrong detected command fails commits or pushes: the pre-commit hook skips on exit 127, but a package-runner miss such as `pnpm exec prettier` exits 1 and fails the commit (the Configuration section of `git-hooks.md`, and the skip rule). Noticed through init and adopt fixture tests plus a smoke run in a scratch repo.
 - **`prism onboard write-config` in reconfigure mode** could reset a person's `false` or custom `gitHooks` command if the answers file does not carry the existing blocks forward. The skill's carry-over list and a write-config test cover it.
 - **`prism adopt` and `prism update` touching the config.** Neither writes the config today, so a bad merge could drop keys or reformat the file. Because update runs on every sync, this reaches every existing install, and its first run after this ships turns the gates on there. Noticed through adopt and update tests that round-trip a config with extra keys. `prism update --dry-run` writes nothing, so its preview has to report the keys it would add without writing them.
 - **`toOnDiskConfig` output** is compared in existing onboarding tests. Adding slots changes the output only when a block is present.
@@ -87,6 +87,6 @@ not needed — CLI and config work with no UI.
 
 Each has a default so the spec can start. Hunter can overrule any of them at approval.
 
-1. **What goes in PRISM's own `gitHooks` block?** Default: `prePush` runs `pnpm run prism:crossref-lint` on `**/*.md` and `**/*.ts` changes, and no `preCommit`, because PRISM has no formatter (`verification-commands.md` § Format). Adding Prettier would be a new dependency, which needs Hunter's yes.
+1. **What goes in PRISM's own `gitHooks` block?** Default: `prePush` runs `pnpm run prism:crossref-lint` on `**/*.md` and `**/*.ts` changes, and no `preCommit`, because PRISM has no formatter (the Format section of `verification-commands.md`). Adding Prettier would be a new dependency, which needs Hunter's yes.
 2. **Which tools does detection cover?** Default: Prettier and Biome for `preCommit`; ESLint, Biome, and Ruff for `prePush`, matching the examples onboarding question 9 already names. Any other tool gets no entry, and the person adds it by hand.
 3. **Sequencing.** Default: build after PRISM-630 part 2 merges, because part 2 changes `doctor.ts`, which this ticket may touch for the `gitHooks` message, and part 1 already reshaped `adopt.ts`.
