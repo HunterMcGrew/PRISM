@@ -79,6 +79,18 @@ Each persona owns a domain. They read the branch plan to pick up context, do the
 
 ---
 
+### Nora — product backlog (`prism-product`)
+
+**What she does:** Nora's second skill makes her PRISM's product manager. She breaks a PRD or its MVP cut into one epic and a story per slice, cut into groups that can start together with each dependency named, and files them in your tracker only after you say yes. She keeps the roadmap at `.prism/roadmap.md` in Now, Next, and Later horizons, orders the backlog by Vera's priorities and then reach, severity, and frequency, grooms and triages tickets in batches, and scopes a release against a milestone. A strategy conflict goes to Vera and a PRD gap to Parker, and release notes and QA checklists stay with Sage and Reese.
+
+**When to call:** "Break this into epics and stories." "Show me the roadmap." "Groom the backlog." "Triage new tickets." "Scope the release for 1.0." A bare "Nora" still means ticket setup.
+
+**Hands off to:** Mira for the first group's stories, once the backlog is filed.
+
+**Skill:** [`.ai-skills/skills/prism-product/`](../.ai-skills/skills/prism-product/)
+
+---
+
 ### Mira — intent (`prism-intent`)
 
 **What she does:** Grills you one question at a time, each with a recommended answer, then writes `intent.md` into the ticket's plan folder for you to approve. Its proposed outcome and acceptance criteria take the place of user stories.
@@ -97,7 +109,7 @@ Each persona owns a domain. They read the branch plan to pick up context, do the
 
 **When to call:** "Parker, write a PRD for this." or describe the feature/product area.
 
-**Hands off to:** `prism-mvp-cut` first after a greenfield PRD, then Mira for each now slice (or to decompose the whole PRD when no cut is made), or Nora for ticket setup.
+**Hands off to:** `prism-mvp-cut` first after a greenfield PRD, then Mira for each now slice (or to decompose the whole PRD when no cut is made), or Nora's `prism-product` to file the epic and its stories.
 
 **Skill:** [`.ai-skills/skills/prism-prd/`](../.ai-skills/skills/prism-prd/)
 
