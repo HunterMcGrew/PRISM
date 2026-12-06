@@ -6,10 +6,18 @@
  * `node auto-approve.mjs <plan-folder> [--check]`.
  *
  * The conditions are checked by script so approval is never the planner's
- * self-assessment: an approved intent behind the plan, at least one task,
+ * self-assessment: an approved intent behind the plan, a passing fit review
+ * of the spec, at least one task,
  * every task listing at least one file inside the repo, every listed file inside the spec's Affected systems
  * globs, challenge rounds 1 and 2 with the highest-numbered one not blocking,
  * and no listed file on a stop path from `stop-paths.mjs`.
+ *
+ * The fit review is the `## Fit review` round lines in the folder's own
+ * `spec.md`. A bare `proceed` passes only through round 3, because the review
+ * stops there and any later line is the person's ruling, written
+ * `proceed by person`. The reader fails on a `round` line it can't read
+ * instead of skipping it, because a skipped failing line could leave an
+ * earlier `proceed` as the highest round.
  *
  * A listed file on a stop path passes when a line of the Affected systems
  * fence equals its path after `path.posix.normalize`, compared
@@ -69,6 +77,14 @@ export const ROUND_LINE =
 	/^round (\d+): (clean|resolved \d+|carried \d+|blocking \d+)$/;
 // Rounds 1 to 3 are the fix loop, so the first confirm round is round 4.
 const FIRST_CONFIRM_ROUND = 4;
+const FIT_REVIEW_LINE =
+	/^round (\d+): (proceed|proceed with changes|don't proceed|proceed by person)$/;
+// An unindented line whose first letters are `round` and a number is meant as
+// a round line, whatever bullet, number, or markup precedes it, so one that
+// misses the grammar fails rather than leaving an earlier proceed as the last.
+const FIT_REVIEW_ATTEMPT = /^(?!\s)\P{L}*round\s*\d/iu;
+// The review runs at most 3 rounds, so a later bare `proceed` had no ruling.
+const LAST_FIT_REVIEW_ROUND = 3;
 const USAGE = "Usage: auto-approve.mjs <plan-folder> [--check]";
 
 /**
@@ -108,11 +124,11 @@ export function autoApprove({
 	}
 
 	const specPath = path.join(folder, "spec.md");
-	const fence = existsSync(specPath)
-		? affectedSystemsGlobs(readFileSync(specPath, "utf8"))
-		: null;
+	const spec = existsSync(specPath) ? readFileSync(specPath, "utf8") : null;
+	const fence = spec === null ? null : affectedSystemsGlobs(spec);
 	const failures = [
 		...checkIntent(folder),
+		...checkFitReview(spec ?? ""),
 		...checkTaskCount(tasks),
 		...checkTaskFiles(tasks, findRepoRoot(folder)),
 		...checkAffectedSystems(tasks, fence),
@@ -283,6 +299,71 @@ function checkApproved(intentPath) {
 			`${intentPath} reads ${status === null ? "no status" : `status: ${status}`}, not status: approved`,
 		],
 	];
+}
+
+/**
+ * Passes when the highest-numbered `## Fit review` round line is
+ * `proceed by person`, or `proceed` at round 3 or below.
+ *
+ * `sectionBody` trims the section, so its first line is read with any
+ * indentation removed, and every later indented line is a sub-bullet and is
+ * skipped, as is prose. An unindented line whose leading run of characters
+ * that are not letters is followed by `round` and a number, in any case, must
+ * match the grammar after one optional `- `, or the condition fails.
+ *
+ * @param {string} specText
+ * @returns {Failures}
+ */
+function checkFitReview(specText) {
+	/** @type {{ number: number, line: string, verdict: string }[]} */
+	const rounds = [];
+	for (const raw of (sectionBody(specText, "Fit review") ?? "").split("\n")) {
+		const trimmed = raw.trimEnd();
+		if (!FIT_REVIEW_ATTEMPT.test(trimmed)) continue;
+
+		const line = trimmed.replace(/^- /, "");
+
+		const match = FIT_REVIEW_LINE.exec(line);
+		if (!match) {
+			return [
+				[
+					"fit review",
+					`"${line}" under ## Fit review doesn't read as round <n>: <verdict>`,
+				],
+			];
+		}
+
+		rounds.push({ number: Number(match[1]), line, verdict: match[2] ?? "" });
+	}
+
+	if (rounds.length === 0) {
+		return [["fit review", "spec.md has no round line under ## Fit review"]];
+	}
+
+	const numbers = rounds.map((round) => round.number);
+	if (new Set(numbers).size !== numbers.length) {
+		return [["fit review", "## Fit review repeats a round number"]];
+	}
+
+	const last = rounds.reduce((high, round) =>
+		round.number > high.number ? round : high
+	);
+	if (last.verdict === "proceed by person") return [];
+
+	if (last.verdict !== "proceed") {
+		return [["fit review", `the last round line reads "${last.line}"`]];
+	}
+
+	if (last.number > LAST_FIT_REVIEW_ROUND) {
+		return [
+			[
+				"fit review",
+				`the last round line reads "${last.line}", and after round ${LAST_FIT_REVIEW_ROUND} only "proceed by person" passes`,
+			],
+		];
+	}
+
+	return [];
 }
 
 /**

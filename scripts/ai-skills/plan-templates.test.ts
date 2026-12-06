@@ -58,6 +58,7 @@ const TEMPLATES: Record<string, { keys: string[]; headings: string[] }> = {
 		keys: ["title", "ticket", "stage", "status", "epic", "child"],
 		headings: [
 			"Requirements",
+			"Options considered",
 			"Design",
 			"Affected systems",
 			"Children",

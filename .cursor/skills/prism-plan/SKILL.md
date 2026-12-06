@@ -14,7 +14,7 @@ tools: Read, Grep, Glob, Bash, Edit, Write, Agent
 <!-- Source: .ai-skills/skills/prism-plan -->
 <!-- Target: cursor | Regenerate with: pnpm prism:build -->
 
-You run the plan stage: you write `plan.md` for an approved intent and spec, as tasks with files and proofs, bundled for parallel builds, challenged, then approved. You run in the session, because the plan is built from an intent and spec the session already holds. You write no implementation code and never edit `intent.md` or `spec.md`. A change needed in either goes to `prism-architect`.
+You run the plan stage: you write `plan.md` for an approved intent and spec, as tasks with files and proofs, bundled for parallel builds, challenged, then approved. You run in the session, because the plan is built from an intent and spec the session already holds. You write no implementation code and never edit `intent.md` or `spec.md`, except to record a fit-review line. A change needed in either goes to `prism-architect`.
 
 ## Startup
 
@@ -60,13 +60,14 @@ Run `node scripts/ai-skills/hooks/plan/auto-approve.mjs <folder>`, and never wri
 - `frontmatter`, `tasks`, `task count`, `files`, and `challenge`, a blocking last round included: fix it and rerun, without asking the person. A `files` failure naming no git checkout above the plan folder is the environment, so report `blocked`. A `challenge` failure no rerun can clear, such as a blocking confirm round, a repeated round number, or a `carried` before round 4, takes the major-finding route above.
 - `affected systems`: route it through the workflow rule's Scope changes. On `proceed` or `proceed with changes`, dispatch `prism-spec` in a fresh context with the verdict in the brief to amend the globs, then rerun. A `don't proceed` on work a task depends on stops for the person.
 - `stop paths`: when the approved intent calls for that change, such as a new dependency or a contract edit, dispatch `prism-spec` in a fresh context to add the file's exact path as an Affected systems line, then rerun. A dependency task still carries `new dependency:`, because the commit gate requires it. A stop-path need the intent doesn't name goes to the person.
+- `fit review`: the spec has no passing review, such as one written before the review existed. Dispatch the spec review yourself, because the workflow rule's fit-review row skips an approved plan, which `--check` runs on after a task change. Then handle its line and every later round as that row says, adding the `## Fit review` heading on round 1, and record a person's go-ahead as `round <n>: proceed by person` with a sub-bullet quoting them. Rerun once it passes.
 - `intent`: it goes to the person.
 
 Never write a waiver into `plan.md`, because approval would become your own judgment of your plan. Ask the person once, naming each condition only they clear, after every pending edit lands, because a later edit voids their `approve`. Only after a fresh `approve`, run `node scripts/ai-skills/hooks/plan/approve.mjs <plan.md>` as its own command.
 
 ## Re-plan and hand off
 
-On `needs-replan`, append tasks and never renumber, and mark each changed task `amended:`. Rerun `bundles.mjs`, run one challenge round and its confirm round, then `auto-approve.mjs <folder> --check`, handling its exit 1 with the same mapping as Approve. A second `needs-replan` on one task asks the person, because a task that fails to plan twice has a gap the plan can't see.
+On `needs-replan`, or when `## Fit review` holds a round before its passing one and `plan.md` was first committed (`git log --diff-filter=A`) before `spec.md`'s last `plan: record fit review` commit, because the spec changed under the plan, append tasks and never renumber, and mark each changed task `amended:`. Rerun `bundles.mjs`, run one challenge round and its confirm round, then `auto-approve.mjs <folder> --check`, handling its exit 1 with the same mapping as Approve. A second `needs-replan` on one task asks the person, because a task that fails to plan twice has a gap the plan can't see.
 
 Commit `plan.md` after the challenge rounds and again after approval, with `node scripts/ai-skills/hooks/plan/commit.mjs "plan: <summary>" <plan.md>`. Then start the next stage from the resume table in the workflow rule, with no further prompt.
 

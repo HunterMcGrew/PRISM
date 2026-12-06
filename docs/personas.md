@@ -19,7 +19,7 @@ Each persona owns a domain. They read the branch plan to pick up context, do the
 
 ### Winston — architect (`prism-architect`)
 
-**What he does:** Answers approach questions in chat with a verdict, judging fit against codebase patterns, data flow, coupling, and risk. Also gives a running stage a fit verdict when it asks about a scope idea or a challenge finding. Never writes code or a plan file.
+**What he does:** Answers approach questions in chat with a verdict, judging fit against codebase patterns, data flow, coupling, and risk. Also gives a running stage a fit verdict when it asks about a scope idea or a challenge finding. On a standard ticket or an epic child he runs the fit review of `spec.md` before the plan stage: he checks that the options the intent names were weighed with evidence, that no existing code already does the job, and that claims about how the product is used are backed, and returns a `round <n>: <verdict>` line for the session to record. Never writes code or a plan file.
 
 **When to call:** Before building anything non-trivial, whenever you want to know if an approach fits. "Winston, is this the right approach?" or describe an architecture question.
 
@@ -143,7 +143,7 @@ These stages carry no persona and no voice. A person approves the intent and the
 
 ### `prism-spec` — spec stage
 
-**What it does:** Runs as a subagent. Reads the approved `intent.md`, `design.md` when present, the routed architect docs, and the code, then writes `spec.md` with requirements, design, and the Affected systems the plan is checked against. For an epic it writes the epic spec with children and merge order.
+**What it does:** Runs as a subagent. Reads the approved `intent.md`, `design.md` when present, the routed architect docs, and the code, then writes `spec.md` with requirements, the options it weighed, design, and the Affected systems the plan is checked against. For an epic it writes the epic spec with children and merge order.
 
 **When it runs:** After the intent is approved. The workflow dispatches it, and no phrase routes to it.
 
@@ -155,7 +155,7 @@ These stages carry no persona and no voice. A person approves the intent and the
 
 **What it does:** Writes `plan.md` for an approved intent and spec, as ordered tasks with files, proofs, and dependencies. Runs the challenge rounds, then approves the plan itself or asks you. With no plan folder it writes the plan in chat only.
 
-**When to call:** "Plan this out." or "Write the plan." In a plan folder it runs on its own after the spec.
+**When to call:** "Plan this out." or "Write the plan." In a plan folder it runs on its own once the spec's fit review passes.
 
 **Hands off to:** Implementation, one commit per bundle.
 
