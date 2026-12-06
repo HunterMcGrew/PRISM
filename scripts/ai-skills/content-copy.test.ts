@@ -688,6 +688,113 @@ test("a consumer content sync rewrites its own recorded copy without a backup", 
 	});
 });
 
+test("with a previous manifest, a consumer content sync backs up a host file only at a new PRISM-owned source's name", async () => {
+	await withTempDir(async (tempRoot) => {
+		const contentRoot = path.join(tempRoot, ".prism");
+		const claudeDir = path.join(tempRoot, ".claude");
+		const files: Record<string, string> = {
+			[path.join(contentRoot, "rules", "new-rule.md")]: "# New rule\n",
+			[path.join(contentRoot, "architect", "manifest.json")]: '{"routes":[]}\n',
+			[path.join(claudeDir, "rules", "new-rule.md")]: "# The host's rule\n",
+			[path.join(claudeDir, "architect", "manifest.json")]: '{"routes":["old"]}\n',
+		};
+		for (const [filePath, content] of Object.entries(files)) {
+			await fs.mkdir(path.dirname(filePath), { recursive: true });
+			await fs.writeFile(filePath, content, "utf8");
+		}
+		const replaced: ReplacedContentFile[] = [];
+
+		await syncAllPlatformContentCopies(
+			contentRoot,
+			[{ dir: claudeDir, dialect: verbatimRuleDialect }],
+			false,
+			[],
+			new Map(),
+			"",
+			{ recordedSources: new Set(["rules/other.md"]), replaced, backupFile: backupConsumerFile }
+		);
+
+		const ruleTarget = path.join(claudeDir, "rules", "new-rule.md");
+		const manifestTarget = path.join(claudeDir, "architect", "manifest.json");
+		assert.equal(await fs.readFile(`${ruleTarget}.bak`, "utf8"), "# The host's rule\n");
+		assert.equal(await checkExists(`${manifestTarget}.bak`), false);
+		assert.equal(await fs.readFile(manifestTarget, "utf8"), '{"routes":[]}\n');
+		assert.deepEqual(replaced, [{ path: ruleTarget, backupPath: `${ruleTarget}.bak` }]);
+	});
+});
+
+/**
+ * Builds a consumer whose `.prism/architect/` held a flat product doc,
+ * `payments.md`, that PRISM copied into all three hosts. The sync manifest
+ * never records a consumer-owned source, and each host also has its own
+ * unrecorded rule file.
+ */
+async function buildConsumerWithFlatArchitectDoc(tempRoot: string): Promise<{
+	contentRoot: string;
+	platformDirs: { dir: string; dialect: typeof verbatimRuleDialect }[];
+}> {
+	const contentRoot = path.join(tempRoot, ".prism");
+	const platformDirs = [
+		{ dir: path.join(tempRoot, ".claude"), dialect: verbatimRuleDialect },
+		{ dir: path.join(tempRoot, ".codex"), dialect: verbatimRuleDialect },
+		{ dir: path.join(tempRoot, ".cursor"), dialect: cursorRuleDialect },
+	];
+	await fs.mkdir(path.join(contentRoot, "architect", "_toolkit"), { recursive: true });
+	await fs.writeFile(path.join(contentRoot, "architect", "_toolkit", "kept.md"), "# Kept\n", "utf8");
+	for (const { dir } of platformDirs) {
+		const ruleName = dir.endsWith(".cursor") ? "host-own.mdc" : "host-own.md";
+		const files: Record<string, string> = {
+			[path.join(dir, "architect", MANAGED_MARKER)]: "Managed\n",
+			[path.join(dir, "architect", "payments.md")]: "# Payments\n",
+			[path.join(dir, "architect", "_toolkit", "kept.md")]: "# Kept\n",
+			[path.join(dir, "rules", MANAGED_MARKER)]: "Managed\n",
+			[path.join(dir, "rules", ruleName)]: "# Host rule\n",
+		};
+		for (const [filePath, content] of Object.entries(files)) {
+			await fs.mkdir(path.dirname(filePath), { recursive: true });
+			await fs.writeFile(filePath, content, "utf8");
+		}
+	}
+
+	return { contentRoot, platformDirs };
+}
+
+test("a consumer content sync removes every host's copy of a flat architect doc the consumer deleted, and keeps each host's own rule file", async () => {
+	await withTempDir(async (tempRoot) => {
+		const { contentRoot, platformDirs } = await buildConsumerWithFlatArchitectDoc(tempRoot);
+
+		await syncAllPlatformContentCopies(contentRoot, platformDirs, false, [], new Map(), "", {
+			recordedSources: new Set(["architect/_toolkit/kept.md"]),
+			replaced: [],
+			backupFile: backupConsumerFile,
+		});
+
+		for (const { dir } of platformDirs) {
+			const ruleName = dir.endsWith(".cursor") ? "host-own.mdc" : "host-own.md";
+			assert.equal(await checkExists(path.join(dir, "architect", "payments.md")), false, dir);
+			assert.equal(await checkExists(path.join(dir, "architect", "_toolkit", "kept.md")), true, dir);
+			assert.equal(await fs.readFile(path.join(dir, "rules", ruleName), "utf8"), "# Host rule\n");
+		}
+	});
+});
+
+test("removeManagedContentAreas on a consumer run removes a copy of a consumer-owned source whose source still exists", async () => {
+	await withTempDir(async (tempRoot) => {
+		const { contentRoot, platformDirs } = await buildConsumerWithFlatArchitectDoc(tempRoot);
+		await fs.writeFile(path.join(contentRoot, "architect", "payments.md"), "# Payments\n", "utf8");
+		const [claude] = platformDirs;
+
+		await removeManagedContentAreas(claude.dir, false, [], claude.dialect, {
+			recordedSources: new Set(["architect/_toolkit/kept.md"]),
+			replaced: [],
+			backupFile: backupConsumerFile,
+		});
+
+		assert.equal(await checkExists(path.join(claude.dir, "architect")), false);
+		assert.equal(await fs.readFile(path.join(claude.dir, "rules", "host-own.md"), "utf8"), "# Host rule\n");
+	});
+});
+
 test("copyContentToPlatformDir resolves every token across the real install seed without throwing", async () => {
 	// The adopt-path content-copy step runs substituteTokens over each seeded
 	// file. A seed file carrying a non-resolvable example literal (a bare

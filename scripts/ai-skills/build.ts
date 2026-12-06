@@ -116,8 +116,9 @@ export interface ReplacedContentFile {
  * A consumer's platform dirs can hold the host's own files beside PRISM's
  * copies, and adopt marks a host's existing `rules/` dir as managed, so the
  * area marker no longer proves PRISM wrote a file. The previous sync manifest
- * does: a copy is PRISM's when the manifest recorded its source. PRISM's own
- * build passes no run and keeps its marker-based cleanup.
+ * does: a copy is PRISM's when the manifest recorded its source, or when the
+ * source is consumer-owned and so never recorded. PRISM's own build passes no
+ * run and keeps its marker-based cleanup.
  */
 export interface ConsumerContentRun {
 	/**
@@ -518,9 +519,9 @@ async function claudeAgentsRootHasManagedContent(
  * the area-level managed marker; refuses to delete files in directories that
  * lack the marker.
  *
- * With `consumerRun`, only a copy whose source the previous sync manifest
- * recorded is a candidate, and an area whose source is gone loses only those
- * copies and its marker, because a marked area can hold the host's own files.
+ * With `consumerRun`, only a copy `checkIsCleanupCandidate` accepts is a
+ * candidate, and an area whose source is gone loses only those copies and its
+ * marker, because a marked area can hold the host's own files.
  */
 export async function removeDeletedManagedContent(
 	contentRoot: string,
@@ -559,7 +560,7 @@ export async function removeDeletedManagedContent(
 				area,
 				entry.relativePath
 			);
-			if (consumerRun && !checkIsRecordedSource(consumerRun, area, sourceRelativePath)) {
+			if (consumerRun && !checkIsCleanupCandidate(consumerRun, area, sourceRelativePath)) {
 				continue;
 			}
 			const sourcePath = path.join(sourceArea, sourceRelativePath);
@@ -629,9 +630,10 @@ export async function removeDeletedManagedContent(
  * their canonical source — and cannot express "this whole area is no longer
  * wanted."
  *
- * With `consumerRun`, a marked area loses only the copies whose source the
- * previous sync manifest recorded, then its marker and any directory left
- * empty, because adopt marks a host's existing `rules/` dir too. `dialect`
+ * With `consumerRun`, a marked area loses only the copies
+ * `checkIsCleanupCandidate` accepts, whether or not their source still exists,
+ * then its marker and any directory left empty, because adopt marks a host's
+ * existing `rules/` dir too. `dialect`
  * maps a copy's name back to its source, such as Cursor's `.mdc` to `.md`.
  */
 export async function removeManagedContentAreas(
@@ -662,7 +664,7 @@ export async function removeManagedContentAreas(
 					continue;
 				}
 				const sourceRelativePath = dialect.mapSourceRelativePath(area, entry.relativePath);
-				if (!checkIsRecordedSource(consumerRun, area, sourceRelativePath)) {
+				if (!checkIsCleanupCandidate(consumerRun, area, sourceRelativePath)) {
 					continue;
 				}
 				const targetPath = path.join(targetArea, entry.relativePath);
@@ -682,12 +684,22 @@ export async function removeManagedContentAreas(
 	}
 }
 
-function checkIsRecordedSource(
+/**
+ * Whether a consumer run may remove a copy: PRISM wrote it when the previous
+ * sync manifest recorded its source, or when its source is consumer-owned.
+ *
+ * The manifest never records a consumer-owned source such as a flat
+ * `architect/*.md`, yet every sync copies it, so without the second test a
+ * consumer who deletes one would keep a stale copy in every host forever.
+ */
+function checkIsCleanupCandidate(
 	run: ConsumerContentRun,
 	area: string,
 	sourceRelativePath: string
 ): boolean {
-	return run.recordedSources?.has(toSourceKey(area, sourceRelativePath)) ?? false;
+	const sourceKey = toSourceKey(area, sourceRelativePath);
+
+	return (run.recordedSources?.has(sourceKey) ?? false) || classifyPath(sourceKey) === "consumer";
 }
 
 /**
