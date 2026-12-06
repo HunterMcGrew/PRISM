@@ -239,3 +239,9 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 **Why:** 2026-12-06 (PRISM-630 retro): part 1 limited what the consumer prune may remove to `prism-*` IDs, but `generatePlatformSkills` still wrote to every roster ID with no marker check, no `.bak`, and no record entry, so a host file at `prism-review` or `tdd` was overwritten and later deleted by eject. Two review rounds of parts 1 and 2 did not raise it, and it surfaced when part 3's docs were checked against the code.
 
 **How to apply:** When a change narrows what a sweep may delete, grep for the code that writes the same paths and give it the same ownership test, or record the gap as a Decision. Give the fixture a host file at a shipped ID, because a fixture with no collision passes every criterion while the unsafe case exists.
+
+## Size a ticket from `size.mjs` output after the build, not from the file types you plan to edit
+
+**Why:** 2026-12-06 (PRISM-634): the intent sized a new utility skill `small` because every hand-edited file was markdown or JSON, but `pnpm prism:build` also wrote an extensionless `.ai-skill-generated` marker beside each new `SKILL.md`, and `size.mjs` counted those as two new product files in two areas. #638 taught `size.mjs` to skip the marker by exact name.
+
+**How to apply:** When an intent proposes `small` for work that runs the build, run the build and `size.mjs origin/main` on a scratch copy first, because generated files the author never edits still count.

@@ -21,7 +21,7 @@ The `description` is loaded every session for every installed skill, so it is th
 
 - **Sentence 1 — what it does.** Name the action and the artifact.
 - **Sentence 2, optional — the boundary.** Include it only when it steers routing away from work the skill does not do, such as "Reports in chat only; never posts to GitHub."
-- **`Triggers:` line.** List the old persona name in quotes, plus a few distinctive phrases. A request by the old name must still route here.
+- **`Triggers:` line.** List the old persona name in quotes, plus a few distinctive phrases. A request by the old name must still route here. A second skill under an existing persona declares `"sharesPersonaWith": "<owning skill id>"` in `roles.json` and leaves the persona name out of its description, because a bare name has to keep routing to the owning skill, and `discovery-metadata.test.ts` fails a sharing role whose description names it.
 
 Multi-line values use the YAML folded (`>`) scalar. `parseFrontmatter` reads single-line and folded values only, so a plain multi-line value parses as its first line.
 

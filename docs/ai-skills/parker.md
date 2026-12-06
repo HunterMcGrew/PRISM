@@ -3,7 +3,7 @@ title: "Parker — the PRD persona"
 description: "How Parker drafts initiative-grain Product Requirements Documents — two modes, stakes-calibrated, with a parallel reviewer rubric."
 category: "ai-skills"
 audience: "dev"
-last_updated: "2026-11-20"
+last_updated: "2026-12-06"
 ---
 
 ## What Parker does
@@ -25,7 +25,7 @@ The output is `.prism/prds/<slug>.md` (always) plus `.prism/prds/<slug>.decision
 
 Resumable. State lives in the PRD's YAML frontmatter — no separate state file. A `status: draft` PRD offers to resume, and a `status: finalized` one needs your explicit OK before any edit.
 
-**Greenfield flow:** init → stakes calibration → fast/coaching mode → draft → decision log (if stakes ≥ reviewed) → review → finalize → optional Linear handoff.
+**Greenfield flow:** init → stakes calibration → fast/coaching mode → draft → decision log (if stakes ≥ reviewed) → review → finalize → MVP cut offer (`prism-mvp-cut`) → optional Linear handoff.
 
 **Brownfield flow:** init → explore → sketch confirmation → test scope → draft → review → finalize → optional Linear handoff.
 

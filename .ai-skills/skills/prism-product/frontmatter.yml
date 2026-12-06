@@ -1,0 +1,9 @@
+name: prism-product
+description: >
+  Breaks a PRD or an MVP cut into a backlog: one epic per initiative and one
+  story per now slice, cut into groups that can run at the same time, with each
+  dependency named. Files it in the session's tracker only after a yes. Writes
+  no PRD, no MVP cut, and no intent. Triggers: break this into epics and
+  stories, build the backlog.
+argument-hint: "[PRD slug, PRD path, or MVP cut path]"
+compatibility: Uses the session's ticket tracker (a tracker MCP or gh issue). Supported in Claude Code CLI and VS Code extension. Not supported on Claude.ai web.
