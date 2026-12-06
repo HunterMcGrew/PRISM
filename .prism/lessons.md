@@ -231,3 +231,9 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 **Why:** 2026-12-01 (PRISM-490 part 2 retro): the onboarding skill now writes the config before it generates rules, so the review-stack check can read `commands`. `ONBOARDING_STEPS` in `scripts/ai-skills/lib/onboarding-state.ts` still lists `rule-generation` and `anchor-substitution` ahead of `config-write`, and the skill prints the same old order. A review fix added a Mode clause that runs the write first on a resume, which patches one case and leaves two sources disagreeing.
 
 **How to apply:** When a change reorders steps in a skill, find the list the resume state walks, reorder it in the same change, and test a resume that lands on each moved step. A prose search for the old order cannot find it, because the list is data and not a sentence.
+
+## Size a ticket from `size.mjs` output after the build, not from the file types you plan to edit
+
+**Why:** 2026-12-06 (PRISM-634): the intent sized a new utility skill `small` because every hand-edited file was markdown or JSON, but `pnpm prism:build` also wrote an extensionless `.ai-skill-generated` marker beside each new `SKILL.md`, and `size.mjs` counted those as two new product files in two areas. #638 taught `size.mjs` to skip the marker by exact name.
+
+**How to apply:** When an intent proposes `small` for work that runs the build, run the build and `size.mjs origin/main` on a scratch copy first, because generated files the author never edits still count.

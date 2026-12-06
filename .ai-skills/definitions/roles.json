@@ -153,6 +153,11 @@
 			"routing": "named-only"
 		},
 		{
+			"id": "prism-mvp-cut",
+			"type": "utility",
+			"routing": "named-only"
+		},
+		{
 			"id": "prism-challenge",
 			"type": "agent",
 			"routing": "named-only",

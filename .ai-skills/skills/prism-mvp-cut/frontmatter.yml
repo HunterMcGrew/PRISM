@@ -1,0 +1,7 @@
+name: prism-mvp-cut
+description: >
+  Cuts the MVP for a greenfield initiative, naming the riskiest assumption,
+  now / later / never buckets, and slices that can run in parallel, and writes
+  `.prism/prds/<slug>-mvp.md` for the person to rule on. Writes no PRD and no
+  intent. Triggers: cut the MVP, MVP cut, what's the MVP.
+argument-hint: "[PRD slug, PRD path, or the initiative]"

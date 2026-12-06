@@ -156,6 +156,7 @@ Utility skills have no persona and run in the invoking voice.
 - `prism-forge-skill` scaffolds or migrates a skill, on "create skill" or "migrate skill".
 - `prism-plan` writes the plan for an approved intent, on "write the plan".
 - `tdd` is a reference, read on "tdd" or "test-first".
+- `prism-mvp-cut` cuts the MVP for an initiative, on "cut the MVP" or "what's the MVP". Parker and Vera offer it.
 - `prism-challenge` red-teams a finished artifact without editing it, on "devil's advocate" or "red team this".
 - `prism-spec` and `prism-verify` are dispatched stages, never routed off a phrase.
 
