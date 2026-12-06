@@ -1193,7 +1193,9 @@ test("a dropped host's Codex config is never removed on the generated header alo
 				"a host's generator can write the same header, so the header alone never removes the file"
 			);
 			assert.ok(
-				warnings.some((warning) => warning.includes(".codex/codex-config.toml")),
+				warnings.some((warning) =>
+					warning.includes(path.join(".codex", "codex-config.toml"))
+				),
 				"the kept Codex config is named in a printed line"
 			);
 		}
