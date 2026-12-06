@@ -744,9 +744,17 @@ export async function runUpdate(
 
 	const toRepoRelative = (absolutePath: string): string =>
 		path.relative(consumerRepoRoot, absolutePath).split(path.sep).join("/");
-	const replacements = consumerContentRun.replaced
-		.filter((entry) => entry.removed !== true)
-		.map((entry) => ({ path: toRepoRelative(entry.path), backupPath: toRepoRelative(entry.backupPath) }));
+	const replacements = [
+		...summary.outcomes
+			.filter((outcome) => outcome.action === "backed-up" && outcome.backupPath !== undefined)
+			.map((outcome) => ({
+				path: toRepoRelative(path.join(consumerContentRoot, outcome.relativePath)),
+				backupPath: toRepoRelative(outcome.backupPath as string),
+			})),
+		...consumerContentRun.replaced
+			.filter((entry) => entry.removed !== true)
+			.map((entry) => ({ path: toRepoRelative(entry.path), backupPath: toRepoRelative(entry.backupPath) })),
+	];
 	const pathChanges =
 		scopeBefore === null
 			? { writtenPaths: [], createdPaths: [], createdDirs: [] }

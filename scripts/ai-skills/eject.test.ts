@@ -1324,6 +1324,53 @@ test("adopt leaves a host's own skill and agent at a PRISM roster ID alone, reco
 	}
 });
 
+/** Runs adopt over a host repo the caller has seeded with extra files, with adopt's output silenced. */
+async function withAdoptedOverHostFiles(
+	hostFiles: Record<string, string>,
+	body: (repoRoot: string) => Promise<void>
+): Promise<void> {
+	const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "prism-eject-hostfiles-"));
+	const originalWarn = console.warn;
+	const originalLog = console.log;
+	console.warn = () => {};
+	console.log = () => {};
+	try {
+		const repoRoot = await buildHostRepo(tempRoot);
+		for (const [relativePath, content] of Object.entries(hostFiles)) {
+			await writeFile(repoRoot, relativePath, content);
+		}
+		await runAdopt({ prismSourceRoot: PRISM_SOURCE_ROOT, consumerRepoRoot: repoRoot });
+		await body(repoRoot);
+	} finally {
+		console.warn = originalWarn;
+		console.log = originalLog;
+		await fs.rm(tempRoot, { force: true, recursive: true });
+	}
+}
+
+test("adopt records a host's .prism file it backed up, and eject's preview and real run both put the host's bytes back", async () => {
+	const hostRule = "# Our own code comments rule\n";
+	await withAdoptedOverHostFiles({ ".prism/rules/code-comments.md": hostRule }, async (repoRoot) => {
+		const rulePath = path.join(repoRoot, ".prism", "rules", "code-comments.md");
+		assert.notEqual(await fs.readFile(rulePath, "utf8"), hostRule, "adopt wrote PRISM's rule");
+		const record = await readInstallRecord(repoRoot);
+		assert.deepEqual(record?.replaced[".prism/rules/code-comments.md"]?.backup, ".prism/rules/code-comments.md.bak");
+
+		const options = {
+			consumerRepoRoot: repoRoot,
+			consumerContentRoot: path.join(repoRoot, ".prism"),
+			pathDefinitions: await loadPathDefinitions(repoRoot),
+		};
+		const preview = await runEject({ ...options, confirmed: false, dryRun: false });
+		const real = await runEject({ ...options, confirmed: true, dryRun: false });
+
+		assert.ok(preview.restored.includes(".prism/rules/code-comments.md"));
+		assert.deepEqual(real.restored, preview.restored);
+		assert.equal(await fs.readFile(rulePath, "utf8"), hostRule);
+		assert.equal(await fileExists(`${rulePath}.bak`), false);
+	});
+});
+
 test("eject preview reports exactly what the real run then does", async () => {
 	await withAdoptedHostRepo({}, async (repoRoot) => {
 		const manifestPath = path.join(repoRoot, ".prism", "architect", "manifest.json");

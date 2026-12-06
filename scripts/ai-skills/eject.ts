@@ -896,7 +896,12 @@ async function reverseRecordedFiles(
 			continue;
 		}
 
-		const stillPrisms = (await pathExists(absolutePath)) && (await hashFile(absolutePath)) === hash;
+		// The manifest pass removes a replaced `.prism/` file before this loop,
+		// after backing it up if it changed, so a claimed path takes its
+		// original back. A preview leaves it on disk, so `gone` decides for both.
+		const claimed = gone.has(absolutePath);
+		const stillPrisms =
+			claimed || ((await pathExists(absolutePath)) && (await hashFile(absolutePath)) === hash);
 		if (!stillPrisms || !(await pathExists(backupPath))) {
 			report.kept.push(`${recordedPath} changed after adopt, so it stays and ${backup} still holds the original.`);
 			continue;
@@ -905,6 +910,7 @@ async function reverseRecordedFiles(
 		if (!previewOnly) {
 			await fs.rename(backupPath, absolutePath);
 		}
+		gone.delete(absolutePath);
 		report.restored.push(recordedPath);
 	}
 }
