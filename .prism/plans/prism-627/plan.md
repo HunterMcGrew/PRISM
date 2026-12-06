@@ -8,6 +8,8 @@ approved_at: 2026-12-06
 approved_via: chat
 ---
 
+> Closed: 2026-12-06
+
 <!--
 The plan of a small ticket. The approval script copies this file to .prism/plans/<ticket>/plan.md when the person approves an intent that says size: small, filling the title, the ticket, and the approval lines. Don't copy it by hand.
 
@@ -46,4 +48,4 @@ head: 841accdc
 
 <!-- The retro's close step always runs and fills the Retro line with the report's path, or with `none — no trigger` when retro-trigger.mjs finds no trigger and no report runs. -->
 
-Retro:
+Retro: none — no trigger
