@@ -573,10 +573,11 @@ async function countLines(root: string, file: string): Promise<number> {
 	}
 }
 
-test("push gate: with the git hooks installed and gitHooks.prePush.command set, lint is skipped and announced", async () => {
+test("push gate: lint is skipped and announced when the installed pre-push git hook runs the same command", async () => {
+	const lint = countingCommand("lint-ran.txt");
 	await withGitHooksRepo(
-		{ prePush: { command: "eslint {files}", globs: ["**/*.ts"] } },
-		{ lint: countingCommand("lint-ran.txt") },
+		{ prePush: { command: `  ${lint}\n`, globs: ["**/*.ts"] } },
+		{ lint },
 		async (root) => {
 			git(root, "config", "--local", "core.hooksPath", ".githooks");
 
@@ -589,16 +590,36 @@ test("push gate: with the git hooks installed and gitHooks.prePush.command set, 
 			assert.equal(await countLines(root, "lint-ran.txt"), 0, "lint never ran");
 			assert.match(
 				stderr,
-				/git-gates: skipped commands\.lint; the installed pre-push git hook runs it/
+				/git-gates: skipped commands\.lint; the installed pre-push git hook runs the same command/
 			);
 		}
 	);
 });
 
-test("push gate: with core.hooksPath unset the same config runs lint exactly once", async () => {
+test("push gate: lint still runs when the installed pre-push git hook runs a different command", async () => {
 	await withGitHooksRepo(
 		{ prePush: { command: "eslint {files}", globs: ["**/*.ts"] } },
 		{ lint: countingCommand("lint-ran.txt") },
+		async (root) => {
+			git(root, "config", "--local", "core.hooksPath", ".githooks");
+
+			let result: string | null = null;
+			const stderr = await captureStderr(async () => {
+				result = await runGitGatesArm("claude", claude, shellPayload(root, "git push"), CLEAN_ENV);
+			});
+
+			assert.equal(result, null);
+			assert.equal(await countLines(root, "lint-ran.txt"), 1, "the broader lint the git hook never runs still ran");
+			assert.doesNotMatch(stderr, /skipped/);
+		}
+	);
+});
+
+test("push gate: with core.hooksPath unset the same config runs lint exactly once", async () => {
+	const lint = countingCommand("lint-ran.txt");
+	await withGitHooksRepo(
+		{ prePush: { command: lint, globs: ["**/*.ts"] } },
+		{ lint },
 		async (root) => {
 			const result = await runGitGatesArm(
 				"claude",
@@ -614,9 +635,10 @@ test("push gate: with core.hooksPath unset the same config runs lint exactly onc
 });
 
 test("push gate: with only prePush configured, commands.format still runs", async () => {
+	const lint = countingCommand("lint-ran.txt");
 	await withGitHooksRepo(
-		{ prePush: { command: "eslint {files}", globs: ["**/*.ts"] } },
-		{ lint: countingCommand("lint-ran.txt"), format: countingCommand("format-ran.txt") },
+		{ prePush: { command: lint, globs: ["**/*.ts"] } },
+		{ lint, format: countingCommand("format-ran.txt") },
 		async (root) => {
 			git(root, "config", "--local", "core.hooksPath", ".githooks");
 
@@ -629,9 +651,10 @@ test("push gate: with only prePush configured, commands.format still runs", asyn
 });
 
 test("push gate: a consumer's own unmarked pre-push beside PRISM's pre-commit does not skip lint", async () => {
+	const lint = countingCommand("lint-ran.txt");
 	await withGitHooksRepo(
-		{ prePush: { command: "eslint {files}", globs: ["**/*.ts"] } },
-		{ lint: countingCommand("lint-ran.txt") },
+		{ prePush: { command: lint, globs: ["**/*.ts"] } },
+		{ lint },
 		async (root) => {
 			await fs.writeFile(path.join(root, ".githooks", "pre-push"), "#!/bin/sh\necho mine\n", "utf8");
 			git(root, "config", "--local", "core.hooksPath", ".githooks");
@@ -647,9 +670,10 @@ test(
 	"push gate: a pre-push shim without its executable bit does not skip lint",
 	{ skip: process.platform === "win32" && "Windows has no executable bit" },
 	async () => {
+		const lint = countingCommand("lint-ran.txt");
 		await withGitHooksRepo(
-			{ prePush: { command: "eslint {files}", globs: ["**/*.ts"] } },
-			{ lint: countingCommand("lint-ran.txt") },
+			{ prePush: { command: lint, globs: ["**/*.ts"] } },
+			{ lint },
 			async (root) => {
 				await fs.chmod(path.join(root, ".githooks", "pre-push"), 0o644);
 				git(root, "config", "--local", "core.hooksPath", ".githooks");
@@ -662,7 +686,25 @@ test(
 	}
 );
 
-test("push gate: with preCommit configured and the git hooks installed, format is skipped", async () => {
+test("push gate: format is skipped when the installed pre-commit git hook runs the same command", async () => {
+	const format = countingCommand("format-ran.txt");
+	await withGitHooksRepo(
+		{ preCommit: { command: ` ${format} `, globs: ["**/*.ts"] } },
+		{ format },
+		async (root) => {
+			git(root, "config", "--local", "core.hooksPath", ".githooks");
+
+			const stderr = await captureStderr(async () => {
+				await runGitGatesArm("claude", claude, shellPayload(root, "git push"), CLEAN_ENV);
+			});
+
+			assert.equal(await countLines(root, "format-ran.txt"), 0);
+			assert.match(stderr, /skipped commands\.format; the installed pre-commit git hook runs the same command/);
+		}
+	);
+});
+
+test("push gate: format still runs when the installed pre-commit git hook runs a different command", async () => {
 	await withGitHooksRepo(
 		{ preCommit: { command: "prettier --stdin-filepath {path}", globs: ["**/*.ts"] } },
 		{ format: countingCommand("format-ran.txt") },
@@ -673,8 +715,8 @@ test("push gate: with preCommit configured and the git hooks installed, format i
 				await runGitGatesArm("claude", claude, shellPayload(root, "git push"), CLEAN_ENV);
 			});
 
-			assert.equal(await countLines(root, "format-ran.txt"), 0);
-			assert.match(stderr, /skipped commands\.format; the installed pre-commit git hook runs it/);
+			assert.equal(await countLines(root, "format-ran.txt"), 1);
+			assert.doesNotMatch(stderr, /skipped/);
 		}
 	);
 });

@@ -21,7 +21,7 @@
 	"gitHooks": {
 		"prePush": {
 			"command": "pnpm run prism:crossref-lint",
-			"globs": ["**/*.md", "**/*.ts"]
+			"globs": ["**/*"]
 		}
 	},
 	"testGlobs": ["scripts/ai-skills/*.test.ts", "scripts/ai-skills/**/*.test.ts"],

@@ -323,23 +323,23 @@ test("GIT_LITERAL_PATHSPECS=1 in the hook's env still lints the pushed files", (
 	);
 });
 
-test("PRISM's own gitHooks.prePush runs crossref-lint over markdown and TypeScript, and lints a push it matches", () => {
+test("PRISM's own gitHooks.prePush runs crossref-lint over every pushed file, so a push of any file type is linted", () => {
 	const ownConfig = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, ".ai-skills", "config.json"), "utf8"));
 	const prePush = ownConfig.gitHooks?.prePush;
-	assert.deepEqual(prePush, { command: "pnpm run prism:crossref-lint", globs: ["**/*.md", "**/*.ts"] });
+	assert.deepEqual(prePush, { command: "pnpm run prism:crossref-lint", globs: ["**/*"] });
 	assert.equal(ownConfig.gitHooks.preCommit, undefined);
 
 	// The real command needs PRISM's package.json, so the temp repo runs the stub linter on the real globs.
 	withFixture(
 		{ config: { gitHooks: { prePush: { command: DEFAULT_PRE_PUSH.command, globs: prePush.globs } } } },
 		({ root, env, commit, lintRuns }) => {
-			const head = commit({ "README.md": "fine\n", "src/a.ts": "fine\n", "notes.txt": "fine\n" });
+			const head = commit({ "README.md": "fine\n", "src/a.ts": "fine\n", "scripts/b.mjs": "fine\n" });
 
 			const result = runPrePush({ toplevel: root, remote: "origin", stdinText: refLine(head), env });
 
 			assert.equal(result.exitCode, 0);
 			assert.doesNotMatch(result.stderr, /skipped/);
-			assert.deepEqual(lintRuns(), ["README.md|src/a.ts"]);
+			assert.deepEqual(lintRuns(), ["README.md|scripts/b.mjs|src/a.ts"]);
 		}
 	);
 });
