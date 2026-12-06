@@ -131,6 +131,8 @@ scripts/ai-skills/update.ts
 scripts/ai-skills/adopt.ts
 scripts/ai-skills/hooks/git-hooks/pre-commit.mjs
 scripts/ai-skills/hooks/git-hooks/pre-push.mjs
+scripts/ai-skills/hooks/git-gates.mjs
+scripts/ai-skills/git-gates.test.ts
 scripts/ai-skills/git-hooks-pre-commit.test.ts
 scripts/ai-skills/config-defaults.test.ts
 scripts/ai-skills/detect-git-hooks.test.ts
