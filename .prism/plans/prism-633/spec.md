@@ -7,7 +7,7 @@ status: draft
 
 ## Requirements
 
-1. A detection module reads a repo and returns a `gitHooks.preCommit` entry when the repo declares a known formatter and a `gitHooks.prePush` entry when it declares a known linter, from the fixed table under Design. A repo that declares neither gets neither, never a guessed or empty command. (AC-1, AC-2, AC-3)
+1. A detection module reads a repo and returns a `gitHooks.preCommit` entry when the repo declares a known formatter and a `gitHooks.prePush` entry when it declares a known linter, from the fixed table under Design. Every entry's `globs` ends with the fixed excludes `!.claude/**`, `!.agents/**`, `!.cursor/**`, `!.codex/**`, `!.prism/**`, and `!.ai-skills/**`, whatever `hosts` holds. A repo that declares neither gets neither, never a guessed or empty command. (AC-1, AC-2, AC-3, AC-7)
 2. `prism init` writes `hooks.commitCleanupPass: true` and `hooks.pushVerification: true` on every run, plus each `gitHooks` entry detection returns. It prints one line per key it wrote, and one line saying no formatter or linter was detected, and where to set `gitHooks`, when detection returns neither entry. (AC-1, AC-2, AC-3)
 3. `toOnDiskConfig` carries `hooks` and `gitHooks` from the flow config to the on-disk config when present, and emits neither key when absent. (AC-4)
 4. `prism onboard write-config` accepts `hooks` and `gitHooks` in the answers file, type-checks them, and names the first bad field. A block the answers omit keeps the block already on disk. After that, every key still absent is filled from the defaults (requirement 6), so a new config with no `hooks` answer gets both booleans as `true`. (AC-4)
@@ -15,12 +15,13 @@ status: draft
 6. One shared merge adds a default key only when it is absent: `hooks.commitCleanupPass`, `hooks.pushVerification`, `gitHooks.preCommit`, and `gitHooks.prePush`, each judged on its own. A key that is present keeps its value whatever it holds, `false` and an entry with an empty `command` included. A `hooks` or `gitHooks` value that is not a plain object is left alone and gets nothing added. (AC-5, AC-12)
 7. `prism adopt` and `prism update` both apply that merge to `.ai-skills/config.json` on every run, through `runUpdate`. A run that adds a key keeps every other key and value, the file's indentation, and its final newline. A run with nothing to add does not write the file, so its bytes are unchanged. (AC-5, AC-6, AC-12)
 8. Adopt and update each print one line per key added, under their own prefix. With `--dry-run`, each prints the keys it would add and writes nothing. (AC-5, AC-12)
-9. The runtime readers are unchanged: `git-gates.mjs`, `pre-commit.mjs`, and `pre-push.mjs` still read an absent key as off. Turning a gate on is a config write, so a fresh install's first agent commit is held once and its push runs `commands.lint`. (AC-7, AC-8)
+9. The runtime readers keep their defaults: `git-gates.mjs`, `pre-commit.mjs`, and `pre-push.mjs` still read an absent key as off, and the git hooks' only change is requirement 14. Turning a gate on is a config write, so a fresh install's first agent commit is held once and its push runs `commands.lint`. (AC-7, AC-8)
 10. PRISM's own `.ai-skills/config.json` gains `gitHooks.prePush` running `pnpm run prism:crossref-lint` on `**/*.md` and `**/*.ts`, and no `preCommit`. (AC-9)
 11. The onboarding skill proposes `gitHooks` from `prism detect`, writes it through the answers file, and no longer asks the agent to merge `gitHooks` by hand. Its reconfigure carry-over list names `gitHooks` and `hooks`. It still hand-merges `retroEvidence`. (AC-10)
 12. No doc, schema description, or skill says the git gates or git hooks are off until a consumer sets them. Each place that described them as opt-in describes the new default and how to turn one off: `false` for a `hooks` boolean, and an entry with `"command": ""` for a git hook. (AC-11)
-13. Every command the merge writes is a fixed string from the detection table. Only the choice of tool and package runner comes from the repo's files. (Security surface)
-14. `pnpm prism:check` passes.
+13. Every command and glob the merge writes is a fixed string from the detection table. Only the choice of tool and package runner comes from the repo's files. (Security surface)
+14. In `pre-commit.mjs` and `pre-push.mjs`, a glob that starts with `!` maps to the pathspec `:(exclude,glob)<rest>`, and every other glob keeps mapping to `:(glob)<glob>`. A `globs` list with no positive glob skips with a notice and exits 0, as a list with no globs does. `git-hooks.md` and the `globs` descriptions in `.ai-skills/config.schema.json` document the `!` form. (AC-7, AC-9, Scope change: detected globs also match files PRISM writes)
+15. `pnpm prism:check` passes.
 
 ## Design
 
@@ -54,6 +55,8 @@ A JavaScript tool counts as declared when the repo-root `package.json` names its
 
 Runner prefix, from the lockfile order `detectPackageManager` already uses: pnpm `pnpm exec`, yarn `yarn`, bun `bun run`, npm `npx --no --`. The npm and bun forms must never download a missing package. Confirm both spellings against each tool's own docs while building, because these forms come from memory, not from a source read. The JavaScript glob family is `**/*.js`, `**/*.jsx`, `**/*.mjs`, `**/*.cjs`, `**/*.ts`, `**/*.tsx`, `**/*.mts`, and `**/*.cts`. The hooks read globs as git `:(glob)` pathspecs, where a leading `**/` also matches the repo root and braces don't expand, so each extension is its own entry.
 
+Every entry's `globs` ends with the same fixed excludes, `!.claude/**`, `!.agents/**`, `!.cursor/**`, `!.codex/**`, `!.prism/**`, and `!.ai-skills/**`. A positive glob such as `**/*.json` or `**/*.mjs` also matches what PRISM writes in those directories, such as the tab-indented `.ai-skills/config.json`, the hook runtime's `.mjs` files, and the rendered skills, and a consumer's formatter or linter would then fail commits and pushes on files the consumer doesn't own. The list doesn't follow `hosts`, because `hosts` can change after the entry is written and an exclude for a directory that isn't there matches nothing. `AGENTS.md` is not excluded.
+
 | Slot | Tool | Declared by | Entry |
 | --- | --- | --- | --- |
 | preCommit | Prettier | `prettier` | `<run> prettier --stdin-filepath {path}`, fix `<run> prettier --write {files}`, globs: JS family plus `**/*.json`, `**/*.css`, `**/*.scss`, `**/*.md`, `**/*.yaml`, `**/*.yml` |
@@ -63,6 +66,10 @@ Runner prefix, from the lockfile order `detectPackageManager` already uses: pnpm
 | prePush | Ruff | `ruff.toml`, `.ruff.toml`, or a `[tool.ruff` line in `pyproject.toml` | `<ruff> check {files}`, globs `**/*.py`, `**/*.pyi`, where `<ruff>` is `uv run ruff` with `uv.lock`, `poetry run ruff` with `poetry.lock`, else `ruff` |
 
 AC-7's smoke run is where a formatter's stdin behavior gets checked, including what it prints for a path its ignore file names. Whether Prettier and Biome echo an ignored file unchanged in stdin mode is unverified.
+
+### Exclude globs in the git hooks
+
+`pre-commit.mjs` (`listCandidatePaths`) and `pre-push.mjs` (`runPrePush`) each build their pathspecs from `globs` in one `map`. Both change the same way: a glob starting with `!` becomes `:(exclude,glob)<glob without the !>`, and any other glob stays `:(glob)<glob>`, so `--all`, the staged diff, and the push diff all honor the excludes. Before that, each hook's existing skip check also skips when no glob in the list is positive, with a notice naming the key, such as `pre-commit: skipped (gitHooks.preCommit.globs has no positive glob)`. Git reads a pathspec list holding only excludes as if it also held the whole tree, so without the check a list of excludes alone would check every file. `git-hooks-pre-commit.test.ts` and `git-hooks-pre-push.test.ts` each cover an excluded path that a positive glob also matches, and the all-excludes skip.
 
 ### Writing the merge into an existing file
 
@@ -86,21 +93,21 @@ PRISM-630 part 2 changes `update.ts`, `adopt.ts`, and `doctor.ts`, and the build
 
 ### Docs, skill, and schema
 
-These read the approved outcome and requirements 2 to 12, and import nothing, so they can be built beside the code.
+These read the approved outcome and requirements 1 to 14, and import nothing, so they can be built beside the code.
 
 - `.prism/architect/_toolkit/hook-runtime.md` (the git gates section) and `.prism/rules/verification-commands.md` with its curated seed twin: init writes the booleans, adopt and update add an absent one, `false` turns a gate off and no PRISM command overwrites it, and an absent key still reads as off at runtime.
-- `.prism/architect/_toolkit/git-hooks.md` (configuration and the skip rule): init, onboarding, adopt, and update write `gitHooks` from detection, and an entry with an empty `command` turns a hook off and is never refilled. Deleting an entry gets it refilled by the next update.
+- `.prism/architect/_toolkit/git-hooks.md` (configuration and the skip rule): init, onboarding, adopt, and update write `gitHooks` from detection, and an entry with an empty `command` turns a hook off and is never refilled. Deleting an entry gets it refilled by the next update. A glob starting with `!` excludes the files it matches, a list with no positive glob skips, and detected entries carry the fixed excludes.
 - `.prism/architect/_toolkit/consumer-sync-flow.md` and its curated seed twin: what `init` writes, and the fill adopt and update run.
 - `.prism/architect/_toolkit/onboarding.md` (workflow step 5) and `.prism/architect/onboarding.md` (the init-bootstrapped seeding rule): `gitHooks` travels in the answers file, and `init`'s `gitHooks` entries are shown for confirmation like its `commands`.
 - `.ai-skills/skills/prism-onboard/shared.md`: question 9 proposes from `prism detect`'s `gitHooks`, and a declined hook is written as `{ "command": "" }`, because an absent entry is refilled. The write step lists `hooks` and `gitHooks` among the answers carried from the existing config, and the hand-merge sentence names `retroEvidence` alone.
-- `.ai-skills/config.schema.json`: the `hooks` and `gitHooks` descriptions stop saying the block is set by hand and that absence is the shipped state.
+- `.ai-skills/config.schema.json`: the `hooks` and `gitHooks` descriptions stop saying the block is set by hand and that absence is the shipped state, and both `globs` descriptions name the `!` exclude form.
 - `docs/`: the `hooks.*` rows in `parameterization.md`, the gates row in `troubleshooting.md`, the git gates paragraph in `ai-skills/compatibility.md`, what `init`, `adopt`, and `onboard write-config` write in `adopt-prism.md`, the config edit in `what-prism-writes.md`, and the `gitHooks` paragraph in `adopting-into-existing-repos.md`.
 - `CHANGELOG.md` entry.
 - `pnpm prism:build` regenerates the `.claude/`, `.codex/`, and `.cursor/` copies and the mirrored seed `git-hooks.md`, which are committed with the edit that caused them.
 
 ### Order for parallel work
 
-1. `config-defaults.ts` and its test. This is the shared seam. Docs, skill, schema, PRISM's config, and the CHANGELOG import nothing and run beside it.
+1. `config-defaults.ts` and its test. This is the shared seam. The exclude change in `pre-commit.mjs` and `pre-push.mjs`, with their tests, docs, skill, schema, PRISM's config, and the CHANGELOG import nothing and run beside it.
 2. `detect-git-hooks.ts` with the `propose-commands.ts` export, and in parallel the `onboarding-config.ts` and `onboarding-types.ts` changes. Each imports only `config-defaults.ts`.
 3. `init.ts`, `onboard.ts` with `detect.ts`, and `update.ts` with `adopt.ts`. Each imports `detect-git-hooks.ts`, and no two share a file.
 
@@ -119,6 +126,9 @@ scripts/ai-skills/detect.ts
 scripts/ai-skills/init.ts
 scripts/ai-skills/update.ts
 scripts/ai-skills/adopt.ts
+scripts/ai-skills/hooks/git-hooks/pre-commit.mjs
+scripts/ai-skills/hooks/git-hooks/pre-push.mjs
+scripts/ai-skills/git-hooks-pre-commit.test.ts
 scripts/ai-skills/config-defaults.test.ts
 scripts/ai-skills/detect-git-hooks.test.ts
 scripts/ai-skills/propose-commands.test.ts
