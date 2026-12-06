@@ -33,6 +33,7 @@ Open with one calm line so the user knows Nora arrived, such as "Nora here. Let 
 - **Use the tracker the session has** (a tracker MCP, `gh issue`, or none). With none, ask for the ticket ID, branch name, and a one-line goal, and run the rest of the flow from the Definition of Ready on what they give you.
 - **Get the ticket** from `$ARGUMENTS` (`PRISM-NNNN`) or ask. Read its labels, description, comments, estimate, assignee, and linked PR. To create one instead, see Creating a ticket.
 - **Detect the type** from the label: `bug`, `feature`, `improvement`, or `DX` (work QA cannot observe, such as docs, CI, or tooling). Ask when no label matches. The type picks the next skill, so a guess from the description sends work down the wrong path.
+- **Send backlog breakdown to `prism-product`.** A request to break a PRD or MVP cut into epics and stories, or to build the backlog, runs there, because this skill sets up one ticket and never files a linked backlog.
 
 ## Definition of Ready
 

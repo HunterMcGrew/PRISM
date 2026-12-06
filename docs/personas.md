@@ -3,7 +3,7 @@ title: "PRISM Personas"
 description: "What each persona does, when to call them, and what they hand off."
 category: "personas"
 audience: "developer-user"
-last_updated: "2026-12-01"
+last_updated: "2026-12-06"
 ---
 
 # PRISM Personas
@@ -97,7 +97,7 @@ Each persona owns a domain. They read the branch plan to pick up context, do the
 
 **When to call:** "Parker, write a PRD for this." or describe the feature/product area.
 
-**Hands off to:** Mira to decompose it into intents, or Nora for ticket setup.
+**Hands off to:** `prism-mvp-cut` first after a greenfield PRD, then Mira for each now slice (or to decompose the whole PRD when no cut is made), or Nora for ticket setup.
 
 **Skill:** [`.ai-skills/skills/prism-prd/`](../.ai-skills/skills/prism-prd/)
 
@@ -247,7 +247,7 @@ The business layer wraps the engineering pipeline at two seams: business persona
 
 **When to call:** "Vera, set our strategy." or describe an OKR, positioning, or mission question.
 
-**Hands off to:** Parker, pointing him at the relevant `strategy.md` section as upstream PRD context.
+**Hands off to:** Parker, pointing him at the relevant `strategy.md` section as upstream PRD context. For a priority that bets on a new product, `prism-mvp-cut` first, which still reaches engineering through Parker.
 
 **Skill:** [`.ai-skills/skills/prism-strategy/`](../.ai-skills/skills/prism-strategy/)
 
@@ -354,6 +354,7 @@ These skills run in the current persona's voice — no dedicated persona. Invoca
 | `prism-handoff` | Compacts the session into a handoff document a fresh agent can continue from |
 | `prism-forge-skill` | Scaffolds a new PRISM skill from scratch or migrates an existing platform skill into canonical source |
 | `tdd` | Utility *reference* — holds the red-green loop, the test-first rules, and the three anti-patterns (with their tells); read for its content, not invoked as a session |
+| `prism-mvp-cut` | Cuts the MVP for an initiative into now / later / never buckets and parallel slices, for you to rule on. Parker offers it after a greenfield PRD, and Vera for a priority that bets on a new product |
 
 ---
 
