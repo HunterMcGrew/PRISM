@@ -1304,9 +1304,29 @@ test("eject in a linked worktree reports an exclude-file edit it cannot reach an
 			dryRun: false,
 		});
 
-		assert.ok(report.kept.some((line) => line.includes(".git/info/exclude")));
+		assert.deepEqual(
+			report.kept.filter((line) => line.includes(".git/info/exclude")),
+			[".git/info/exclude could not be reached because .git is a file, so PRISM's edit stays in it."]
+		);
 		assert.equal(await fileExists(path.join(worktreeRoot, ".claude", "hooks", "hook.mjs")), false);
 		assert.equal(await fileExists(path.join(worktreeContentRoot, ".install-record.json")), false);
+	});
+});
+
+test("eject passes over a recorded exclude file the user deleted, with nothing to report", async () => {
+	await withTempConsumerRoot(async ({ consumerRepoRoot, consumerContentRoot }) => {
+		await fs.rm(path.join(consumerRepoRoot, ".git", "info", "exclude"), { force: true });
+
+		const report = await ejectWithRecord(consumerRepoRoot, consumerContentRoot, {
+			edits: {
+				".git/info/exclude": { kind: "lines", added: [".prism/*.bak"], addedSeparator: false, created: false },
+			},
+		});
+
+		assert.equal(report.kept.some((line) => line.includes(".git/info/exclude")), false);
+		assert.equal(report.reverted.includes(".git/info/exclude"), false);
+		assert.equal(await fileExists(path.join(consumerRepoRoot, ".git", "info", "exclude")), false);
+		assert.equal(await fileExists(path.join(consumerContentRoot, ".install-record.json")), false);
 	});
 });
 

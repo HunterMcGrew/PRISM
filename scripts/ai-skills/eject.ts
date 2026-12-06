@@ -788,6 +788,12 @@ async function reverseRecordedEdits(
 			continue;
 		}
 
+		const fileAncestor = await findFileAncestor(repoRoot, recordedPath);
+		if (fileAncestor !== null) {
+			report.kept.push(`${recordedPath} could not be reached because ${fileAncestor} is a file, so PRISM's edit stays in it.`);
+			continue;
+		}
+
 		try {
 			const content = await readFileIfExists(absolutePath);
 			if (content === null) {
@@ -962,6 +968,30 @@ function checkIsGone(gone: ReadonlySet<string>, absolutePath: string): boolean {
 			return false;
 		}
 	}
+}
+
+/**
+ * The first directory a recorded path runs through that is a file, such as
+ * `.git` in a linked worktree, or null when every one is a directory or absent.
+ *
+ * Checked before reading because the error for such a path differs by OS:
+ * Linux reports ENOTDIR, while Windows reports ENOENT, which reads the same as
+ * a file the user deleted.
+ */
+async function findFileAncestor(repoRoot: string, recordedPath: string): Promise<string | null> {
+	const segments = recordedPath.split("/").slice(0, -1);
+	for (let index = 1; index <= segments.length; index++) {
+		const ancestor = segments.slice(0, index);
+		const stat = await fs.stat(path.join(repoRoot, ...ancestor)).catch(() => null);
+		if (stat === null) {
+			return null;
+		}
+		if (!stat.isDirectory()) {
+			return ancestor.join("/");
+		}
+	}
+
+	return null;
 }
 
 /** The `code` of a Node system error, such as `ENOTDIR`, or null for any other error. */
