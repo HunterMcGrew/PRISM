@@ -105,3 +105,4 @@ round 1: proceed with changes
   - The `intent-level` sub-bullet convention lives only in `plan.md`'s Decisions, so `prism-spec` has no source for it on a revision; carry it in the spec
 round 2: proceed with changes
   - Resume: an `intent-level` sub-bullet sends every fresh session to the person even after the person amended `intent.md` and `prism-spec` revised the spec, and the only way past is `proceed by person`, which passes a spec nobody reviewed; apply the revision-has-followed test to intent-level lines too in REQ-6 and the Workflow rule paragraph, and add a Flow clause for the person's other ruling: they amend the intent, the spec is revised, and a fresh round runs
+round 3: proceed
