@@ -227,8 +227,9 @@ async function assertEcosystemRosterAgreesWithRoles(
 		// The persona name is already in the roster through its owner, so a
 		// sharing role needs its own id there or its lane goes undocumented.
 		if (role.sharesPersonaWith) {
+			const rosterRow = new RegExp(`^\\| ${role.id} `, "m");
 			assert.ok(
-				raw.includes(role.id),
+				rosterRow.test(extractSection(raw, "## Skill Roster")),
 				`${ecosystemPath}: '${role.id}' shares the persona '${role.persona}' but is missing from the roster`
 			);
 		}
