@@ -228,7 +228,7 @@
 				},
 				"pushVerification": {
 					"type": "boolean",
-					"description": "Run commands.lint and commands.format before every `git push`; a non-zero exit denies the push with the output tail. An unset command is skipped; a timeout allows the push and says so. When PRISM's git hooks are installed, the gate skips `lint` if `gitHooks.prePush.command` is set and skips `format` if `gitHooks.preCommit.command` is set, because the git hook already ran it."
+					"description": "Run commands.lint and commands.format before every `git push`; a non-zero exit denies the push with the output tail. An unset command is skipped; a timeout allows the push and says so. When PRISM's git hooks are installed, the gate skips `lint` when `gitHooks.prePush.command`, trimmed, equals `commands.lint` and skips `format` when `gitHooks.preCommit.command` equals `commands.format`, because the git hook already ran the same command."
 				},
 				"pushVerificationTimeoutMs": {
 					"type": "integer",
