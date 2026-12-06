@@ -220,7 +220,22 @@ At close, add a verdict line under each entry: "→ promoted to <path>" or "→ 
 
 ## Verification
 
-<!-- What was run to prove the work, and what it showed. -->
+verdict: done
+base: a82d85ec
+head: cce1f4e4
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.XA4lbogsTM/check-types.log |
+| lint | pass | /tmp/tmp.XA4lbogsTM/crossref-lint.log |
+| test | pass | /tmp/tmp.XA4lbogsTM/test.log |
+| build | pass | /tmp/tmp.XA4lbogsTM/build.log |
+| format | n/a: not configured | none |
+| spec | pass | /tmp/tmp.XA4lbogsTM/spec.log |
+
+### Failures
+
+- none
 
 ## Review
 
