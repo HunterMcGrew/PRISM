@@ -162,6 +162,92 @@ test("readOnboardAnswers names the first bad field", async () => {
 	});
 });
 
+// --- hooks and gitHooks ---
+
+const GIT_HOOKS_ANSWER = {
+	preCommit: { command: "" },
+	prePush: { command: "make lint FILES='{files}'", globs: ["**/*.go"] },
+};
+
+async function readWrittenConfig(configPath: string): Promise<Record<string, unknown>> {
+	return JSON.parse(await fs.readFile(configPath, "utf8")) as Record<string, unknown>;
+}
+
+test("onboard write-config writes the hooks and gitHooks blocks from the answers unchanged", async () => {
+	const hooks = { commitCleanupPass: false, pushVerification: true, pushVerificationTimeoutMs: 60000 };
+
+	await withConsumer({ ...ANSWERS, hooks, gitHooks: GIT_HOOKS_ANSWER }, async (root, answersPath) => {
+		const result = await runOnboardWriteConfig(root, await readOnboardAnswers(answersPath));
+
+		const written = await readWrittenConfig(result.path);
+		assert.deepEqual(written.hooks, hooks);
+		assert.deepEqual(written.gitHooks, GIT_HOOKS_ANSWER);
+	});
+});
+
+test("onboard write-config keeps the hooks and gitHooks blocks on disk when the answers omit them", async () => {
+	const hooks = { commitCleanupPass: false, pushVerification: false };
+
+	await withConsumer({ ...ANSWERS, hooks, gitHooks: GIT_HOOKS_ANSWER }, async (root, answersPath) => {
+		await runOnboardWriteConfig(root, await readOnboardAnswers(answersPath));
+		await fs.writeFile(answersPath, JSON.stringify(ANSWERS), "utf8");
+
+		const result = await runOnboardWriteConfig(root, await readOnboardAnswers(answersPath));
+
+		const written = await readWrittenConfig(result.path);
+		assert.deepEqual(written.hooks, hooks);
+		assert.deepEqual(written.gitHooks, GIT_HOOKS_ANSWER);
+	});
+});
+
+test("onboard write-config fills both hooks booleans and the detected gitHooks for a new config with no hooks answer", async () => {
+	await withConsumer(ANSWERS, async (root, answersPath) => {
+		const result = await runOnboardWriteConfig(root, await readOnboardAnswers(answersPath));
+
+		const written = await readWrittenConfig(result.path);
+		assert.deepEqual(written.hooks, { commitCleanupPass: true, pushVerification: true });
+		assert.equal("gitHooks" in written, false, "a repo with no formatter or linter gets no gitHooks block");
+	});
+
+	await withConsumer(ANSWERS, async (root, answersPath) => {
+		await fs.writeFile(
+			path.join(root, "package.json"),
+			JSON.stringify({ name: "acme", devDependencies: { prettier: "^3.0.0" } }),
+			"utf8"
+		);
+		await fs.writeFile(path.join(root, "pnpm-lock.yaml"), "", "utf8");
+
+		const result = await runOnboardWriteConfig(root, await readOnboardAnswers(answersPath));
+
+		const written = (await readWrittenConfig(result.path)) as { gitHooks?: { preCommit?: { command: string } } };
+		assert.equal(written.gitHooks?.preCommit?.command, "pnpm exec prettier --stdin-filepath {path}");
+	});
+});
+
+test("readOnboardAnswers names the first bad hooks or gitHooks field and accepts an empty command with no globs", async () => {
+	const cases: Array<[Record<string, unknown>, RegExp]> = [
+		[{ ...ANSWERS, hooks: null }, /hooks/],
+		[{ ...ANSWERS, hooks: { commitCleanupPass: "yes" } }, /hooks\.commitCleanupPass/],
+		[{ ...ANSWERS, hooks: { pushVerificationTimeoutMs: "fast" } }, /hooks\.pushVerificationTimeoutMs/],
+		[{ ...ANSWERS, gitHooks: ["prettier"] }, /gitHooks/],
+		[{ ...ANSWERS, gitHooks: { preCommit: { command: 1 } } }, /gitHooks\.preCommit\.command/],
+		[{ ...ANSWERS, gitHooks: { prePush: { command: "eslint {files}" } } }, /gitHooks\.prePush\.globs/],
+		[{ ...ANSWERS, gitHooks: { preCommit: { command: "x", globs: ["**/*.ts"], fix: 3 } } }, /gitHooks\.preCommit\.fix/],
+	];
+
+	for (const [answers, field] of cases) {
+		await withConsumer(answers, async (_root, answersPath) => {
+			await assert.rejects(readOnboardAnswers(answersPath), field);
+		});
+	}
+
+	await withConsumer({ ...ANSWERS, gitHooks: { preCommit: { command: "" } } }, async (_root, answersPath) => {
+		const answers = await readOnboardAnswers(answersPath);
+
+		assert.deepEqual(answers.config.gitHooks, { preCommit: { command: "" } });
+	});
+});
+
 // --- generate-rules ---
 
 test("onboard generate-rules takes the stack from the answers, writes security.md, and skips it on a second run", async () => {

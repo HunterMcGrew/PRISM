@@ -15,7 +15,9 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { isDirectCliEntry } from "./lib/cli-entry";
+import type { GitHooksConfig, HooksConfig } from "./lib/config-defaults";
 import { assertInsideGitRepo, resolveConsumerRoot } from "./lib/consumer-root";
+import { buildConfigDefaults } from "./lib/detect-git-hooks";
 import {
 	writeOnboardingConfig,
 	type WriteOnboardingConfigOptions,
@@ -102,7 +104,8 @@ type OnboardGenerator = { name: RuleGenerationEntry["generator"]; run: RuleGener
  * Reads and checks an answers file.
  *
  * Checks the types of the required `OnboardingConfig` keys, the `techStack`
- * arrays and language names, and `commands`, throwing on the first bad field.
+ * arrays and language names, `commands`, `hooks`, and `gitHooks`, throwing on
+ * the first bad field.
  * Everything else, such as the ticket prefix pattern, is left to the writer's
  * validator, the same one every config write runs.
  */
@@ -161,6 +164,14 @@ export async function readOnboardAnswers(answersPath: string): Promise<OnboardAn
 		config.commands = readCommands(parsed.commands);
 	}
 
+	if (parsed.hooks !== undefined) {
+		config.hooks = readHooks(parsed.hooks);
+	}
+
+	if (parsed.gitHooks !== undefined) {
+		config.gitHooks = readGitHooks(parsed.gitHooks);
+	}
+
 	const options: WriteOnboardingConfigOptions = {};
 	for (const key of ["org", "defaultBranch", "slackChannel", "linearWorkspace"] as const) {
 		if (parsed[key] !== undefined) {
@@ -172,12 +183,21 @@ export async function readOnboardAnswers(answersPath: string): Promise<OnboardAn
 	return { config, options };
 }
 
-/** Writes `.ai-skills/config.json` from the answers. */
+/**
+ * Writes `.ai-skills/config.json` from the answers.
+ *
+ * A `hooks` or `gitHooks` key still absent after the answers and the on-disk
+ * carry-over is filled from the defaults, so a new config with no `hooks`
+ * answer gets both gates on.
+ */
 export async function runOnboardWriteConfig(
 	consumerRepoRoot: string,
 	answers: OnboardAnswers
 ): Promise<{ path: string }> {
-	const result = await writeOnboardingConfig(consumerRepoRoot, answers.config, answers.options);
+	const result = await writeOnboardingConfig(consumerRepoRoot, answers.config, {
+		...answers.options,
+		defaults: await buildConfigDefaults(consumerRepoRoot),
+	});
 
 	return { path: result.path };
 }
@@ -409,6 +429,59 @@ function readCommands(value: unknown): Record<string, string> {
 	}
 
 	return { ...(value as Record<string, string>) };
+}
+
+/** Checks `hooks` is a plain object whose gate keys are booleans and whose timeout is a number. */
+function readHooks(value: unknown): HooksConfig {
+	requireType(isPlainObject(value), "hooks", "an object");
+	const hooks = value as Record<string, unknown>;
+
+	for (const key of ["commitCleanupPass", "pushVerification"]) {
+		requireType(hooks[key] === undefined || typeof hooks[key] === "boolean", `hooks.${key}`, "a boolean");
+	}
+
+	requireType(
+		hooks.pushVerificationTimeoutMs === undefined || typeof hooks.pushVerificationTimeoutMs === "number",
+		"hooks.pushVerificationTimeoutMs",
+		"a number"
+	);
+
+	return { ...hooks } as HooksConfig;
+}
+
+/**
+ * Checks each `gitHooks` entry has a string `command`, a string `globs` list,
+ * and, for `preCommit`, a string `fix` when one is given.
+ *
+ * An entry whose `command` is `""` needs no `globs`, because that is the
+ * documented off switch.
+ */
+function readGitHooks(value: unknown): GitHooksConfig {
+	requireType(isPlainObject(value), "gitHooks", "an object");
+	const gitHooks = value as Record<string, unknown>;
+
+	for (const slot of ["preCommit", "prePush"]) {
+		const entry = gitHooks[slot];
+		if (entry === undefined) {
+			continue;
+		}
+
+		requireType(isPlainObject(entry), `gitHooks.${slot}`, "an object");
+		const fields = entry as Record<string, unknown>;
+		requireType(typeof fields.command === "string", `gitHooks.${slot}.command`, "a string");
+		requireType(
+			(fields.command === "" && fields.globs === undefined) ||
+				(Array.isArray(fields.globs) && fields.globs.every((glob) => typeof glob === "string")),
+			`gitHooks.${slot}.globs`,
+			"an array of glob strings"
+		);
+
+		if (slot === "preCommit") {
+			requireType(fields.fix === undefined || typeof fields.fix === "string", "gitHooks.preCommit.fix", "a string");
+		}
+	}
+
+	return structuredClone(gitHooks) as GitHooksConfig;
 }
 
 function readDocumentation(value: unknown): DocumentationConfig {
