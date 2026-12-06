@@ -3,7 +3,7 @@ title: "Adopting PRISM into an existing repo"
 description: "How PRISM coexists with a repo that already has its own AI tooling — what adopt touches, what it skips, and how to resolve .bak files after an update."
 category: "getting-started"
 audience: "developer-user"
-last_updated: "2026-12-05"
+last_updated: "2026-12-06"
 ---
 
 # Adopting PRISM into an existing repo
@@ -116,7 +116,9 @@ node .claude/hooks/git-hooks/pre-commit.mjs || exit 1
 node .claude/hooks/git-hooks/pre-push.mjs "$@" || exit 1
 ```
 
-Both read the `gitHooks` block in `.ai-skills/config.json` (see [Parameterization](./parameterization.md)) and skip with a notice when it is absent.
+Both read the `gitHooks` block in `.ai-skills/config.json` (see [Parameterization](./parameterization.md)) and skip with a notice when it is absent. `prism init`, `prism adopt`, and `prism update` write the block from the formatter and linter your `package.json` already declares, such as Prettier and ESLint, and leave out an entry for a tool you don't have. A key that is already there is never changed. If you call PRISM's hooks from your own and yours already format and lint, set each entry's `command` to `""` so PRISM's hooks skip instead of running the same tools a second time. Deleting the entry doesn't work, because the next update writes it back.
+
+Every detected entry ends its `globs` with excludes for the files PRISM writes, such as `!.claude/**`, `!.prism/**`, `!REVIEW.md`, and `!AGENTS.md`, because your formatter would otherwise fail a commit over PRISM's tab-indented JSON or its generated Markdown. A glob that starts with `!` is an exclude in any entry you write yourself, too. Excluding `AGENTS.md` means your own text in that file skips the formatter as well.
 
 A fresh clone needs the installer run once. Add this line to your repo's own setup step, such as a `prepare` script in `package.json`. It exits 0 on every outcome, including leaving another hooks setup alone and the installer file being absent (it is, if `hosts` later drops both `claude` and `codex`), so it cannot break that step:
 
