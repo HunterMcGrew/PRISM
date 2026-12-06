@@ -268,6 +268,10 @@ test("buildRoleMap rejects two roles that share a persona name, ignoring case", 
 		() => buildRoleMap(definitions),
 		/Persona 'twin' is claimed by both 'first-skill' and 'second-skill'/
 	);
+	assert.throws(
+		() => buildRoleMap(definitions),
+		/"sharesPersonaWith": "first-skill"/
+	);
 });
 
 test("buildRoleMap accepts a role that shares its persona with the owner, in either order", () => {

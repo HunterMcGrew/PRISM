@@ -69,6 +69,19 @@ Nora → Mira → the spec stage → the plan stage → Clove → Briar
 5. **Clove** implements
 6. **Briar** self-reviews
 
+### Backlog — from a PRD to filed stories
+
+```
+Parker → [prism-mvp-cut] → Nora (prism-product) → Mira per story
+```
+
+1. **Parker** writes the PRD
+2. **[`prism-mvp-cut`]** decides what the first release holds now, later, and never, when the PRD is greenfield
+3. **Nora**, in `prism-product`, proposes one epic and a story per now slice, cut into groups that can start together with each dependency named, files them after a yes, and records the epic in the roadmap
+4. **Mira** writes each story's intent when it is picked up, starting from the story's criteria
+
+The same skill keeps the roadmap, prioritizes and grooms the backlog, triages new tickets, and scopes a release. Setting up one ticket stays with Nora's `prism-start-ticket`.
+
 ### Shortcut — small fix, known scope
 
 ```
