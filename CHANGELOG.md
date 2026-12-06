@@ -22,7 +22,7 @@ PRISM uses semantic versioning; this file tracks evolution by phase and epic, mo
 - To keep a gate off, set its `hooks` key to `false`. To keep a git hook off, set its `command` to `""`. A deleted key comes back at the next update, and a key that is there is never changed. `prism eject` leaves the added keys in your config.
 - A glob that starts with `!` excludes the files it matches. Detected entries end with excludes for the files PRISM writes, such as `!.claude/**`, `!.prism/**`, `!REVIEW.md`, and `!AGENTS.md`, and the formatter entry also excludes `pnpm-lock.yaml`, `package-lock.json`, and `npm-shrinkwrap.json`.
 - A hook with no command, no globs, or only `!` globs skips with a notice and exits 0. The hooks still match their globs when a commit runs with `GIT_LITERAL_PATHSPECS=1` set, as PRISM's own commit script does.
-- The agent's push gate skips `commands.lint` or `commands.format` only when PRISM's pre-push hook runs that same command, so a broader lint command still runs at push.
+- The agent's push gate skips `commands.lint` or `commands.format` only when PRISM's pre-push hook runs that same lint command, or its pre-commit hook that same format command, so a broader lint command still runs at push.
 
 ---
 
