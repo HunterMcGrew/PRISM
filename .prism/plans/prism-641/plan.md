@@ -2,7 +2,9 @@
 title: Add Ren, a refactor scout that applies the Rule of Three across the codebase
 ticket: PRISM-641
 stage: plan
-status: draft
+status: approved
+approved_by: auto
+approved_at: 2026-12-06
 ---
 
 <!--
