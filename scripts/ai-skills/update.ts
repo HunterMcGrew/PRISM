@@ -788,8 +788,9 @@ function checkIsUntrackedScopePath(relativePath: string): boolean {
 /**
  * Lists every file and directory under the install-record scope, dot entries
  * included, because a managed marker such as `.ai-skill-generated` is a file
- * eject has to remove. Symlinks are listed but never followed, and `.git/` is
- * never entered.
+ * eject has to remove. Symlinks are listed but never followed, and neither
+ * `.git/` nor a directory the scope excludes, such as a host tool's nested
+ * `worktrees/`, is ever entered.
  *
  * Exported for `adopt.ts`, which lists the same scope around its whole run.
  */
@@ -806,6 +807,9 @@ export async function listInstallScopePaths(
 			.catch(() => []);
 		for (const entry of entries) {
 			const relativePath = `${relativeDir}/${entry.name}`;
+			if (scope.excluded.includes(relativePath)) {
+				continue;
+			}
 			if (entry.isDirectory()) {
 				dirs.add(relativePath);
 				await walk(relativePath);

@@ -25,14 +25,15 @@ import {
 	appendReviewMissesAttribute,
 	applyFilePass,
 	assertSourceIsPlausible,
+	listInstallScopePaths,
 	mergeHookCodexRegistration,
 	mergeHookSettingsRegistration,
 	refreshHookRuntime,
 	resolvePrismContentRoot,
 	runUpdate,
 } from "./update";
-import { hashContent, pathExists } from "./utils";
-import { type InstallRecord, readInstallRecord, writeInstallRecord } from "./install-record";
+import { hashContent, loadPathDefinitions, pathExists } from "./utils";
+import { buildInstallRecordScope, type InstallRecord, readInstallRecord, writeInstallRecord } from "./install-record";
 import {
 	SYNC_MANIFEST_FILENAME,
 	type SyncManifest,
@@ -3552,6 +3553,21 @@ test("runUpdate keeps an existing install record current: adds, drops, and rehas
 			assert.equal(record.created[".prism/rules/retired.md"], undefined);
 		}
 	);
+});
+
+test("listInstallScopePaths never enters a host tool's nested worktrees", async () => {
+	await withTempRepoRoots(async ({ consumerRepoRoot }) => {
+		await writeFile(consumerRepoRoot, ".claude/rules/kept.md", "# Kept\n");
+		await writeFile(consumerRepoRoot, ".claude/worktrees/feature/AGENTS.md", "# A nested checkout's file\n");
+		await writeFile(consumerRepoRoot, ".codex/worktrees/other/.prism/lessons.md", "# Lessons\n");
+
+		const scope = buildInstallRecordScope(await loadPathDefinitions(consumerRepoRoot));
+		const listing = await listInstallScopePaths(consumerRepoRoot, scope);
+
+		assert.ok(listing.files.has(".claude/rules/kept.md"));
+		const nested = [...listing.files, ...listing.dirs].filter((listed) => listed.includes("/worktrees"));
+		assert.deepEqual(nested, [], "a nested checkout's files would be recorded as created by PRISM");
+	});
 });
 
 test("a shared file update creates is recorded once, as an edit, so eject keeps a user's later hook in it", async () => {
