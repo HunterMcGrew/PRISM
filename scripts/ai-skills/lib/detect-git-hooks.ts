@@ -48,6 +48,13 @@ const PRISM_EXCLUDES = [
 	"!AGENTS.md",
 ];
 
+/**
+ * Lockfiles the package manager writes in its own style, which Prettier would
+ * rewrite and so fail every commit that adds a dependency. Biome skips them on
+ * its own, and no lint glob matches them.
+ */
+const LOCKFILE_EXCLUDES = ["!**/pnpm-lock.yaml", "!**/package-lock.json", "!**/npm-shrinkwrap.json"];
+
 /** `npx --no` refuses to download a package that isn't installed, so a missing tool fails instead of fetching one. */
 const RUNNERS: Record<PackageManager, string> = {
 	pnpm: "pnpm exec",
@@ -76,6 +83,7 @@ const FORMATTERS: ReadonlyArray<JsTool<GitHooksPreCommit>> = [
 				"**/*.md",
 				"**/*.yaml",
 				"**/*.yml",
+				...LOCKFILE_EXCLUDES,
 				...PRISM_EXCLUDES,
 			],
 		}),

@@ -56,6 +56,8 @@ const EXCLUDES = [
 	"!AGENTS.md",
 ];
 
+const LOCKFILE_EXCLUDES = ["!**/pnpm-lock.yaml", "!**/package-lock.json", "!**/npm-shrinkwrap.json"];
+
 test("Prettier and ESLint fill both entries with the pnpm runner", async () => {
 	await withRepo(
 		{
@@ -75,6 +77,7 @@ test("Prettier and ESLint fill both entries with the pnpm runner", async () => {
 						"**/*.md",
 						"**/*.yaml",
 						"**/*.yml",
+						...LOCKFILE_EXCLUDES,
 						...EXCLUDES,
 					],
 				},
