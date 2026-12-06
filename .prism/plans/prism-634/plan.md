@@ -29,16 +29,16 @@ behavior change: a blank title is now rejected, so the parser test's empty-title
 
 verdict: done
 base: 881ee09b
-head: 47818643
+head: c00f4148
 
 | check | result | evidence |
 | --- | --- | --- |
-| typecheck | pass | /tmp/tmp.6RYn56AICU/typecheck.log |
-| test | pass | /tmp/tmp.6RYn56AICU/test.log |
-| lint | pass | /tmp/tmp.6RYn56AICU/lint.log |
+| typecheck | pass | /tmp/tmp.6Asz4MnRlL/typecheck.log |
+| test | pass | /tmp/tmp.6Asz4MnRlL/test.log |
+| lint | pass | /tmp/tmp.6Asz4MnRlL/lint.log |
 | format | n/a: not configured | none |
-| build | pass | /tmp/tmp.6RYn56AICU/build.log |
-| spec | pass | /tmp/tmp.6RYn56AICU/spec.log |
+| build | pass | /tmp/tmp.6Asz4MnRlL/build.log |
+| spec | pass | /tmp/tmp.6Asz4MnRlL/spec.log |
 
 ### Failures
 
