@@ -225,16 +225,16 @@ At close, add a verdict line under each entry: "→ promoted to <path>" or "→ 
 
 verdict: done
 base: a82d85ec
-head: 64ffba29
+head: c2941909
 
 | check | result | evidence |
 | --- | --- | --- |
-| typecheck | pass | /tmp/tmp.qla0AEnOIT/typecheck.log |
-| lint | pass | /tmp/tmp.qla0AEnOIT/crossref-lint.log |
-| test | pass | /tmp/tmp.qla0AEnOIT/test.log |
-| build | pass | /tmp/tmp.qla0AEnOIT/build.log |
+| typecheck | pass | /tmp/tmp.jEbLnLQ1sy/typecheck.log |
+| lint | pass | /tmp/tmp.jEbLnLQ1sy/crossref-lint.log |
+| test | pass | /tmp/tmp.jEbLnLQ1sy/test.log |
+| build | pass | /tmp/tmp.jEbLnLQ1sy/build.log |
 | format | n/a: not configured | none |
-| spec | pass | /tmp/tmp.qla0AEnOIT/spec.log |
+| spec | pass | /tmp/tmp.jEbLnLQ1sy/spec.log |
 
 ### Failures
 
