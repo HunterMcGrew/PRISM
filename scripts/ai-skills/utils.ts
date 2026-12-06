@@ -419,11 +419,20 @@ async function readCompletePathDefinitionsIfPresent(
 	return null;
 }
 
-/** A key PRISM requires that the host's `paths.json` already holds with another value. */
+/**
+ * A key PRISM requires that the host's `paths.json` already holds with another
+ * value.
+ *
+ * `kept` is true when the host's string stays and PRISM uses it. It is false
+ * when the host's value, or a value on the key's path, is not the string or
+ * object PRISM can read: PRISM's value replaced it after the file was backed
+ * up, and `hostValue` is the replaced value as JSON.
+ */
 export interface PathDefinitionsConflict {
 	key: string;
 	hostValue: string;
 	prismValue: string;
+	kept: boolean;
 }
 
 /**
@@ -431,8 +440,9 @@ export interface PathDefinitionsConflict {
  *
  * `added` maps each dotted key written into an existing host file to its value.
  * `created` is true when no host file existed and the package copy was
- * provisioned. `backupPath` is the `.bak` an unparseable host file was copied to
- * before the package copy replaced it.
+ * provisioned. `backupPath` is the free `.bak` name the host file was copied to
+ * before PRISM replaced it whole (unparseable) or replaced one of its values (a
+ * conflict with `kept: false`).
  */
 export interface PathDefinitionsMergeResult {
 	outcome: "written" | "ok";
@@ -455,7 +465,8 @@ interface PathDefinitionsMerge {
 	content: string | null;
 	value: unknown;
 	created: boolean;
-	replacesUnparseable: boolean;
+	/** True when PRISM replaces bytes or a value of the host's, so the file is backed up first. */
+	needsBackup: boolean;
 	added: Record<string, string>;
 	conflicts: PathDefinitionsConflict[];
 }
@@ -465,8 +476,10 @@ interface PathDefinitionsMerge {
  *
  * Adds only the required keys the host lacks and keeps every key and value the
  * host has, so a host whose generator reads its own `paths.json` keeps working.
- * A host file that is absent, unparseable, or not a JSON object takes the
- * package copy whole.
+ * A required key whose value, or a value on whose path, PRISM cannot read (a
+ * number where a string goes, a string where an object goes) is replaced and
+ * reported as a conflict, and the file is backed up first. A host file that is
+ * absent, unparseable, or not a JSON object takes the package copy whole.
  */
 function mergePathDefinitions(
 	hostRaw: string | null,
@@ -480,7 +493,7 @@ function mergePathDefinitions(
 		content: packageRaw,
 		value: parseJsonOrUndefined(packageRaw),
 		created,
-		replacesUnparseable: !created,
+		needsBackup: !created,
 		added: {},
 		conflicts: [],
 	});
@@ -511,40 +524,54 @@ function mergePathDefinitions(
 			);
 		}
 
-		const existing = readDottedKey(hostValue, key);
-		if (typeof existing === "string") {
-			if (existing !== prismValue) {
-				conflicts.push({ key, hostValue: existing, prismValue });
-			}
-			continue;
-		}
-
 		const segments = key.split(".");
 		let parent = hostValue as Record<string, unknown>;
+		let unreadable: unknown;
 		for (const segment of segments.slice(0, -1)) {
 			const child = parent[segment];
-			// A non-object here holds no keys PRISM could keep beside its own.
 			if (typeof child !== "object" || child === null || Array.isArray(child)) {
+				if (child !== undefined && unreadable === undefined) {
+					unreadable = child;
+				}
 				parent[segment] = {};
 			}
 			parent = parent[segment] as Record<string, unknown>;
 		}
-		parent[segments[segments.length - 1]] = prismValue;
-		added[key] = prismValue;
+
+		const leaf = segments[segments.length - 1];
+		const existing = parent[leaf];
+		if (unreadable === undefined && typeof existing === "string") {
+			if (existing !== prismValue) {
+				conflicts.push({ key, hostValue: existing, prismValue, kept: true });
+			}
+			continue;
+		}
+
+		if (unreadable === undefined && existing !== undefined) {
+			unreadable = existing;
+		}
+		parent[leaf] = prismValue;
+		if (unreadable === undefined) {
+			added[key] = prismValue;
+		} else {
+			conflicts.push({ key, hostValue: JSON.stringify(unreadable), prismValue, kept: false });
+		}
 	}
 
-	if (Object.keys(added).length === 0) {
+	const needsBackup = conflicts.some((conflict) => !conflict.kept);
+	if (Object.keys(added).length === 0 && !needsBackup) {
 		return {
 			content: null,
 			value: hostValue,
 			created: false,
-			replacesUnparseable: false,
+			needsBackup: false,
 			added,
 			conflicts,
 		};
 	}
 
-	// Keep the host's indentation and final newline so the diff shows only the added keys.
+	// Re-serializing keeps the host's indentation and final newline, but not other
+	// formatting such as an inline array, so the diff can show more than the added keys.
 	const indent = /^([ \t]+)"/m.exec(hostRaw)?.[1] ?? "\t";
 	const finalNewline = hostRaw.endsWith("\n") ? "\n" : "";
 	const content = `${JSON.stringify(hostValue, null, indent)}${finalNewline}`;
@@ -553,7 +580,7 @@ function mergePathDefinitions(
 		content,
 		value: hostValue,
 		created: false,
-		replacesUnparseable: false,
+		needsBackup,
 		added,
 		conflicts,
 	};
@@ -568,8 +595,10 @@ function mergePathDefinitions(
  * host holds with another value keeps the host's value and is returned as a
  * conflict for the caller to report. A host may run its own generator off the
  * same file, so replacing it would break that generator. A file that does not
- * parse as a JSON object is copied to `.bak` and then replaced by the package
- * copy, so the host's bytes survive.
+ * parse as a JSON object, or holds a required key PRISM cannot read, is copied
+ * to a free `.bak` name (`.bak`, then `.bak.1`, and so on, so an earlier backup
+ * is never overwritten) before PRISM replaces it or that value, so the host's
+ * bytes survive.
  *
  * `dryRun` computes the same result and writes nothing.
  */
@@ -603,7 +632,13 @@ export async function ensureConsumerPathDefinitions(
 		packageRaw,
 		packagePathsFile
 	);
-	const backupPath = merge.replacesUnparseable ? `${consumerPathsFile}.bak` : null;
+	let backupPath: string | null = null;
+	if (merge.needsBackup) {
+		backupPath = `${consumerPathsFile}.bak`;
+		for (let suffix = 1; await pathExists(backupPath); suffix += 1) {
+			backupPath = `${consumerPathsFile}.bak.${suffix}`;
+		}
+	}
 
 	if (!dryRun && merge.content !== null) {
 		if (backupPath !== null) {
