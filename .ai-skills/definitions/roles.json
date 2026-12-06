@@ -88,6 +88,12 @@
 			"routing": "auto"
 		},
 		{
+			"id": "prism-product",
+			"persona": "Nora",
+			"routing": "auto",
+			"sharesPersonaWith": "prism-start-ticket"
+		},
+		{
 			"id": "prism-audit",
 			"persona": "Zoe",
 			"routing": "named-only"
