@@ -17,6 +17,7 @@
  * refuses to run when the source resolves to the consumer itself — that is
  * `prism:build`, not `prism:update`.
  */
+import { spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -1017,6 +1018,9 @@ async function refreshPlatformSkills(
 		if (!dryRun && !(await pathExists(backupPath))) {
 			await fs.writeFile(backupPath, priorCodexConfig);
 		}
+		if (!dryRun) {
+			await ignoreBackupLikeOriginal(consumerRepoRoot, codexConfigPath, backupPath);
+		}
 		replaced.push({ path: codexConfigPath, backupPath });
 	}
 
@@ -1497,6 +1501,49 @@ async function removeDeliveredGitHookShims(
 	}
 
 	return outcomes;
+}
+
+/**
+ * Keeps a backup out of `git status` when git ignores the file it copies.
+ *
+ * `codex-config.toml` is per-user and usually ignored by an exact-path rule
+ * that a `.bak` name does not match, so its backup would show up as a file to
+ * commit. The backup's path goes into `.git/info/exclude`, which is local to
+ * this clone, rather than the shared `.gitignore`. Outside a git repo, or when
+ * git is unavailable, nothing is written.
+ */
+async function ignoreBackupLikeOriginal(
+	repoRoot: string,
+	originalPath: string,
+	backupPath: string
+): Promise<void> {
+	const checkIgnored = (absolutePath: string): boolean =>
+		spawnSync("git", ["check-ignore", "-q", "--", path.relative(repoRoot, absolutePath)], {
+			cwd: repoRoot,
+			stdio: "ignore",
+		}).status === 0;
+	if (!checkIgnored(originalPath) || checkIgnored(backupPath)) {
+		return;
+	}
+
+	const excludeResult = spawnSync("git", ["rev-parse", "--git-path", "info/exclude"], {
+		cwd: repoRoot,
+		encoding: "utf8",
+	});
+	if (excludeResult.status !== 0) {
+		return;
+	}
+
+	const excludePath = path.resolve(repoRoot, excludeResult.stdout.trim());
+	const line = `/${path.relative(repoRoot, backupPath).split(path.sep).join("/")}`;
+	const current = (await readFileIfExists(excludePath)) ?? "";
+	if (current.split(/\r?\n/).includes(line)) {
+		return;
+	}
+
+	await fs.mkdir(path.dirname(excludePath), { recursive: true });
+	const separator = current === "" || current.endsWith("\n") ? "" : "\n";
+	await fs.writeFile(excludePath, `${current}${separator}${line}\n`, "utf8");
 }
 
 /** Lines `refreshHookRuntime` appends to the consumer's `.gitignore` — the hook state-file globs, so adopting a consumer never has to git-ignore them by hand. */

@@ -1379,6 +1379,29 @@ test("a host's codex-config.toml is backed up once before PRISM's lands", async 
 	);
 });
 
+test("the backup of a git-ignored codex-config.toml is git-ignored too", async () => {
+	await withTempRepoRoots(
+		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+			await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+			await writeFile(consumerRepoRoot, ".gitignore", "/.codex/codex-config.toml\n");
+			await writeFile(consumerRepoRoot, ".codex/codex-config.toml", "[agents]\nmax_threads = 2\n");
+			const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+
+			await runUpdate(roots);
+			await runUpdate(roots);
+
+			assert.equal(await readFile(consumerRepoRoot, ".codex/codex-config.toml.bak"), "[agents]\nmax_threads = 2\n");
+			const status = execFileSync("git", ["status", "--porcelain", "--untracked-files=all"], {
+				cwd: consumerRepoRoot,
+				encoding: "utf8",
+			});
+			assert.doesNotMatch(status, /codex-config\.toml/);
+			const exclude = await readFile(consumerRepoRoot, ".git/info/exclude");
+			assert.equal(exclude.split("\n").filter((line) => line === "/.codex/codex-config.toml.bak").length, 1);
+		}
+	);
+});
+
 test("runUpdate applies a renamed seed file under its consumer name and records it in the manifest that way", async () => {
 	await withTempRepoRoots(
 		async ({
