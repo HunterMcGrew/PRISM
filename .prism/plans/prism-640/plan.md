@@ -52,12 +52,12 @@ Startup routes architect docs by the spec's Affected systems paths in a spec rev
 - depends on: none
 
 The re-plan trigger is `plan.md` already existing while `## Fit review` holds a round before the passing one, and it reuses the Re-plan section (Decisions).
-The `fit review` mapping dispatches the review directly, not through the resume table, because the row skips an approved plan and `--check` after a task change runs on one.
+The `fit review` mapping dispatches the review directly, not through the resume table, because the row skips an approved plan and `--check` after a task change runs on one; the skill loads 117 of 120 lines, so cut to fit.
 
 ### T5: Add the fit-review stage, resume row, and round-3 stop to the workflow rule
 
 - files: .prism/rules/workflow.md, .claude/rules/workflow.md, .codex/rules/workflow.md, .cursor/rules/workflow.mdc, templates/install/.prism/rules/workflow.md, AGENTS.md
-- proof: pnpm exec tsx --test scripts/ai-skills/rule-budget.test.ts scripts/ai-skills/one-review.test.ts scripts/ai-skills/agents-md-budget.test.ts && node -e 'const l=require("fs").readFileSync(".prism/rules/workflow.md","utf8").split("\n");const i=p=>l.findIndex(x=>x.startsWith(p));const s=i("| standard or epic, no `spec.md` |"),f=l.findIndex(x=>x.startsWith("|")&&/fit review/i.test(x)),p=i("| standard, no `plan.md` |"),a=l.find(x=>x.startsWith("**Advancing.**"))||"";const r=l[f]||"";const ok=s>0&&f>s&&p>f&&!/small/.test(r)&&/epic child/.test(r)&&/missing or unapproved/.test(r)&&r.includes("intent-level")&&r.includes("proceed by person")&&r.includes("plan: record fit review")&&i("- **Standard:** intent → design when needed → spec → fit review → plan → challenge twice → implement → verify → review → PR → retro.")>=0&&/fit review/i.test(a)&&/round 3/.test(a)&&i("| intent draft |")>0&&i("| small or standard, no PR |")>0&&i("| standard, a task with no commit naming it |")>0;process.exit(ok?0:1)' && pnpm exec tsx scripts/ai-skills/build.ts --check
+- proof: pnpm exec tsx --test scripts/ai-skills/rule-budget.test.ts scripts/ai-skills/one-review.test.ts scripts/ai-skills/agents-md-budget.test.ts && node -e 'const l=require("fs").readFileSync(".prism/rules/workflow.md","utf8").split("\n");const i=p=>l.findIndex(x=>x.startsWith(p));const s=i("| standard or epic, no `spec.md` |"),f=l.findIndex(x=>x.startsWith("|")&&/fit review/i.test(x)),p=i("| standard, no `plan.md` |"),a=l.find(x=>x.startsWith("**Advancing.**"))||"";const r=l[f]||"";const ok=s>0&&f>s&&p>f&&!/small/.test(r)&&/epic child/.test(r)&&/missing or unapproved/.test(r)&&r.includes("intent-level")&&r.includes("proceed by person")&&r.includes("plan: record fit review")&&/revis/.test(r)&&i("- **Standard:** intent → design when needed → spec → fit review → plan → challenge twice → implement → verify → review → PR → retro.")>=0&&/fit review/i.test(a)&&/round 3/.test(a)&&i("| intent draft |")>0&&i("| small or standard, no PR |")>0&&i("| standard, a task with no commit naming it |")>0;process.exit(ok?0:1)' && pnpm exec tsx scripts/ai-skills/build.ts --check
 - proof fails on main: yes
 - depends on: none
 
@@ -93,6 +93,12 @@ round 1: blocking 1
   - plan (non-blocking): AC-5's small-plan tests (`scripts/ai-skills/plan-approve.test.ts`) and AC-10's `pnpm prism:check` run in no task proof, so they rest on the verify stage
   - T5 (non-blocking): the always-on rules hold 4,931 of 5,000 words and the stage name, row, and Advancing stop likely need more than the 69 spare, so plan the trim of `.prism/rules/workflow.md` wording up front
   - plan (non-blocking): the One PR Decision carries no `prism-architect` verdict, though a stack cut is Winston's call on a PRISM run, and "no part stands alone" is arguable because the skill, row, and template text are inert without the gate
+round 2: resolved 1
+  - T2, T3, T4, T5 (non-blocking): the Decision that "the build runs one writer at a time" contradicts the Limits paragraph of .prism/rules/workflow.md (at most 3 subagents write at once) and the "parallel-safe bundles" header of scripts/ai-skills/hooks/plan/bundles.mjs; T1, T2, and group 3 have no `depends on` between them, so they build in one wave and a `build.ts --check` in one proof fails on a sibling's unbuilt source edit; drop the check from the task proofs as prism-635 did, or chain the groups with `depends on`
+  - T2, T3 (non-blocking): T3's proof pins `spec review`, `proceed by person`, and `round 3` but not the four questions or the narrower intent-level definition (AC-7), and T2's proof pins `Options considered` and `Fit review` but not the search-before-designing step (AC-8)
+  - T5 (non-blocking): the row proof pins `intent-level` and `plan: record fit review` but not that an `intent-level` line asks the person only while no revision has followed, so a row that sends every intent-level line to the person, the fit review's round 2 finding, still exits 0
+  - T4 (non-blocking): the spec's Design still says to run the fit review "from the resume table" while the task says to dispatch it directly, and prism-plan loads 117 of 120 lines (measured with `measureSkillLoad`), so the mapping, the person's go-ahead, and the re-plan trigger need cuts the task does not mention; the `totalLines` check in the proof catches an overage
+  - plan (non-blocking): AC-5's small-plan tests and AC-10's `pnpm prism:check` run in no task proof, so they rest on the verify stage (carried from round 1)
 
 ## Decisions
 
@@ -101,7 +107,9 @@ round 1: blocking 1
 - **A spec revised after `plan.md` exists sends the plan through a re-plan (`prism-architect`, 2026-12-06).** It reaches only folders in flight when this ships. The trigger is any round before the passing one, and the plan stage reuses its Re-plan section. Deleting the draft `plan.md` lost because it throws away the challenge history.
 - **One PR, no stack (`prism-architect`, 2026-12-06).** The gate, the skill text, the plan-stage mapping, the resume row, and the architect doc only work together: the gate alone strands in-flight plans, and the rest alone changes nothing. T2 has value alone but is one skill source and a template line, too small for its own review and retro. Most changed files are generated copies of about 12 sources. The PR body lists the call so Hunter can veto it.
 - **This ticket's own spec got the fit review by hand.** Once T1 lands, `--check` on this plan needs a passing line, so `prism-architect` reviewed the spec against the intent's four questions before the gate existed: three rounds, passing at round 3, recorded under `## Fit review` in `spec.md`.
-- **Each task's proof runs the drift check.** The build runs one writer at a time, so no sibling's unbuilt source edit can trip `build.ts --check`, and drift shows in the task that caused it rather than at verify.
+- **Each task's proof runs the drift check.** This ticket's build runs one task at a time, a tighter limit than the workflow rule's three writers, so no sibling's unbuilt source edit can trip `build.ts --check`, and drift shows in the task that caused it. A build that runs groups in parallel drops the check from the proofs and leaves it to verify, as PRISM-635 did.
+- **`prism-plan` dispatches a failed fit review directly.** The spec says to run it from the resume table, but the row skips an approved plan, and `--check` after a task change runs on one, so T4 sends the plan stage to `prism-architect` itself. It keeps the spec's outcome and changes only the route.
+- **AC-5 and AC-10 are graded at verify.** The small-plan tests (`scripts/ai-skills/plan-approve.test.ts`) also run in T1's proof, and `pnpm prism:check` runs once on the committed head, because a task-level run would repeat the whole suite per task.
 
 ## Verification
 
