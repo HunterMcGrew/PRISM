@@ -24,6 +24,7 @@ import {
 	collectTier1RuleBodies,
 	hasTier1BlockMarkers,
 	measureLeadSectionEnds,
+	readTier1BlockInner,
 	renderSeededAgentsMd,
 	renderTier1Block,
 	replaceTier1Block,
@@ -333,4 +334,22 @@ test("replaceTier1Block fills the seeded stub's empty marker pair via the marker
 		1,
 		"exactly one marker pair after filling — the empty pair was replaced in place, not appended alongside a second pair"
 	);
+});
+
+test("readTier1BlockInner returns the text between the begin and end markers", () => {
+	const agentsMd = `# Rules\n\n${AGENTS_MD_BLOCK_BEGIN}\n\nold body\n\n${AGENTS_MD_BLOCK_END}\n\ntail\n`;
+
+	assert.equal(readTier1BlockInner(agentsMd), "\n\nold body\n\n");
+});
+
+test("readTier1BlockInner returns an empty string for the seeded stub's empty marker pair", () => {
+	const inner = readTier1BlockInner(renderSeededAgentsMd());
+
+	assert.equal(typeof inner, "string");
+	assert.equal(inner?.trim(), "");
+});
+
+test("readTier1BlockInner returns null when the file has no generated block", () => {
+	assert.equal(readTier1BlockInner("# Rules\n\nNo markers here.\n"), null);
+	assert.equal(readTier1BlockInner(`# Rules\n\n${AGENTS_MD_BLOCK_BEGIN}\n\nno end marker\n`), null);
 });

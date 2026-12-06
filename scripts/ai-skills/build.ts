@@ -131,6 +131,12 @@ export interface ConsumerContentRun {
 	 * read before the file pass rewrites it, or null when there is none yet.
 	 */
 	recordedSources: ReadonlySet<string> | null;
+	/**
+	 * Absolute paths of the copies the install record lists as PRISM's, or
+	 * null or absent when the repo has no record, as on an install from before
+	 * it.
+	 */
+	recordedTargets?: ReadonlySet<string> | null;
 	/** Receives each host file a copy replaced. */
 	replaced: ReplacedContentFile[];
 	/**
@@ -565,8 +571,9 @@ export async function removeDeletedManagedContent(
 				area,
 				entry.relativePath
 			);
+			const targetPath = path.join(targetArea, entry.relativePath);
 			const cleanupAction = consumerRun
-				? resolveCleanupAction(consumerRun, area, sourceRelativePath)
+				? resolveCleanupAction(consumerRun, area, sourceRelativePath, targetPath)
 				: "remove";
 			if (cleanupAction === null) {
 				continue;
@@ -593,7 +600,7 @@ export async function removeDeletedManagedContent(
 				continue;
 			}
 			await removeCleanupCandidate(
-				path.join(targetArea, entry.relativePath),
+				targetPath,
 				cleanupAction,
 				consumerRun,
 				checkModeArg,
@@ -673,12 +680,13 @@ export async function removeManagedContentAreas(
 					continue;
 				}
 				const sourceRelativePath = dialect.mapSourceRelativePath(area, entry.relativePath);
-				const cleanupAction = resolveCleanupAction(consumerRun, area, sourceRelativePath);
+				const targetPath = path.join(targetArea, entry.relativePath);
+				const cleanupAction = resolveCleanupAction(consumerRun, area, sourceRelativePath, targetPath);
 				if (cleanupAction === null) {
 					continue;
 				}
 				await removeCleanupCandidate(
-					path.join(targetArea, entry.relativePath),
+					targetPath,
 					cleanupAction,
 					consumerRun,
 					checkModeArg,
@@ -705,13 +713,16 @@ type CleanupAction = "remove" | "back-up-and-remove";
  * removed. The manifest never records a consumer-owned source such as a flat
  * `architect/*.md`, yet every sync copies it, so a consumer who deletes one
  * would otherwise keep a stale copy in every host. Such a path can also be the
- * host's own file in a dir adopt marked, so it is backed up before removal.
- * With no manifest, nothing on disk is known to be PRISM's, so nothing goes.
+ * host's own file in a dir adopt marked. With an install record, the record
+ * says which copies PRISM wrote, so a copy it lists is removed and any other
+ * is kept. With no record, such a copy is backed up before removal. With no
+ * manifest, nothing on disk is known to be PRISM's, so nothing goes.
  */
 function resolveCleanupAction(
 	run: ConsumerContentRun,
 	area: string,
-	sourceRelativePath: string
+	sourceRelativePath: string,
+	targetPath: string
 ): CleanupAction | null {
 	if (run.recordedSources === null) {
 		return null;
@@ -720,6 +731,10 @@ function resolveCleanupAction(
 	const sourceKey = toSourceKey(area, sourceRelativePath);
 	if (run.recordedSources.has(sourceKey)) {
 		return "remove";
+	}
+
+	if (run.recordedTargets) {
+		return run.recordedTargets.has(targetPath) ? "remove" : null;
 	}
 
 	return classifyPath(sourceKey) === "consumer" ? "back-up-and-remove" : null;
