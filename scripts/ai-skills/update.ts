@@ -588,9 +588,17 @@ export async function runUpdate(
 
 	// Built from the manifest read before `applyFilePass` rewrote it, because the
 	// rewritten one records every current source and would mark a host file at
-	// a new source's target name as PRISM's.
+	// a new source's target name as PRISM's. A replaced path counts as recorded
+	// because it holds PRISM's copy, with the host's bytes already in its backup.
 	const consumerContentRun: ConsumerContentRun = {
 		recordedSources: consumerManifest ? new Set(Object.keys(consumerManifest.files)) : null,
+		recordedTargets: installRecord
+			? new Set(
+					[...Object.keys(installRecord.created), ...Object.keys(installRecord.replaced)].map(
+						(recordedPath) => path.join(consumerRepoRoot, ...recordedPath.split("/"))
+					)
+				)
+			: null,
 		replaced: [],
 		backupFile: backupConsumerFile,
 	};

@@ -3593,6 +3593,39 @@ test("a codex-config.toml the record lists as PRISM's is re-rendered with no bac
 	);
 });
 
+test("with an install record, update removes the recorded copies of deleted flat docs and keeps an unrecorded host file", async () => {
+	await withTempRepoRoots(
+		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+			const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+			await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+			await writeFile(consumerContentRoot, "architect/created-doc.md", "# Created doc\n");
+			await writeFile(consumerContentRoot, "architect/replaced-doc.md", "# Replaced doc\n");
+			await writeFile(consumerRepoRoot, ".claude/architect/host-notes.md", "# Host notes\n");
+			const first = await runUpdate(roots);
+			const record = await writeRecordOfCreated(consumerRepoRoot, first.createdPaths);
+			const replacedCopy = ".claude/architect/replaced-doc.md";
+			assert.ok(record.created[replacedCopy], "the first update created the copy");
+			record.replaced[replacedCopy] = { backup: `${replacedCopy}.bak`, hash: record.created[replacedCopy] };
+			delete record.created[replacedCopy];
+			await writeInstallRecord(consumerRepoRoot, record);
+
+			await fs.rm(path.join(consumerContentRoot, "architect", "created-doc.md"));
+			await fs.rm(path.join(consumerContentRoot, "architect", "replaced-doc.md"));
+			await runUpdate(roots);
+
+			for (const recordedCopy of [".claude/architect/created-doc.md", replacedCopy]) {
+				assert.equal(await fileExists(consumerRepoRoot, recordedCopy), false, `${recordedCopy} is removed`);
+				assert.equal(await fileExists(consumerRepoRoot, `${recordedCopy}.bak`), false, `${recordedCopy} gets no backup`);
+			}
+			assert.equal(
+				await fs.readFile(path.join(consumerRepoRoot, ".claude/architect/host-notes.md"), "utf8"),
+				"# Host notes\n"
+			);
+			assert.equal(await fileExists(consumerRepoRoot, ".claude/architect/host-notes.md.bak"), false);
+		}
+	);
+});
+
 test("runUpdate records a replaced host codex-config.toml and the exclude line that hides its backup", async () => {
 	await withTempRepoRoots(
 		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
