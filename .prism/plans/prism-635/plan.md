@@ -164,6 +164,8 @@ head: bc9d8df2
 
 ## Review
 
+- review round 1 at e0b56138 (part 1 of 2): 0 critical, 1 major, 2 minor, 2 nit
+
 ## PR Readiness
 
 Retro:
