@@ -306,8 +306,8 @@ function predictSeededFilesAsCurrent(update: UpdateSummary, seed: SeedSummary): 
 /**
  * The lines adopt prints about `.ai-skills/definitions/paths.json`: whether it
  * was provisioned or merged, any unparseable file it backed up, and one line
- * per required key the host holds with another value, naming the path PRISM
- * will use, which is the host's.
+ * per required key the host holds with another value: a string PRISM keeps and
+ * uses, or a value PRISM cannot read and replaced, naming the backup.
  */
 export function formatPathDefinitionsLines(
 	result: PathDefinitionsMergeResult,
@@ -316,10 +316,13 @@ export function formatPathDefinitionsLines(
 	const prefix = dryRun ? "prism:adopt (dry run)" : "prism:adopt";
 	const file = ".ai-skills/definitions/paths.json";
 	const lines: string[] = [];
+	const backup =
+		result.backupPath === null ? null : `${file}${path.basename(result.backupPath).slice("paths.json".length)}`;
+	const replacedConflicts = result.conflicts.filter((conflict) => !conflict.kept);
 
-	if (result.backupPath !== null) {
+	if (backup !== null && replacedConflicts.length === 0) {
 		lines.push(
-			`${prefix} ${dryRun ? "would back up" : "backed up"} ${file}, which did not parse as a JSON object, as ${file}.bak and ${dryRun ? "would provision" : "provisioned"} PRISM's copy.`
+			`${prefix} ${dryRun ? "would back up" : "backed up"} ${file}, which did not parse as a JSON object, as ${backup} and ${dryRun ? "would provision" : "provisioned"} PRISM's copy.`
 		);
 	} else if (result.created) {
 		lines.push(`${prefix} ${dryRun ? "would provision" : "provisioned"} ${file}.`);
@@ -334,7 +337,9 @@ export function formatPathDefinitionsLines(
 
 	for (const conflict of result.conflicts) {
 		lines.push(
-			`${prefix} ${file} keeps your ${conflict.key} ("${conflict.hostValue}"), so PRISM uses ${conflict.hostValue} instead of its default ${conflict.prismValue}.`
+			conflict.kept
+				? `${prefix} ${file} keeps your ${conflict.key} ("${conflict.hostValue}"), so PRISM uses ${conflict.hostValue} instead of its default ${conflict.prismValue}.`
+				: `${prefix} ${dryRun ? "would replace" : "replaced"} your ${conflict.key} (${conflict.hostValue}), which is not a value PRISM can read, with its default ${conflict.prismValue}. Your file ${dryRun ? "would be" : "is"} backed up as ${backup}.`
 		);
 	}
 

@@ -3,7 +3,7 @@ title: "What PRISM writes"
 description: "The complete inventory of every path prism adopt, update, and eject can create or modify in your repo — grouped by who owns it."
 category: "getting-started"
 audience: "developer-user"
-last_updated: "2026-12-02"
+last_updated: "2026-12-05"
 ---
 
 # What PRISM writes
@@ -80,7 +80,7 @@ The mirrored areas are `rules`, `architect`, `spec`, `templates`, `references`, 
 
 Each synced area directory carries a marker file (`Managed by scripts/ai-skills/build.ts`) that PRISM uses two ways: to tell a genuinely unbuilt platform apart from drift during `prism doctor` / check mode, and to gate orphan cleanup — if a file that previously existed in the source area is removed from `.prism/`, its mirrored copy is deleted from the platform directory on the next sync, but only inside marker-carrying areas. A platform directory with no marker (never built) is left alone rather than reported as drift.
 
-These mirrors are generated output, not a second copy for you to maintain — don't hand-edit files under `.claude/rules/`, `.claude/architect/`, `.claude/spec/`, `.claude/templates/`, `.claude/references/`, `.claude/review/` (or the `.codex`/`.cursor` equivalents). Anything you write there is overwritten on the next sync with no `.bak` protection — the divergence-and-backup mechanism described below applies to canonical `.prism/` paths, not to these generated platform copies. If you need a permanent customization, it belongs in `.prism/custom/` (mirrored via the same mechanism into each platform's `custom/` subdirectory) or another consumer-owned path.
+These mirrors are generated output, not a second copy for you to maintain — don't hand-edit files under `.claude/rules/`, `.claude/architect/`, `.claude/spec/`, `.claude/templates/`, `.claude/references/`, `.claude/review/` (or the `.codex`/`.cursor` equivalents). An edit to a copy PRISM already wrote is overwritten on the next sync with no `.bak` protection. The one backup here protects a file of yours that was in place before PRISM first wrote that name, such as an existing `.claude/rules/` file on your first adopt: it is copied to `.bak` before PRISM's copy replaces it. The divergence-and-backup mechanism described below covers canonical `.prism/` paths. If you need a permanent customization, it belongs in `.prism/custom/` (mirrored via the same mechanism into each platform's `custom/` subdirectory) or another consumer-owned path.
 
 ## Consumer-owned paths (never touched after creation)
 

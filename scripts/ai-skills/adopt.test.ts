@@ -878,6 +878,68 @@ test("ensureConsumerPathDefinitions --dry-run reports 'written' without provisio
 	);
 });
 
+test("ensureConsumerPathDefinitions backs up an unparseable paths.json to a free name, keeping an earlier backup", async () => {
+	await withTempRoots(
+		async ({ prismSourceRoot, consumerRepoRoot }) => {
+			await scaffoldConsumerAndSkills({ prismSourceRoot, consumerRepoRoot });
+			const pathsFile = ".ai-skills/definitions/paths.json";
+			await writeFile(consumerRepoRoot, pathsFile, "{ not json");
+			await writeFile(consumerRepoRoot, `${pathsFile}.bak`, "an earlier backup\n");
+
+			const outcome = await ensureConsumerPathDefinitions(prismSourceRoot, consumerRepoRoot);
+
+			assert.equal(outcome.backupPath, path.join(consumerRepoRoot, `${pathsFile}.bak.1`));
+			assert.equal(await readFile(consumerRepoRoot, `${pathsFile}.bak.1`), "{ not json");
+			assert.equal(await readFile(consumerRepoRoot, `${pathsFile}.bak`), "an earlier backup\n");
+			assert.deepEqual(
+				JSON.parse(await readFile(consumerRepoRoot, pathsFile)),
+				CONSUMER_PATHS_JSON
+			);
+		}
+	);
+});
+
+test("ensureConsumerPathDefinitions reports a required key PRISM cannot read as a replaced conflict and backs up the file", async () => {
+	await withTempRoots(
+		async ({ prismSourceRoot, consumerRepoRoot }) => {
+			await scaffoldConsumerAndSkills({ prismSourceRoot, consumerRepoRoot });
+			const pathsFile = ".ai-skills/definitions/paths.json";
+			const hostPaths = structuredClone(CONSUMER_PATHS_JSON) as {
+				generated: Record<string, unknown>;
+			};
+			hostPaths.generated.claudeSkillsRoot = 7;
+			hostPaths.generated.platformContentCopies = "everywhere";
+			const hostRaw = `${JSON.stringify(hostPaths, null, "\t")}\n`;
+			await writeFile(consumerRepoRoot, pathsFile, hostRaw);
+
+			const outcome = await ensureConsumerPathDefinitions(prismSourceRoot, consumerRepoRoot);
+
+			// The other two keys under the replaced string are new to the host.
+			assert.deepEqual(Object.keys(outcome.added), [
+				"generated.platformContentCopies.codex",
+				"generated.platformContentCopies.cursor",
+			]);
+			assert.deepEqual(
+				outcome.conflicts.map(({ key, hostValue, kept }) => ({ key, hostValue, kept })),
+				[
+					{ key: "generated.claudeSkillsRoot", hostValue: "7", kept: false },
+					{ key: "generated.platformContentCopies.claude", hostValue: '"everywhere"', kept: false },
+				]
+			);
+			assert.equal(await readFile(consumerRepoRoot, `${pathsFile}.bak`), hostRaw);
+			assert.deepEqual(
+				JSON.parse(await readFile(consumerRepoRoot, pathsFile)).generated,
+				CONSUMER_PATHS_JSON.generated
+			);
+			const lines = formatPathDefinitionsLines(outcome, false);
+			assert.ok(
+				lines.some((line) => line.includes("generated.claudeSkillsRoot") && line.includes(`${pathsFile}.bak`)),
+				lines.join("\n")
+			);
+		}
+	);
+});
+
 // --- config schema validation tests (issue #376) ---
 
 test("runAdopt refuses a config.json with a ticketPrefix that fails the schema pattern", async () => {
