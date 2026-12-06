@@ -141,6 +141,7 @@ scripts/ai-skills/detect.test.ts
 scripts/ai-skills/init.test.ts
 scripts/ai-skills/update.test.ts
 scripts/ai-skills/adopt.test.ts
+scripts/ai-skills/eject.test.ts
 scripts/ai-skills/git-hooks-pre-push.test.ts
 scripts/ai-skills/__fixtures__/detect-git-hooks/**
 .ai-skills/config.json
