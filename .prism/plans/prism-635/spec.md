@@ -126,6 +126,7 @@ PRISM-634's uncommitted build edits `roles.json`, `skill-routing.md` and its twi
 scripts/ai-skills/generate-skills.ts
 scripts/ai-skills/discovery-metadata.test.ts
 scripts/ai-skills/crossref-lint.ts
+scripts/ai-skills/routing-coverage.test.ts
 .ai-skills/definitions/roles.json
 .ai-skills/skills/prism-product/**
 .ai-skills/skills/prism-start-ticket/shared.md
