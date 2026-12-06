@@ -33,9 +33,10 @@ import {
 	readLimitInForce,
 	readProjectDocMaxBytes,
 } from "./codex-project-doc";
-import { GENERATED_MARKDOWN_HEADER_LINE } from "./generate-skills";
+import { GENERATED_MARKDOWN_HEADER_LINE, type RolesDefinitions } from "./generate-skills";
+import { checkIsPrismSkillId } from "./ownership";
 import { validateConsumerConfigAgainstSchema } from "./lib/config-schema-validate";
-import { resolveHosts, type HostName } from "./lib/hosts";
+import { deriveOptedIn, resolveHosts, type HostName } from "./lib/hosts";
 import {
 	classifyHooksPath,
 	describeForeignHooks,
@@ -93,7 +94,8 @@ export interface DoctorFinding {
 		| "hook-registration"
 		| "host-output"
 		| "codex-doc-limit"
-		| "review-md";
+		| "review-md"
+		| "projected-roster";
 	severity: "error" | "warning" | "info";
 	message: string;
 }
@@ -1356,6 +1358,81 @@ async function checkCodexDocLimit(consumerRepoRoot: string): Promise<DoctorFindi
  * consumer's host never reads, and `healthy` keys on `error` alone, so this
  * check must not flip a doctor exit code.
  */
+/**
+ * Reports, as one error, every PRISM skill and agent file an active host
+ * should have that is missing on disk.
+ *
+ * The roster follows `generatePlatformSkills`: each `prism-*` skill directory
+ * in the PRISM source projects a `SKILL.md` per host, and every role except a
+ * utility also projects a Claude and a Codex agent file. Another generator
+ * that marks its output with `.ai-skill-generated` can prune PRISM's
+ * projections, which is the case this catches. A source with no skills
+ * directory or no readable `roles.json` reports nothing, because there is no
+ * roster to compare against, and so does a `paths.json` that does not load.
+ */
+async function checkProjectedRoster(
+	consumerRepoRoot: string,
+	prismSourceRoot: string
+): Promise<DoctorFinding[]> {
+	const sourceSkillsRoot = path.join(prismSourceRoot, ".ai-skills", "skills");
+	const rolesRaw = await readFileIfExists(path.join(prismSourceRoot, ".ai-skills", "definitions", "roles.json"));
+	if (rolesRaw === null || !(await pathExists(sourceSkillsRoot))) {
+		return [];
+	}
+
+	let roles: RolesDefinitions;
+	let pathDefinitions: PathDefinitions;
+	try {
+		roles = JSON.parse(rolesRaw) as RolesDefinitions;
+		pathDefinitions = await loadPathDefinitions(consumerRepoRoot);
+	} catch {
+		return [];
+	}
+
+	const roleTypes = new Map((roles.skills ?? []).map((role) => [role.id, role.type]));
+	const optedIn = deriveOptedIn(resolveHosts(await readConsumerConfigSafely(consumerRepoRoot)));
+	const { targetRoots } = resolveConsumerSkillTargetRoots(consumerRepoRoot, pathDefinitions);
+	const expected: string[] = [];
+
+	for (const skillId of (await listDirectories(sourceSkillsRoot)).filter(checkIsPrismSkillId)) {
+		const projectsAgents = roleTypes.get(skillId) !== "utility";
+		if (optedIn.claude) {
+			expected.push(path.join(targetRoots.claude, skillId, "SKILL.md"));
+		}
+		if (optedIn.codex) {
+			expected.push(path.join(targetRoots.codex, skillId, "SKILL.md"));
+		}
+		if (optedIn.cursor) {
+			expected.push(path.join(targetRoots.cursor, skillId, "SKILL.md"));
+		}
+		if (optedIn.claudeAgents && projectsAgents) {
+			expected.push(path.join(targetRoots.claudeAgents, `${skillId}.md`));
+		}
+		if (optedIn.codexAgents && projectsAgents) {
+			expected.push(path.join(targetRoots.codexAgents, `${skillId}.toml`));
+		}
+	}
+
+	const missing: string[] = [];
+	for (const expectedPath of expected) {
+		if (!(await pathExists(expectedPath))) {
+			missing.push(path.relative(consumerRepoRoot, expectedPath).split(path.sep).join("/"));
+		}
+	}
+
+	if (missing.length === 0) {
+		return [];
+	}
+
+	return [
+		{
+			check: "projected-roster",
+			severity: "error",
+			message: `${missing.length} PRISM skill or agent file(s) are missing for an active host: ${missing.join(", ")}. Another generator that marks its output with .ai-skill-generated can remove them. Run prism update to restore them.`,
+		},
+	];
+}
+
 async function checkHostOutput(
 	consumerRepoRoot: string,
 	pathDefinitions: PathDefinitions
@@ -1708,6 +1785,7 @@ export async function runDoctor(options: RunDoctorOptions): Promise<DoctorReport
 	if (syncResult.syncState.manifest !== null) {
 		findings.push(...(await checkCodexDocLimit(consumerRepoRoot)));
 		findings.push(...(await checkReviewMd(consumerRepoRoot, prismSourceRoot)));
+		findings.push(...(await checkProjectedRoster(consumerRepoRoot, prismSourceRoot)));
 	}
 
 	try {

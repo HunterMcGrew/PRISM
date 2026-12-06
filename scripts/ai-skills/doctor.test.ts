@@ -3169,3 +3169,100 @@ test("runDoctor stays quiet on a route to a doc with one line of prose", async (
 		assert.deepEqual(architectMessages(report.findings), []);
 	});
 });
+
+// --- projected-roster check ---
+
+/** A PRISM source with one persona skill and one utility skill, and a consumer adopted for Claude with both projected. */
+async function seedProjectedRoster(roots: { prismSourceRoot: string; consumerRepoRoot: string }): Promise<void> {
+	const { prismSourceRoot, consumerRepoRoot } = roots;
+	await writeFile(prismSourceRoot, ".ai-skills/skills/prism-alpha/shared.md", "Alpha.\n");
+	await writeFile(prismSourceRoot, ".ai-skills/skills/prism-util/shared.md", "Util.\n");
+	await writeFile(
+		prismSourceRoot,
+		".ai-skills/definitions/roles.json",
+		`${JSON.stringify(
+			{ skills: [{ id: "prism-alpha", persona: "Alpha" }, { id: "prism-util", type: "utility" }] },
+			null,
+			"\t"
+		)}\n`
+	);
+	await writeFile(
+		consumerRepoRoot,
+		".ai-skills/config.json",
+		`${JSON.stringify({ ...CONSUMER_CONFIG_JSON, hosts: ["claude"] }, null, "\t")}\n`
+	);
+	await writeFile(
+		consumerRepoRoot,
+		".ai-skills/definitions/paths.json",
+		`${JSON.stringify(CONSUMER_PATHS_JSON, null, "\t")}\n`
+	);
+	await writeConsumerManifest(path.join(consumerRepoRoot, ".prism"), {});
+	await writeFile(consumerRepoRoot, ".claude/skills/prism-alpha/SKILL.md", "# Alpha\n");
+	await writeFile(consumerRepoRoot, ".claude/skills/prism-util/SKILL.md", "# Util\n");
+	await writeFile(consumerRepoRoot, ".claude/agents/prism-alpha.md", "# Alpha agent\n");
+}
+
+function rosterFindings(findings: Array<{ check: string; severity: string; message: string }>) {
+	return findings.filter((finding) => finding.check === "projected-roster");
+}
+
+test("runDoctor reports nothing for a complete projection, and no agent file for a utility skill", async () => {
+	await withTempRoots(async (roots) => {
+		await seedProjectedRoster(roots);
+
+		const report = await runDoctor({ ...roots, npmVersionFetcher: NEVER_FETCH });
+
+		assert.deepEqual(rosterFindings(report.findings), []);
+	});
+});
+
+test("runDoctor fails when an active host is missing a projected PRISM skill, naming the path", async () => {
+	await withTempRoots(async (roots) => {
+		await seedProjectedRoster(roots);
+		await fs.rm(path.join(roots.consumerRepoRoot, ".claude", "skills", "prism-alpha"), { recursive: true });
+
+		const report = await runDoctor({ ...roots, npmVersionFetcher: NEVER_FETCH });
+
+		const findings = rosterFindings(report.findings);
+		assert.equal(findings.length, 1);
+		assert.equal(findings[0]?.severity, "error");
+		assert.match(findings[0]?.message ?? "", /\.claude\/skills\/prism-alpha\/SKILL\.md/);
+		assert.match(findings[0]?.message ?? "", /prism update/);
+		assert.equal(report.healthy, false);
+	});
+});
+
+test("runDoctor names a missing agent file for a persona skill", async () => {
+	await withTempRoots(async (roots) => {
+		await seedProjectedRoster(roots);
+		await fs.rm(path.join(roots.consumerRepoRoot, ".claude", "agents", "prism-alpha.md"));
+
+		const report = await runDoctor({ ...roots, npmVersionFetcher: NEVER_FETCH });
+
+		assert.match(rosterFindings(report.findings)[0]?.message ?? "", /\.claude\/agents\/prism-alpha\.md/);
+	});
+});
+
+test("runDoctor skips the projected-roster check on a never-adopted repo", async () => {
+	await withTempRoots(async (roots) => {
+		await seedProjectedRoster(roots);
+		await fs.rm(path.join(roots.consumerRepoRoot, ".prism", SYNC_MANIFEST_FILENAME));
+		await fs.rm(path.join(roots.consumerRepoRoot, ".claude", "skills"), { recursive: true });
+
+		const report = await runDoctor({ ...roots, npmVersionFetcher: NEVER_FETCH });
+
+		assert.deepEqual(rosterFindings(report.findings), []);
+	});
+});
+
+test("runDoctor reports no projected-roster finding when the source has no skills dir or roles.json", async () => {
+	await withTempRoots(async (roots) => {
+		await seedProjectedRoster(roots);
+		await fs.rm(path.join(roots.prismSourceRoot, ".ai-skills", "skills"), { recursive: true });
+		await fs.rm(path.join(roots.prismSourceRoot, ".ai-skills", "definitions", "roles.json"));
+
+		const report = await runDoctor({ ...roots, npmVersionFetcher: NEVER_FETCH });
+
+		assert.deepEqual(rosterFindings(report.findings), []);
+	});
+});
