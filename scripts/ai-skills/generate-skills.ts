@@ -52,6 +52,12 @@ export interface RoleDefinition {
 	preloads?: string[];
 	/** True for a role whose dispatch brief the brief gate holds to a path brief, wherever that gate is delivered. Roles opt in one by one: `prism-architect` is dispatched as a subagent but stays ungated, because a fit-verdict brief carries its finding in full. The flag also writes the skill's `tools` list into the role's Claude agent file as its tool allowlist, and the build fails for a gated role that declares no list. */
 	gated?: boolean;
+	/**
+	 * Skill id of the role that owns this role's persona name. A sharing role
+	 * carries the same persona but never claims the name as a trigger, so a bare
+	 * persona name keeps routing to the owner.
+	 */
+	sharesPersonaWith?: string;
 }
 
 export interface RolesDefinitions {
@@ -526,7 +532,9 @@ export async function removeDeletedManagedAgentFiles(
  * Persona entries require a persona name; utility and agent entries validate
  * with id alone — they have no persona to require. Two roles may not share a
  * persona name, compared without case, because the name is the skill's trigger
- * word.
+ * word. A role that declares `sharesPersonaWith` is the exception: it names the
+ * owning role, which keeps the name as its trigger, so each name still has one
+ * owner.
  */
 export function buildRoleMap(
 	roleDefinitions: RolesDefinitions
@@ -568,7 +576,7 @@ export function buildRoleMap(
 				`Role '${role.id}' in .ai-skills/definitions/roles.json has a non-boolean gated value — use true, false, or omit it.`
 			);
 		}
-		if (role.persona) {
+		if (role.persona && role.sharesPersonaWith === undefined) {
 			const personaKey = role.persona.toLowerCase();
 			const firstClaimant = personaClaimants.get(personaKey);
 			if (firstClaimant !== undefined) {
@@ -600,9 +608,45 @@ export function buildRoleMap(
 			}
 			seen.add(preload);
 		}
+
+		if (role.sharesPersonaWith !== undefined) {
+			const target = roleMap.get(role.sharesPersonaWith);
+			const reason = !role.persona
+				? "but has no persona of its own"
+				: !target
+					? "which names no role in .ai-skills/definitions/roles.json"
+					: target.id === role.id
+						? "which is the role itself"
+						: target.persona?.toLowerCase() !== role.persona.toLowerCase()
+							? "which carries a different persona"
+							: target.sharesPersonaWith !== undefined
+								? "which shares its persona in turn"
+								: undefined;
+			if (reason) {
+				throw new Error(
+					`Role '${role.id}' shares its persona with '${role.sharesPersonaWith}', ${reason}.`
+				);
+			}
+		}
 	}
 
 	return roleMap;
+}
+
+/**
+ * Reports whether a skill description names a persona as a word, ignoring case.
+ *
+ * A role that shares its persona must not carry the name in its description,
+ * because the description is the routing trigger and a bare persona name has to
+ * keep routing to the role that owns it.
+ */
+export function mentionsPersonaName(
+	persona: string,
+	description: string
+): boolean {
+	const escaped = persona.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+	return new RegExp(`\\b${escaped}\\b`, "i").test(description);
 }
 
 export interface GeneratePlatformSkillsOptions {
