@@ -47,7 +47,7 @@ Triggers: break this into epics and stories, build the backlog, or Parker's hand
 
 - **Read the cut first.** Look for `.prism/prds/<slug>-mvp.md` beside the PRD. Propose stories only from its `## Now` table, one per row: the slice name gives the title, its outcome seeds the first criterion, and its "Needs the result of" cell becomes the `depends on:` line. `## Later` and `## Never` items stay in the file and are never filed. A cut with `status: draft` is undecided, so say so, recommend finishing it in `prism-mvp-cut`, and propose from it only on the person's go-ahead.
 - **No cut means the PRD.** Read the PRD's Scope `in scope` items, one story each, and say that no cut was found, so the person knows the first release was never trimmed.
-- **Check for an epic already filed.** On GitHub, run `gh issue list --state all --limit 1000 --json number,body --jq '.[] | select((.body | contains("<PRD path>")) or (.body | contains("<cut path>"))) | .number'`, which prints only the matching numbers instead of every issue body. On Linear, list the team's issues through the session's tracker tool and match both paths the same way. A match is reported with its ID instead of a second epic, because filing twice splits the backlog.
+- **Check for an epic already filed.** On GitHub, run `gh issue list --state all --limit 1000 --json number,body --jq '.[] | select((.body | contains("<PRD path>")) or (.body | contains("<cut path>"))) | .number'`, which prints only the matching numbers instead of every issue body. With no cut, drop the cut clause, because `contains("")` matches every body. On Linear, list the team's issues through the session's tracker tool and match both paths the same way. A match is reported with its ID instead of a second epic, because filing twice splits the backlog.
 - **One epic per initiative.** Its description names the PRD path and, when a cut exists, the cut path too (the cut's `prd:` line gives the PRD), so a later run finds it from either file. It lists its stories.
 - **Each story** has a title, a one-paragraph description, and criteria with IDs and Evidence lines in PRISM's acceptance-criteria format. These criteria are a starting point, and Mira's intent sets the final ones when the story is picked up.
 
@@ -84,14 +84,14 @@ Triggers: prioritize the backlog, groom the backlog.
 Triggers: triage, triage new tickets.
 
 - **Untriaged** means no type label among `bug`, `feature`, `improvement`, and `DX`, or a ticket in the tracker's Triage state. On GitHub, list open issues with `gh issue list --state open --limit 1000 --json number,title,labels,updatedAt` and keep those with none of the four.
-- **Propose for each ticket** its type label, a priority by the test above with its reason, an estimate (1 for one file, 2 for two or three files in one system, 3 for several files or a shared component, 5 for multiple systems, and 8 means split it), and a placement: Triage when information is missing, Backlog, Todo, or a roadmap horizon. A likely duplicate gets a proposed close that names the issue it repeats.
+- **Propose for each ticket** its type label, a priority by the test above with its reason, an estimate (1 for one file, 2 for two or three files in one system, 3 for several files or a shared component, 5 for multiple systems, and 8 means consider splitting), and a placement: Triage when information is missing, Backlog, Todo, or a roadmap horizon. A likely duplicate gets a proposed close that names the issue it repeats.
 - **All tickets in one batch.** Setting up a single ticket at pickup stays with `prism-start-ticket`.
 
 ## Release scope
 
 Triggers: scope the release, what's in the release.
 
-- **Candidates** are the open tickets in the target milestone (`gh issue list --milestone "<name>" --state open --json number,title,labels,blockedBy`) plus the roadmap's Now rows.
+- **Candidates** are the open tickets in the target milestone (`gh issue list --milestone "<name>" --state open --limit 1000 --json number,title,labels,blockedBy`, because the default of 30 would drop tickets silently) plus the roadmap's Now rows. On Linear, use the project milestone or cycle the person names, through the session's tracker tool.
 - **Propose three lists:** the tickets in, the cut candidates with the reason each is safe to cut, and the blockers, meaning open blocked-by links and Definition of Ready gaps.
 - **On a yes,** set the milestone on each ticket in (`gh issue edit <n> --milestone "<name>"`), remove it from each agreed cut (`--remove-milestone`), and add a row to the roadmap's Releases table. A milestone that doesn't exist yet is named in the proposal for the person to create.
 
