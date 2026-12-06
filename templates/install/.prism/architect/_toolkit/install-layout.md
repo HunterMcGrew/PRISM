@@ -52,6 +52,8 @@ Canonical-only (lives at `.prism/` and is not mirrored):
 - `.prism/plans/` — agent-written; mirroring would create write conflicts when an agent edits a plan and the next build overwrites the platform copy
 - `.prism/lessons.md` — same reason
 
+The install record, `.install-record.json` in `.prism/`, sits beside the sync manifest and is not mirrored either. It records what adopt created, replaced, and edited, so `prism eject` can reverse it ([`consumer-sync-flow.md`](./consumer-sync-flow.md)).
+
 One delivered file lives outside `.prism/`: the root `REVIEW.md`. It has no sync-manifest hash, so a marker line on its first line decides who owns it ([`review-runtime.md`](./review-runtime.md)).
 
 Skills are never under canonical at all — they're generated platform outputs from `.ai-skills/skills/<id>/` into `.claude/skills/<id>/`, `.agents/skills/<id>/`, and `.cursor/skills/<id>/`. The skill build mechanism is older than the bifurcation and continues to work the same way.

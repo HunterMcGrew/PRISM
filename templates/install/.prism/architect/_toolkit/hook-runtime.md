@@ -20,6 +20,8 @@ The hook runtime PRISM installs into a consumer's agent hosts: how `prism update
 
 **Push gate timing.** The push gate (`hooks.pushVerification`) runs `commands.lint` and then `commands.format`, and each gets the full `pushVerificationTimeoutMs` budget (120 s by default) in turn, so its worst case is twice the budget. `git push --delete` and `git push -d` skip it, because a deleted ref has nothing to verify. Its registration sets no `timeout` key, so your host's default governs: 600 seconds on current Claude Code and Codex, per each host's hooks page, read 2026-11-29 and rechecked 2026-12-01, and 60 seconds on Claude Code before 2.1.3. A budget of half that timeout or more can let the host kill the gate before it decides, and on Claude Code a killed `PreToolUse` hook lets the push run.
 
+**Eject.** With an install record, `prism eject` removes the runtime files and git hook shims adopt created while their hash matches, backs up one you changed, and moves back a file of yours that delivery replaced from its `.bak` ([`consumer-sync-flow.md`](./consumer-sync-flow.md)). Without one, it removes marked files at the delivered paths, marked shims, PRISM's hook entries by their command pattern, and the `.gitignore` and `.gitattributes` lines update appends.
+
 ## Write gate
 
 Touching a file your manifest routes to an architect doc is blocked until you have read that doc. Like the rest of the hook runtime, this reaches Claude Code and Codex. On Codex, PRISM answers with the deny format OpenAI documents for Codex hooks. That format is checked against the documentation but not yet observed in a live Codex session.
