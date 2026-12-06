@@ -79,6 +79,7 @@ export {
 	buildClaudeAgentMarkdown,
 	buildCodexAgentToml,
 	buildRoleMap,
+	CLAUDE_AGENT_EFFORT_DEFAULTS,
 	CLAUDE_AGENT_MODEL_DEFAULTS,
 	type RoleDefinition,
 	type RolesDefinitions,

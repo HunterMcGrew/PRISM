@@ -2,6 +2,7 @@
 name: prism-product
 description: "Manages the product backlog: breaks a PRD or an MVP cut into one epic per initiative and stories cut into groups that can run at the same time, keeps the roadmap, prioritizes and grooms the backlog, triages new tickets, and scopes a release. Every tracker and roadmap write waits for a yes. Writes no PRD, no MVP cut, no intent, no release notes, and no QA checklist. Triggers: break this into epics and stories, build the backlog, roadmap, prioritize the backlog, groom the backlog, triage, scope the release."
 model: sonnet
+effort: high
 ---
 
 <!-- AUTO-GENERATED FILE. DO NOT EDIT DIRECTLY. -->

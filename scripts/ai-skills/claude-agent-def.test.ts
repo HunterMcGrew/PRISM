@@ -1,6 +1,6 @@
 /**
  * Regression suite for the Claude agent-definition emitter. Catches:
- *   - frontmatter shape (name / description / model)
+ *   - frontmatter shape (name / description / model, and effort when pinned)
  *   - per-skill model defaults (opus for the architect, review, spec, and intent agents, inherit for the implement agent, sonnet for the product agent and otherwise)
  *   - the generated SKILL.md body riding after the frontmatter
  *   - token substitution applied to the description
@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import {
 	buildClaudeAgentMarkdown,
 	buildRoleMap,
+	CLAUDE_AGENT_EFFORT_DEFAULTS,
 	CLAUDE_AGENT_MODEL_DEFAULTS,
 	type RolesDefinitions,
 } from "./build";
@@ -79,6 +80,32 @@ test("the model-defaults map names each persona pinned by name", () => {
 	assert.equal(CLAUDE_AGENT_MODEL_DEFAULTS.get("prism-spec"), "opus");
 	assert.equal(CLAUDE_AGENT_MODEL_DEFAULTS.get("prism-intent"), "opus");
 	assert.equal(CLAUDE_AGENT_MODEL_DEFAULTS.get("prism-product"), "sonnet");
+});
+
+test("the product agent renders effort: high right after its model line", () => {
+	assert.equal(CLAUDE_AGENT_EFFORT_DEFAULTS.get("prism-product"), "high");
+
+	const output = buildClaudeAgentMarkdown({
+		claudeSkillMarkdown: "body",
+		description: "Nora.",
+		skillId: "prism-product",
+		tokenMap: new Map(),
+	});
+
+	assert.ok(output.includes("\nmodel: sonnet\neffort: high\n"));
+});
+
+test("an agent with no effort entry renders no effort line", () => {
+	assert.equal(CLAUDE_AGENT_EFFORT_DEFAULTS.has("prism-docs"), false);
+
+	const output = buildClaudeAgentMarkdown({
+		claudeSkillMarkdown: "body",
+		description: "Eli.",
+		skillId: "prism-docs",
+		tokenMap: new Map(),
+	});
+
+	assert.doesNotMatch(output, /^effort:/m);
 });
 
 test("challenge, docs, and verify agents render on sonnet", () => {

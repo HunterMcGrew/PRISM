@@ -148,6 +148,19 @@ export const CLAUDE_AGENT_MODEL_DEFAULTS = new Map<string, string>([
 	["prism-product", "sonnet"],
 ]);
 const DEFAULT_CLAUDE_AGENT_MODEL = "sonnet";
+
+/** The `effort` levels Claude Code accepts in agent frontmatter. */
+type ClaudeAgentEffort = "low" | "medium" | "high" | "xhigh" | "max";
+
+/**
+ * Reasoning-effort pins per agent definition. An agent with no entry gets no
+ * `effort` line and runs at Claude Code's default, so there is no fallback.
+ * The product agent pairs high effort with its sonnet pin, the tier chosen for
+ * backlog work on 2026-12-06.
+ */
+export const CLAUDE_AGENT_EFFORT_DEFAULTS = new Map<string, ClaudeAgentEffort>([
+	["prism-product", "high"],
+]);
 const TOOL_NAME_PATTERN = /^[A-Z][A-Za-z]*$/;
 const MCP_TOOL_PATTERN = /^mcp__\S+$/;
 
@@ -245,7 +258,8 @@ export function buildCodexAgentToml({
  * Builds a Claude Code agent definition — YAML frontmatter (`name`,
  * `description`, `model`) followed by the generated Claude SKILL.md body — so a
  * persona loads its full persona when spawned as a subagent. The `model` is the per-persona default from
- * CLAUDE_AGENT_MODEL_DEFAULTS, falling back to the cheaper worker tier.
+ * CLAUDE_AGENT_MODEL_DEFAULTS, falling back to the cheaper worker tier. An
+ * `effort` line follows it only for an agent in CLAUDE_AGENT_EFFORT_DEFAULTS.
  *
  * A gated role also gets the skill's tools list, which Claude Code reads as
  * the agent's tool allowlist, and a gated role with no list throws.
@@ -280,12 +294,14 @@ export function buildClaudeAgentMarkdown({
 	).replace(/\s+/g, " ");
 	const model =
 		CLAUDE_AGENT_MODEL_DEFAULTS.get(skillId) ?? DEFAULT_CLAUDE_AGENT_MODEL;
+	const effort = CLAUDE_AGENT_EFFORT_DEFAULTS.get(skillId);
 
 	const frontmatter = [
 		"---",
 		`name: ${skillId}`,
 		`description: ${JSON.stringify(substitutedDescription)}`,
 		`model: ${model}`,
+		...(effort ? [`effort: ${effort}`] : []),
 		...(gated && tools !== undefined
 			? [`tools: ${parseToolsField(skillId, tools).join(", ")}`]
 			: []),
