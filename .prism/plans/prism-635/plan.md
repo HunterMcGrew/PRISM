@@ -149,6 +149,23 @@ round 2: resolved 5
 
 ## Verification
 
+verdict: done
+base: d70814a6
+head: b995b3d4
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.G2wSsqniQV/typecheck.log |
+| test | pass | /tmp/tmp.G2wSsqniQV/test.log |
+| lint | pass | /tmp/tmp.G2wSsqniQV/lint.log |
+| format | n/a: not configured | none |
+| build | pass | /tmp/tmp.G2wSsqniQV/build.log |
+| spec | pass | /tmp/tmp.G2wSsqniQV/spec.log |
+
+### Failures
+
+- none
+
 ## Review
 
 - review round 1 at e0b56138 (part 1 of 2): 0 critical, 1 major, 2 minor, 2 nit
