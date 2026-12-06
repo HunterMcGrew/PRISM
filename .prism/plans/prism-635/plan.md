@@ -2,7 +2,9 @@
 title: Make Nora PRISM's product manager
 ticket: PRISM-635
 stage: plan
-status: draft
+status: approved
+approved_by: auto
+approved_at: 2026-12-06
 ---
 
 ## Tasks
