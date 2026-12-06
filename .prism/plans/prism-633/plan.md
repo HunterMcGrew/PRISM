@@ -269,6 +269,7 @@ Run 2026-12-06 in scratch pnpm repos with Prettier and ESLint declared, against 
 ## Review
 
 - review round 1 at 7ca7ee53: 0 critical, 4 major, 7 minor, 4 nit
+- review round 2 at 5378965f: 0 critical, 1 major, 7 minor, 3 nit
 
 ## PR Readiness
 
