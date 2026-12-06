@@ -140,6 +140,17 @@ export function mergeProjectDocMaxBytes(
 }
 
 /**
+ * The `project_doc_max_bytes` edit `syncCodexProjectDocLimit` made, for the
+ * install record: the value it set, the host's value before it (null when the
+ * key was absent), and whether it created the config file.
+ */
+export interface CodexProjectDocLimitEdit {
+	value: number;
+	prior: number | null;
+	created: boolean;
+}
+
+/**
  * Brings `<repoRoot>/.codex/config.toml` up to the limit the repo's `AGENTS.md`
  * needs. Returns `null` when there is nothing to do: no `AGENTS.md` to size, or
  * one inside the read limit in force and no config to update.
@@ -148,12 +159,13 @@ export function mergeProjectDocMaxBytes(
  * `AGENTS.md` files. A value this module cannot read is left unchanged with a
  * warning, and so is an `unplaced` limit line, since adding another key would
  * make the TOML invalid.
- * Nothing is written when `dryRun` is set.
+ * Nothing is written when `dryRun` is set. `edit` is present only when the key
+ * was set.
  */
 export async function syncCodexProjectDocLimit(
 	repoRoot: string,
 	dryRun: boolean
-): Promise<{ outcome: FileOutcome; warning?: string } | null> {
+): Promise<{ outcome: FileOutcome; warning?: string; edit?: CodexProjectDocLimitEdit } | null> {
 	const agentsMd = await readFileIfExists(path.join(repoRoot, "AGENTS.md"));
 
 	if (agentsMd === null) {
@@ -198,6 +210,11 @@ export async function syncCodexProjectDocLimit(
 		outcome: {
 			relativePath: CODEX_CONFIG_RELATIVE_PATH,
 			action: existing === null ? "written" : "overwritten",
+		},
+		edit: {
+			value: computed,
+			prior: setting.kind === "set" ? setting.value : null,
+			created: existing === null,
 		},
 	};
 }

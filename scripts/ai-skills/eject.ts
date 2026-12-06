@@ -3,21 +3,24 @@
  * `prism eject` — cleanly removes a PRISM install from a consumer repo.
  *
  * Deletes every PRISM-owned `.prism/` file (per `classifyPath`), every
- * projected PRISM-owned skill/agent (`checkIsPrismSkillId`) whose `.ai-skill-generated` marker (or, for
- * flat agent adapters and the generated Codex config file, generated header
- * line) confirms PRISM authored it, and finally the sync manifest itself —
- * while preserving consumer-owned content, unknown paths, and every diverged
- * file's `.bak` snapshot. Existing for an evaluation-minded team that wants a
- * clean way to back out without PRISM reading as lock-in.
+ * projected PRISM-owned skill/agent (`checkIsPrismSkillId`) whose
+ * `.ai-skill-generated` marker, or generated header line for a flat agent
+ * adapter, confirms PRISM authored it, then the sync manifest and the install
+ * record, while preserving consumer-owned content, unknown paths, and every
+ * diverged file's `.bak` snapshot. Existing for an evaluation-minded team that
+ * wants a clean way to back out without PRISM reading as lock-in.
  *
- * The command is a thin composition of primitives `prism:update` and
- * `prism:build` already ship and test: `applyDeletedFile`/`backupConsumerFile`
- * (delete-with-`.bak`, from `update.ts`), the `.ai-skill-generated` marker gate
- * (`removeDeletedManagedSkills`, from `utils.ts`), the generated-header gate for
- * flat agent adapters and the Codex config file
- * (`removeDeletedManagedAgentFiles`, from `generate-skills.ts`), and the
- * `--dry-run` compute-then-guard split L376 established for `prism:update`.
- * Deletion and backup logic is never reimplemented here.
+ * With an install record, the record decides every path outside `.prism/`:
+ * eject reverses each recorded edit, removes created files the passes above
+ * did not claim, and puts back replaced files. Without one, a fallback pass
+ * removes what carries a PRISM marker or command pattern and lists what it
+ * cannot attribute. The `.prism/` and roster passes reuse primitives
+ * `prism:update` and `prism:build` already ship and test:
+ * `applyDeletedFile`/`backupConsumerFile` (delete-with-`.bak`, from
+ * `update.ts`), the `.ai-skill-generated` marker gate
+ * (`removeDeletedManagedSkills`, from `utils.ts`), and the generated-header
+ * gate for flat agent adapters (`removeDeletedManagedAgentFiles`, from
+ * `generate-skills.ts`).
  *
  * Two exported entry points, matching `doctor.ts`'s shape:
  * - `runEject` — the testable core. Takes resolved roots and confirmation
@@ -30,14 +33,23 @@
  * even when `--yes` is also passed. A single `previewOnly` boolean gates every
  * `fs` mutation in this file, mirroring `applyFilePass`'s `dryRun` param.
  */
+import { spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 import {
 	AGENTS_MD_BLOCK_BEGIN,
 	AGENTS_MD_BLOCK_END,
 	AGENTS_MD_SEEDED_MARKER,
+	readTier1BlockInner,
 } from "./agents-md-block";
+import { type ConsumerContentRun, removeManagedContentAreas } from "./build";
+import {
+	CODEX_CONFIG_RELATIVE_PATH,
+	mergeProjectDocMaxBytes,
+	readProjectDocMaxBytes,
+} from "./codex-project-doc";
 import {
 	GENERATED_MARKDOWN_HEADER_LINE,
 	removeDeletedManagedAgentFiles,
@@ -49,6 +61,16 @@ import {
 	parseDryRunFlag,
 	resolveConsumerRoot,
 } from "./lib/consumer-root";
+import { readGitHooksState } from "./hooks/git-hooks/install.mjs";
+import {
+	buildInstallRecordScope,
+	type InstallRecord,
+	type InstallRecordEdit,
+	type InstallRecordScope,
+	readInstallRecord,
+	resolveInstallRecordPath,
+	resolveRecordedPath,
+} from "./install-record";
 import { isDirectCliEntry } from "./lib/cli-entry";
 import { checkIsPrismSkillId, classifyPath } from "./ownership";
 import {
@@ -58,12 +80,23 @@ import {
 } from "./sync-manifest";
 import {
 	applyDeletedFile,
+	backupConsumerFile,
+	HOOK_RUNTIME_FILES,
+	HOOK_RUNTIME_MARKER,
+	HOOK_STATE_GITIGNORE_LINES,
+	mergeHookRegistration,
+	PRISM_CODEX_HOOK_COMMAND_PATTERN,
+	PRISM_HOOK_COMMAND_PATTERN,
+	removeDeliveredGitHookShims,
 	REVIEW_MD_MARKER_PREFIX,
+	REVIEW_MISSES_GITATTRIBUTES_LINE,
 	resolveConsumerSkillTargetRoots,
 	resolveSelfPrismSource,
 } from "./update";
 import {
+	buildPlatformDirs,
 	GENERATED_HEADER_LINE,
+	hashFile,
 	loadPathDefinitions,
 	MANAGED_MARKER,
 	type PathDefinitions,
@@ -109,7 +142,24 @@ export interface EjectReport {
 	preservedNotices: string[];
 	confirmed: boolean;
 	dryRun: boolean;
+	/** True when the install record decided the paths outside `.prism/`. */
+	usedRecord: boolean;
+	/** Repo-relative files removed outside the manifest pass, with the backup of any the user changed. */
+	removed: { path: string; backupPath?: string }[];
+	/** Pre-existing files put back from the backup adopt made. */
+	restored: string[];
+	/** Shared files whose recorded edit was reversed. */
+	reverted: string[];
+	/** What PRISM changed and the user changed again, so eject kept it, one line each. */
+	kept: string[];
+	/** What carries a PRISM signal but no record attributes, so eject left it. Filled only without a record. */
+	unattributed: string[];
+	/** Recorded paths refused before any `fs` call, with the reason. */
+	refused: { path: string; reason: string }[];
 }
+
+/** The lists the record and fallback passes fill, shared so each pass stays a plain function of its inputs. */
+type OutsideReport = Pick<EjectReport, "removed" | "restored" | "reverted" | "kept" | "unattributed" | "refused">;
 
 export interface RunEjectOptions {
 	consumerRepoRoot: string;
@@ -176,8 +226,7 @@ async function runFileRemovalPass(
 
 /**
  * Runs the projected-skill/agent removal pass across every platform skill and
- * agent root, plus the generated Codex config file. Two gates must both pass
- * before a candidate is removed:
+ * agent root. Two gates must both pass before a candidate is removed:
  *
  * 1. **Ownership** — only PRISM-owned names (`checkIsPrismSkillId`: `prism-*`
  *    plus the bare IDs PRISM ships) are candidates at all. A consumer's own
@@ -185,10 +234,9 @@ async function runFileRemovalPass(
  * 2. **Marker** — the candidate must carry PRISM's authored-by-us signal: the
  *    `.ai-skill-generated` marker file for skill directories
  *    (`removeDeletedManagedSkills`), or the generated header line for flat
- *    agent adapter files and the Codex config file
- *    (`removeDeletedManagedAgentFiles`, `collectCodexConfigOutcome`). A
- *    PRISM-owned name without that signal is a consumer's
- *    hand-authored work and is never deleted.
+ *    agent adapter files (`removeDeletedManagedAgentFiles`). A PRISM-owned
+ *    name without that signal is a consumer's hand-authored work and is never
+ *    deleted.
  *
  * Reuses `removeDeletedManagedSkills`/`removeDeletedManagedAgentFiles` with an
  * empty valid-set so every marker-confirmed PRISM-owned entry is treated as an
@@ -197,14 +245,17 @@ async function runFileRemovalPass(
  * tracked outcome list; the reused functions still walk the whole directory,
  * but they only ever delete a marker-confirmed entry, so a marked skill
  * that is not PRISM-owned (if one ever existed) stays untouched by
- * construction. The Codex config file is a single file (not a skill ID — it has no
- * per-consumer name to gate on) so it is checked directly against
- * `GENERATED_HEADER_LINE` rather than through the ownership+marker pre-scan.
+ * construction.
+ *
+ * With no install record, `unattributed` receives a `codex-config.toml` that
+ * carries the generated header (`collectCodexConfigOutcome`). With a record,
+ * it is null, because the record decides that file.
  */
 async function runSkillRemovalPass(
 	consumerRepoRoot: string,
 	pathDefinitions: PathDefinitions,
-	previewOnly: boolean
+	previewOnly: boolean,
+	unattributed: string[] | null
 ): Promise<{ outcomes: EjectSkillOutcome[]; targetRoots: string[] }> {
 	const { targetRoots, codexConfigPath } = resolveConsumerSkillTargetRoots(
 		consumerRepoRoot,
@@ -230,7 +281,9 @@ async function runSkillRemovalPass(
 		previewOnly,
 		outcomes
 	);
-	await collectCodexConfigOutcome(codexConfigPath, previewOnly, outcomes);
+	if (unattributed !== null) {
+		await collectCodexConfigOutcome(consumerRepoRoot, codexConfigPath, outcomes, unattributed);
+	}
 
 	return {
 		outcomes,
@@ -245,18 +298,16 @@ async function runSkillRemovalPass(
 }
 
 /**
- * Removes the generated `.codex/codex-config.toml` if present, mirroring the
- * generated-header-line safety check `collectAgentFileOutcomes` applies to
- * flat agent adapters — the file has no directory to hold a
- * `.ai-skill-generated` marker, so its first line
- * (`GENERATED_HEADER_LINE`) is the only PRISM-authored signal. A
- * `codex-config.toml` that exists but doesn't carry the header is a
- * consumer's own file and is left untouched.
+ * Lists a `codex-config.toml` that carries the generated header as
+ * unattributed, and one without it as the consumer's own. Another generator can write the same header line, so without
+ * an install record that lists the file as created, the header alone never
+ * removes it.
  */
 async function collectCodexConfigOutcome(
+	consumerRepoRoot: string,
 	codexConfigPath: string,
-	previewOnly: boolean,
-	outcomes: EjectSkillOutcome[]
+	outcomes: EjectSkillOutcome[],
+	unattributed: string[]
 ): Promise<void> {
 	const content = await readFileIfExists(codexConfigPath);
 	if (content === null) {
@@ -268,10 +319,9 @@ async function collectCodexConfigOutcome(
 		return;
 	}
 
-	outcomes.push({ path: codexConfigPath, action: "removed" });
-	if (!previewOnly) {
-		await fs.rm(codexConfigPath);
-	}
+	unattributed.push(
+		`${toRepoRelative(consumerRepoRoot, codexConfigPath)} (carries the generated header, which another generator can write too)`
+	);
 }
 
 /**
@@ -392,12 +442,13 @@ async function collectAgentFileOutcomes(
  *    leaves disk. `walk` returns whether `dir` itself is now empty instead of
  *    re-reading it after the loop, so a just-pruned child's emptiness carries
  *    up to its parent regardless of whether the child was actually `rmdir`'d.
- * 2. `virtuallyRemovedFiles` is the set of file paths `runFileRemovalPass`
- *    already decided to remove (its `removed` / `removed-with-backup`
- *    outcomes) — in preview mode those files are still physically on disk
- *    too. Without treating them as absent, a directory whose only content was
- *    one of these files would never read as empty under preview, even though
- *    a real run empties it by deleting the file first.
+ * 2. `virtuallyRemovedFiles` is the set of paths an earlier pass already
+ *    decided to remove, such as `runFileRemovalPass`'s `removed` /
+ *    `removed-with-backup` outcomes and the install record's created files —
+ *    in preview mode those files are still physically on disk too. Without
+ *    treating them as absent, a directory whose only content was one of these
+ *    files would never read as empty under preview, even though a real run
+ *    empties it by deleting the file first.
  */
 async function pruneEmptyDirs(
 	root: string,
@@ -571,11 +622,17 @@ async function collectRootFileNotices(consumerRepoRoot: string): Promise<string[
 }
 
 /**
- * Runs the full eject pass: guards, then the file-removal, skill-removal,
- * empty-dir-prune, and manifest-removal steps in that order. `previewOnly =
- * !confirmed || dryRun` gates every `fs` mutation across every step — a
- * preview run computes the identical report a real run would produce but
- * writes nothing.
+ * Runs the full eject pass. `previewOnly = !confirmed || dryRun` gates every
+ * `fs` mutation, and a preview computes the report a real run would produce.
+ *
+ * The order is what keeps the two in agreement. Shared-file edits are reversed
+ * first, because they can fail on one file and a stop before any removal leaves
+ * a rerun everything to do. The manifest, skill, and root-file passes decide
+ * next, from a tree nothing has removed from yet. The install record's created
+ * files come after them and skip every path those passes claimed, so the
+ * record never removes what an ownership or marker check kept, and a preview
+ * never reports a path twice. Every pruning step then reads the claimed paths
+ * as gone, since a preview leaves them on disk.
  */
 export async function runEject(options: RunEjectOptions): Promise<EjectReport> {
 	const { consumerRepoRoot, consumerContentRoot, pathDefinitions, confirmed, dryRun } = options;
@@ -583,6 +640,14 @@ export async function runEject(options: RunEjectOptions): Promise<EjectReport> {
 	assertInsideGitRepo(consumerRepoRoot);
 
 	const manifest = await loadSyncManifest(consumerContentRoot);
+	const outside: OutsideReport = {
+		removed: [],
+		restored: [],
+		reverted: [],
+		kept: [],
+		unattributed: [],
+		refused: [],
+	};
 	if (manifest === null) {
 		return {
 			fileOutcomes: [],
@@ -592,10 +657,22 @@ export async function runEject(options: RunEjectOptions): Promise<EjectReport> {
 			preservedNotices: [`No ${SYNC_MANIFEST_FILENAME} found — nothing to eject.`],
 			confirmed,
 			dryRun,
+			usedRecord: false,
+			...outside,
 		};
 	}
 
 	const previewOnly = !confirmed || dryRun;
+	const record = await readInstallRecord(consumerRepoRoot);
+	const recordScope = buildInstallRecordScope(pathDefinitions);
+
+	if (record !== null) {
+		await reverseRecordedEdits(consumerRepoRoot, record, recordScope, previewOnly, outside);
+	} else {
+		await runFallbackPass(consumerRepoRoot, consumerContentRoot, manifest, pathDefinitions, previewOnly, outside);
+	}
+
+	const rootFileNotices = await collectRootFileNotices(consumerRepoRoot);
 
 	const { fileOutcomes, preservedNotices } = await runFileRemovalPass(
 		manifest,
@@ -606,29 +683,50 @@ export async function runEject(options: RunEjectOptions): Promise<EjectReport> {
 	const { outcomes: skillOutcomes, targetRoots: skillTargetRoots } = await runSkillRemovalPass(
 		consumerRepoRoot,
 		pathDefinitions,
-		previewOnly
+		previewOnly,
+		record === null ? outside.unattributed : null
 	);
 
-	const virtuallyRemovedFiles = new Set(
-		fileOutcomes
+	const seededAgentsMdResult = await removeSeededAgentsMd(consumerRepoRoot, previewOnly);
+	const reviewMdResult = await removeMarkedReviewMd(consumerRepoRoot, previewOnly);
+
+	// Every path a pass removed, or in a preview would remove, so later steps read it as gone.
+	const gone = new Set<string>([
+		...fileOutcomes
 			.filter((outcome) => outcome.action === "removed" || outcome.action === "removed-with-backup")
-			.map((outcome) => path.join(consumerContentRoot, outcome.relativePath))
-	);
-	const emptyDirsRemoved = await pruneEmptyDirs(consumerContentRoot, previewOnly, virtuallyRemovedFiles);
+			.map((outcome) => path.join(consumerContentRoot, outcome.relativePath)),
+		...skillOutcomes.filter((outcome) => outcome.action === "removed").map((outcome) => outcome.path),
+		...(seededAgentsMdResult === null ? [] : [path.join(consumerRepoRoot, "AGENTS.md")]),
+		...(reviewMdResult === null ? [] : [path.join(consumerRepoRoot, "REVIEW.md")]),
+	]);
 
-	const virtuallyRemovedSkillEntries = new Set(
-		skillOutcomes.filter((outcome) => outcome.action === "removed").map((outcome) => outcome.path)
-	);
+	if (record !== null) {
+		await reverseRecordedFiles(consumerRepoRoot, record, recordScope, skillOutcomes, gone, previewOnly, outside);
+	}
+
+	const emptyDirsRemoved = await pruneEmptyDirs(consumerContentRoot, previewOnly, gone);
+	for (const prunedDir of emptyDirsRemoved) {
+		gone.add(prunedDir);
+	}
+
 	// Deduped so a misconfigured `paths.json` mapping two of the five projected
 	// roots to the same directory can't double-prune (and double-count) it —
 	// not reachable with shipped defaults, but the loop below assumes distinct
 	// paths.
 	const uniqueSkillTargetRoots = [...new Set(skillTargetRoots)];
 	for (const skillRoot of uniqueSkillTargetRoots) {
-		const prunedRoot = await pruneEmptySkillRoot(skillRoot, previewOnly, virtuallyRemovedSkillEntries);
+		const prunedRoot = await pruneEmptySkillRoot(skillRoot, previewOnly, gone);
 		if (prunedRoot !== null) {
 			emptyDirsRemoved.push(prunedRoot);
+			gone.add(prunedRoot);
 		}
+	}
+
+	if (record !== null) {
+		emptyDirsRemoved.push(
+			...(await removeCreatedDirs(consumerRepoRoot, record, recordScope, gone, previewOnly, outside))
+		);
+		restoreGitHooksPath(consumerRepoRoot, record, previewOnly, outside);
 	}
 
 	const manifestPath = path.join(consumerContentRoot, SYNC_MANIFEST_FILENAME);
@@ -637,17 +735,23 @@ export async function runEject(options: RunEjectOptions): Promise<EjectReport> {
 		await fs.rm(manifestPath);
 	}
 
-	const seededAgentsMdResult = await removeSeededAgentsMd(consumerRepoRoot, previewOnly);
-	const rootFileNotices = await collectRootFileNotices(consumerRepoRoot);
-
 	if (seededAgentsMdResult !== null) {
+		// The block notice asks for a hand edit to a file this run removes.
+		const blockNoticeIndex = rootFileNotices.findIndex((notice) => notice.startsWith("AGENTS.md contains"));
+		if (blockNoticeIndex !== -1) {
+			rootFileNotices.splice(blockNoticeIndex, 1);
+		}
 		rootFileNotices.unshift(seededAgentsMdResult.notice);
 	}
 
-	const reviewMdResult = await removeMarkedReviewMd(consumerRepoRoot, previewOnly);
-
 	if (reviewMdResult !== null) {
 		rootFileNotices.unshift(reviewMdResult.notice);
+	}
+
+	// The record goes last, so an eject that stops partway can run again from it.
+	if (record !== null && !previewOnly) {
+		await fs.rm(resolveInstallRecordPath(consumerRepoRoot), { force: true });
+		await removeEmptyDir(consumerContentRoot);
 	}
 
 	return {
@@ -658,7 +762,747 @@ export async function runEject(options: RunEjectOptions): Promise<EjectReport> {
 		preservedNotices: [...preservedNotices, ...rootFileNotices],
 		confirmed,
 		dryRun,
+		usedRecord: record !== null,
+		...outside,
 	};
+}
+
+// --- Install record pass ---
+
+/**
+ * Reverses each shared-file edit the install record lists. A file eject
+ * cannot read or write, such as `.git/info/exclude` in a linked worktree where
+ * `.git` is a file, is reported and skipped, so one unreachable file never
+ * stops the eject.
+ */
+async function reverseRecordedEdits(
+	repoRoot: string,
+	record: InstallRecord,
+	scope: InstallRecordScope,
+	previewOnly: boolean,
+	report: OutsideReport
+): Promise<void> {
+	for (const [recordedPath, edit] of Object.entries(record.edits).sort()) {
+		const absolutePath = await resolveForReport(repoRoot, recordedPath, scope, report);
+		if (absolutePath === null) {
+			continue;
+		}
+
+		const fileAncestor = await findFileAncestor(repoRoot, recordedPath);
+		if (fileAncestor !== null) {
+			report.kept.push(`${recordedPath} could not be reached because ${fileAncestor} is a file, so PRISM's edit stays in it.`);
+			continue;
+		}
+
+		try {
+			const content = await readFileIfExists(absolutePath);
+			if (content === null) {
+				continue;
+			}
+
+			const reversal = reverseEdit(recordedPath, content, edit);
+			report.kept.push(...reversal.kept);
+			if (reversal.next === content) {
+				continue;
+			}
+
+			if (!previewOnly) {
+				if (reversal.next === null) {
+					await fs.rm(absolutePath, { force: true });
+				} else {
+					await fs.writeFile(absolutePath, reversal.next, "utf8");
+				}
+			}
+			report.reverted.push(recordedPath);
+		} catch (error) {
+			const code = readErrorCode(error);
+			if (code === null) {
+				throw error;
+			}
+			report.kept.push(`${recordedPath} could not be reached (${code}), so PRISM's edit stays in it.`);
+		}
+	}
+}
+
+/**
+ * Removes the files the install record lists as created and puts back the
+ * ones it lists as replaced.
+ *
+ * A created path in `gone` was already claimed by the manifest, skill, or
+ * root-file pass, which reported it. Any other created file is removed, after
+ * a backup when the user changed it, unless an ownership or marker check says
+ * it is the user's now (`findCreatedKeepReason`).
+ */
+async function reverseRecordedFiles(
+	repoRoot: string,
+	record: InstallRecord,
+	scope: InstallRecordScope,
+	skillOutcomes: EjectSkillOutcome[],
+	gone: Set<string>,
+	previewOnly: boolean,
+	report: OutsideReport
+): Promise<void> {
+	for (const [recordedPath, recordedHash] of Object.entries(record.created).sort()) {
+		const absolutePath = await resolveForReport(repoRoot, recordedPath, scope, report);
+		if (absolutePath === null || checkIsGone(gone, absolutePath) || !(await pathExists(absolutePath))) {
+			continue;
+		}
+
+		const matchesRecord = (await hashFile(absolutePath)) === recordedHash;
+		const keepReason = await findCreatedKeepReason(recordedPath, absolutePath, matchesRecord, skillOutcomes);
+		if (keepReason !== null) {
+			report.kept.push(`${recordedPath} ${keepReason}, so it stays.`);
+			continue;
+		}
+
+		const backupPath = matchesRecord
+			? undefined
+			: toRepoRelative(repoRoot, await backupConsumerFile(absolutePath, previewOnly));
+		if (!previewOnly) {
+			await fs.rm(absolutePath, { force: true });
+		}
+		gone.add(absolutePath);
+		report.removed.push(backupPath === undefined ? { path: recordedPath } : { path: recordedPath, backupPath });
+	}
+
+	for (const [recordedPath, { backup, hash }] of Object.entries(record.replaced).sort()) {
+		const absolutePath = await resolveForReport(repoRoot, recordedPath, scope, report);
+		const backupPath = await resolveForReport(repoRoot, backup, scope, report);
+		if (absolutePath === null || backupPath === null) {
+			continue;
+		}
+
+		const stillPrisms = (await pathExists(absolutePath)) && (await hashFile(absolutePath)) === hash;
+		if (!stillPrisms || !(await pathExists(backupPath))) {
+			report.kept.push(`${recordedPath} changed after adopt, so it stays and ${backup} still holds the original.`);
+			continue;
+		}
+
+		if (!previewOnly) {
+			await fs.rename(backupPath, absolutePath);
+		}
+		report.restored.push(recordedPath);
+	}
+}
+
+/**
+ * Why a created file now belongs to the user, or null when it is still
+ * PRISM's to remove. These are the checks the passes without a record apply:
+ * a skill or agent entry the skill pass kept, a file that dropped the marker
+ * PRISM writes into it, and a consumer-owned `.prism/` file the user changed.
+ */
+async function findCreatedKeepReason(
+	recordedPath: string,
+	absolutePath: string,
+	matchesRecord: boolean,
+	skillOutcomes: EjectSkillOutcome[]
+): Promise<string | null> {
+	const keptEntry = skillOutcomes.find(
+		(outcome) =>
+			outcome.action !== "removed" &&
+			(absolutePath === outcome.path || absolutePath.startsWith(`${outcome.path}${path.sep}`))
+	);
+	if (keptEntry !== undefined) {
+		return keptEntry.action === "skipped-no-marker"
+			? "belongs to a skill or agent that no longer carries PRISM's marker"
+			: "belongs to a skill or agent PRISM does not own";
+	}
+
+	const contentRelative = recordedPath.startsWith(".prism/") ? recordedPath.slice(".prism/".length) : null;
+	if (contentRelative !== null) {
+		return !matchesRecord && classifyPath(contentRelative) !== "prism" ? "is yours and changed after adopt" : null;
+	}
+
+	// The marker decides even when the hash matches: update rehashes a file it
+	// rewrites in part, such as AGENTS.md's block, so the hash can absorb a
+	// user's edit, marker removal included.
+	const carriesMarker = resolveMarkerCheck(recordedPath);
+	if (carriesMarker === null) {
+		return null;
+	}
+
+	return carriesMarker(await fs.readFile(absolutePath, "utf8")) ? null : "no longer carries PRISM's marker";
+}
+
+/** The test for the marker PRISM writes into a file at `recordedPath`, or null when it writes none there. */
+function resolveMarkerCheck(recordedPath: string): ((content: string) => boolean) | null {
+	if (recordedPath === "REVIEW.md") {
+		return (content) => content.startsWith(REVIEW_MD_MARKER_PREFIX);
+	}
+
+	if (recordedPath === "AGENTS.md") {
+		return (content) => content.includes(AGENTS_MD_SEEDED_MARKER);
+	}
+
+	if (recordedPath.startsWith(".claude/hooks/") || recordedPath.startsWith(".githooks/")) {
+		return (content) => content.includes(HOOK_RUNTIME_MARKER);
+	}
+
+	return null;
+}
+
+/** Resolves a recorded path, or records it as refused and returns null. */
+async function resolveForReport(
+	repoRoot: string,
+	recordedPath: string,
+	scope: InstallRecordScope,
+	report: OutsideReport
+): Promise<string | null> {
+	const result = await resolveRecordedPath(repoRoot, recordedPath, scope);
+	if (!result.ok) {
+		report.refused.push({ path: recordedPath, reason: result.reason });
+
+		return null;
+	}
+
+	return result.absolutePath;
+}
+
+/** Whether `absolutePath`, or a directory above it, is in `gone`. */
+function checkIsGone(gone: ReadonlySet<string>, absolutePath: string): boolean {
+	for (let current = absolutePath; ; current = path.dirname(current)) {
+		if (gone.has(current)) {
+			return true;
+		}
+		if (path.dirname(current) === current) {
+			return false;
+		}
+	}
+}
+
+/**
+ * The first directory a recorded path runs through that is a file, such as
+ * `.git` in a linked worktree, or null when every one is a directory or absent.
+ *
+ * Checked before reading because the error for such a path differs by OS:
+ * Linux reports ENOTDIR, while Windows reports ENOENT, which reads the same as
+ * a file the user deleted.
+ */
+async function findFileAncestor(repoRoot: string, recordedPath: string): Promise<string | null> {
+	const segments = recordedPath.split("/").slice(0, -1);
+	for (let index = 1; index <= segments.length; index++) {
+		const ancestor = segments.slice(0, index);
+		const stat = await fs.stat(path.join(repoRoot, ...ancestor)).catch(() => null);
+		if (stat === null) {
+			return null;
+		}
+		if (!stat.isDirectory()) {
+			return ancestor.join("/");
+		}
+	}
+
+	return null;
+}
+
+/** The `code` of a Node system error, such as `ENOTDIR`, or null for any other error. */
+function readErrorCode(error: unknown): string | null {
+	return error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : null;
+}
+
+/**
+ * The content a shared file returns to once its recorded edit is reversed, or
+ * `null` to delete a file adopt created that now holds nothing else. Anything
+ * PRISM added that the user changed since stays, with a line saying so.
+ */
+function reverseEdit(
+	recordedPath: string,
+	content: string,
+	edit: InstallRecordEdit
+): { next: string | null; kept: string[] } {
+	switch (edit.kind) {
+		case "lines":
+			return { next: removeAddedLines(content, edit.added, edit.addedSeparator, edit.created), kept: [] };
+		case "hook-registration":
+			return reverseHookRegistration(recordedPath, content, edit.prior);
+		case "toml-key":
+			return reverseTomlKey(recordedPath, content, edit);
+		case "json-keys":
+			return reverseJsonKeys(recordedPath, content, edit);
+		case "agents-md-block": {
+			const inner = readTier1BlockInner(content);
+
+			return {
+				next:
+					inner === null
+						? content
+						: content.replace(
+								`${AGENTS_MD_BLOCK_BEGIN}${inner}${AGENTS_MD_BLOCK_END}`,
+								() => `${AGENTS_MD_BLOCK_BEGIN}${edit.prior}${AGENTS_MD_BLOCK_END}`
+							),
+				kept: [],
+			};
+		}
+	}
+}
+
+/**
+ * Removes the last occurrence of each added line, then the newline adopt put
+ * before them when the file lacked a final one. That newline goes only when
+ * nothing follows PRISM's lines, because a line the user appended after them
+ * needs it. A file adopt created is deleted once nothing else is left in it.
+ */
+function removeAddedLines(
+	content: string,
+	added: string[],
+	addedSeparator: boolean,
+	created: boolean
+): string | null {
+	const lines = content.split("\n");
+	let firstRemovedIndex = -1;
+	for (const addedLine of added) {
+		const index = lines.map((line) => line.trim()).lastIndexOf(addedLine);
+		if (index !== -1) {
+			lines.splice(index, 1);
+			firstRemovedIndex = firstRemovedIndex === -1 ? index : Math.min(firstRemovedIndex, index);
+		}
+	}
+
+	if (firstRemovedIndex === -1) {
+		return content;
+	}
+
+	let next = lines.join("\n");
+	const nothingFollows = lines.length === firstRemovedIndex + 1 && lines[firstRemovedIndex] === "";
+	if (addedSeparator && nothingFollows) {
+		next = next.slice(0, -1);
+	}
+
+	return created && next.trim() === "" ? null : next;
+}
+
+/**
+ * Strips PRISM's hook entries by command pattern, then restores the prior
+ * bytes when what is left parses equal to them, so formatting returns too.
+ */
+function reverseHookRegistration(
+	recordedPath: string,
+	content: string,
+	prior: string | null
+): { next: string | null; kept: string[] } {
+	const pattern = recordedPath === ".codex/hooks.json" ? PRISM_CODEX_HOOK_COMMAND_PATTERN : PRISM_HOOK_COMMAND_PATTERN;
+	let parsed: { hooks?: Record<string, unknown> } & Record<string, unknown>;
+	try {
+		parsed = JSON.parse(content) as typeof parsed;
+	} catch {
+		return { next: content, kept: [`${recordedPath} does not parse, so PRISM's hook entries were left in it.`] };
+	}
+
+	const hooks: Record<string, unknown> = {};
+	for (const [eventName, groups] of Object.entries(parsed.hooks ?? {})) {
+		if (!Array.isArray(groups)) {
+			hooks[eventName] = groups;
+			continue;
+		}
+
+		const keptGroups = groups.flatMap((group: unknown) => {
+			const stripped = stripPrismHookGroup(group, pattern);
+
+			return stripped === null ? [] : [stripped.group];
+		});
+		if (keptGroups.length > 0) {
+			hooks[eventName] = keptGroups;
+		}
+	}
+
+	const stripped: Record<string, unknown> = { ...parsed, hooks };
+	if (Object.keys(hooks).length === 0 && (prior === null || !("hooks" in safeParse(prior)))) {
+		delete stripped.hooks;
+	}
+
+	if (prior !== null && isDeepStrictEqual(stripped, safeParse(prior))) {
+		return { next: prior, kept: [] };
+	}
+
+	if (prior === null && Object.keys(stripped).length === 0) {
+		return { next: null, kept: [] };
+	}
+
+	const next = `${JSON.stringify(stripped, null, "\t")}\n`;
+
+	return { next: isDeepStrictEqual(stripped, parsed) ? content : next, kept: [] };
+}
+
+/**
+ * One matcher group with PRISM's hooks removed, or null when none of its hooks
+ * are left. A group that is not an object holds no PRISM hook, so it stays as
+ * it is.
+ */
+function stripPrismHookGroup(group: unknown, pattern: RegExp): { group: unknown } | null {
+	if (typeof group !== "object" || group === null || Array.isArray(group)) {
+		return { group };
+	}
+
+	const groupObject = group as Record<string, unknown>;
+	const hooks = Array.isArray(groupObject.hooks) ? groupObject.hooks : [];
+	const keptHooks = hooks.filter((hook: unknown) => {
+		const command = (hook as { command?: unknown } | null)?.command;
+
+		return !(typeof command === "string" && pattern.test(command));
+	});
+
+	return keptHooks.length === 0 ? null : { group: { ...groupObject, hooks: keptHooks } };
+}
+
+function reverseTomlKey(
+	recordedPath: string,
+	content: string,
+	edit: Extract<InstallRecordEdit, { kind: "toml-key" }>
+): { next: string | null; kept: string[] } {
+	const setting = readProjectDocMaxBytes(content);
+	if (setting.kind !== "set") {
+		return { next: content, kept: [] };
+	}
+
+	if (setting.value !== edit.value) {
+		return { next: content, kept: [`${recordedPath} sets ${edit.key} to ${setting.value}, which you changed after adopt, so it stays.`] };
+	}
+
+	if (edit.prior !== null) {
+		return { next: mergeProjectDocMaxBytes(content, setting, edit.prior), kept: [] };
+	}
+
+	if (content === mergeProjectDocMaxBytes(null, { kind: "absent" }, edit.value)) {
+		return { next: edit.created ? null : "", kept: [] };
+	}
+
+	const eol = content.includes("\r\n") ? "\r\n" : "\n";
+	const probe = `x${eol}`;
+	const addedPrefix = mergeProjectDocMaxBytes(probe, { kind: "absent" }, edit.value).slice(0, -probe.length);
+	if (!content.startsWith(addedPrefix)) {
+		return { next: content, kept: [`${recordedPath} no longer has ${edit.key} where PRISM added it, so it stays.`] };
+	}
+
+	const next = content.slice(addedPrefix.length);
+
+	return { next: edit.created && next.trim() === "" ? null : next, kept: [] };
+}
+
+function reverseJsonKeys(
+	recordedPath: string,
+	content: string,
+	edit: Extract<InstallRecordEdit, { kind: "json-keys" }>
+): { next: string | null; kept: string[] } {
+	let parsed: Record<string, unknown>;
+	try {
+		parsed = JSON.parse(content) as Record<string, unknown>;
+	} catch {
+		return { next: content, kept: [`${recordedPath} does not parse, so PRISM's keys were left in it.`] };
+	}
+
+	const kept: string[] = [];
+	for (const [dottedKey, value] of Object.entries(edit.added)) {
+		const segments = dottedKey.split(".");
+		const parent = segments
+			.slice(0, -1)
+			.reduce<unknown>((node, segment) => (node as Record<string, unknown> | undefined)?.[segment], parsed) as
+			| Record<string, unknown>
+			| undefined;
+		const leaf = segments[segments.length - 1];
+		if (parent === undefined || typeof parent !== "object" || !(leaf in parent)) {
+			continue;
+		}
+		if (parent[leaf] !== value) {
+			kept.push(`${recordedPath} key ${dottedKey} changed after adopt, so it stays.`);
+			continue;
+		}
+		delete parent[leaf];
+		removeEmptiedParents(parsed, safeParse(edit.prior), segments.slice(0, -1));
+	}
+
+	if (isDeepStrictEqual(parsed, safeParse(edit.prior))) {
+		return { next: edit.prior, kept };
+	}
+
+	return { next: `${JSON.stringify(parsed, null, "\t")}\n`, kept };
+}
+
+/**
+ * Deletes each object on `segments`, deepest first, that a key removal left
+ * empty and the prior file did not have, since adopt created it to hold the
+ * key.
+ */
+function removeEmptiedParents(
+	root: Record<string, unknown>,
+	prior: Record<string, unknown>,
+	segments: string[]
+): void {
+	const lookup = (node: unknown, keys: string[]): unknown =>
+		keys.reduce<unknown>((current, key) => (current as Record<string, unknown> | undefined)?.[key], node);
+
+	for (let depth = segments.length; depth > 0; depth -= 1) {
+		const keys = segments.slice(0, depth);
+		const node = lookup(root, keys);
+		const isEmptyObject = typeof node === "object" && node !== null && Object.keys(node).length === 0;
+		if (!isEmptyObject || lookup(prior, keys) !== undefined) {
+			return;
+		}
+		delete (lookup(root, keys.slice(0, -1)) as Record<string, unknown>)[keys[keys.length - 1]];
+	}
+}
+
+/**
+ * Removes each recorded created directory left empty, deepest first. An entry
+ * in `gone` counts as absent, so a preview, which removes nothing, reports the
+ * directories a real run empties.
+ */
+async function removeCreatedDirs(
+	repoRoot: string,
+	record: InstallRecord,
+	scope: InstallRecordScope,
+	gone: Set<string>,
+	previewOnly: boolean,
+	report: OutsideReport
+): Promise<string[]> {
+	const removed: string[] = [];
+	const deepestFirst = [...record.createdDirs].sort((a, b) => b.split("/").length - a.split("/").length);
+	for (const recordedDir of deepestFirst) {
+		const absoluteDir = await resolveForReport(repoRoot, recordedDir, scope, report);
+		if (absoluteDir === null || gone.has(absoluteDir)) {
+			continue;
+		}
+
+		const entries = await fs.readdir(absoluteDir).catch(() => null);
+		const remaining = entries?.filter((entry) => !gone.has(path.join(absoluteDir, entry)));
+		if (remaining === undefined || remaining.length > 0) {
+			continue;
+		}
+
+		if (!previewOnly) {
+			await fs.rmdir(absoluteDir);
+		}
+		gone.add(absoluteDir);
+		removed.push(recordedDir);
+	}
+
+	return removed;
+}
+
+/**
+ * Puts `core.hooksPath` back to the value recorded before adopt, at local and
+ * worktree scope, only while each still holds what adopt left: `.githooks`
+ * locally, and nothing at worktree scope, which the installer clears. A value
+ * changed since is the user's and stays.
+ *
+ * A recorded value outside the repo is refused, because git runs whatever
+ * hooks that path names, and a hand-edited record could otherwise point every
+ * later commit at a script outside the repo.
+ */
+function restoreGitHooksPath(
+	repoRoot: string,
+	record: InstallRecord,
+	previewOnly: boolean,
+	report: OutsideReport
+): void {
+	const current = readGitHooksState(repoRoot).scopes;
+	const scopes = [
+		{ flag: "--local", prior: record.gitHooksPath.local, now: current.local, adoptLeft: ".githooks" },
+		{ flag: "--worktree", prior: record.gitHooksPath.worktree, now: current.worktree, adoptLeft: null },
+	] as const;
+
+	for (const { flag, prior, now, adoptLeft } of scopes) {
+		const label = `core.hooksPath (${flag.slice(2)})`;
+		if (now === prior) {
+			continue;
+		}
+
+		if (now !== adoptLeft) {
+			report.kept.push(`${label} is ${now ?? "unset"}, set after adopt, so it stays.`);
+			continue;
+		}
+
+		if (prior !== null && !checkIsInsideRepo(prior)) {
+			report.refused.push({ path: label, reason: `records ${prior}, which is not a path inside the repo` });
+			continue;
+		}
+
+		if (!previewOnly) {
+			const args = prior === null ? [flag, "--unset", "core.hooksPath"] : [flag, "core.hooksPath", prior];
+			const result = spawnSync("git", ["config", ...args], { cwd: repoRoot, stdio: "ignore" });
+			if (result.status !== 0) {
+				report.kept.push(`${label} could not be set back to ${prior ?? "unset"}, so it stays ${now ?? "unset"}.`);
+				continue;
+			}
+		}
+		report.reverted.push(label);
+	}
+}
+
+/** Whether a repo-relative path stays inside the repo: not absolute, no `~`, and no `..` segment. */
+function checkIsInsideRepo(value: string): boolean {
+	return (
+		value.trim() !== "" &&
+		!value.startsWith("~") &&
+		!path.posix.isAbsolute(value) &&
+		!path.win32.isAbsolute(value) &&
+		!value.split(/[\\/]/).includes("..")
+	);
+}
+
+// --- Fallback pass, for an install with no record ---
+
+/**
+ * Removes what carries a PRISM signal when no record exists: PRISM's hook
+ * entries and known ignore lines, marked hook runtime files, marked git hook
+ * shims, and platform copies of sources the sync manifest recorded. What it
+ * cannot attribute it lists and leaves, such as a copy of a consumer-owned
+ * source, which may be the host's own file in a dir adopt marked. The edits
+ * run before any removal, so an edit that fails leaves a rerun everything to
+ * do.
+ */
+async function runFallbackPass(
+	repoRoot: string,
+	consumerContentRoot: string,
+	manifest: SyncManifest,
+	pathDefinitions: PathDefinitions,
+	previewOnly: boolean,
+	report: OutsideReport
+): Promise<void> {
+	const selfSource = resolveSelfPrismSource();
+	for (const [relativePath, pattern, sourceRelative] of [
+		[".claude/settings.json", PRISM_HOOK_COMMAND_PATTERN, "templates/install/.claude/settings.json"],
+		[".codex/hooks.json", PRISM_CODEX_HOOK_COMMAND_PATTERN, "templates/install/.codex/hooks.json"],
+	] as const) {
+		const changed = await mergeHookRegistration(
+			path.join(selfSource, ...sourceRelative.split("/")),
+			path.join(repoRoot, ...relativePath.split("/")),
+			pattern,
+			previewOnly,
+			false
+		);
+		if (changed !== null) {
+			report.reverted.push(relativePath);
+		}
+	}
+
+	for (const [relativePath, lines] of [
+		[".gitignore", HOOK_STATE_GITIGNORE_LINES],
+		[".gitattributes", [REVIEW_MISSES_GITATTRIBUTES_LINE]],
+	] as const) {
+		const filePath = path.join(repoRoot, relativePath);
+		const content = await readFileIfExists(filePath);
+		const next = content === null ? null : removeAddedLines(content, [...lines], false, false);
+		if (content === null || next === null || next === content) {
+			continue;
+		}
+
+		if (!previewOnly) {
+			await fs.writeFile(filePath, next, "utf8");
+		}
+		report.reverted.push(relativePath);
+	}
+
+	for (const relative of HOOK_RUNTIME_FILES) {
+		const runtimePath = path.join(repoRoot, ".claude", "hooks", ...relative.split("/"));
+		const content = await readFileIfExists(runtimePath);
+		if (content === null || !content.includes(HOOK_RUNTIME_MARKER)) {
+			continue;
+		}
+
+		if (!previewOnly) {
+			await fs.rm(runtimePath, { force: true });
+		}
+		report.removed.push({ path: `.claude/hooks/${relative}` });
+	}
+	if (!previewOnly) {
+		await removeEmptyDirTree(path.join(repoRoot, ".claude", "hooks"));
+	}
+
+	for (const outcome of await removeDeliveredGitHookShims(repoRoot, previewOnly)) {
+		report.removed.push({ path: outcome.relativePath });
+	}
+
+	const recordedSources = new Set(Object.keys(manifest.files).filter((key) => classifyPath(key) === "prism"));
+	const specSource = recordedSources.has("SPEC.md")
+		? await readFileIfExists(path.join(consumerContentRoot, "SPEC.md"))
+		: null;
+	for (const platformDir of buildPlatformDirs(repoRoot, pathDefinitions)) {
+		// The dry pass names the copies of consumer-owned sources, which it
+		// would back up and remove, since any of them may be the host's own
+		// file. The real sweep counts no path as recorded, so it removes only
+		// copies of sources the manifest recorded and leaves those in place.
+		const unattributedCopies: ConsumerContentRun["replaced"] = [];
+		await removeManagedContentAreas(platformDir.dir, true, [], platformDir.dialect, {
+			recordedSources,
+			replaced: unattributedCopies,
+			backupFile: backupConsumerFile,
+		});
+		report.unattributed.push(
+			...unattributedCopies.map(
+				(copy) => `${toRepoRelative(repoRoot, copy.path)} (a copy of a consumer-owned source, or the host's own file)`
+			)
+		);
+
+		const changedPaths: string[] = [];
+		await removeManagedContentAreas(platformDir.dir, previewOnly, changedPaths, platformDir.dialect, {
+			recordedSources,
+			recordedTargets: new Set(),
+			replaced: [],
+			backupFile: backupConsumerFile,
+		});
+		report.removed.push(...changedPaths.map((changed) => ({ path: toRepoRelative(repoRoot, changed) })));
+
+		const specCopyPath = path.join(platformDir.dir, "SPEC.md");
+		const specCopy = specSource === null ? null : await readFileIfExists(specCopyPath);
+		if (specCopy === null) {
+			continue;
+		}
+
+		if (specCopy !== specSource) {
+			report.unattributed.push(`${toRepoRelative(repoRoot, specCopyPath)} (differs from .prism/SPEC.md)`);
+			continue;
+		}
+
+		if (!previewOnly) {
+			await fs.rm(specCopyPath, { force: true });
+		}
+		report.removed.push({ path: toRepoRelative(repoRoot, specCopyPath) });
+	}
+
+	if (await pathExists(path.join(repoRoot, ".ai-skills", "definitions", "paths.json"))) {
+		report.unattributed.push(".ai-skills/definitions/paths.json (keys PRISM may have added are kept)");
+	}
+	const codexProjectConfig = await readFileIfExists(path.join(repoRoot, ...CODEX_CONFIG_RELATIVE_PATH.split("/")));
+	if (codexProjectConfig !== null && readProjectDocMaxBytes(codexProjectConfig).kind !== "absent") {
+		report.unattributed.push(`${CODEX_CONFIG_RELATIVE_PATH} (project_doc_max_bytes)`);
+	}
+}
+
+// --- Shared helpers ---
+
+function toRepoRelative(repoRoot: string, absolutePath: string): string {
+	return path.relative(repoRoot, absolutePath).split(path.sep).join("/");
+}
+
+function safeParse(raw: string): Record<string, unknown> {
+	try {
+		const parsed: unknown = JSON.parse(raw);
+
+		return typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>) : {};
+	} catch {
+		return {};
+	}
+}
+
+async function removeEmptyDir(directory: string): Promise<void> {
+	const entries = await fs.readdir(directory).catch(() => null);
+	if (entries !== null && entries.length === 0) {
+		await fs.rmdir(directory);
+	}
+}
+
+/** Removes every directory under `root`, and `root` itself, that holds nothing. */
+async function removeEmptyDirTree(root: string): Promise<void> {
+	const entries = await fs.readdir(root, { withFileTypes: true }).catch(() => null);
+	if (entries === null) {
+		return;
+	}
+
+	for (const entry of entries) {
+		if (entry.isDirectory()) {
+			await removeEmptyDirTree(path.join(root, entry.name));
+		}
+	}
+	await removeEmptyDir(root);
 }
 
 /** Renders an `EjectReport` as human-readable lines, in the order `runEjectCli` prints them. */
@@ -690,6 +1534,28 @@ export function formatEjectReport(report: EjectReport): string {
 	}
 	lines.push(`${report.emptyDirsRemoved.length} empty director(y/ies) removed.`);
 	lines.push(`Manifest removed: ${report.manifestRemoved ? "yes" : "no"}.`);
+	lines.push(`${report.removed.length} file(s) outside .prism/ removed.`);
+	for (const entry of report.removed.filter((removed) => removed.backupPath !== undefined)) {
+		lines.push(`  ${entry.path} changed after adopt; backed up as ${entry.backupPath}`);
+	}
+	for (const [label, entries] of [
+		["Restored from backup", report.restored],
+		["Reverted", report.reverted],
+		["Kept", report.kept],
+	] as const) {
+		if (entries.length > 0) {
+			lines.push(`${label}:`);
+			lines.push(...entries.map((entry) => `  ${entry}`));
+		}
+	}
+	if (!report.usedRecord) {
+		lines.push(`Unattributed (${report.unattributed.length}), left in place:`);
+		lines.push(...report.unattributed.map((entry) => `  ${entry}`));
+	}
+	if (report.refused.length > 0) {
+		lines.push("Refused install-record entries:");
+		lines.push(...report.refused.map((entry) => `  ${entry.path}: ${entry.reason}`));
+	}
 
 	if (report.preservedNotices.length > 0) {
 		lines.push("");

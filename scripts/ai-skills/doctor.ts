@@ -33,9 +33,10 @@ import {
 	readLimitInForce,
 	readProjectDocMaxBytes,
 } from "./codex-project-doc";
-import { GENERATED_MARKDOWN_HEADER_LINE } from "./generate-skills";
+import { GENERATED_MARKDOWN_HEADER_LINE, type RolesDefinitions } from "./generate-skills";
+import { checkIsPrismSkillId } from "./ownership";
 import { validateConsumerConfigAgainstSchema } from "./lib/config-schema-validate";
-import { resolveHosts, type HostName } from "./lib/hosts";
+import { deriveOptedIn, resolveHosts, type HostName } from "./lib/hosts";
 import {
 	classifyHooksPath,
 	describeForeignHooks,
@@ -61,6 +62,7 @@ import {
 	resolveSelfPrismSource,
 } from "./update";
 import { loadSyncManifest, SYNC_MANIFEST_FILENAME, type SyncManifest } from "./sync-manifest";
+import { readInstallRecord } from "./install-record";
 import {
 	buildPlatformDirs,
 	GENERATED_HEADER_LINE,
@@ -93,7 +95,8 @@ export interface DoctorFinding {
 		| "hook-registration"
 		| "host-output"
 		| "codex-doc-limit"
-		| "review-md";
+		| "review-md"
+		| "projected-roster";
 	severity: "error" | "warning" | "info";
 	message: string;
 }
@@ -1345,6 +1348,102 @@ async function checkCodexDocLimit(consumerRepoRoot: string): Promise<DoctorFindi
 }
 
 /**
+ * Reports, as one finding, every PRISM skill and agent file an active host
+ * should have that is missing on disk.
+ *
+ * The roster follows `generatePlatformSkills`: each `prism-*` skill directory
+ * in the PRISM source projects a `SKILL.md` per host, and every role except a
+ * utility also projects a Claude and a Codex agent file. Another generator
+ * that marks its output with `.ai-skill-generated` can prune PRISM's
+ * projections, which is the case this catches. A source with no skills
+ * directory or no readable `roles.json` reports nothing, because there is no
+ * roster to compare against, and so does a `paths.json` that does not load.
+ *
+ * The running package can be newer than the one that last synced the repo,
+ * and its roster can name a skill the install never projected. So with an
+ * install record, only the paths the record lists are expected, and a
+ * missing one is an `error`. Without a record, the whole roster is expected,
+ * as an `error` when the sync manifest's version matches the running package
+ * and as a `warning` naming both versions when it does not.
+ */
+async function checkProjectedRoster(
+	consumerRepoRoot: string,
+	prismSourceRoot: string
+): Promise<DoctorFinding[]> {
+	const sourceSkillsRoot = path.join(prismSourceRoot, ".ai-skills", "skills");
+	const rolesRaw = await readFileIfExists(path.join(prismSourceRoot, ".ai-skills", "definitions", "roles.json"));
+	if (rolesRaw === null || !(await pathExists(sourceSkillsRoot))) {
+		return [];
+	}
+
+	let roles: RolesDefinitions;
+	let pathDefinitions: PathDefinitions;
+	try {
+		roles = JSON.parse(rolesRaw) as RolesDefinitions;
+		pathDefinitions = await loadPathDefinitions(consumerRepoRoot);
+	} catch {
+		return [];
+	}
+
+	const roleTypes = new Map((roles.skills ?? []).map((role) => [role.id, role.type]));
+	const optedIn = deriveOptedIn(resolveHosts(await readConsumerConfigSafely(consumerRepoRoot)));
+	const { targetRoots } = resolveConsumerSkillTargetRoots(consumerRepoRoot, pathDefinitions);
+	const expected: string[] = [];
+
+	for (const skillId of (await listDirectories(sourceSkillsRoot)).filter(checkIsPrismSkillId)) {
+		const projectsAgents = roleTypes.get(skillId) !== "utility";
+		if (optedIn.claude) {
+			expected.push(path.join(targetRoots.claude, skillId, "SKILL.md"));
+		}
+		if (optedIn.codex) {
+			expected.push(path.join(targetRoots.codex, skillId, "SKILL.md"));
+		}
+		if (optedIn.cursor) {
+			expected.push(path.join(targetRoots.cursor, skillId, "SKILL.md"));
+		}
+		if (optedIn.claudeAgents && projectsAgents) {
+			expected.push(path.join(targetRoots.claudeAgents, `${skillId}.md`));
+		}
+		if (optedIn.codexAgents && projectsAgents) {
+			expected.push(path.join(targetRoots.codexAgents, `${skillId}.toml`));
+		}
+	}
+
+	const installRecord = await readInstallRecord(consumerRepoRoot).catch(() => null);
+	const recordedPaths =
+		installRecord === null
+			? null
+			: new Set([...Object.keys(installRecord.created), ...Object.keys(installRecord.replaced)]);
+
+	const missing: string[] = [];
+	for (const expectedPath of expected) {
+		const relativePath = path.relative(consumerRepoRoot, expectedPath).split(path.sep).join("/");
+		if ((recordedPaths === null || recordedPaths.has(relativePath)) && !(await pathExists(expectedPath))) {
+			missing.push(relativePath);
+		}
+	}
+
+	if (missing.length === 0) {
+		return [];
+	}
+
+	const message = `${missing.length} PRISM skill or agent file(s) are missing for an active host: ${missing.join(", ")}. Another generator that marks its output with .ai-skill-generated can remove them. Run prism update to restore them.`;
+	const runningVersion = readInstalledVersion(await readFileIfExists(path.join(prismSourceRoot, "package.json")));
+	const syncedVersion = (await loadSyncManifest(path.join(consumerRepoRoot, ".prism")))?.prismVersion ?? "unknown";
+	if (recordedPaths === null && syncedVersion !== runningVersion) {
+		return [
+			{
+				check: "projected-roster",
+				severity: "warning",
+				message: `${message} This repo was last synced by PRISM ${syncedVersion} and doctor runs ${runningVersion}, so a file may be one ${syncedVersion} never shipped.`,
+			},
+		];
+	}
+
+	return [{ check: "projected-roster", severity: "error", message }];
+}
+
+/**
  * Reports a dropped host whose marker-bearing output is still on disk — the
  * mirror image of `checkHookRegistration`'s stale-delivery branch, generalized
  * past the hook. `refreshPlatformSkills` and `refreshPlatformDirs` in
@@ -1708,6 +1807,7 @@ export async function runDoctor(options: RunDoctorOptions): Promise<DoctorReport
 	if (syncResult.syncState.manifest !== null) {
 		findings.push(...(await checkCodexDocLimit(consumerRepoRoot)));
 		findings.push(...(await checkReviewMd(consumerRepoRoot, prismSourceRoot)));
+		findings.push(...(await checkProjectedRoster(consumerRepoRoot, prismSourceRoot)));
 	}
 
 	try {

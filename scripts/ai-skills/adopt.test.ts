@@ -24,6 +24,7 @@ import {
 	seedConsumerContentRoot,
 } from "./adopt";
 import { buildHostRepo, HOST_PATHS_JSON } from "./__fixtures__/host-repo/build-host-repo";
+import type { HostRepoOptions } from "./__fixtures__/host-repo/build-host-repo";
 import {
 	AGENTS_MD_BLOCK_BEGIN,
 	AGENTS_MD_BLOCK_END,
@@ -35,6 +36,7 @@ import {
 	isPathDefinitionsComplete,
 	listRelativeDirectoryEntries,
 } from "./utils";
+import { readInstallRecord } from "./install-record";
 import { SYNC_MANIFEST_FILENAME, type SyncManifest } from "./sync-manifest";
 
 /** Initializes a git repo at `dir` with deterministic, side-effect-free config. */
@@ -1578,3 +1580,109 @@ test("adopt --dry-run predicts the written and no-op counts a real adopt reports
 	});
 });
 
+
+// --- install record ---
+
+async function withHostRepo(
+	options: HostRepoOptions,
+	body: (repoRoot: string) => Promise<void>
+): Promise<void> {
+	const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "prism-adopt-record-"));
+	const originalWarn = console.warn;
+	const originalLog = console.log;
+	console.warn = () => {};
+	console.log = () => {};
+	try {
+		await body(await buildHostRepo(tempRoot, options));
+	} finally {
+		console.warn = originalWarn;
+		console.log = originalLog;
+		await fs.rm(tempRoot, { force: true, recursive: true });
+	}
+}
+
+test("adopt writes an install record of what it created, replaced, and edited", async () => {
+	await withHostRepo({}, async (repoRoot) => {
+		const priorSettings = await readFile(repoRoot, ".claude/settings.json");
+		const priorPathsJson = await readFile(repoRoot, ".ai-skills/definitions/paths.json");
+
+		await runAdopt({ prismSourceRoot: PRISM_SOURCE_ROOT, consumerRepoRoot: repoRoot });
+
+		const record = await readInstallRecord(repoRoot);
+		assert.ok(record, "a successful adopt writes the record");
+		for (const createdPath of [
+			".claude/hooks/hook.mjs",
+			".githooks/pre-commit",
+			".claude/skills/prism-implement/SKILL.md",
+			".prism/rules/code-standards.md",
+		]) {
+			assert.equal(
+				record.created[createdPath],
+				hashContent(await readFile(repoRoot, createdPath)),
+				`${createdPath} is recorded with its hash`
+			);
+		}
+		assert.ok(record.createdDirs.includes(".claude/hooks"));
+		assert.deepEqual(
+			Object.keys(record.created).filter((recorded) => /\.bak(\.\d+)?$/.test(recorded)),
+			[],
+			"no backup is a created file"
+		);
+		for (const sharedFile of [".gitignore", ".gitattributes", ".claude/settings.json", ".ai-skills/definitions/paths.json"]) {
+			assert.equal(record.created[sharedFile], undefined, `${sharedFile} existed before adopt`);
+		}
+
+		assert.deepEqual(record.replaced[".codex/codex-config.toml"], {
+			backup: ".codex/codex-config.toml.bak",
+			hash: hashContent(await readFile(repoRoot, ".codex/codex-config.toml")),
+		});
+
+		assert.deepEqual(record.edits[".claude/settings.json"], { kind: "hook-registration", prior: priorSettings });
+		const pathsEdit = record.edits[".ai-skills/definitions/paths.json"];
+		assert.equal(pathsEdit?.kind, "json-keys");
+		assert.equal(pathsEdit?.kind === "json-keys" ? pathsEdit.prior : null, priorPathsJson);
+		const attributesEdit = record.edits[".gitattributes"];
+		assert.deepEqual(
+			attributesEdit?.kind === "lines" ? [attributesEdit.addedSeparator, attributesEdit.created] : null,
+			[true, false],
+			"the fixture's .gitattributes had no trailing newline"
+		);
+		assert.equal(record.edits[".gitignore"]?.kind, "lines");
+		assert.deepEqual(record.gitHooksPath, { local: ".githooks", worktree: null });
+	});
+});
+
+test("adopt records shared files it created and an unset core.hooksPath", async () => {
+	await withHostRepo({ withoutSharedFiles: true, hooksPathUnset: true }, async (repoRoot) => {
+		await runAdopt({ prismSourceRoot: PRISM_SOURCE_ROOT, consumerRepoRoot: repoRoot });
+
+		const record = await readInstallRecord(repoRoot);
+		assert.ok(record);
+		const { edits, created } = record;
+		for (const sharedFile of [".gitignore", ".gitattributes"]) {
+			const edit = edits[sharedFile];
+			assert.equal(edit?.kind === "lines" ? edit.created : null, true, `${sharedFile} is recorded as created`);
+			assert.equal(created[sharedFile], undefined, `${sharedFile} is recorded once, as an edit`);
+		}
+		assert.deepEqual(record.gitHooksPath, { local: null, worktree: null });
+	});
+});
+
+test("a dry-run adopt writes no install record", async () => {
+	await withHostRepo({}, async (repoRoot) => {
+		await runAdopt({ prismSourceRoot: PRISM_SOURCE_ROOT, consumerRepoRoot: repoRoot, dryRun: true });
+
+		assert.equal(await readInstallRecord(repoRoot), null);
+	});
+});
+
+test("an adopt that fails partway writes no install record", async () => {
+	await withHostRepo({}, async (repoRoot) => {
+		// A file where the hook runtime directory belongs makes the sync throw after the seed.
+		await writeFile(repoRoot, ".claude/hooks", "not a directory\n");
+
+		await assert.rejects(runAdopt({ prismSourceRoot: PRISM_SOURCE_ROOT, consumerRepoRoot: repoRoot }));
+
+		assert.equal(await readInstallRecord(repoRoot), null);
+	});
+});

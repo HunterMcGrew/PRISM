@@ -78,6 +78,7 @@ interface BuildSkillMarkdownArgs {
 	frontmatter: string;
 	platformBody: string;
 	platformName: string;
+	regenerateCommand?: string;
 	sharedBody: string;
 	skillId: string;
 	tokenMap: Map<string, string>;
@@ -87,6 +88,7 @@ interface BuildCodexAgentTomlArgs {
 	anchorContent?: Record<string, string>;
 	codexSkillMarkdown: string;
 	description: string;
+	regenerateCommand?: string;
 	roleDefinition: RoleDefinition;
 	skillId: string;
 	tokenMap: Map<string, string>;
@@ -98,6 +100,7 @@ interface BuildClaudeAgentMarkdownArgs {
 	description: string;
 	gated?: boolean;
 	preloads?: string[];
+	regenerateCommand?: string;
 	skillId: string;
 	tokenMap: Map<string, string>;
 	tools?: string;
@@ -148,6 +151,11 @@ const MCP_TOOL_PATTERN = /^mcp__\S+$/;
 export const GENERATED_MARKDOWN_HEADER_LINE =
 	"<!-- AUTO-GENERATED FILE. DO NOT EDIT DIRECTLY. -->";
 
+// A header names the command its reader can run: PRISM's maintainers rebuild
+// with the repo script, and a consumer, who has no such script, re-syncs.
+const BUILD_REGENERATE_COMMAND = "pnpm prism:build";
+const CONSUMER_REGENERATE_COMMAND = "prism update";
+
 type OptionalSkillPayload =
 	| { kind: "directory"; relativePath: string }
 	| { kind: "file"; relativePath: string };
@@ -164,6 +172,7 @@ function buildSkillMarkdown({
 	frontmatter,
 	platformBody,
 	platformName,
+	regenerateCommand = BUILD_REGENERATE_COMMAND,
 	sharedBody,
 	skillId,
 	tokenMap,
@@ -171,7 +180,7 @@ function buildSkillMarkdown({
 	const header = [
 		"<!-- AUTO-GENERATED FILE. DO NOT EDIT DIRECTLY. -->",
 		`<!-- Source: .ai-skills/skills/${skillId} -->`,
-		`<!-- Target: ${platformName} | Regenerate with: pnpm prism:build -->`,
+		`<!-- Target: ${platformName} | Regenerate with: ${regenerateCommand} -->`,
 	].join("\n");
 
 	const contentSections = [sharedBody.trim(), platformBody.trim()]
@@ -187,6 +196,7 @@ export function buildCodexAgentToml({
 	anchorContent,
 	codexSkillMarkdown,
 	description,
+	regenerateCommand = BUILD_REGENERATE_COMMAND,
 	roleDefinition,
 	skillId,
 	tokenMap,
@@ -194,7 +204,7 @@ export function buildCodexAgentToml({
 	const header = [
 		GENERATED_HEADER_LINE,
 		`# Source: .ai-skills/skills/${skillId}`,
-		"# Target: codex-agent | Regenerate with: pnpm prism:build",
+		`# Target: codex-agent | Regenerate with: ${regenerateCommand}`,
 		"",
 	].join("\n");
 
@@ -243,6 +253,7 @@ export function buildClaudeAgentMarkdown({
 	description,
 	gated,
 	preloads,
+	regenerateCommand = BUILD_REGENERATE_COMMAND,
 	skillId,
 	tokenMap,
 	tools,
@@ -256,7 +267,7 @@ export function buildClaudeAgentMarkdown({
 	const header = [
 		GENERATED_MARKDOWN_HEADER_LINE,
 		`<!-- Source: .ai-skills/skills/${skillId} -->`,
-		"<!-- Target: claude-agent | Regenerate with: pnpm prism:build -->",
+		`<!-- Target: claude-agent | Regenerate with: ${regenerateCommand} -->`,
 	].join("\n");
 
 	const substitutedDescription = applyAnchorsThenTokens(
@@ -715,6 +726,9 @@ export async function generatePlatformSkills(
 		changedPaths,
 		consumerRun = false,
 	} = options;
+	const regenerateCommand = consumerRun
+		? CONSUMER_REGENERATE_COMMAND
+		: BUILD_REGENERATE_COMMAND;
 
 	const skillIds = await listDirectories(sourceSkillsRoot);
 	const knownSkillIds = new Set(skillIds);
@@ -733,6 +747,7 @@ export async function generatePlatformSkills(
 			frontmatter: skillSource.frontmatter,
 			platformBody: skillSource.claudeBody,
 			platformName: "claude",
+			regenerateCommand,
 			sharedBody: skillSource.sharedBody,
 			skillId,
 			tokenMap,
@@ -742,6 +757,7 @@ export async function generatePlatformSkills(
 			frontmatter: skillSource.frontmatter,
 			platformBody: skillSource.codexBody,
 			platformName: "codex",
+			regenerateCommand,
 			sharedBody: skillSource.sharedBody,
 			skillId,
 			tokenMap,
@@ -751,6 +767,7 @@ export async function generatePlatformSkills(
 			frontmatter: skillSource.frontmatter,
 			platformBody: skillSource.cursorBody,
 			platformName: "cursor",
+			regenerateCommand,
 			sharedBody: skillSource.sharedBody,
 			skillId,
 			tokenMap,
@@ -825,6 +842,7 @@ export async function generatePlatformSkills(
 				anchorContent,
 				codexSkillMarkdown: codexMarkdown,
 				description,
+				regenerateCommand,
 				roleDefinition,
 				skillId,
 				tokenMap,
@@ -847,6 +865,7 @@ export async function generatePlatformSkills(
 				description,
 				gated: roleDefinition.gated,
 				preloads: roleDefinition.preloads,
+				regenerateCommand,
 				skillId,
 				tokenMap,
 				tools: skillSource.frontmatterMap.get("tools"),
@@ -864,7 +883,7 @@ export async function generatePlatformSkills(
 		const codexConfig = [
 			GENERATED_HEADER_LINE,
 			"# Source: .ai-skills/definitions/roles.json",
-			"# Target: codex-config | Regenerate with: pnpm prism:build",
+			`# Target: codex-config | Regenerate with: ${regenerateCommand}`,
 			"",
 			"[agents]",
 			"max_threads = 6",
