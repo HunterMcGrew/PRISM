@@ -37,7 +37,7 @@ import type { GenerateOptions, RuleGenerator } from "./lib/rule-generators/types
 import type { DetectedFramework, DetectedLanguage } from "./lib/stack-detect";
 import { resolveSelfPrismSource } from "./update";
 
-const USAGE = `prism onboard — Atlas's config write, rule generation, and resume state
+export const USAGE = `prism onboard — Atlas's config write, rule generation, and resume state
 
 Usage:
   prism onboard write-config --answers <file>

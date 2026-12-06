@@ -47,6 +47,7 @@ import {
 	measureAlwaysOnRules,
 	type RuleBudget,
 } from "./rule-budget";
+import { classifyPath } from "./ownership";
 import { isSkillLoadRuleFile, validateCanonicalRuleLoadDeclarations } from "./rule-load";
 import { generateSyncManifest, writeSyncManifest } from "./sync-manifest";
 import {
@@ -101,6 +102,42 @@ export interface SeedCuration {
 	mirrored?: string[];
 	seedOnly: string[];
 	renames: Record<string, string>;
+}
+
+/**
+ * A host file a consumer content sync replaced, or removed when `removed` is
+ * set, and the backup holding its bytes.
+ */
+export interface ReplacedContentFile {
+	path: string;
+	backupPath: string;
+	removed?: true;
+}
+
+/**
+ * Scopes a consumer's base content sync to the copies PRISM wrote.
+ *
+ * A consumer's platform dirs can hold the host's own files beside PRISM's
+ * copies, and adopt marks a host's existing `rules/` dir as managed, so the
+ * area marker no longer proves PRISM wrote a file. The previous sync manifest
+ * does: a copy is PRISM's when the manifest recorded its source. A copy of a
+ * consumer-owned source is never recorded, so cleanup backs it up before
+ * removing it. PRISM's own build passes no run and keeps its marker-based
+ * cleanup.
+ */
+export interface ConsumerContentRun {
+	/**
+	 * Content-root-relative POSIX source paths in the previous sync manifest,
+	 * read before the file pass rewrites it, or null when there is none yet.
+	 */
+	recordedSources: ReadonlySet<string> | null;
+	/** Receives each host file a copy replaced. */
+	replaced: ReplacedContentFile[];
+	/**
+	 * Copies a file to a free `.bak` name and returns it. `update.ts` passes
+	 * `backupConsumerFile`, which this module cannot import without a cycle.
+	 */
+	backupFile: (absolutePath: string, dryRun: boolean) => Promise<string>;
 }
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
@@ -174,6 +211,9 @@ const RULES_AREA_NAME = "rules";
  * as before rather than being silently dropped (the ratified consumer-facing
  * default), regardless of which caller (PRISM's own build or a consumer's
  * `prism update`) is running this pass.
+ *
+ * With `consumerRun`, a host file at a target name is backed up before PRISM's
+ * copy replaces it (see `checkIsHostOwnedTarget`).
  */
 export async function copyContentToPlatformDir(
 	contentRoot: string,
@@ -182,7 +222,8 @@ export async function copyContentToPlatformDir(
 	changedPathsArg: string[],
 	tokenMap: Map<string, string>,
 	dialect: RuleDialect = verbatimRuleDialect,
-	targetSubpath = ""
+	targetSubpath = "",
+	consumerRun?: ConsumerContentRun
 ): Promise<void> {
 	for (const area of COPIED_CONTENT_AREAS) {
 		const sourceArea = path.join(contentRoot, area);
@@ -211,7 +252,8 @@ export async function copyContentToPlatformDir(
 				checkModeArg,
 				changedPathsArg,
 				tokenMap,
-				(content) => dialect.transformContent(area, content)
+				(content) => dialect.transformContent(area, content),
+				consumerRun && { run: consumerRun, sourceKey: toSourceKey(area, entry.relativePath) }
 			);
 		}
 
@@ -241,9 +283,34 @@ export async function copyContentToPlatformDir(
 			targetPath,
 			checkModeArg,
 			changedPathsArg,
-			tokenMap
+			tokenMap,
+			undefined,
+			consumerRun && { run: consumerRun, sourceKey: looseFile }
 		);
 	}
+}
+
+/** The sync manifest's key for a file under a copied area: POSIX, relative to the content root. */
+function toSourceKey(area: string, sourceRelativePath: string): string {
+	return [area, ...sourceRelativePath.split(path.sep)].join("/");
+}
+
+/**
+ * Whether an existing target belongs to the host rather than to an earlier
+ * PRISM sync.
+ *
+ * With no previous manifest, nothing on disk is PRISM's yet. With one, a copy
+ * of a recorded source is PRISM's. A copy of a consumer-owned source, such as
+ * `architect/manifest.json`, is never recorded, but PRISM has copied it on
+ * every sync since the manifest was written, so only an unrecorded
+ * PRISM-owned source (new in this version) can land on a host file.
+ */
+function checkIsHostOwnedTarget(run: ConsumerContentRun, sourceKey: string): boolean {
+	if (run.recordedSources === null) {
+		return true;
+	}
+
+	return !run.recordedSources.has(sourceKey) && classifyPath(sourceKey) === "prism";
 }
 
 /**
@@ -252,6 +319,8 @@ export async function copyContentToPlatformDir(
  * Drift detection compares the on-disk target against the substituted output,
  * so `prism:check` operates on the post-substitution form — what consumers
  * actually load — not on the canonical-with-token-literals source.
+ *
+ * `consumer` backs up a host-owned target before the copy replaces it.
  */
 async function copyContentFileWithSubstitution(
 	sourcePath: string,
@@ -259,10 +328,20 @@ async function copyContentFileWithSubstitution(
 	checkModeArg: boolean,
 	changedPathsArg: string[],
 	tokenMap: Map<string, string>,
-	transformContent: (content: string) => string = (content) => content
+	transformContent: (content: string) => string = (content) => content,
+	consumer?: { run: ConsumerContentRun; sourceKey: string }
 ): Promise<void> {
 	const sourceContent = await fs.readFile(sourcePath, "utf8");
 	const substituted = transformContent(substituteTokens(sourceContent, tokenMap));
+
+	if (consumer && checkIsHostOwnedTarget(consumer.run, consumer.sourceKey)) {
+		const existing = await readFileIfExists(targetPath);
+		if (existing !== null && existing !== substituted) {
+			const backupPath = await consumer.run.backupFile(targetPath, checkModeArg);
+			consumer.run.replaced.push({ path: targetPath, backupPath });
+			changedPathsArg.push(backupPath);
+		}
+	}
 
 	await writeFileIfChanged(
 		targetPath,
@@ -284,6 +363,11 @@ async function copyContentFileWithSubstitution(
  * `ensureDirectory(targetRoots.codexAgents)` materializes `.codex/` early in
  * main() for the skill-output side of the build, even when no content copy
  * has happened.
+ *
+ * `consumerRun` applies to the base pass only. The overlay's `custom/` subdir
+ * is written by nothing but PRISM's overlay pass, and its sources under
+ * `.prism/custom/` are never in the sync manifest, so its cleanup stays
+ * marker-based.
  */
 export async function syncPlatformContentCopy(
 	contentRoot: string,
@@ -292,7 +376,8 @@ export async function syncPlatformContentCopy(
 	changedPathsArg: string[],
 	tokenMap: Map<string, string>,
 	dialect: RuleDialect = verbatimRuleDialect,
-	targetSubpath = ""
+	targetSubpath = "",
+	consumerRun?: ConsumerContentRun
 ): Promise<void> {
 	if (
 		checkModeArg &&
@@ -301,6 +386,7 @@ export async function syncPlatformContentCopy(
 		return;
 	}
 
+	const baseRun = targetSubpath === "" ? consumerRun : undefined;
 	await copyContentToPlatformDir(
 		contentRoot,
 		platformDir,
@@ -308,7 +394,8 @@ export async function syncPlatformContentCopy(
 		changedPathsArg,
 		tokenMap,
 		dialect,
-		targetSubpath
+		targetSubpath,
+		baseRun
 	);
 	await removeDeletedManagedContent(
 		contentRoot,
@@ -316,7 +403,8 @@ export async function syncPlatformContentCopy(
 		checkModeArg,
 		changedPathsArg,
 		dialect,
-		targetSubpath
+		targetSubpath,
+		baseRun
 	);
 }
 
@@ -333,7 +421,8 @@ export async function syncAllPlatformContentCopies(
 	checkModeArg: boolean,
 	changedPathsArg: string[],
 	tokenMap: Map<string, string>,
-	targetSubpath = ""
+	targetSubpath = "",
+	consumerRun?: ConsumerContentRun
 ): Promise<void> {
 	for (const { dir, dialect } of platformDirs) {
 		await syncPlatformContentCopy(
@@ -343,7 +432,8 @@ export async function syncAllPlatformContentCopies(
 			changedPathsArg,
 			tokenMap,
 			dialect,
-			targetSubpath
+			targetSubpath,
+			consumerRun
 		);
 	}
 }
@@ -433,6 +523,10 @@ async function claudeAgentsRootHasManagedContent(
  * canonical source no longer exists. Detects the build copy by the presence of
  * the area-level managed marker; refuses to delete files in directories that
  * lack the marker.
+ *
+ * With `consumerRun`, only a copy `resolveCleanupAction` accepts is a
+ * candidate, and an area whose source is gone loses only those copies and its
+ * marker, because a marked area can hold the host's own files.
  */
 export async function removeDeletedManagedContent(
 	contentRoot: string,
@@ -440,7 +534,8 @@ export async function removeDeletedManagedContent(
 	checkModeArg: boolean,
 	changedPathsArg: string[],
 	dialect: RuleDialect = verbatimRuleDialect,
-	targetSubpath = ""
+	targetSubpath = "",
+	consumerRun?: ConsumerContentRun
 ): Promise<void> {
 	for (const area of COPIED_CONTENT_AREAS) {
 		const targetArea = path.join(platformDir, area, targetSubpath);
@@ -470,6 +565,12 @@ export async function removeDeletedManagedContent(
 				area,
 				entry.relativePath
 			);
+			const cleanupAction = consumerRun
+				? resolveCleanupAction(consumerRun, area, sourceRelativePath)
+				: "remove";
+			if (cleanupAction === null) {
+				continue;
+			}
 			const sourcePath = path.join(sourceArea, sourceRelativePath);
 			// A target is live only when its canonical source exists AND that
 			// source maps forward to this exact target name. The forward check
@@ -491,15 +592,21 @@ export async function removeDeletedManagedContent(
 			if (sourceExists && sourceMapsBack && !sourceIsSkillRule) {
 				continue;
 			}
-			const targetPath = path.join(targetArea, entry.relativePath);
-			changedPathsArg.push(targetPath);
-			if (checkModeArg) {
-				continue;
-			}
-			await fs.rm(targetPath, { force: true });
+			await removeCleanupCandidate(
+				path.join(targetArea, entry.relativePath),
+				cleanupAction,
+				consumerRun,
+				checkModeArg,
+				changedPathsArg
+			);
 		}
 
 		if (!(await pathExists(sourceArea))) {
+			if (consumerRun) {
+				await removeMarkerAndEmptyDirs(targetArea, checkModeArg, changedPathsArg);
+				continue;
+			}
+
 			// A base pass must not recursively remove an area whose overlay
 			// subtree (custom/) is still managed — that subtree has its own
 			// source under .prism/custom and its own cleanup pass. Removing the
@@ -531,11 +638,19 @@ export async function removeDeletedManagedContent(
  * narrower question — which entries under a still-managed area have lost
  * their canonical source — and cannot express "this whole area is no longer
  * wanted."
+ *
+ * With `consumerRun`, a marked area loses only the copies
+ * `resolveCleanupAction` accepts, whether or not their source still exists,
+ * then its marker and any directory left empty, because adopt marks a host's
+ * existing `rules/` dir too. `dialect`
+ * maps a copy's name back to its source, such as Cursor's `.mdc` to `.md`.
  */
 export async function removeManagedContentAreas(
 	platformDir: string,
 	checkModeArg: boolean,
-	changedPathsArg: string[]
+	changedPathsArg: string[],
+	dialect: RuleDialect = verbatimRuleDialect,
+	consumerRun?: ConsumerContentRun
 ): Promise<void> {
 	for (const area of COPIED_CONTENT_AREAS) {
 		const targetArea = path.join(platformDir, area);
@@ -552,10 +667,122 @@ export async function removeManagedContentAreas(
 			continue;
 		}
 
+		if (consumerRun) {
+			for (const entry of await listRelativeDirectoryEntries(targetArea)) {
+				if (entry.kind !== "file" || entry.relativePath.startsWith(`custom${path.sep}`)) {
+					continue;
+				}
+				const sourceRelativePath = dialect.mapSourceRelativePath(area, entry.relativePath);
+				const cleanupAction = resolveCleanupAction(consumerRun, area, sourceRelativePath);
+				if (cleanupAction === null) {
+					continue;
+				}
+				await removeCleanupCandidate(
+					path.join(targetArea, entry.relativePath),
+					cleanupAction,
+					consumerRun,
+					checkModeArg,
+					changedPathsArg
+				);
+			}
+			await removeMarkerAndEmptyDirs(targetArea, checkModeArg, changedPathsArg);
+			continue;
+		}
+
 		changedPathsArg.push(targetArea);
 		if (!checkModeArg) {
 			await fs.rm(targetArea, { force: true, recursive: true });
 		}
+	}
+}
+
+type CleanupAction = "remove" | "back-up-and-remove";
+
+/**
+ * How a consumer run may clean up a copy, or null to keep it.
+ *
+ * A copy whose source the previous sync manifest recorded is PRISM's and is
+ * removed. The manifest never records a consumer-owned source such as a flat
+ * `architect/*.md`, yet every sync copies it, so a consumer who deletes one
+ * would otherwise keep a stale copy in every host. Such a path can also be the
+ * host's own file in a dir adopt marked, so it is backed up before removal.
+ * With no manifest, nothing on disk is known to be PRISM's, so nothing goes.
+ */
+function resolveCleanupAction(
+	run: ConsumerContentRun,
+	area: string,
+	sourceRelativePath: string
+): CleanupAction | null {
+	if (run.recordedSources === null) {
+		return null;
+	}
+
+	const sourceKey = toSourceKey(area, sourceRelativePath);
+	if (run.recordedSources.has(sourceKey)) {
+		return "remove";
+	}
+
+	return classifyPath(sourceKey) === "consumer" ? "back-up-and-remove" : null;
+}
+
+/** Removes one cleanup candidate, first backing it up when the action asks. */
+async function removeCleanupCandidate(
+	targetPath: string,
+	action: CleanupAction,
+	consumerRun: ConsumerContentRun | undefined,
+	checkModeArg: boolean,
+	changedPathsArg: string[]
+): Promise<void> {
+	if (action === "back-up-and-remove" && consumerRun) {
+		const backupPath = await consumerRun.backupFile(targetPath, checkModeArg);
+		consumerRun.replaced.push({ path: targetPath, backupPath, removed: true });
+		changedPathsArg.push(backupPath);
+	}
+
+	changedPathsArg.push(targetPath);
+	if (!checkModeArg) {
+		await fs.rm(targetPath, { force: true });
+	}
+}
+
+/**
+ * Removes an area's marker, then every directory under it, itself included,
+ * that holds nothing, so an area that held only PRISM's copies disappears and
+ * one holding a host file stays.
+ */
+async function removeMarkerAndEmptyDirs(
+	targetArea: string,
+	checkModeArg: boolean,
+	changedPathsArg: string[]
+): Promise<void> {
+	const markerPath = path.join(targetArea, MANAGED_MARKER);
+	if (await pathExists(markerPath)) {
+		changedPathsArg.push(markerPath);
+	}
+
+	if (checkModeArg) {
+		return;
+	}
+
+	await fs.rm(markerPath, { force: true });
+	await removeEmptyDirs(targetArea);
+}
+
+// Not eject's pruneEmptyDirs, which is private to eject.ts and takes a preview
+// flag and the files a preview treats as gone. This runs only for real.
+async function removeEmptyDirs(dir: string): Promise<void> {
+	if (!(await pathExists(dir))) {
+		return;
+	}
+
+	for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+		if (entry.isDirectory()) {
+			await removeEmptyDirs(path.join(dir, entry.name));
+		}
+	}
+
+	if ((await fs.readdir(dir)).length === 0) {
+		await fs.rmdir(dir);
 	}
 }
 

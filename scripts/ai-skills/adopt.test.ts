@@ -17,10 +17,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+	type AdoptSummary,
 	assertConsumerIsEstablished,
+	formatPathDefinitionsLines,
 	runAdopt,
 	seedConsumerContentRoot,
 } from "./adopt";
+import { buildHostRepo, HOST_PATHS_JSON } from "./__fixtures__/host-repo/build-host-repo";
 import {
 	AGENTS_MD_BLOCK_BEGIN,
 	AGENTS_MD_BLOCK_END,
@@ -29,6 +32,7 @@ import {
 import {
 	ensureConsumerPathDefinitions,
 	hashContent,
+	isPathDefinitionsComplete,
 	listRelativeDirectoryEntries,
 } from "./utils";
 import { SYNC_MANIFEST_FILENAME, type SyncManifest } from "./sync-manifest";
@@ -662,7 +666,7 @@ test("runAdopt provisions an absent paths.json and completes (Mode A)", async ()
 
 			const summary = await runAdopt({ prismSourceRoot, consumerRepoRoot });
 
-			assert.equal(summary.pathsProvisioned, "written");
+			assert.equal(summary.pathDefinitions.outcome, "written");
 			assert.ok(
 				await fileExists(consumerRepoRoot, ".ai-skills/definitions/paths.json"),
 				"paths.json provisioned"
@@ -708,7 +712,7 @@ test("runAdopt repairs an incomplete paths.json and completes (Mode B)", async (
 
 			const summary = await runAdopt({ prismSourceRoot, consumerRepoRoot });
 
-			assert.equal(summary.pathsProvisioned, "written");
+			assert.equal(summary.pathDefinitions.outcome, "written");
 			const repaired = JSON.parse(
 				await readFile(consumerRepoRoot, ".ai-skills/definitions/paths.json")
 			);
@@ -756,7 +760,7 @@ test("runAdopt leaves a complete consumer paths.json untouched (no clobber)", as
 
 			const summary = await runAdopt({ prismSourceRoot, consumerRepoRoot });
 
-			assert.equal(summary.pathsProvisioned, "ok");
+			assert.equal(summary.pathDefinitions.outcome, "ok");
 			const after = JSON.parse(
 				await readFile(consumerRepoRoot, ".ai-skills/definitions/paths.json")
 			);
@@ -779,10 +783,10 @@ test("runAdopt --dry-run writes nothing but returns the full summary", async () 
 			consumerRepoRoot,
 			consumerContentRoot,
 		}) => {
-			// Phase A (seed) and phase B (runUpdate) now source from the same
-			// install seed, so a single absent file is reported by both: phase A's
-			// dry-run preview (seed.written) and phase B's dry-run preview
-			// (update.outcomes "written") — neither actually persists.
+			// Phase A (seed) and phase B (runUpdate) source from the same install
+			// seed, so the file phase A would write is already current when phase B
+			// runs: the preview reports it as seed.written and a no-op, as a real
+			// run does, and neither persists.
 			await writeFile(installSeedRoot, "rules/some-rule.md", "# Rule\n");
 			await scaffoldConsumerAndSkills({ prismSourceRoot, consumerRepoRoot });
 
@@ -799,7 +803,7 @@ test("runAdopt --dry-run writes nothing but returns the full summary", async () 
 				(o) => o.relativePath === "rules/some-rule.md"
 			);
 			assert.ok(outcome, "dry-run still computes the file-pass outcome");
-			assert.equal(outcome.action, "written");
+			assert.equal(outcome.action, "no-op");
 			assert.equal(
 				await fileExists(consumerContentRoot, "rules/some-rule.md"),
 				false,
@@ -864,11 +868,73 @@ test("ensureConsumerPathDefinitions --dry-run reports 'written' without provisio
 				true
 			);
 
-			assert.equal(outcome, "written", "dry-run reports the outcome a real run would have");
+			assert.equal(outcome.outcome, "written", "dry-run reports the outcome a real run would have");
 			assert.equal(
 				await fileExists(consumerRepoRoot, ".ai-skills/definitions/paths.json"),
 				false,
 				"dry-run must not provision paths.json"
+			);
+		}
+	);
+});
+
+test("ensureConsumerPathDefinitions backs up an unparseable paths.json to a free name, keeping an earlier backup", async () => {
+	await withTempRoots(
+		async ({ prismSourceRoot, consumerRepoRoot }) => {
+			await scaffoldConsumerAndSkills({ prismSourceRoot, consumerRepoRoot });
+			const pathsFile = ".ai-skills/definitions/paths.json";
+			await writeFile(consumerRepoRoot, pathsFile, "{ not json");
+			await writeFile(consumerRepoRoot, `${pathsFile}.bak`, "an earlier backup\n");
+
+			const outcome = await ensureConsumerPathDefinitions(prismSourceRoot, consumerRepoRoot);
+
+			assert.equal(outcome.backupPath, path.join(consumerRepoRoot, `${pathsFile}.bak.1`));
+			assert.equal(await readFile(consumerRepoRoot, `${pathsFile}.bak.1`), "{ not json");
+			assert.equal(await readFile(consumerRepoRoot, `${pathsFile}.bak`), "an earlier backup\n");
+			assert.deepEqual(
+				JSON.parse(await readFile(consumerRepoRoot, pathsFile)),
+				CONSUMER_PATHS_JSON
+			);
+		}
+	);
+});
+
+test("ensureConsumerPathDefinitions reports a required key PRISM cannot read as a replaced conflict and backs up the file", async () => {
+	await withTempRoots(
+		async ({ prismSourceRoot, consumerRepoRoot }) => {
+			await scaffoldConsumerAndSkills({ prismSourceRoot, consumerRepoRoot });
+			const pathsFile = ".ai-skills/definitions/paths.json";
+			const hostPaths = structuredClone(CONSUMER_PATHS_JSON) as {
+				generated: Record<string, unknown>;
+			};
+			hostPaths.generated.claudeSkillsRoot = 7;
+			hostPaths.generated.platformContentCopies = "everywhere";
+			const hostRaw = `${JSON.stringify(hostPaths, null, "\t")}\n`;
+			await writeFile(consumerRepoRoot, pathsFile, hostRaw);
+
+			const outcome = await ensureConsumerPathDefinitions(prismSourceRoot, consumerRepoRoot);
+
+			// The other two keys under the replaced string are new to the host.
+			assert.deepEqual(Object.keys(outcome.added), [
+				"generated.platformContentCopies.codex",
+				"generated.platformContentCopies.cursor",
+			]);
+			assert.deepEqual(
+				outcome.conflicts.map(({ key, hostValue, kept }) => ({ key, hostValue, kept })),
+				[
+					{ key: "generated.claudeSkillsRoot", hostValue: "7", kept: false },
+					{ key: "generated.platformContentCopies.claude", hostValue: '"everywhere"', kept: false },
+				]
+			);
+			assert.equal(await readFile(consumerRepoRoot, `${pathsFile}.bak`), hostRaw);
+			assert.deepEqual(
+				JSON.parse(await readFile(consumerRepoRoot, pathsFile)).generated,
+				CONSUMER_PATHS_JSON.generated
+			);
+			const lines = formatPathDefinitionsLines(outcome, false);
+			assert.ok(
+				lines.some((line) => line.includes("generated.claudeSkillsRoot") && line.includes(`${pathsFile}.bak`)),
+				lines.join("\n")
 			);
 		}
 	);
@@ -1368,5 +1434,147 @@ test("runAdopt fails fast when the consumer directory is not inside a git reposi
 	} finally {
 		await fs.rm(tempRoot, { force: true, recursive: true });
 	}
+});
+
+// --- a host repo with its own AI tooling ---
+
+/** The real PRISM tree, so adopt renders the shipped roster and runtime against the fixture. */
+const PRISM_SOURCE_ROOT = process.cwd();
+
+const HOST_OWNED_FILES = [
+	".claude/skills/acme-build/SKILL.md",
+	".agents/skills/acme-build/SKILL.md",
+	".claude/agents/acme-build.md",
+	".codex/agents/acme-build.toml",
+	".codex/codex-config.toml",
+	".cursor/rules/next-image.mdc",
+	".githooks/post-checkout",
+];
+
+async function withHostRepos(
+	count: number,
+	body: (repoRoots: string[]) => Promise<void>
+): Promise<void> {
+	const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "prism-adopt-host-"));
+	const originalWarn = console.warn;
+	const originalLog = console.log;
+	console.warn = () => {};
+	console.log = () => {};
+	try {
+		const repoRoots: string[] = [];
+		for (let index = 0; index < count; index += 1) {
+			const parentDir = path.join(tempRoot, String(index));
+			await fs.mkdir(parentDir);
+			repoRoots.push(await buildHostRepo(parentDir));
+		}
+		await body(repoRoots);
+	} finally {
+		console.warn = originalWarn;
+		console.log = originalLog;
+		await fs.rm(tempRoot, { force: true, recursive: true });
+	}
+}
+
+/** Every leaf value of a JSON object, keyed by its dotted path. */
+function flattenJson(value: unknown, prefix = ""): Map<string, unknown> {
+	const leaves = new Map<string, unknown>();
+	if (typeof value !== "object" || value === null || Array.isArray(value)) {
+		leaves.set(prefix, value);
+		return leaves;
+	}
+	for (const [key, child] of Object.entries(value)) {
+		for (const [leafKey, leaf] of flattenJson(child, prefix ? `${prefix}.${key}` : key)) {
+			leaves.set(leafKey, leaf);
+		}
+	}
+	return leaves;
+}
+
+async function writeConflictingClaudeSkillsRoot(repoRoot: string): Promise<void> {
+	await writeFile(
+		repoRoot,
+		".ai-skills/definitions/paths.json",
+		`${JSON.stringify(
+			{
+				...HOST_PATHS_JSON,
+				generated: { ...HOST_PATHS_JSON.generated, claudeSkillsRoot: ".claude/acme-skills" },
+			},
+			null,
+			"\t"
+		)}\n`
+	);
+}
+
+function countOutcomes(summary: AdoptSummary): Record<string, number> {
+	const counts: Record<string, number> = {};
+	for (const outcome of summary.update.outcomes) {
+		counts[outcome.action] = (counts[outcome.action] ?? 0) + 1;
+	}
+	return counts;
+}
+
+test("adopt keeps the host's paths.json keys and its own skills, agents, and rule files", async () => {
+	await withHostRepos(1, async ([repoRoot]) => {
+		const pathsJson = ".ai-skills/definitions/paths.json";
+		const before = flattenJson(JSON.parse(await readFile(repoRoot, pathsJson)));
+		const hostBytes = new Map<string, string>();
+		for (const hostFile of HOST_OWNED_FILES) {
+			hostBytes.set(hostFile, await readFile(repoRoot, hostFile));
+		}
+
+		await runAdopt({ prismSourceRoot: PRISM_SOURCE_ROOT, consumerRepoRoot: repoRoot });
+
+		const afterValue: unknown = JSON.parse(await readFile(repoRoot, pathsJson));
+		const after = flattenJson(afterValue);
+		for (const [key, value] of before) {
+			assert.equal(after.get(key), value, `${key} keeps its value`);
+		}
+		assert.equal(isPathDefinitionsComplete(afterValue), true);
+		for (const [hostFile, bytes] of hostBytes) {
+			const kept =
+				(await fileExists(repoRoot, hostFile)) && (await readFile(repoRoot, hostFile)) === bytes;
+			const backedUp =
+				(await fileExists(repoRoot, `${hostFile}.bak`)) &&
+				(await readFile(repoRoot, `${hostFile}.bak`)) === bytes;
+			assert.ok(kept || backedUp, `${hostFile} keeps its bytes or a .bak holds them`);
+		}
+		assert.equal(await fileExists(repoRoot, ".claude/skills/prism-implement/SKILL.md"), true);
+	});
+});
+
+test("adopt keeps a host's conflicting paths.json value and prints one line naming it", async () => {
+	await withHostRepos(1, async ([repoRoot]) => {
+		await writeConflictingClaudeSkillsRoot(repoRoot);
+
+		const summary = await runAdopt({ prismSourceRoot: PRISM_SOURCE_ROOT, consumerRepoRoot: repoRoot });
+
+		const after = JSON.parse(await readFile(repoRoot, ".ai-skills/definitions/paths.json"));
+		assert.equal(after.generated.claudeSkillsRoot, ".claude/acme-skills");
+		const lines = formatPathDefinitionsLines(summary.pathDefinitions, false).filter((line) =>
+			line.includes("generated.claudeSkillsRoot")
+		);
+		assert.equal(lines.length, 1);
+		assert.match(lines[0] ?? "", /\.claude\/acme-skills/);
+		assert.equal(
+			await fileExists(repoRoot, ".claude/acme-skills/prism-implement/SKILL.md"),
+			true
+		);
+	});
+});
+
+test("adopt --dry-run predicts the written and no-op counts a real adopt reports", async () => {
+	await withHostRepos(2, async ([dryRoot, realRoot]) => {
+		await writeConflictingClaudeSkillsRoot(dryRoot);
+		await writeConflictingClaudeSkillsRoot(realRoot);
+
+		const predicted = await runAdopt({
+			prismSourceRoot: PRISM_SOURCE_ROOT,
+			consumerRepoRoot: dryRoot,
+			dryRun: true,
+		});
+		const actual = await runAdopt({ prismSourceRoot: PRISM_SOURCE_ROOT, consumerRepoRoot: realRoot });
+
+		assert.deepEqual(countOutcomes(predicted), countOutcomes(actual));
+	});
 });
 
