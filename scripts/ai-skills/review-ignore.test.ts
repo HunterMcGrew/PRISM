@@ -20,6 +20,7 @@ const OPERATIONAL_PRISM_PATHS = [
 	".prism/lessons.md",
 	".prism/retros/**",
 	".prism/audits/**",
+	".prism/refactor/reports/**",
 	".prism/metrics/**",
 ];
 
@@ -76,6 +77,7 @@ test("an absent reviewIgnore returns both defaults", () => {
 const NEVER_REVIEWED = [
 	".prism/plans/prism-1/plan.md",
 	".prism/lessons.md",
+	".prism/refactor/reports/x.md",
 	".prism/spec/adrs/_toolkit/0001-x.md",
 	".prism/architect/_toolkit/hook-runtime.md",
 	".prism/rules/workflow.md",
@@ -92,6 +94,8 @@ const REVIEWABLE = [
 	".prism/architect/manifest.json",
 	".prism/review/stack/react.md",
 	".prism/custom/rules/x.md",
+	".prism/refactor/candidates/x.md",
+	".prism/refactor/index.json",
 	".claude/skills/acme-x/SKILL.md",
 	".claude/agents/acme.md",
 	"src/index.ts",
