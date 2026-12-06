@@ -120,20 +120,22 @@ round 2: resolved 1
 
 verdict: done
 base: 9bc5cc95
-head: ae16a678
+head: 3ba4f9e5
 
 | check | result | evidence |
 | --- | --- | --- |
-| typecheck | pass | /tmp/tmp.wWK2TRFEBC/typecheck.log |
-| test | pass | /tmp/tmp.wWK2TRFEBC/test.log |
-| lint | pass | /tmp/tmp.wWK2TRFEBC/lint.log |
+| typecheck | pass | /tmp/tmp.uh0s8X1KBk/typecheck.log |
+| test | fail | /tmp/tmp.uh0s8X1KBk/test.log |
+| lint | pass | /tmp/tmp.uh0s8X1KBk/lint.log |
 | format | n/a: not configured | none |
-| build | pass | /tmp/tmp.wWK2TRFEBC/build.log |
-| spec | pass | /tmp/tmp.wWK2TRFEBC/spec.log |
+| build | fail | /tmp/tmp.uh0s8X1KBk/build.log |
+| spec | fail | /tmp/tmp.uh0s8X1KBk/spec.log |
 
 ### Failures
 
-- none
+- test: scripts/ai-skills/rule-budget.test.ts:100
+- build: scripts/ai-skills/rule-budget.ts:64
+- spec: scripts/ai-skills/rule-budget.ts:64
 
 ## Review
 
