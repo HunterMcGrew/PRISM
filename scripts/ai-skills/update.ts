@@ -690,6 +690,12 @@ export async function runUpdate(
 		edits["AGENTS.md"] = { kind: "agents-md-block", prior: agentsMdPrior };
 	}
 
+	// Reported so a seeded AGENTS.md the record lists as created is rehashed to
+	// this write, or eject would read PRISM's own block refresh as a user edit.
+	if (refreshed && !dryRun) {
+		changedPaths.push(path.join(consumerRepoRoot, "AGENTS.md"));
+	}
+
 	const agentsMdRefresh: AgentsMdRefreshOutcome = { refreshed };
 
 	// In dry-run the refresh above writes nothing, so the limit is sized from the
@@ -856,6 +862,12 @@ async function collectPathChanges(
  * visible to eject as a divergence. An edit to a shared file keeps the prior
  * state the record already holds, since eject restores the state before
  * adopt, not before this update.
+ *
+ * Each path is recorded once, as adopt records it. A shared file this run
+ * created is recorded only as its edit, whose `created` flag or null prior
+ * marks it, because a created entry would make eject delete it with any hook
+ * or line the user added since. A file the record already lists as created,
+ * such as a seeded `AGENTS.md`, gains no edit, because eject removes it whole.
  */
 async function updateInstallRecord(
 	repoRoot: string,
@@ -882,10 +894,14 @@ async function updateInstallRecord(
 		};
 	}
 
+	const editedPaths = new Set([...Object.keys(next.edits), ...Object.keys(changes.edits)]);
 	for (const written of changes.writtenPaths) {
 		if (next.replaced[written] !== undefined) {
 			next.replaced[written].hash = await hashRecorded(written);
-		} else if (next.created[written] !== undefined || changes.createdPaths.includes(written)) {
+		} else if (
+			next.created[written] !== undefined ||
+			(changes.createdPaths.includes(written) && !editedPaths.has(written))
+		) {
 			next.created[written] = await hashRecorded(written);
 		}
 	}
@@ -905,7 +921,9 @@ async function updateInstallRecord(
 	next.createdDirs = [...createdDirs].sort();
 
 	for (const [editedPath, edit] of Object.entries(changes.edits)) {
-		next.edits[editedPath] = mergeRecordedEdit(next.edits[editedPath], edit);
+		if (next.created[editedPath] === undefined) {
+			next.edits[editedPath] = mergeRecordedEdit(next.edits[editedPath], edit);
+		}
 	}
 
 	return next;

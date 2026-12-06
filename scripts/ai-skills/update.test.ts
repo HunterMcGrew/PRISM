@@ -3554,6 +3554,60 @@ test("runUpdate keeps an existing install record current: adds, drops, and rehas
 	);
 });
 
+test("a shared file update creates is recorded once, as an edit, so eject keeps a user's later hook in it", async () => {
+	await withTempRepoRoots(
+		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+			const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+			await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+			await writeFile(prismRepoRoot, "templates/install/.claude/settings.json", `${JSON.stringify(PRISM_HOOK_SETTINGS, null, "\t")}\n`);
+			await writeFile(prismRepoRoot, "templates/install/.codex/hooks.json", `${JSON.stringify(PRISM_CODEX_HOOKS, null, "\t")}\n`);
+			await writeFile(prismRepoRoot, "scripts/ai-skills/hooks/hook.mjs", prismRuntimeSource("hook.mjs"));
+			await writeHostsConfig(consumerRepoRoot, ["claude"]);
+			await runUpdate(roots);
+			await writeRecordOfCreated(consumerRepoRoot, []);
+			assert.equal(await fileExists(consumerRepoRoot, ".codex/hooks.json"), false);
+
+			await writeHostsConfig(consumerRepoRoot, ["claude", "codex"]);
+			await runUpdate(roots);
+			const hooks = JSON.parse(await readFile(consumerRepoRoot, ".codex/hooks.json")) as { hooks: Record<string, unknown[]> };
+			hooks.hooks.Stop = [{ hooks: [{ type: "command", command: "node scripts/my-own-hook.mjs" }] }];
+			await writeFile(consumerRepoRoot, ".codex/hooks.json", `${JSON.stringify(hooks, null, "\t")}\n`);
+			await runUpdate(roots);
+
+			const record = await readInstallRecord(consumerRepoRoot);
+			assert.equal(
+				record?.created[".codex/hooks.json"],
+				undefined,
+				"a created entry would make eject back up and delete the file, user hook included"
+			);
+			assert.deepEqual(record?.edits[".codex/hooks.json"], { kind: "hook-registration", prior: null });
+		}
+	);
+});
+
+test("an AGENTS.md the record lists as created keeps a hash of PRISM's latest block write and gains no edit", async () => {
+	await withTempRepoRoots(
+		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+			const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+			await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+			await writeFile(
+				consumerRepoRoot,
+				"AGENTS.md",
+				["# Agent Behavior Rules", "", AGENTS_MD_BLOCK_BEGIN, "", "seeded fill", "", AGENTS_MD_BLOCK_END, ""].join("\n")
+			);
+			await writeRecordOfCreated(consumerRepoRoot, ["AGENTS.md"]);
+			await writeFile(consumerContentRoot, "rules/always.md", "---\nload: always\n---\n\n# Always Rule\n");
+
+			const summary = await runUpdate(roots);
+
+			assert.equal(summary.agentsMdRefresh.refreshed, true);
+			const record = await readInstallRecord(consumerRepoRoot);
+			assert.equal(record?.created["AGENTS.md"], hashContent(await readFile(consumerRepoRoot, "AGENTS.md")));
+			assert.equal(record?.edits["AGENTS.md"], undefined, "a created AGENTS.md is removed whole, never block-reversed");
+		}
+	);
+});
+
 test("dropping codex removes a codex-config.toml the install record lists as created", async () => {
 	await withTempRepoRoots(
 		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
