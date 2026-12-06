@@ -413,16 +413,23 @@ export async function writeOnboardingConfig(
 
 	// `hooks` and `gitHooks` are known keys for the same reason, and a value
 	// that is not an object is carried as it is, which the merge leaves alone.
+	// When both sides are objects, the input is laid over the on-disk block key
+	// by key, and per slot for `gitHooks`, so a `false` or an empty `command`
+	// the input omits stays and the fill below never turns it back on.
 	if (onDisk.hooks === undefined && existing?.hooks !== undefined) {
 		onDisk.hooks = existing.hooks as HooksConfig;
+	} else if (onDisk.hooks !== undefined && isPlainObject(existing?.hooks)) {
+		onDisk.hooks = { ...existing.hooks, ...onDisk.hooks };
 	}
 
 	if (onDisk.gitHooks === undefined && existing?.gitHooks !== undefined) {
 		onDisk.gitHooks = existing.gitHooks as GitHooksConfig;
+	} else if (onDisk.gitHooks !== undefined && isPlainObject(existing?.gitHooks)) {
+		onDisk.gitHooks = { ...existing.gitHooks, ...onDisk.gitHooks };
 	}
 
 	if (options.defaults !== undefined) {
-		applyAbsentDefaults(onDisk as unknown as Record<string, unknown>, options.defaults);
+		applyAbsentDefaults(onDisk, options.defaults);
 	}
 
 	validateOnDiskConfig(onDisk);
@@ -431,7 +438,10 @@ export async function writeOnboardingConfig(
 
 	const serialized = serializeConfig(onDisk, pickUnknownFields(existing));
 
-	await fs.writeFile(tmpPath, serialized, "utf8");
+	// A symlink a repo commits at the temp path is removed, not written
+	// through, and `wx` refuses anything that reappears there before the write.
+	await fs.rm(tmpPath, { force: true });
+	await fs.writeFile(tmpPath, serialized, { encoding: "utf8", flag: "wx" });
 
 	try {
 		await fs.rename(tmpPath, targetPath);

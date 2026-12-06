@@ -670,15 +670,81 @@ test("writeOnboardingConfig keeps the on-disk hooks and gitHooks blocks when its
 	});
 });
 
-test("writeOnboardingConfig replaces the on-disk gitHooks block when its input carries one", async () => {
+test("writeOnboardingConfig lays its input's gitHooks slots over the on-disk block, replacing only the slots it names", async () => {
 	await withTempRepo(async (root) => {
 		await writeOnboardingConfig(root, {
 			...SAMPLE_CONFIG,
-			gitHooks: { prePush: { command: "make lint", globs: ["src/**"] } },
+			gitHooks: {
+				preCommit: { command: "make fmt", globs: ["src/**"], fix: "make fmt-fix" },
+				prePush: { command: "make lint", globs: ["src/**"] },
+			},
 		});
 		await writeOnboardingConfig(root, { ...SAMPLE_CONFIG, gitHooks: { preCommit: { command: "" } } });
 
-		assert.deepEqual((await readConfig(root)).parsed.gitHooks, { preCommit: { command: "" } });
+		assert.deepEqual((await readConfig(root)).parsed.gitHooks, {
+			preCommit: { command: "" },
+			prePush: { command: "make lint", globs: ["src/**"] },
+		});
+	});
+});
+
+test("writeOnboardingConfig with defaults keeps an on-disk false and empty command that a partial input block omits", async () => {
+	await withTempRepo(async (root) => {
+		await writeOnboardingConfig(root, {
+			...SAMPLE_CONFIG,
+			hooks: { commitCleanupPass: false, pushVerificationTimeoutMs: 5000 },
+			gitHooks: { preCommit: { command: "" } },
+		});
+		await writeOnboardingConfig(
+			root,
+			{
+				...SAMPLE_CONFIG,
+				hooks: { pushVerification: true },
+				gitHooks: { prePush: { command: "make lint", globs: ["src/**"] } },
+			},
+			{ defaults: DEFAULTS }
+		);
+
+		const { parsed } = await readConfig(root);
+		assert.deepEqual(parsed.hooks, {
+			commitCleanupPass: false,
+			pushVerificationTimeoutMs: 5000,
+			pushVerification: true,
+		});
+		assert.deepEqual(parsed.gitHooks, {
+			preCommit: { command: "" },
+			prePush: { command: "make lint", globs: ["src/**"] },
+		});
+		assert.doesNotThrow(() => validateConsumerConfigAgainstSchema(root, process.cwd()));
+	});
+});
+
+test("writeOnboardingConfig carries a non-object on-disk block only when its input has none", async () => {
+	await withTempRepo(async (root) => {
+		await fs.mkdir(path.join(root, ".ai-skills"), { recursive: true });
+		await fs.writeFile(
+			path.join(root, ".ai-skills", "config.json"),
+			`${JSON.stringify({ hooks: true }, null, "\t")}\n`,
+			"utf8"
+		);
+		await writeOnboardingConfig(root, { ...SAMPLE_CONFIG, hooks: { pushVerification: false } });
+
+		assert.deepEqual((await readConfig(root)).parsed.hooks, { pushVerification: false });
+	});
+});
+
+test("writeOnboardingConfig never writes through a symlink at its temp path", async () => {
+	await withTempRepo(async (root) => {
+		const outside = path.join(root, "outside.txt");
+		await fs.writeFile(outside, "untouched\n", "utf8");
+		await fs.mkdir(path.join(root, ".ai-skills"), { recursive: true });
+		await fs.symlink(outside, path.join(root, ".ai-skills", "config.json.tmp"));
+
+		await writeOnboardingConfig(root, SAMPLE_CONFIG);
+
+		assert.equal(await fs.readFile(outside, "utf8"), "untouched\n");
+		assert.equal((await readConfig(root)).parsed.project, SAMPLE_CONFIG.project);
+		assert.equal((await fs.lstat(path.join(root, ".ai-skills", "config.json"))).isSymbolicLink(), false);
 	});
 });
 
