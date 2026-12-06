@@ -902,7 +902,12 @@ async function reverseRecordedFiles(
 		const claimed = gone.has(absolutePath);
 		const stillPrisms =
 			claimed || ((await pathExists(absolutePath)) && (await hashFile(absolutePath)) === hash);
-		if (!stillPrisms || !(await pathExists(backupPath))) {
+		const backupExists = await pathExists(backupPath);
+		if (claimed && !backupExists) {
+			report.kept.push(`${recordedPath} is removed, and ${backup}, which held the original, is gone.`);
+			continue;
+		}
+		if (!stillPrisms || !backupExists) {
 			report.kept.push(`${recordedPath} changed after adopt, so it stays and ${backup} still holds the original.`);
 			continue;
 		}

@@ -3270,6 +3270,18 @@ test("runDoctor reports no missing projection for a roster ID whose host-owned s
 	});
 });
 
+test("runDoctor reports no missing projection on a record-less install for a roster ID whose unmarked host dir update leaves alone", async () => {
+	await withTempRoots(async (roots) => {
+		await seedProjectedRoster(roots);
+		await fs.rm(path.join(roots.consumerRepoRoot, ".claude", "skills", "prism-alpha"), { recursive: true });
+		await writeFile(roots.consumerRepoRoot, ".claude/skills/prism-alpha/notes.md", "# The host's own notes\n");
+
+		const report = await runDoctor({ ...roots, npmVersionFetcher: NEVER_FETCH });
+
+		assert.deepEqual(rosterFindings(report.findings), []);
+	});
+});
+
 test("runDoctor only warns about missing projections when a record-less install was synced by another PRISM version", async () => {
 	await withTempRoots(async (roots) => {
 		await seedProjectedRoster(roots);

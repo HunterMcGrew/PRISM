@@ -538,6 +538,28 @@ export async function removeDeletedManagedAgentFiles(
 }
 
 /**
+ * The `isOwnedId` a consumer run's sweep of the skill root `skillRoot` uses: a
+ * PRISM ID whose marker the install's history lets be PRISM's.
+ */
+export function buildOwnedSkillIdCheck(
+	skillRoot: string,
+	checkMayBePrisms: (signalPath: string) => boolean
+): (skillId: string) => boolean {
+	return (skillId) =>
+		checkIsPrismSkillId(skillId) && checkMayBePrisms(path.join(skillRoot, skillId, MANAGED_MARKER));
+}
+
+/** The agent-file counterpart of `buildOwnedSkillIdCheck`, where the file is its own signal. */
+export function buildOwnedAgentIdCheck(
+	agentRoot: string,
+	extension: string,
+	checkMayBePrisms: (signalPath: string) => boolean
+): (skillId: string) => boolean {
+	return (skillId) =>
+		checkIsPrismSkillId(skillId) && checkMayBePrisms(path.join(agentRoot, `${skillId}${extension}`));
+}
+
+/**
  * Validates role entries and indexes them by skill ID.
  *
  * Persona entries require a persona name; utility and agent entries validate
@@ -705,6 +727,13 @@ export interface GeneratePlatformSkillsOptions {
 	 * (`refreshPlatformSkills`), and PRISM's own build leaves it unset.
 	 */
 	hostOwnedTargets?: ReadonlySet<string>;
+	/**
+	 * Whether the install's history lets the skill marker or agent file at a
+	 * path be PRISM's. A consumer run's orphan prune removes a marked entry only
+	 * when it does, so a host's own marked `prism-*` skill survives. Read only
+	 * with `consumerRun`.
+	 */
+	checkMayBePrisms?: (signalPath: string) => boolean;
 }
 
 export interface GeneratePlatformSkillsResult {
@@ -735,6 +764,7 @@ export async function generatePlatformSkills(
 		changedPaths,
 		consumerRun = false,
 		hostOwnedTargets = new Set<string>(),
+		checkMayBePrisms = () => true,
 	} = options;
 	const skippedTargets: string[] = [];
 	const checkIsWritable = (target: string): boolean => {
@@ -919,28 +949,15 @@ export async function generatePlatformSkills(
 		);
 	}
 
-	const isOwnedId = consumerRun ? checkIsPrismSkillId : undefined;
-	await removeDeletedManagedSkills(
-		targetRoots.claude,
-		knownSkillIds,
-		checkMode,
-		changedPaths,
-		isOwnedId
-	);
-	await removeDeletedManagedSkills(
-		targetRoots.codex,
-		knownSkillIds,
-		checkMode,
-		changedPaths,
-		isOwnedId
-	);
-	await removeDeletedManagedSkills(
-		targetRoots.cursor,
-		knownSkillIds,
-		checkMode,
-		changedPaths,
-		isOwnedId
-	);
+	for (const skillRoot of [targetRoots.claude, targetRoots.codex, targetRoots.cursor]) {
+		await removeDeletedManagedSkills(
+			skillRoot,
+			knownSkillIds,
+			checkMode,
+			changedPaths,
+			consumerRun ? buildOwnedSkillIdCheck(skillRoot, checkMayBePrisms) : undefined
+		);
+	}
 	// Utility skills never own an agent adapter, so their IDs are excluded
 	// here — a skill that flips to utility gets its stale .toml cleaned up.
 	const agentSkillIds = new Set(
@@ -953,7 +970,7 @@ export async function generatePlatformSkills(
 		GENERATED_HEADER_LINE,
 		checkMode,
 		changedPaths,
-		isOwnedId
+		consumerRun ? buildOwnedAgentIdCheck(targetRoots.codexAgents, ".toml", checkMayBePrisms) : undefined
 	);
 	await removeDeletedManagedAgentFiles(
 		targetRoots.claudeAgents,
@@ -962,7 +979,7 @@ export async function generatePlatformSkills(
 		GENERATED_MARKDOWN_HEADER_LINE,
 		checkMode,
 		changedPaths,
-		isOwnedId
+		consumerRun ? buildOwnedAgentIdCheck(targetRoots.claudeAgents, ".md", checkMayBePrisms) : undefined
 	);
 
 	return { knownSkillIds, skippedTargets };

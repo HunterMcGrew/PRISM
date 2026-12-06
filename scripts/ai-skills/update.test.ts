@@ -4043,3 +4043,51 @@ test("without an install record, update rewrites a marked skill at a roster ID a
 		assert.match(await readFile(consumerRepoRoot, ".cursor/skills/prism-new/SKILL.md"), /You review AcmeApp\./);
 	});
 });
+
+test("dropping a host keeps a host's marked skill at a roster ID that the install record does not list", async () => {
+	await withTempRepoRoots(async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+		const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+		await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+		await writeFile(consumerRepoRoot, ".cursor/skills/prism-sample/SKILL.md", "# Host skill\n");
+		await writeFile(consumerRepoRoot, ".cursor/skills/prism-sample/.ai-skill-generated", "acme\n");
+		const first = await runUpdate(roots);
+		await writeRecordOfCreated(consumerRepoRoot, first.createdPaths);
+
+		await writeHostsConfig(consumerRepoRoot, ["claude", "codex"]);
+		await runUpdate(roots);
+
+		assert.equal(await readFile(consumerRepoRoot, ".cursor/skills/prism-sample/SKILL.md"), "# Host skill\n");
+		assert.equal(await fileExists(consumerRepoRoot, ".cursor/skills/prism-sample/.ai-skill-generated"), true);
+	});
+});
+
+test("the roster prune leaves a host's marked prism-* skill on the first sync and while the install record does not list it", async () => {
+	await withTempRepoRoots(async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+		const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+		await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+		await writeFile(consumerRepoRoot, ".claude/skills/prism-host/SKILL.md", "# Host skill\n");
+		await writeFile(consumerRepoRoot, ".claude/skills/prism-host/.ai-skill-generated", "acme\n");
+		await writeFile(consumerRepoRoot, ".claude/agents/prism-host.md", "<!-- AUTO-GENERATED FILE. DO NOT EDIT DIRECTLY. -->\n# Host agent\n");
+
+		const first = await runUpdate(roots);
+		assert.equal(await fileExists(consumerRepoRoot, ".claude/skills/prism-host/SKILL.md"), true, "the first sync keeps it");
+		assert.equal(await fileExists(consumerRepoRoot, ".claude/agents/prism-host.md"), true, "the first sync keeps the agent");
+
+		await writeRecordOfCreated(consumerRepoRoot, first.createdPaths);
+		await runUpdate(roots);
+		assert.equal(await fileExists(consumerRepoRoot, ".claude/skills/prism-host/SKILL.md"), true, "an update with a record keeps it");
+		assert.equal(await fileExists(consumerRepoRoot, ".claude/agents/prism-host.md"), true, "an update with a record keeps the agent");
+	});
+});
+
+test("a host skill at a roster ID that holds an unresolved-looking token does not fail the update", async () => {
+	await withTempRepoRoots(async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+		const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+		await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+		await writeFile(consumerRepoRoot, ".claude/skills/prism-sample/SKILL.md", "Run `ls ${HOME}`.\n");
+
+		await runUpdate(roots);
+
+		assert.equal(await readFile(consumerRepoRoot, ".claude/skills/prism-sample/SKILL.md"), "Run `ls ${HOME}`.\n");
+	});
+});

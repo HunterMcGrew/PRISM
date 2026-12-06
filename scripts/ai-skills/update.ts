@@ -40,6 +40,8 @@ import {
 } from "./build";
 import { CODEX_CONFIG_RELATIVE_PATH, syncCodexProjectDocLimit } from "./codex-project-doc";
 import {
+	buildOwnedAgentIdCheck,
+	buildOwnedSkillIdCheck,
 	buildRoleMap,
 	generatePlatformSkills,
 	GENERATED_MARKDOWN_HEADER_LINE,
@@ -71,7 +73,7 @@ import { deriveOptedIn, resolveHosts, type HostName } from "./lib/hosts";
 import { invertRenames, loadSeedCurationRenames } from "./lib/seed-curation";
 import { deriveTokenMap, loadConfig, type PrismConfig } from "./lib/tokens";
 import { runLeftoverTokenGuard } from "./literal-guard";
-import { checkIsPrismSkillId, classifyPath } from "./ownership";
+import { classifyPath } from "./ownership";
 import {
 	generateSyncManifest,
 	listPrismOwnedRelativePaths,
@@ -1328,11 +1330,22 @@ async function refreshPlatformSkills(
 		optedIn.codexConfig && (await pathExists(codexConfigPath))
 			? await fs.readFile(codexConfigPath)
 			: null;
+	const toRepoRelative = (absolutePath: string): string =>
+		path.relative(consumerRepoRoot, absolutePath).split(path.sep).join("/");
+	const recordedPaths =
+		recordRun.installRecord === null
+			? null
+			: new Set([...Object.keys(recordRun.installRecord.created), ...Object.keys(recordRun.installRecord.replaced)]);
+	// With no sync manifest, as on adopt, nothing on disk is PRISM's yet. With an
+	// install record, only what it lists is, because a host's own generator can
+	// write the same marker and header line. An install from before the record
+	// leaves the decision to that marker and header line.
+	const checkMayBePrisms = (signalPath: string): boolean =>
+		recordRun.hasManifest && (recordedPaths === null || recordedPaths.has(toRepoRelative(signalPath)));
 	const hostOwnedTargets = await findHostOwnedTargets(
-		consumerRepoRoot,
 		await listDirectories(sourceSkillsRoot),
 		targetRoots,
-		recordRun
+		checkMayBePrisms
 	);
 	const { skippedTargets } = await generatePlatformSkills({
 		anchorContent,
@@ -1346,12 +1359,13 @@ async function refreshPlatformSkills(
 		changedPaths,
 		consumerRun: true,
 		hostOwnedTargets: new Set(hostOwnedTargets.keys()),
+		checkMayBePrisms,
 	});
 
 	for (const skippedTarget of skippedTargets) {
 		const owner = hostOwnedTargets.get(skippedTarget);
 		console.warn(
-			`prism:update: ${dryRun ? "would keep" : "kept"} your ${path.relative(consumerRepoRoot, skippedTarget).split(path.sep).join("/")}. PRISM's ${owner?.skillId} is not installed for ${owner?.host}; rename yours to get it.`
+			`prism:update: ${dryRun ? "would keep" : "kept"} your ${toRepoRelative(skippedTarget)}. PRISM's ${owner?.skillId} is not installed for ${owner?.host}; rename yours to get it.`
 		);
 	}
 
@@ -1375,17 +1389,17 @@ async function refreshPlatformSkills(
 	}
 
 	// An empty known-id set turns each cleanup helper into a sweep of its own
-	// root, limited to PRISM's IDs because a host's generator can write the same
-	// marker and header. Runs even on a dry run so the preview reports what
-	// would be removed — `checkMode: dryRun` on each call stops it from
-	// actually deleting anything.
+	// root, limited to PRISM's IDs and the install's history because a host's
+	// generator can write the same marker and header. Runs even on a dry run so
+	// the preview reports what would be removed — `checkMode: dryRun` on each
+	// call stops it from actually deleting anything.
 	if (!optedIn.claude) {
 		await removeDeletedManagedSkills(
 			targetRoots.claude,
 			new Set(),
 			dryRun,
 			changedPaths,
-			checkIsPrismSkillId
+			buildOwnedSkillIdCheck(targetRoots.claude, checkMayBePrisms)
 		);
 	}
 	if (!optedIn.cursor) {
@@ -1394,7 +1408,7 @@ async function refreshPlatformSkills(
 			new Set(),
 			dryRun,
 			changedPaths,
-			checkIsPrismSkillId
+			buildOwnedSkillIdCheck(targetRoots.cursor, checkMayBePrisms)
 		);
 	}
 	if (!optedIn.codex) {
@@ -1403,7 +1417,7 @@ async function refreshPlatformSkills(
 			new Set(),
 			dryRun,
 			changedPaths,
-			checkIsPrismSkillId
+			buildOwnedSkillIdCheck(targetRoots.codex, checkMayBePrisms)
 		);
 	}
 	if (!optedIn.claudeAgents) {
@@ -1414,7 +1428,7 @@ async function refreshPlatformSkills(
 			GENERATED_MARKDOWN_HEADER_LINE,
 			dryRun,
 			changedPaths,
-			checkIsPrismSkillId
+			buildOwnedAgentIdCheck(targetRoots.claudeAgents, ".md", checkMayBePrisms)
 		);
 	}
 	if (!optedIn.codexAgents) {
@@ -1425,7 +1439,7 @@ async function refreshPlatformSkills(
 			GENERATED_HEADER_LINE,
 			dryRun,
 			changedPaths,
-			checkIsPrismSkillId
+			buildOwnedAgentIdCheck(targetRoots.codexAgents, ".toml", checkMayBePrisms)
 		);
 	}
 	const recordedAsCreated = recordRun.installRecord?.created[codexConfigRelative] !== undefined;
@@ -1468,9 +1482,14 @@ async function refreshPlatformSkills(
 		optedIn.cursor ? targetRoots.cursor : null,
 	].filter((root): root is string => root !== null);
 
-	const leftoverTokenViolations = await runLeftoverTokenGuard(
-		consumerRepoRoot,
-		leftoverTokenRoots
+	// A host's own skill or agent the render left alone is not PRISM's output, so
+	// a `${HOME}` in it is not a token PRISM failed to substitute.
+	const skippedRelative = skippedTargets.map(toRepoRelative);
+	const leftoverTokenViolations = (await runLeftoverTokenGuard(consumerRepoRoot, leftoverTokenRoots)).filter(
+		(violation) =>
+			!skippedRelative.some(
+				(skipped) => violation.relativePath === skipped || violation.relativePath.startsWith(`${skipped}/`)
+			)
 	);
 	if (leftoverTokenViolations.length > 0) {
 		const detail = leftoverTokenViolations
@@ -1485,35 +1504,17 @@ async function refreshPlatformSkills(
 /**
  * Maps each roster skill directory and agent file that exists and is not
  * PRISM's to the skill ID and host it belongs to, so the render leaves it
- * alone.
- *
- * With no sync manifest, as on adopt, nothing on disk is PRISM's yet. With an
- * install record, a target is PRISM's only when the record lists the skill's
- * marker or the agent file, because a host's own generator can write the same
- * marker and header line. An install from before the record falls back to
- * that marker and header line, which is all it has.
+ * alone. A target is PRISM's when the install's history lets its marker or
+ * agent file be PRISM's (`checkMayBePrisms`) and it still carries that marker
+ * or PRISM's header line.
  */
 async function findHostOwnedTargets(
-	consumerRepoRoot: string,
 	skillIds: string[],
 	targetRoots: ReturnType<typeof resolveConsumerSkillTargetRoots>["targetRoots"],
-	ownership: { installRecord: InstallRecord | null; hasManifest: boolean }
+	checkMayBePrisms: (signalPath: string) => boolean
 ): Promise<Map<string, { skillId: string; host: HostName }>> {
-	const { installRecord, hasManifest } = ownership;
-	const recorded =
-		installRecord === null
-			? null
-			: new Set([...Object.keys(installRecord.created), ...Object.keys(installRecord.replaced)]);
-	const checkIsPrisms = async (signalPath: string, carriesSignal: () => Promise<boolean>): Promise<boolean> => {
-		if (!hasManifest) {
-			return false;
-		}
-		if (recorded !== null) {
-			return recorded.has(path.relative(consumerRepoRoot, signalPath).split(path.sep).join("/"));
-		}
-
-		return carriesSignal();
-	};
+	const checkIsPrisms = async (signalPath: string, carriesSignal: () => Promise<boolean>): Promise<boolean> =>
+		checkMayBePrisms(signalPath) && carriesSignal();
 	const hostOwned = new Map<string, { skillId: string; host: HostName }>();
 
 	for (const skillId of skillIds) {

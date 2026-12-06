@@ -40,9 +40,9 @@ is missing gets skipped in the edge case it was written for.
 **The `prism-*` prefix belongs to PRISM.** Every skill PRISM ships is named
 `prism-<something>`, with one exception: `tdd` keeps the bare name it shipped
 under. Every update rewrites those directories from the current roster. A skill
-of yours at a name PRISM ships is left alone, so PRISM's skill of that name is
-never installed for you, and one that borrows the prefix with PRISM's marker can
-be swept as an orphan.
+of yours at a name PRISM ships is left alone and PRISM's is not installed, but on
+an install with no install record, one carrying PRISM's marker is rewritten, or
+swept as an orphan when PRISM ships no skill of that name.
 
 Your own skills use your own prefix — your team name, your product, anything
 that is neither `prism-` nor `tdd`. Two things follow from that, and both are
