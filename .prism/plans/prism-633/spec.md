@@ -60,7 +60,7 @@ Every entry's `globs` ends with the same fixed excludes, `!.claude/**`, `!.agent
 
 | Slot | Tool | Declared by | Entry |
 | --- | --- | --- | --- |
-| preCommit | Prettier | `prettier` | `<run> prettier --stdin-filepath {path}`, fix `<run> prettier --write {files}`, globs: JS family plus `**/*.json`, `**/*.css`, `**/*.scss`, `**/*.md`, `**/*.yaml`, `**/*.yml` |
+| preCommit | Prettier | `prettier` | `<run> prettier --stdin-filepath {path}`, fix `<run> prettier --write {files}`, globs: JS family plus `**/*.json`, `**/*.css`, `**/*.scss`, `**/*.md`, `**/*.yaml`, `**/*.yml`, then `!**/pnpm-lock.yaml`, `!**/package-lock.json`, and `!**/npm-shrinkwrap.json` before the fixed excludes, because the package manager writes those in its own style |
 | preCommit | Biome | `@biomejs/biome` | `<run> biome format --stdin-file-path={path}`, fix `<run> biome format --write {files}`, globs: JS family plus `**/*.json`, `**/*.jsonc` |
 | prePush | ESLint | `eslint` | `<run> eslint {files}`, globs: JS family |
 | prePush | Biome | `@biomejs/biome` | `<run> biome lint {files}`, globs: JS family |

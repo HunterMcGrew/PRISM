@@ -127,6 +127,15 @@ Both `globs` descriptions in the schema name the `!` exclude form.
 Tests cover a staged `.claude/settings.json` skipped by `!.claude/**` beside a matched `src/` file, the `--all` mode, the pre-push `base...sha` diff, and a list of only excludes skipping with a notice.
 Each hook's `runGit` also passes `--no-literal-pathspecs`, leaving the env untouched; a commit and a push run under `GIT_LITERAL_PATHSPECS=1` with an unformatted or lint-failing file still fail.
 
+### T13: Exclude package-manager lockfiles from the detected formatter globs
+
+- files: scripts/ai-skills/lib/detect-git-hooks.ts, scripts/ai-skills/detect-git-hooks.test.ts, .prism/architect/_toolkit/git-hooks.md, templates/install/.prism/architect/_toolkit/git-hooks.md, .claude/architect/_toolkit/git-hooks.md, .codex/architect/_toolkit/git-hooks.md, .cursor/architect/_toolkit/git-hooks.md
+- proof: grep -q npm-shrinkwrap scripts/ai-skills/detect-git-hooks.test.ts && grep -q npm-shrinkwrap .prism/architect/_toolkit/git-hooks.md && pnpm exec tsx --test scripts/ai-skills/detect-git-hooks.test.ts && pnpm exec tsx scripts/ai-skills/build.ts --check
+- proof fails on main: yes
+- depends on: T2, T7
+
+The Prettier entry gains `!**/pnpm-lock.yaml`, `!**/package-lock.json`, and `!**/npm-shrinkwrap.json` from their own constant, placed before the PRISM excludes so a detected list still ends with those. The Biome and lint entries stay as they are, and a test asserts both halves. The seed `git-hooks.md` is mirrored by the build.
+
 ## Challenge
 
 round 1: blocking 7
@@ -168,6 +177,15 @@ round 4: clean
   - Other adopt and update callers run green against the working tree: `cli`, `cli-bundle`, `cli-entry`, `git-hooks-delivery`, `plan-runtime-delivery`, `hook-gate`, `pack-adopt-doctor`, `pack-onboard`, and `doctor` each exit 0 with `fail 0`.
   - Round 3 findings, all confirmed fixed: T12's proof greps `GIT_LITERAL_PATHSPECS` in both test files, and T6 names the `PRISM-630` subject check. Proofs run: 1 of 1 open tasks (T6), 11 done tasks skipped, no aggregate command, and `git status --porcelain` unchanged after the runs. `bundles.mjs` reports T6 alone with no duplicate claim or cycle, and `auto-approve.mjs --check` passes.
 
+round 5: clean
+  - T13 (non-blocking): the Biome half changes nothing. Biome's configure guide lists `composer.lock`, `npm-shrinkwrap.json`, `package-lock.json`, `pnpm-lock.yaml`, and `yarn.lock` as protected files it never emits diagnostics for, and the Biome entry's globs (JS family, `**/*.json`, `**/*.jsonc`) never match `pnpm-lock.yaml` at all. Drop the Biome excludes and their test half, or keep them knowing they are redundant. No Biome binary is installed here, so a Biome run was not made.
+  - T13 (non-blocking): the Prettier half holds. Prettier 3.9.10 (thrive's binary, `--no-config --stdin-filepath pnpm-lock.yaml`) on PRISM's `pnpm-lock.yaml` exits 0 and prints 979 differing lines. In a scratch repo (git 2.56.1) `:(exclude,glob)**/pnpm-lock.yaml`, `**/package-lock.json`, and `**/npm-shrinkwrap.json` beside `:(glob)**/*.yaml` and `**/*.json` drop the root and the nested copy of each and leave `keep.yaml` and `sub/keep.json`.
+  - plan (non-blocking): the Decision's "Prettier 3.9.10 rewrites both PRISM's lockfile and thrive's" is not true of thrive's own checkout, whose `.prettierignore` lists `pnpm-lock.yaml` and `package-lock.json`. There the same stdin run on its lockfile printed 0 differing lines under the name `pnpm-lock.yaml` and 45019 under `foo.yaml`. So Prettier echoes an ignored file unchanged in stdin mode, which answers that smoke-step question for Prettier, and T13 covers repos with no ignore line. Reword the clause.
+  - T13 (non-blocking): `spec.md` requirement 1 and the Prettier row of its Detection table still list globs with no lockfile excludes, and `CHANGELOG.md` says detected entries end with excludes "for the files PRISM writes". Ask `prism-spec` for one line each, so the review does not read the extra excludes as drift. I did not read `docs/`, which a route gate held, so its excludes wording is unchecked.
+  - plan (non-blocking): the same class has one case no task names, from memory and not run. Yarn Berry commits `.yarn/releases/*.cjs` by default and often `.pnp.cjs`, and both match the `**/*.cjs` glob in the Prettier and ESLint entries. Decide whether that is in scope or goes in the PR body.
+  - plan (non-blocking): the ruling holds and is not major. Every T13 file sits in the spec's Affected systems, no acceptance criterion names the glob list, and the detect-git-hooks test file was added on this branch, so rewriting its expected globs needs no `behavior change:`.
+  - Round 4 findings carry no blocking item. Proofs run: 1 of 1 open tasks (T13), 12 done tasks skipped, no aggregate command. Its first two `grep -q` conjuncts each exit 1 on the current tree, `detect-git-hooks.test.ts` exits 0 with `pass 12` and `fail 0`, and `build.ts --check` exits 0 with `prism:check passed.` `git status --porcelain` was unchanged by the runs. `bundles.mjs` reports T13 alone with no duplicate claim or cycle, and `auto-approve.mjs --check` passes.
+
 ## Decisions
 
 - **Building waits for PRISM-630 part 2 to merge.** Part 2 changes `update.ts`, `adopt.ts`, and `doctor.ts` and adds fields to `RunUpdateSummary` that `configFill` sits beside. Building first would mean a conflict in both files and a second pass over adopt's summary reading; the session holds the build until the merge, and T6 checks for part 2's squash subject before it starts, so the wait does not rest on memory.
@@ -185,9 +203,27 @@ round 4: clean
 - **T6 carries `behavior change:` for `eject.test.ts` only.** Neither `update.test.ts` nor `adopt.test.ts` asserts the whole config or tree, but the two `eject.test.ts` tests that compare the tree after adopt then eject with the tree before adopt do, and the config fill leaves `.ai-skills/config.json` modified. Those assertions now allow that one path and check the config differs only by the filled keys, per the Decision that the fill is not recorded for eject. Recording the fill so eject reverses it lost for the reason that Decision gives.
 - **AC-11's grep reads past `.prism/plans/`.** Older plans (`issue-488.md`, `prism-544`, `prism-593`) say the gates are off until set, and those are records of what was true then. Editing another ticket's plan is spec content on an unrelated ticket, so the grep is graded on the rules, architect docs, seed, `docs/`, schema, and skill.
 - **T4 and T5 wait for T6 through an import edge, not a declared dependency.** `init.ts`, `onboard.ts`, and `detect.ts` import `resolveSelfPrismSource` from `update.ts`, which T6 owns, so `bundles.mjs` holds them until T6 is done although neither needs its result. Moving that import out of `update.ts` to restore the three-way parallel wave lost, because it reshapes a file outside the spec's Affected systems to save one wave.
+- **Detected formatter entries also exclude package-manager lockfiles.** The post-build smoke run found that the Prettier entry's `**/*.yaml` glob matches `pnpm-lock.yaml`, and Prettier 3.9.10 rewrites PRISM's lockfile in stdin mode (thrive's only escapes because its `.prettierignore` names it), so every commit that adds a dependency in a pnpm and Prettier repo failed the pre-commit hook. `prism-architect` ruled proceed with changes: the Prettier entry adds `!**/pnpm-lock.yaml`, `!**/package-lock.json`, and `!**/npm-shrinkwrap.json` from a constant of its own (T13), kept out of the PRISM excludes because the package manager writes these files, not PRISM. `.lock` lockfiles match no detected glob. Dropping `**/*.yaml` lost, because it takes the formatter off every YAML file the consumer wrote to protect one, and a `.prettierignore` line stays rejected for the reason given above. The ruling also named the Biome entry, but Biome's own docs list these lockfiles as files it never reports on and its globs never match the YAML one, so challenge round 5's finding dropped that half as a no-op; no Biome binary was run. It did not go to Hunter, because no acceptance criterion names the glob list and every file sits in Affected systems; the PR body lists it so Hunter can veto it.
 - **One PR, no stack.** The change passes the stack-split size, but no part has value alone: the merge without callers writes nothing, and the docs without the code describe behavior that isn't shipped. Part lines would also make `bundles.mjs` offer one part at a time, which serializes the build the task cut keeps parallel.
 
 ## Verification
+
+verdict: done
+base: 881ee09b
+head: 39565ed1
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.LUJNqGRn8q/typecheck.log |
+| lint | pass | /tmp/tmp.LUJNqGRn8q/lint.log |
+| test | pass | /tmp/tmp.LUJNqGRn8q/test.log |
+| format | n/a: not configured | none |
+| build | pass | /tmp/tmp.LUJNqGRn8q/build.log |
+| spec | pass | /tmp/tmp.LUJNqGRn8q/spec.log |
+
+### Failures
+
+- none
 
 ## Review
 
