@@ -32,9 +32,9 @@ Anything else a stage can't settle lands on the draft PR as a comment and in the
 
 1. **Intent** (Mira, `prism-intent`) interviews you one question at a time and writes `intent.md`: the problem, the proposed outcome, the Approach lines (the chosen approach, the strongest rejected one, and what nobody has checked yet), the regression and security surfaces, and the acceptance criteria. The approval script refuses an intent whose Approach lines or surfaces are missing or a bare "none".
 2. **Design**, when the intent says it's needed (Pixel, `prism-design`), writes `design.md`.
-3. **Spec** (`prism-spec`, a subagent) reads the intent and the code and writes `spec.md`: requirements, design, and the systems the work may touch.
+3. **Spec** (`prism-spec`, a subagent) reads the intent and the code and writes `spec.md`: requirements, the options it weighed with the evidence behind each rejected one, design, and the systems the work may touch.
 4. **Fit review** (Winston, `prism-architect`) reviews the spec before a plan is built on it: whether every option the intent or ticket names was weighed, whether each rejected one carries evidence, whether existing code already does the job, and whether each claim about how the product is used is backed. A failing review sends the spec back for a revision and a fresh round, for at most three rounds. Each round leaves a line under the spec's `## Fit review`, and the plan can't pass automatic approval until the last one passes.
-5. **Plan** (`prism-plan`) writes `plan.md`: ordered tasks, each with its files and a proof.
+5. **Plan** (`prism-plan`) runs once the fit review passes and writes `plan.md`: ordered tasks, each with its files and a proof.
 6. **Two challenge rounds** (`prism-challenge`, subagents) try to break the plan before any code exists. The plan then passes automatic approval, or the plan stage fixes what failed and asks you only for what it can't clear.
 7. **Implement** (Clove, `prism-implement`) builds the code tasks, and **docs** (Eli, `prism-docs`) writes the docs tasks.
 8. **Verify** (`prism-verify`, a subagent) runs every automated check the repo configures and records the results in `plan.md`.

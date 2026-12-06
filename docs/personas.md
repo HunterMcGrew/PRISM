@@ -131,7 +131,7 @@ These stages carry no persona and no voice. A person approves the intent and the
 
 ### `prism-spec` — spec stage
 
-**What it does:** Runs as a subagent. Reads the approved `intent.md`, `design.md` when present, the routed architect docs, and the code, then writes `spec.md` with requirements, design, and the Affected systems the plan is checked against. For an epic it writes the epic spec with children and merge order.
+**What it does:** Runs as a subagent. Reads the approved `intent.md`, `design.md` when present, the routed architect docs, and the code, then writes `spec.md` with requirements, the options it weighed, design, and the Affected systems the plan is checked against. For an epic it writes the epic spec with children and merge order.
 
 **When it runs:** After the intent is approved. The workflow dispatches it, and no phrase routes to it.
 
@@ -143,7 +143,7 @@ These stages carry no persona and no voice. A person approves the intent and the
 
 **What it does:** Writes `plan.md` for an approved intent and spec, as ordered tasks with files, proofs, and dependencies. Runs the challenge rounds, then approves the plan itself or asks you. With no plan folder it writes the plan in chat only.
 
-**When to call:** "Plan this out." or "Write the plan." In a plan folder it runs on its own after the spec.
+**When to call:** "Plan this out." or "Write the plan." In a plan folder it runs on its own once the spec's fit review passes.
 
 **Hands off to:** Implementation, one commit per bundle.
 
