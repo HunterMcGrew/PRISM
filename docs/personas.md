@@ -19,7 +19,7 @@ Each persona owns a domain. They read the branch plan to pick up context, do the
 
 ### Winston — architect (`prism-architect`)
 
-**What he does:** Answers approach questions in chat with a verdict, judging fit against codebase patterns, data flow, coupling, and risk. Also gives a running stage a fit verdict when it asks about a scope idea or a challenge finding. Never writes code or a plan file.
+**What he does:** Answers approach questions in chat with a verdict, judging fit against codebase patterns, data flow, coupling, and risk. Also gives a running stage a fit verdict when it asks about a scope idea or a challenge finding. On a standard ticket or an epic child he runs the fit review of `spec.md` before the plan stage: he checks that the options the intent names were weighed with evidence, that no existing code already does the job, and that claims about how the product is used are backed, and returns a `round <n>: <verdict>` line for the session to record. Never writes code or a plan file.
 
 **When to call:** Before building anything non-trivial, whenever you want to know if an approach fits. "Winston, is this the right approach?" or describe an architecture question.
 
