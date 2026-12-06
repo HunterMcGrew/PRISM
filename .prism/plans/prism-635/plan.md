@@ -18,42 +18,42 @@ Group 4: T5
 ### T1: Let a role share its persona through `sharesPersonaWith`
 
 - files: scripts/ai-skills/generate-skills.ts, scripts/ai-skills/discovery-metadata.test.ts
-- proof: pnpm exec tsx --test scripts/ai-skills/discovery-metadata.test.ts
+- proof: grep -q sharesPersonaWith scripts/ai-skills/generate-skills.ts && grep -q sharesPersonaWith scripts/ai-skills/discovery-metadata.test.ts && pnpm exec tsx --test scripts/ai-skills/discovery-metadata.test.ts
 - proof fails on main: yes
 - depends on: none
 
 Add the description check here too, as a function the test calls on every sharing role in `roles.json`, with a fixture case whose description holds "Nora" as its positive control, because no sharing role exists until T3.
-The existing "claimed by both" case stays and still throws for two owning roles.
+Keep the `Persona 'x' is claimed by both 'a' and 'b'` message, which the existing case matches, and leave `CLAUDE_AGENT_MODEL_DEFAULTS` as it is (Decisions).
 
 ### T2: Document the shared-persona case in the skill-authoring rule
 
 - files: .prism/rules/skill-authoring.md, .claude/rules/skill-authoring.md, .codex/rules/skill-authoring.md, .cursor/rules/skill-authoring.mdc
-- proof: grep -c sharesPersonaWith .prism/rules/skill-authoring.md .claude/rules/skill-authoring.md .codex/rules/skill-authoring.md .cursor/rules/skill-authoring.mdc
+- proof: grep -q sharesPersonaWith .prism/rules/skill-authoring.md && grep -q sharesPersonaWith .claude/rules/skill-authoring.md && grep -q sharesPersonaWith .codex/rules/skill-authoring.md && grep -q sharesPersonaWith .cursor/rules/skill-authoring.mdc
 - depends on: none
 
 One sentence, with its reason: a sharing role names the owner, and its description never carries the persona name, so a bare name keeps routing to the owner.
 
 ### T3: Add `prism-product` with backlog mode and route to it
 
-- files: .ai-skills/definitions/roles.json, .ai-skills/skills/prism-product/frontmatter.yml, .ai-skills/skills/prism-product/shared.md, .claude/skills/prism-product/SKILL.md, .cursor/skills/prism-product/SKILL.md, .claude/agents/prism-product.md, .codex/agents/prism-product.toml, .prism/rules/skill-routing.md, templates/install/.prism/rules/skill-routing.md, .claude/rules/skill-routing.md, .codex/rules/skill-routing.md, .cursor/rules/skill-routing.mdc, AGENTS.md, templates/install/AGENTS.md.tmpl
-- proof: pnpm exec tsx --test scripts/ai-skills/discovery-metadata.test.ts scripts/ai-skills/routing-coverage.test.ts scripts/ai-skills/persona-voice.test.ts scripts/ai-skills/skill-loaded-lines.test.ts scripts/ai-skills/agents-md-budget.test.ts && grep -n -e "## Backlog" -e "Group 1" -e "depends on" -e "in:body" -e "linearInitiativeId" .ai-skills/skills/prism-product/shared.md
+- files: .ai-skills/definitions/roles.json, .ai-skills/skills/prism-product/frontmatter.yml, .ai-skills/skills/prism-product/shared.md, .claude/skills/prism-product/SKILL.md, .claude/skills/prism-product/.ai-skill-generated, .cursor/skills/prism-product/SKILL.md, .cursor/skills/prism-product/.ai-skill-generated, .claude/agents/prism-product.md, .codex/agents/prism-product.toml, .prism/rules/skill-routing.md, templates/install/.prism/rules/skill-routing.md, .claude/rules/skill-routing.md, .codex/rules/skill-routing.md, .cursor/rules/skill-routing.mdc, AGENTS.md, templates/install/AGENTS.md.tmpl
+- proof: pnpm exec tsx --test scripts/ai-skills/discovery-metadata.test.ts scripts/ai-skills/routing-coverage.test.ts scripts/ai-skills/persona-voice.test.ts scripts/ai-skills/skill-loaded-lines.test.ts scripts/ai-skills/agents-md-budget.test.ts && grep -q "## Backlog" .ai-skills/skills/prism-product/shared.md && grep -q "Group 1" .ai-skills/skills/prism-product/shared.md && grep -q "depends on" .ai-skills/skills/prism-product/shared.md && grep -q "number,body" .ai-skills/skills/prism-product/shared.md && grep -q linearInitiativeId .ai-skills/skills/prism-product/shared.md && grep -q prism-product templates/install/.prism/rules/skill-routing.md && grep -q prism-product templates/install/AGENTS.md.tmpl && pnpm exec tsx scripts/ai-skills/build.ts --check && pnpm exec tsx -e 'import {measureSkillLoad} from "./scripts/ai-skills/lib/skill-loaded-lines.ts"; process.exit(measureSkillLoad(".", "prism-product").totalLines <= 55 ? 0 : 1)'
 - depends on: T1
 
-Backlog mode takes Parker's handoff (title, Problem paragraph, PRD path, stakes) as input and returns the filed epic's ID for `linearInitiativeId`; it carries only the backlog phrases in its description and routing row, never "Nora".
-Handle a `status: draft` cut per Decisions; keep the counted load at 55 lines or fewer, the always-on rules under 5,000 words, and the `prism-start-ticket` row first.
+Backlog mode takes Parker's handoff (title, Problem paragraph, PRD path, stakes) and returns the filed epic's ID; the duplicate check, a draft cut, and the returned ID follow Decisions.
+The description and routing row carry the backlog phrases only and never "Nora"; the `prism-start-ticket` row stays first, and the rule gains the persona-name sentence in Decisions.
 
 ### T4: Point ticket setup at `prism-product` for backlog breakdown
 
 - files: .ai-skills/skills/prism-start-ticket/shared.md, .claude/skills/prism-start-ticket/SKILL.md, .cursor/skills/prism-start-ticket/SKILL.md, .claude/agents/prism-start-ticket.md, .codex/agents/prism-start-ticket.toml
-- proof: grep -n prism-product .ai-skills/skills/prism-start-ticket/shared.md && git diff --numstat origin/main -- .ai-skills/skills/prism-start-ticket/shared.md && pnpm exec tsx --test scripts/ai-skills/skill-loaded-lines.test.ts
+- proof: grep -q prism-product .ai-skills/skills/prism-start-ticket/shared.md && git diff --numstat origin/main -- .ai-skills/skills/prism-start-ticket/shared.md | grep -qP '^1\t0\t' && pnpm exec tsx --test scripts/ai-skills/skill-loaded-lines.test.ts
 - depends on: none
 
-The numstat reads `1 0`: one added line, nothing removed, and the skill loads 117 lines.
+One added line and nothing removed, so the skill loads 117 lines.
 
 ### T5: Add the backlog fixtures for the human checks
 
 - files: .prism/plans/prism-635/fixtures/demo.md, .prism/plans/prism-635/fixtures/demo-mvp.md
-- proof: grep -c -e "## Now" -e "## Later" -e "## Never" -e "Start together" .prism/plans/prism-635/fixtures/demo-mvp.md
+- proof: grep -q "## Now" .prism/plans/prism-635/fixtures/demo-mvp.md && grep -q "## Later" .prism/plans/prism-635/fixtures/demo-mvp.md && grep -q "## Never" .prism/plans/prism-635/fixtures/demo-mvp.md && grep -q "Start together" .prism/plans/prism-635/fixtures/demo-mvp.md && grep -qi "in scope" .prism/plans/prism-635/fixtures/demo.md
 - depends on: none
 
 The MVP cut follows the PRISM-634 shape in the spec's Backlog mode design: two Now slices touching one area, one slice that needs another's result, and Later and Never rows.
@@ -62,7 +62,7 @@ Write no section sign and no Decision-title citation in them, because the plan-f
 ### T6: Add the roadmap, prioritize, groom, triage, and release-scope modes
 
 - files: .ai-skills/skills/prism-product/shared.md, .ai-skills/skills/prism-product/frontmatter.yml, .claude/skills/prism-product/SKILL.md, .cursor/skills/prism-product/SKILL.md, .claude/agents/prism-product.md, .codex/agents/prism-product.toml, .prism/templates/roadmap.md, templates/install/.prism/templates/roadmap.md, .claude/templates/roadmap.md, .codex/templates/roadmap.md, .cursor/templates/roadmap.md
-- proof: pnpm exec tsx --test scripts/ai-skills/skill-loaded-lines.test.ts scripts/ai-skills/persona-voice.test.ts scripts/ai-skills/discovery-metadata.test.ts && grep -n -e "## Roadmap" -e "## Prioritize and groom" -e "## Triage" -e "## Release scope" -e ".prism/roadmap.md" .ai-skills/skills/prism-product/shared.md && grep -c -e "## Now" -e "## Next" -e "## Later" -e "## Releases" .prism/templates/roadmap.md
+- proof: pnpm exec tsx --test scripts/ai-skills/skill-loaded-lines.test.ts scripts/ai-skills/persona-voice.test.ts scripts/ai-skills/discovery-metadata.test.ts && grep -q "## Roadmap" .ai-skills/skills/prism-product/shared.md && grep -q "## Prioritize and groom" .ai-skills/skills/prism-product/shared.md && grep -q "## Triage" .ai-skills/skills/prism-product/shared.md && grep -q "## Release scope" .ai-skills/skills/prism-product/shared.md && grep -qF .prism/roadmap.md .ai-skills/skills/prism-product/shared.md && grep -q "## Now" .prism/templates/roadmap.md && grep -q "## Next" .prism/templates/roadmap.md && grep -q "## Later" .prism/templates/roadmap.md && grep -q "## Releases" .prism/templates/roadmap.md && test "$(wc -l < .prism/templates/roadmap.md)" -le 20 && pnpm exec tsx scripts/ai-skills/build.ts --check && pnpm exec tsx -e 'import {measureSkillLoad} from "./scripts/ai-skills/lib/skill-loaded-lines.ts"; process.exit(measureSkillLoad(".", "prism-product").totalLines <= 118 ? 0 : 1)'
 - depends on: none
 
 The template carries the `## Releases` table too and stays at 20 lines or fewer, and the skill with the template loads 118 lines or fewer; backlog filing gains the line that records the epic under Now.
@@ -79,7 +79,7 @@ Add allowlist pairs for every file that names `.prism/roadmap.md` in this part: 
 ### T8: Cite the roadmap in Mira, Parker, and Vera, and point Parker and Nora at `prism-product`
 
 - files: .ai-skills/skills/prism-intent/shared.md, .ai-skills/skills/prism-prd/shared.md, .ai-skills/skills/prism-strategy/shared.md, .ai-skills/skills/prism-start-ticket/shared.md, .claude/skills/prism-intent/SKILL.md, .cursor/skills/prism-intent/SKILL.md, .claude/agents/prism-intent.md, .codex/agents/prism-intent.toml, .claude/skills/prism-prd/SKILL.md, .cursor/skills/prism-prd/SKILL.md, .claude/agents/prism-prd.md, .codex/agents/prism-prd.toml, .claude/skills/prism-strategy/SKILL.md, .cursor/skills/prism-strategy/SKILL.md, .claude/agents/prism-strategy.md, .codex/agents/prism-strategy.toml, .claude/skills/prism-start-ticket/SKILL.md, .cursor/skills/prism-start-ticket/SKILL.md, .claude/agents/prism-start-ticket.md, .codex/agents/prism-start-ticket.toml
-- proof: grep -l .prism/roadmap.md .ai-skills/skills/prism-intent/shared.md .ai-skills/skills/prism-prd/shared.md .ai-skills/skills/prism-strategy/shared.md && grep -n -e prism-product -e linearInitiativeId .ai-skills/skills/prism-prd/shared.md && pnpm exec tsx --test scripts/ai-skills/skill-loaded-lines.test.ts
+- proof: grep -qF .prism/roadmap.md .ai-skills/skills/prism-intent/shared.md && grep -qF .prism/roadmap.md .ai-skills/skills/prism-prd/shared.md && grep -qF .prism/roadmap.md .ai-skills/skills/prism-strategy/shared.md && grep -q prism-product .ai-skills/skills/prism-prd/shared.md && grep -q linearInitiativeId .ai-skills/skills/prism-prd/shared.md && grep -q prism-product .ai-skills/skills/prism-start-ticket/shared.md && git diff --numstat origin/main -- .ai-skills/skills/prism-start-ticket/shared.md | grep -qP '^1\t1\t' && pnpm exec tsx --test scripts/ai-skills/skill-loaded-lines.test.ts
 - depends on: none
 
 Mira's citation rides her "Look before you ask" line so she stays at 118; Parker's Finalize offer names `prism-product` in place of `prism-start-ticket` and keeps the four handoff fields and the `linearInitiativeId` store.
@@ -88,16 +88,16 @@ Nora's part 1 pointer widens to every mode as a reword of that one line, so AC-1
 ### T9: Route every mode and name Nora's PM lane in the roster
 
 - files: .prism/rules/skill-routing.md, templates/install/.prism/rules/skill-routing.md, .claude/rules/skill-routing.md, .codex/rules/skill-routing.md, .cursor/rules/skill-routing.mdc, AGENTS.md, templates/install/AGENTS.md.tmpl, .prism/architect/_toolkit/skills-ecosystem.md, templates/install/.prism/architect/_toolkit/skills-ecosystem.md, .claude/architect/_toolkit/skills-ecosystem.md, .codex/architect/_toolkit/skills-ecosystem.md, .cursor/architect/_toolkit/skills-ecosystem.md
-- proof: pnpm exec tsx --test scripts/ai-skills/routing-coverage.test.ts scripts/ai-skills/agents-md-budget.test.ts && grep -c -e "break this into epics and stories" -e "build the backlog" -e "groom the backlog" -e "scope the release" -e "pick up this ticket" .prism/rules/skill-routing.md templates/install/AGENTS.md.tmpl
+- proof: pnpm exec tsx --test scripts/ai-skills/routing-coverage.test.ts scripts/ai-skills/agents-md-budget.test.ts && ( for f in .prism/rules/skill-routing.md templates/install/.prism/rules/skill-routing.md templates/install/AGENTS.md.tmpl; do for p in "break this into epics and stories" "build the backlog" "roadmap" "prioritize the backlog" "groom the backlog" "triage" "scope the release" "pick up this ticket"; do grep -qF "\"$p\"" "$f" || exit 1; done; done ) && grep -q prism-product .prism/architect/_toolkit/skills-ecosystem.md && grep -q prism-product templates/install/.prism/architect/_toolkit/skills-ecosystem.md && pnpm exec tsx scripts/ai-skills/build.ts --check
 - depends on: none
 
-The grep counts the part 1 phrases and the unchanged `prism-start-ticket` phrase as well as the new ones, so a dropped case shows; the `AGENTS.md.tmpl` ownership row gains Nora's PM lane.
+The loop checks the part 1 phrases and the unchanged `prism-start-ticket` phrase as well as the new ones, so a dropped case fails; the `AGENTS.md.tmpl` ownership row gains Nora's PM lane.
 Source-verify the roster row against the skill per `.prism/rules/architect-doc-verification.md`, and edit the curated twins by hand.
 
 ### T10: Name Nora's PM lane in the workflow and closing-message docs
 
 - files: .prism/architect/_toolkit/ticket-workflows.md, templates/install/.prism/architect/_toolkit/ticket-workflows.md, .claude/architect/_toolkit/ticket-workflows.md, .codex/architect/_toolkit/ticket-workflows.md, .cursor/architect/_toolkit/ticket-workflows.md, .prism/architect/_toolkit/closing-messages.md, templates/install/.prism/architect/_toolkit/closing-messages.md, .claude/architect/_toolkit/closing-messages.md, .codex/architect/_toolkit/closing-messages.md, .cursor/architect/_toolkit/closing-messages.md
-- proof: grep -n -e prism-product -e "Nora" .prism/architect/_toolkit/closing-messages.md .prism/architect/_toolkit/ticket-workflows.md && pnpm exec tsx scripts/ai-skills/build.ts --check
+- proof: grep -q prism-product .prism/architect/_toolkit/closing-messages.md && grep -q prism-product .prism/architect/_toolkit/ticket-workflows.md && grep -q prism-product templates/install/.prism/architect/_toolkit/ticket-workflows.md && pnpm exec tsx scripts/ai-skills/build.ts --check
 - depends on: none
 
 The Parker row in `closing-messages.md` routes the ticket-initiative handoff to Nora's `prism-product`, and the other rows stay as they are.
@@ -106,10 +106,19 @@ These docs say "the roadmap" and never the path, so they need no crossref pair; 
 ### T11: Describe Nora's PM lane in the human persona docs
 
 - files: docs/personas.md
-- proof: grep -n -e prism-product -e roadmap docs/personas.md
+- proof: grep -q prism-product docs/personas.md && grep -q roadmap docs/personas.md
 - depends on: none
 
+Set the page's `last_updated` per the docs convention.
+
 ## Challenge
+
+round 1: blocking 5
+  - T1 (blocking): the proof passes on the pre-change tree (exit 0, `pass 20`, `fail 0`) while the task carries `proof fails on main: yes`
+  - T3 (blocking): files omits `.claude/skills/prism-product/.ai-skill-generated` and `.cursor/skills/prism-product/.ai-skill-generated`, which the build writes for every skill and git tracks
+  - T8 (blocking): the proof never checks the reworded `prism-start-ticket` pointer, and its `grep -l` over three files exits 0 when only one file cites the roadmap
+  - T9 (blocking): the proof passes on the pre-change tree (tests `pass 37`, `grep -c` prints 1 and 1), and `grep -c` counts lines, so dropping "groom the backlog" or "scope the release" from the row changes nothing
+  - T10 (blocking): the proof passes on the pre-change tree (`build.ts --check` exit 0, 15 hits for "Nora"), and the task has no gotcha line saying why
 
 ## Decisions
 
@@ -117,8 +126,12 @@ These docs say "the roadmap" and never the path, so they need no crossref pair; 
 - **`skill-authoring.md` gets one sentence for the shared-persona case (`prism-architect`, 2026-12-06).** Authors meet the field through the rule that governs skill sources. The spec's Affected systems gained the rule and its three platform copies; there is no seed twin, because `seed-curation.json` excludes the rule. Leaving it undocumented lost because the next author would hit the build error with no guide.
 - **The stack is two PRs, not three (`prism-architect`, 2026-12-06).** Part 1 is the field, backlog mode, and routing, which is the original #635 ask and stands alone. Part 2 merges the spec's parts 2 and 3: roadmap, prioritize, groom, triage, release scope, the reader citations, and the roster, workflow, and closing-message docs. Three parts lost because parts 2 and 3 both rewrite `prism-product` and neither is useful alone. Hunter can veto the cut from the PR body.
 - **Parker's next-step offer points at `prism-product` (`prism-architect`, 2026-12-06).** It ships in part 2 with the closing-messages Parker row (T8, T10). Backlog mode accepts Parker's handoff input, the title, the Problem paragraph, the PRD path, and the stakes (`prism-prd` `shared.md` Finalize), from part 1 on, and returns the epic ID Parker stores in `linearInitiativeId`. Keeping the offer on `prism-start-ticket` lost because ticket setup files one ticket, not an epic with stories.
-- **Routing phrases and Nora's pointer ship with the modes they serve.** Part 1's routing row, description, and `prism-start-ticket` pointer name backlog breakdown only, and part 2 widens all three to every mode (T6, T8, T9). Routing "triage" or "roadmap" to a skill that lacks those sections between the two merges lost, because the routed session would have no instructions.
+- **Routing phrases and Nora's pointer ship with the modes they serve.** Part 1's routing row, description, and `prism-start-ticket` pointer name backlog breakdown only, and part 2 widens all three to every mode (T6, T8, T9). Routing "triage" or "roadmap" to a skill that lacks those sections between the two merges lost, because the routed session would have no instructions. The routing rule's persona-name sentence also says that a persona name followed by a phrase from that persona's other row, as in "Nora, groom the backlog", routes by the phrase, because the name alone would send it to ticket setup.
 - **Line budget per part.** `prism-product` loads 55 counted lines or fewer after part 1, and 118 or fewer after part 2 with the roadmap template it cites, the template at 20 lines or fewer. The template rides in T6 with the skill, because the cap measures the two together. `prism-start-ticket` goes from 116 to 117 in part 1 and stays at 117 in part 2, `prism-intent` stays at 118, `prism-prd` goes from 62 to about 63, and `prism-strategy` from 91 to about 92. The always-on rules stay under their 5,000-word ceiling, with about 60 words added across both parts. A skill that comes in over the cap is cut, not allowlisted.
+- **The duplicate check filters the tracker locally, not through issue search.** Backlog mode reads `gh issue list --state all --json number,body` and matches the input file's exact path in each body. GitHub's issue search is token-based and lags after an issue is filed, so the spec's `in:body` search could miss an epic filed moments earlier, which is AC-7's exact case.
+- **Backlog mode returns the epic issue's ID on every tracker.** Parker stores it in his existing `linearInitiativeId` field. On Linear the epic is a parent issue, not an initiative, so the field name overstates it. Creating a Linear initiative lost because the intent files one epic per initiative as an issue, and renaming Parker's field is outside this ticket.
+- **`prism-product` takes the default Claude agent tier.** The build gives it `sonnet`, as it gives `prism-start-ticket` and `prism-prd`, so T1 leaves `CLAUDE_AGENT_MODEL_DEFAULTS` alone. Raising it to `opus` for the parallel cut lost for now because model tiers are Hunter's call, and the PR body names the default so he can raise it.
+- **The docs tasks run beside the skill task.** T9, T10, and T11 write from the spec's mode list and boundaries while T6 writes the skill, and the review's source-verify pass checks them against the landed skill before the PR. Making them depend on T6 lost because it serializes half of part 2 for a check the review already runs.
 - **Open-question defaults from the spec stand.** PRISM-634 merges first, and each part runs `git merge origin/main` before its PR stage, keeping both sides' added lines. A cut with `status: draft` is reported as undecided, with a recommendation to finish it in `prism-mvp-cut`, and backlog mode proposes from it only on the person's go-ahead. Grooming calls an item stale after 90 days with no update, and states the threshold in the proposal so the person can change it for that run.
 
 ## Verification
