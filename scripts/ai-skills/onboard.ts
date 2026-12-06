@@ -431,27 +431,36 @@ function readCommands(value: unknown): Record<string, string> {
 	return { ...(value as Record<string, string>) };
 }
 
-/** Checks `hooks` is a plain object whose gate keys are booleans and whose timeout is a number. */
+/**
+ * Checks `hooks` is a plain object holding only the keys the gates read, with
+ * boolean gate keys and a whole-millisecond timeout of at least 1000, the
+ * schema's minimum. A misspelled key is rejected, because the fill would add
+ * the real key beside it switched on.
+ */
 function readHooks(value: unknown): HooksConfig {
 	requireType(isPlainObject(value), "hooks", "an object");
 	const hooks = value as Record<string, unknown>;
+	requireKnownKeys(hooks, "hooks", ["commitCleanupPass", "pushVerification", "pushVerificationTimeoutMs"]);
 
 	for (const key of ["commitCleanupPass", "pushVerification"]) {
 		requireType(hooks[key] === undefined || typeof hooks[key] === "boolean", `hooks.${key}`, "a boolean");
 	}
 
+	const timeout = hooks.pushVerificationTimeoutMs;
 	requireType(
-		hooks.pushVerificationTimeoutMs === undefined || typeof hooks.pushVerificationTimeoutMs === "number",
+		timeout === undefined || (Number.isInteger(timeout) && (timeout as number) >= 1000),
 		"hooks.pushVerificationTimeoutMs",
-		"a number"
+		"an integer of at least 1000"
 	);
 
 	return { ...hooks } as HooksConfig;
 }
 
 /**
- * Checks each `gitHooks` entry has a string `command`, a string `globs` list,
- * and, for `preCommit`, a string `fix` when one is given.
+ * Checks `gitHooks` holds only the `preCommit` and `prePush` slots, and each
+ * entry only its schema fields: a string `command`, a non-empty string `globs`
+ * list, and, for `preCommit`, a string `fix` when one is given. A misspelled
+ * slot is rejected, because the fill would add the detected entry beside it.
  *
  * An entry whose `command` is `""` needs no `globs`, because that is the
  * documented off switch.
@@ -459,6 +468,7 @@ function readHooks(value: unknown): HooksConfig {
 function readGitHooks(value: unknown): GitHooksConfig {
 	requireType(isPlainObject(value), "gitHooks", "an object");
 	const gitHooks = value as Record<string, unknown>;
+	requireKnownKeys(gitHooks, "gitHooks", ["preCommit", "prePush"]);
 
 	for (const slot of ["preCommit", "prePush"]) {
 		const entry = gitHooks[slot];
@@ -468,12 +478,16 @@ function readGitHooks(value: unknown): GitHooksConfig {
 
 		requireType(isPlainObject(entry), `gitHooks.${slot}`, "an object");
 		const fields = entry as Record<string, unknown>;
+		const known = slot === "preCommit" ? ["command", "globs", "fix"] : ["command", "globs"];
+		requireKnownKeys(fields, `gitHooks.${slot}`, known);
 		requireType(typeof fields.command === "string", `gitHooks.${slot}.command`, "a string");
 		requireType(
 			(fields.command === "" && fields.globs === undefined) ||
-				(Array.isArray(fields.globs) && fields.globs.every((glob) => typeof glob === "string")),
+				(Array.isArray(fields.globs) &&
+					fields.globs.length > 0 &&
+					fields.globs.every((glob) => typeof glob === "string")),
 			`gitHooks.${slot}.globs`,
-			"an array of glob strings"
+			"a non-empty array of glob strings"
 		);
 
 		if (slot === "preCommit") {
@@ -500,6 +514,11 @@ function readDocumentation(value: unknown): DocumentationConfig {
 		keepsDevDocs: documentation.keepsDevDocs as boolean,
 		format: documentation.format as string,
 	};
+}
+
+function requireKnownKeys(block: Record<string, unknown>, field: string, known: string[]): void {
+	const unknown = Object.keys(block).find((key) => !known.includes(key));
+	requireType(unknown === undefined, `${field}.${unknown}`, `absent: ${field} holds only ${known.join(", ")}`);
 }
 
 function requireType(ok: boolean, field: string, expected: string): void {

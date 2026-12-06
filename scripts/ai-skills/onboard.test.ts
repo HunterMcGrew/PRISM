@@ -248,6 +248,37 @@ test("readOnboardAnswers names the first bad hooks or gitHooks field and accepts
 	});
 });
 
+test("readOnboardAnswers rejects unknown hooks and gitHooks keys, empty globs, and a timeout under 1000 or not whole", async () => {
+	const cases: Array<[Record<string, unknown>, RegExp]> = [
+		[{ ...ANSWERS, hooks: { commitCleanUpPass: false } }, /hooks\.commitCleanUpPass must be absent/],
+		[{ ...ANSWERS, hooks: { pushVerificationTimeoutMs: 999 } }, /hooks\.pushVerificationTimeoutMs must be an integer of at least 1000/],
+		[{ ...ANSWERS, hooks: { pushVerificationTimeoutMs: 1500.5 } }, /hooks\.pushVerificationTimeoutMs/],
+		[{ ...ANSWERS, gitHooks: { prepush: { command: "" } } }, /gitHooks\.prepush must be absent/],
+		[{ ...ANSWERS, gitHooks: { preCommit: { command: "x", glob: ["**/*.ts"] } } }, /gitHooks\.preCommit\.glob must be absent/],
+		[{ ...ANSWERS, gitHooks: { prePush: { command: "x", globs: ["**/*.ts"], fix: "y" } } }, /gitHooks\.prePush\.fix must be absent/],
+		[{ ...ANSWERS, gitHooks: { prePush: { command: "eslint {files}", globs: [] } } }, /gitHooks\.prePush\.globs/],
+		[{ ...ANSWERS, gitHooks: { preCommit: { command: "", globs: [] } } }, /gitHooks\.preCommit\.globs/],
+	];
+
+	for (const [answers, field] of cases) {
+		await withConsumer(answers, async (_root, answersPath) => {
+			await assert.rejects(readOnboardAnswers(answersPath), field);
+		});
+	}
+
+	const accepted = {
+		...ANSWERS,
+		hooks: { pushVerificationTimeoutMs: 1000 },
+		gitHooks: { preCommit: { command: "", globs: ["**/*.ts"] } },
+	};
+	await withConsumer(accepted, async (_root, answersPath) => {
+		const answers = await readOnboardAnswers(answersPath);
+
+		assert.deepEqual(answers.config.hooks, accepted.hooks);
+		assert.deepEqual(answers.config.gitHooks, accepted.gitHooks);
+	});
+});
+
 // --- generate-rules ---
 
 test("onboard generate-rules takes the stack from the answers, writes security.md, and skips it on a second run", async () => {
