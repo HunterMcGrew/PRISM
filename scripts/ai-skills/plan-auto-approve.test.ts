@@ -1064,6 +1064,10 @@ describe("the spec's fit review", () => {
 			"a failing line inside an HTML comment",
 			"round 1: proceed\n<!--\nround 2: don't proceed\n-->",
 		],
+		[
+			"prose that opens with round and no number",
+			"round 1: proceed\nRound trip notes: nothing to add.",
+		],
 	];
 
 	for (const [label, lines] of PASSING_HISTORIES) {
@@ -1127,6 +1131,26 @@ describe("the spec's fit review", () => {
 			"a bold round line",
 			"round 1: proceed\n**round 2**: don't proceed",
 			'"**round 2**: don\'t proceed" under ## Fit review doesn\'t read as round <n>: <verdict>',
+		],
+		[
+			"a bold round line behind a dash",
+			"round 1: proceed\n- **round 2**: don't proceed",
+			'"**round 2**: don\'t proceed" under ## Fit review doesn\'t read as round <n>: <verdict>',
+		],
+		[
+			"a round line behind a plus bullet",
+			"round 1: proceed\n+ round 2: don't proceed",
+			'"+ round 2: don\'t proceed" under ## Fit review doesn\'t read as round <n>: <verdict>',
+		],
+		[
+			"a round line in a blockquote",
+			"round 1: proceed\n> round 2: don't proceed",
+			'"> round 2: don\'t proceed" under ## Fit review doesn\'t read as round <n>: <verdict>',
+		],
+		[
+			"a round line with two spaces after its dash",
+			"round 1: proceed\n-  round 2: don't proceed",
+			'" round 2: don\'t proceed" under ## Fit review doesn\'t read as round <n>: <verdict>',
 		],
 		[
 			"a bare proceed at round 4",

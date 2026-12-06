@@ -79,9 +79,10 @@ export const ROUND_LINE =
 const FIRST_CONFIRM_ROUND = 4;
 const FIT_REVIEW_LINE =
 	/^round (\d+): (proceed|proceed with changes|don't proceed|proceed by person)$/;
-// An unindented line that opens with a round number, bare or behind a bullet
-// or bold, is meant as a round line, so one that misses the grammar fails.
-const FIT_REVIEW_ATTEMPT = /^(?:[-*] |\d+\. |\*\*)?round\s*\d/i;
+// An unindented line whose first letters are `round` and a number is meant as
+// a round line, whatever bullet, number, or markup precedes it, so one that
+// misses the grammar fails rather than leaving an earlier proceed as the last.
+const FIT_REVIEW_ATTEMPT = /^(?!\s)\P{L}*round\s*\d/iu;
 // The review runs at most 3 rounds, so a later bare `proceed` had no ruling.
 const LAST_FIT_REVIEW_ROUND = 3;
 const USAGE = "Usage: auto-approve.mjs <plan-folder> [--check]";
@@ -304,9 +305,11 @@ function checkApproved(intentPath) {
  * Passes when the highest-numbered `## Fit review` round line is
  * `proceed by person`, or `proceed` at round 3 or below.
  *
- * Indented lines and prose are skipped. An unindented line that opens with
- * `round` and a number, in any case and after an optional `- `, `* `, `1. `,
- * or `**`, must match the grammar or the condition fails.
+ * `sectionBody` trims the section, so its first line is read with any
+ * indentation removed, and every later indented line is a sub-bullet and is
+ * skipped, as is prose. An unindented line whose leading run of characters
+ * that are not letters is followed by `round` and a number, in any case, must
+ * match the grammar after one optional `- `, or the condition fails.
  *
  * @param {string} specText
  * @returns {Failures}
