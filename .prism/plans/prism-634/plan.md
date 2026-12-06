@@ -18,6 +18,10 @@ A commit that edits or removes a test line older than the branch needs a `behavi
 behavior change: a blank title is now rejected, so the parser test's empty-title case expects an error
 -->
 
+## Decisions
+
+- **This ticket edits these spec paths, each because the approved intent's Approach names it.** The new skill `.ai-skills/skills/prism-mvp-cut/` and its `roles.json` entry; one offer line each in `.ai-skills/skills/prism-prd/shared.md` (Parker's Finalize) and `.ai-skills/skills/prism-strategy/shared.md` (Vera's Policy), so the cut has callers; and one line in every list that names the utility skills, `.prism/rules/skill-routing.md` (which regenerates the `AGENTS.md` block), `.prism/architect/_toolkit/skills-ecosystem.md`, their curated twins `templates/install/.prism/rules/skill-routing.md` and `templates/install/.prism/architect/_toolkit/skills-ecosystem.md`, and `docs/personas.md`, so a reader of any list finds it. The new template `.prism/templates/mvp-cut.md` holds the file's shape, because skills point at templates instead of restating them. Naming them here is what `pnpm prism:spec-scope-lint` reads, since a small plan has no tasks to name its files.
+
 ## Verification
 
 <!-- What was run to prove the work, and what it showed. -->
