@@ -16,10 +16,10 @@ Leave status at draft. Only the auto-approval script, or the approval script aft
 ## Tasks
 
 Part 1 of 3: T1-T6
-Part 2 of 3: T7, T8, T10-T14
+Part 2 of 3: T7, T8, T10-T14, T16, T17
 Part 3 of 3: T15
 
-Group 1: T1
+Group 1: T17
 
 ### T1: Merge paths.json and scope the consumer skill and agent prune to prism-* IDs
 
@@ -121,7 +121,8 @@ Shared files a writer created (`.gitignore`, `.gitattributes`, `.codex/config.to
 
 ### T12: Eject reverses the record, or falls back to markers and patterns without one
 
-- files: scripts/ai-skills/eject.ts, scripts/ai-skills/eject.test.ts
+- files: scripts/ai-skills/eject.ts, scripts/ai-skills/eject.test.ts, scripts/ai-skills/update.ts
+- amended: scripts/ai-skills/update.ts: eject's no-record fallback reuses four update.ts helpers, which the builder exported rather than copy (Decision "Eject's fallback reuses four update.ts exports")
 - proof: pnpm exec tsx --test scripts/ai-skills/eject.test.ts (AC-2 on every fixture option, including the one with no `.gitignore`, `.gitattributes`, or `.codex/config.toml`, via `git status --porcelain --ignored` and `core.hooksPath`; a host's overwritten `project_doc_max_bytes` gets its prior value back; AC-3 a user hook entry and `.gitignore` line survive; AC-4 `.bak` named; AC-5 no-record fallback with an "Unattributed" list; AC-6 `../outside` refused with its sentinel intact; the record deleted last)
 - proof fails on main: yes
 - depends on: T11
@@ -156,6 +157,25 @@ The changelog names the doctor exit-code change and links with absolute GitHub U
 - depends on: T14
 
 `publishing-prism.md` gains the working tarball form for smoke tests, `npx --package <tgz> prism <command>`, and why the positional form fails.
+
+### T16: Narrow consumer-classified cleanup to what the install record or manifest lists
+
+- files: scripts/ai-skills/build.ts, scripts/ai-skills/content-copy.test.ts
+- proof: pnpm exec tsx --test scripts/ai-skills/content-copy.test.ts (with an install record present, a platform copy the record or the previous sync manifest lists is cleaned, and an unrecorded consumer-classified copy, such as a flat `architect/*.md` copy whose source is gone or under a dropped host, stays with its bytes and gets no `.bak`; with no record the part 1 rule still backs up and removes it)
+- proof fails on main: yes
+- depends on: T7
+
+The record only narrows `resolveCleanupAction`: with no record, the backup-then-remove rule from the "Consumer cleanup of a consumer-classified copy" Decision stays as it is, because a never-adopted install has nothing else to go on.
+
+### T17: Pass the install record's targets into update's content cleanup and describe the rule
+
+- files: scripts/ai-skills/update.ts, scripts/ai-skills/update.test.ts, .prism/architect/_toolkit/consumer-sync-flow.md, templates/install/.prism/architect/_toolkit/consumer-sync-flow.md, .claude/architect/_toolkit/consumer-sync-flow.md, .codex/architect/_toolkit/consumer-sync-flow.md, .cursor/architect/_toolkit/consumer-sync-flow.md
+- proof: pnpm exec tsx --test scripts/ai-skills/update.test.ts (through `runUpdate` with an install record present, a host file in a platform `architect/` dir with no source survives with its bytes and no `.bak`); the "Orphan cleanup" paragraph says that with an install record an unrecorded consumer-classified copy is kept, and without one it is backed up and removed
+- proof fails on main: yes
+- depends on: T16
+
+`recordedTargets` holds the record's `created` and `replaced` keys, joined to the repo root as absolute paths: a replaced path holds PRISM's copy and the host's bytes already sit in its backup, so leaving it out would strand a stale PRISM copy forever once its source is deleted.
+The platform copies come from `pnpm prism:build`, and the templates twin is a curated seed edited by hand, as in T14.
 
 ## Challenge
 
@@ -220,21 +240,32 @@ At close, add a verdict line under each entry: "→ promoted to <path>" or "→ 
 - **A consumer-classified copy is a content cleanup candidate too, per prism-architect (2026-12-05).** In a consumer run a platform copy may be removed when the previous sync manifest recorded its source or its mapped source classifies `consumer` in `classifyPath`, because the manifest never records a consumer-owned source such as a flat `architect/*.md` while every sync copies it, so a deleted product doc kept a stale copy in every host. `removeDeletedManagedContent` removes such a copy only when its source is gone, and `removeManagedContentAreas` (dropped host) removes it whether or not the source exists. A host's own file under `rules/` maps to a PRISM-owned source, so it stays unless recorded. Part 2's install record narrows the rule to what adopt actually wrote.
 - **The paths.json and scoped-sweep paragraphs of `consumer-sync-flow.md` move from T14 into part 1, per prism-architect (2026-12-05).** Part 1 changes both behaviors, and an architect doc that contradicts the code it routes for misleads every session that loads it until part 2 lands. The rest of the doc's changes stay in T14.
 - **One task owns each source file within a part.** `bundles.mjs` adds a dependency from every task whose listed file imports a file another open task owns, so two tasks sharing `utils.ts`, `update.ts`, or `adopt.ts` formed a cycle. Tasks follow the import order instead (utils and generate-skills, then build, update, adopt, cli), and a behavior proven only through a higher module, such as the `paths.json` merge, is proven by the task that owns that module's test.
+- **Part 2 adds T16 so the install record narrows the consumer-classified cleanup rule (re-plan).** The Decisions above say part 2's record narrows part 1's rule, but no part-2 task listed build.ts or content-copy.test.ts, so the builder returned needs-replan. Folding the change into a done task was rejected because a commit naming a done task completes nothing the bundler can track.
+- **Eject's fallback reuses four update.ts exports (T12).** The builder exported four existing helpers from update.ts for eject's no-record fallback rather than copy them, so the fallback and update judge PRISM's files the same way. A copy in eject.ts was rejected because two versions of the same rule drift.
+- **The `.git/info/exclude` line is recorded only for the repo's own exclude file (T10).** A linked worktree's exclude file sits in the main checkout's git dir, outside this repo root, where the record's path validation refuses it and eject has no business editing. Recording it by absolute path was rejected because the record holds only repo-relative paths.
+- **A `.bak` or `.bak.N` file is never recorded as created (T10).** Backups hold the host's bytes, so eject names them and leaves them, per AC-4. Recording them as created was rejected because eject deletes created files, which would destroy the only copy of a replaced host file.
+- **Eject refuses a recorded path that is a symlink (T12).** A link's target can sit outside the paths adopt wrote, which is the tampered-record case AC-6 guards, so the path is listed under refused entries and left alone. Following the link was rejected because eject would then remove or rewrite a file the record never named.
+- **Eject's no-record platform-copy removal reuses `removeManagedContentAreas` (T12).** The fallback removes the same manifest-recorded copies a dropped host loses, so it calls the same scoped sweep. A separate walk in eject.ts was rejected because it would miss the scoping part 1 added to that function.
+- **Part 2 adds T17 so the record narrowing reaches `prism update` (re-plan).** T16 added `recordedTargets` to the cleanup options, but `runUpdate` reads the record and never passes it, so the narrowing ran only in unit tests. The record's `replaced` keys count as recorded targets beside `created`, because those paths hold PRISM's copy with the host's bytes in a backup; counting only `created` was rejected because a deleted source would leave its copy at a replaced path forever.
+- **T17 also corrected the seed twin's codex-config.toml sentence.** While rewriting the "Orphan cleanup" paragraph, the twin still said update never removes a header-only `codex-config.toml`, which T10 made false: update removes one the install record lists as created. Checked against the `recordedAsCreated` branch in update.ts.
+- **PRISM-627's adopt doc fixes move into part 3 (T15), per Hunter's "Yes to D346" on 2026-12-06.** Both tickets edit the same pages, and the adopt docs must describe the install record this part adds, so one docs pass replaces two PRs on the same files. PRISM-627 shrinks to the consumer skill header fix. The moved items: what adopt edits in existing files (adopting-into-existing-repos.md), the `.bak` and ownership-list gaps, the what-prism-writes.md inventory gaps (`.codex/hooks.json`, `.codex/config.toml`, `.agents/skills`, agent roots, `codex-config.toml`, the install record), README and distribution.md seed claims, `.agents/skills` missing from adopt-prism.md, getting-started.md and README.md, and five adopt claims to check against the code. Part 1 already fixed some of these lines, so T15 re-checks each against main.
+- **A no-record eject leaves PRISM's copies of consumer-owned sources in place, listed as unattributed (AC-5), so `git status` is not clean on that path (T12 fix).** Without an install record nothing says which platform copy of a flat architect doc, flat ADR, or `review/stack/` file PRISM wrote, and that path may hold the host's own file in a dir adopt marked, so eject names each one under "Unattributed" and deletes none of it, as AC-5 asks for anything it cannot attribute. Backing up and removing them was rejected because it changes the host's tree on a guess, and AC-2's clean round trip still holds, because an adopt followed by an eject always has a record.
+- **Part 2's two remaining Majors were fixed after the final review round and not re-reviewed, so Hunter merges part 2.** Eject keeps a created `REVIEW.md`, seeded `AGENTS.md`, hook runtime file, or git hook shim that lost PRISM's marker whatever its hash, because `prism update` rehashes a seeded `AGENTS.md` whole when it refreshes the block, so a disowned file matched its record and was deleted with no `.bak`; the hash now decides only whether a removed file gets a `.bak` (c52f6c4e). `updateInstallRecord` drops a `replaced` entry whose path is gone, as it already did for `created` and `createdDirs`, so eject no longer reports a path update removed as changed after adopt (b59590ba). A test now fails if the no-record eject removes a platform `SPEC.md` that differs from `.prism/SPEC.md`. Left for a follow-up, all Minor: 12 surviving mutants in doctor.ts and install-record.ts, the link at CHANGELOG.md:14, and no manifest.json route from eject.ts or install-record.ts to consumer-sync-flow.md.
 
 ## Verification
 
 verdict: done
-base: a82d85ec
-head: c2941909
+base: 11368c60
+head: 172eba0c
 
 | check | result | evidence |
 | --- | --- | --- |
-| typecheck | pass | /tmp/tmp.jEbLnLQ1sy/typecheck.log |
-| lint | pass | /tmp/tmp.jEbLnLQ1sy/crossref-lint.log |
-| test | pass | /tmp/tmp.jEbLnLQ1sy/test.log |
-| build | pass | /tmp/tmp.jEbLnLQ1sy/build.log |
+| typecheck | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/tmp.J9X6LxQXPP/typecheck.log |
+| lint | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/tmp.J9X6LxQXPP/lint.log |
+| test | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/tmp.J9X6LxQXPP/test.log |
+| build | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/tmp.J9X6LxQXPP/build.log |
 | format | n/a: not configured | none |
-| spec | pass | /tmp/tmp.jEbLnLQ1sy/spec.log |
+| spec | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/b0840a51-e844-4baa-b46e-ea88566ea84b/scratchpad/tmp.J9X6LxQXPP/spec.log |
 
 ### Failures
 
@@ -245,6 +276,8 @@ head: c2941909
 <!-- One line per review round, "- review round <n> at <sha>[ (part <k> of <m>)]: <verdict>", written by review/record.mjs per REVIEW.md. -->
 - review round 1 at 89d0d2f9 (part 1 of 3): 0 critical, 1 major, 5 minor, 3 nit
 - review round 2 at 0619f8aa (part 1 of 3): 0 critical, 1 major, 0 minor, 2 nit
+- review round 1 at e4e665c7 (part 2 of 3): 0 critical, 7 major, 19 minor, 11 nit
+- review round 2 at 320c2f1b (part 2 of 3): 0 critical, 2 major, 4 minor, 3 nit
 
 ## PR Readiness
 

@@ -238,6 +238,22 @@ export function hasTier1BlockMarkers(agentsMd: string): boolean {
 }
 
 /**
+ * The text between the generated block's begin and end markers, or `null` when
+ * `agentsMd` has no complete marker pair. The install record keeps this as the
+ * block's prior content, so eject can put back what the block held before
+ * adopt filled it.
+ */
+export function readTier1BlockInner(agentsMd: string): string | null {
+	const match = tier1BlockMarkerRegex().exec(agentsMd);
+
+	if (match === null) {
+		return null;
+	}
+
+	return match[0].slice(AGENTS_MD_BLOCK_BEGIN.length, -AGENTS_MD_BLOCK_END.length);
+}
+
+/**
  * Replaces the existing begin/end marker pair in `agentsMd` with `block`, or
  * inserts `block` immediately after the `## Behavioral norms` table when no
  * markers exist yet. Returns the updated file content.

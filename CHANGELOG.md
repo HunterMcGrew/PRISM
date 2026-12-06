@@ -4,6 +4,17 @@ PRISM uses semantic versioning; this file tracks evolution by phase and epic, mo
 
 ---
 
+## [Unreleased]
+
+### Adopt and eject leave a repo with its own AI tooling intact
+
+- `prism adopt` writes `.prism/.install-record.json`: the files it created, the files it replaced and their `.bak` backups, every edit to a shared file, and your `core.hooksPath` before adopt. `prism update` keeps the record current.
+- `prism eject` reverses that record. It removes what adopt created, puts replaced files back from their backups, and takes out only PRISM's hook entries, ignore lines, and `paths.json` keys, so your own stay. It restores `core.hooksPath`, keeps anything you changed since, and names each kept file or `.bak` it made.
+- An install from before the record ejects by PRISM's markers and command patterns, and lists under "Unattributed" what it could not attribute instead of deleting it. Eject no longer removes a `codex-config.toml` on its generated header alone, because another generator can write the same header.
+- **`prism doctor` can now exit non-zero on an install it called healthy.** It reports an error when a host in `hosts` is missing a PRISM skill or agent file, which happens when another generator that writes `.ai-skill-generated` removes them. Run `prism update` to restore them. A CI step that runs `prism doctor` fails until you do. See the [install layout doc](https://github.com/HunterMcGrew/PRISM/blob/main/templates/install/.prism/architect/_toolkit/install-layout.md).
+
+---
+
 ## [1.0.0] — 2026-11-28
 
 ### Who this is for
