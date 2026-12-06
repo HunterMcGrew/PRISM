@@ -1484,7 +1484,7 @@ async function refreshPlatformDirs(
  * `pruneStaleHookRuntimeFiles` able to tell a file PRISM still ships from one a
  * past rename left behind.
  */
-const HOOK_RUNTIME_FILES = [
+export const HOOK_RUNTIME_FILES = [
 	"hook.mjs",
 	"git-gates.mjs",
 	"approve-guard.mjs",
@@ -1677,7 +1677,7 @@ async function pruneStaleHookRuntimeFiles(
 }
 
 /** The git hook shims PRISM delivers into a consumer's `.githooks/`, named relative to it. */
-const GIT_HOOK_SHIM_NAMES = ["pre-commit", "pre-push"];
+export const GIT_HOOK_SHIM_NAMES = ["pre-commit", "pre-push"];
 
 /**
  * Delivers PRISM's git hook shims into the consumer's `.githooks/`.
@@ -1742,7 +1742,7 @@ async function deliverGitHookShims(
  * `.git/hooks`. It stays set while another worktree of the clone still has a
  * PRISM shim, since every worktree shares the value.
  */
-async function removeDeliveredGitHookShims(
+export async function removeDeliveredGitHookShims(
 	consumerRepoRoot: string,
 	dryRun: boolean
 ): Promise<FileOutcome[]> {
@@ -1845,7 +1845,7 @@ async function ignoreBackupLikeOriginal(
 }
 
 /** Lines `refreshHookRuntime` appends to the consumer's `.gitignore` — the hook state-file globs, so adopting a consumer never has to git-ignore them by hand. */
-const HOOK_STATE_GITIGNORE_LINES = [
+export const HOOK_STATE_GITIGNORE_LINES = [
 	".prism/architect-route-state.*.json",
 	".prism/architect-route-state.*.json.tmp",
 	".prism/git-gates-state.*.json",
@@ -1867,7 +1867,7 @@ export const REVIEW_MD_UNMARKED_WARNING =
 	"REVIEW.md exists without PRISM's marker line, so it was left alone. The review stages read it as the rulebook.";
 
 /** The `.gitattributes` line `appendReviewMissesAttribute` adds, so two branches that each append rows to the append-only misses log merge by keeping both sides' rows. */
-const REVIEW_MISSES_GITATTRIBUTES_LINE = ".prism/metrics/review-misses.jsonl merge=union";
+export const REVIEW_MISSES_GITATTRIBUTES_LINE = ".prism/metrics/review-misses.jsonl merge=union";
 
 /**
  * Copies the zero-dependency hook runtime into the consumer's `.claude/hooks/`

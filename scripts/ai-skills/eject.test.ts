@@ -26,6 +26,11 @@ import {
 	renderSeededAgentsMd,
 } from "./agents-md-block";
 import { formatEjectReport, runEject, type EjectReport } from "./eject";
+import { buildHostRepo, type HostRepoOptions } from "./__fixtures__/host-repo/build-host-repo";
+import { runAdopt } from "./adopt";
+import { writeInstallRecord } from "./install-record";
+import { PRISM_HOOK_COMMAND_PATTERN } from "./update";
+import { loadPathDefinitions } from "./utils";
 import { GENERATED_MARKDOWN_HEADER_LINE } from "./generate-skills";
 import {
 	SYNC_MANIFEST_FILENAME,
@@ -433,7 +438,7 @@ test("runEject removes a marker-confirmed prism-* Claude agent .md adapter and s
 
 // --- codex-config.toml removal ---
 
-test("runEject removes a generated .codex/codex-config.toml and reports it", async () => {
+test("runEject keeps a generated .codex/codex-config.toml without a record and lists it as unattributed", async () => {
 	await withTempConsumerRoot(async ({ consumerRepoRoot, consumerContentRoot }) => {
 		await writeConsumerManifest(consumerContentRoot, {});
 		await writeFile(
@@ -452,15 +457,14 @@ test("runEject removes a generated .codex/codex-config.toml and reports it", asy
 
 		assert.equal(
 			await fileExists(path.join(consumerRepoRoot, ".codex/codex-config.toml")),
-			false
+			true,
+			"another generator can write the same header, so the header alone never removes the file"
 		);
-
-		const outcome = report.skillOutcomes.find((o) => o.path.includes("codex-config.toml"));
-		assert.equal(outcome?.action, "removed");
+		assert.ok(report.unattributed.some((entry) => entry.includes(".codex/codex-config.toml")));
 	});
 });
 
-test("runEject previews but does not remove .codex/codex-config.toml under dry-run or without --yes", async () => {
+test("runEject preview and dry run keep .codex/codex-config.toml and list it as unattributed", async () => {
 	await withTempConsumerRoot(async ({ consumerRepoRoot, consumerContentRoot }) => {
 		await writeConsumerManifest(consumerContentRoot, {});
 		await writeFile(
@@ -469,37 +473,22 @@ test("runEject previews but does not remove .codex/codex-config.toml under dry-r
 			`${GENERATED_HEADER_LINE}\n[agents]\nmax_threads = 6\n`
 		);
 
-		const previewReport = await runEject({
-			consumerRepoRoot,
-			consumerContentRoot,
-			pathDefinitions: PATH_DEFINITIONS,
-			confirmed: false,
-			dryRun: false,
-		});
-		assert.equal(
-			await fileExists(path.join(consumerRepoRoot, ".codex/codex-config.toml")),
-			true
-		);
-		assert.equal(
-			previewReport.skillOutcomes.find((o) => o.path.includes("codex-config.toml"))?.action,
-			"removed"
-		);
-
-		const dryRunReport = await runEject({
-			consumerRepoRoot,
-			consumerContentRoot,
-			pathDefinitions: PATH_DEFINITIONS,
-			confirmed: true,
-			dryRun: true,
-		});
-		assert.equal(
-			await fileExists(path.join(consumerRepoRoot, ".codex/codex-config.toml")),
-			true
-		);
-		assert.equal(
-			dryRunReport.skillOutcomes.find((o) => o.path.includes("codex-config.toml"))?.action,
-			"removed"
-		);
+		for (const flags of [
+			{ confirmed: false, dryRun: false },
+			{ confirmed: true, dryRun: true },
+		]) {
+			const report = await runEject({
+				consumerRepoRoot,
+				consumerContentRoot,
+				pathDefinitions: PATH_DEFINITIONS,
+				...flags,
+			});
+			assert.equal(
+				await fileExists(path.join(consumerRepoRoot, ".codex/codex-config.toml")),
+				true
+			);
+			assert.ok(report.unattributed.some((entry) => entry.includes(".codex/codex-config.toml")));
+		}
 	});
 });
 
@@ -966,4 +955,235 @@ test("runEject refuses to run outside a git repository", async () => {
 		},
 		{ gitInit: false }
 	);
+});
+
+// --- install record reversal (adopt, then eject, on the host fixture) ---
+
+const PRISM_SOURCE_ROOT = process.cwd();
+
+async function withAdoptedHostRepo(
+	options: HostRepoOptions,
+	body: (repoRoot: string, statusBefore: string) => Promise<void>
+): Promise<void> {
+	const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "prism-eject-host-"));
+	const originalWarn = console.warn;
+	const originalLog = console.log;
+	console.warn = () => {};
+	console.log = () => {};
+	try {
+		const repoRoot = await buildHostRepo(tempRoot, options);
+		const statusBefore = gitStatusIgnored(repoRoot);
+		await runAdopt({ prismSourceRoot: PRISM_SOURCE_ROOT, consumerRepoRoot: repoRoot });
+		await body(repoRoot, statusBefore);
+	} finally {
+		console.warn = originalWarn;
+		console.log = originalLog;
+		await fs.rm(tempRoot, { force: true, recursive: true });
+	}
+}
+
+function gitStatusIgnored(repoRoot: string): string {
+	return execFileSync("git", ["status", "--porcelain", "--ignored", "--untracked-files=all"], {
+		cwd: repoRoot,
+		encoding: "utf8",
+	});
+}
+
+function readHooksPath(repoRoot: string, scope: "--local" | "--worktree" = "--local"): string | null {
+	try {
+		return execFileSync("git", ["config", scope, "--get", "core.hooksPath"], { cwd: repoRoot, encoding: "utf8" }).trim();
+	} catch {
+		return null;
+	}
+}
+
+async function ejectHostRepo(repoRoot: string): Promise<EjectReport> {
+	return runEject({
+		consumerRepoRoot: repoRoot,
+		consumerContentRoot: path.join(repoRoot, ".prism"),
+		pathDefinitions: await loadPathDefinitions(repoRoot),
+		confirmed: true,
+		dryRun: false,
+	});
+}
+
+function commandsIn(settingsRaw: string): string[] {
+	const settings = JSON.parse(settingsRaw) as { hooks?: Record<string, Array<{ hooks?: Array<{ command?: string }> }>> };
+	return Object.values(settings.hooks ?? {}).flatMap((groups) =>
+		groups.flatMap((group) => (group.hooks ?? []).map((hook) => hook.command ?? ""))
+	);
+}
+
+for (const [label, options] of [
+	["the host fixture", {}],
+	["a host with no shared files and core.hooksPath unset", { withoutSharedFiles: true, hooksPathUnset: true }],
+] as const) {
+	test(`adopt then eject returns ${label} to its pre-adopt tree and core.hooksPath`, async () => {
+		await withAdoptedHostRepo(options, async (repoRoot, statusBefore) => {
+			const hooksPathBefore = options.hooksPathUnset ? null : ".githooks";
+
+			const report = await ejectHostRepo(repoRoot);
+
+			assert.equal(gitStatusIgnored(repoRoot), statusBefore);
+			assert.equal(readHooksPath(repoRoot), hooksPathBefore);
+			assert.deepEqual(report.refused, []);
+			assert.equal(await fileExists(path.join(repoRoot, ".prism", ".install-record.json")), false);
+		});
+	});
+}
+
+test("eject keeps a user's own hook entry and .gitignore line added after adopt (AC-3)", async () => {
+	await withAdoptedHostRepo({}, async (repoRoot) => {
+		const settingsPath = path.join(repoRoot, ".claude", "settings.json");
+		const settings = JSON.parse(await fs.readFile(settingsPath, "utf8")) as {
+			hooks: Record<string, unknown[]>;
+		};
+		settings.hooks.Stop = [{ hooks: [{ type: "command", command: "echo user-stop" }] }];
+		await fs.writeFile(settingsPath, `${JSON.stringify(settings, null, "\t")}\n`);
+		await fs.appendFile(path.join(repoRoot, ".gitignore"), "user-cache/\n");
+
+		await ejectHostRepo(repoRoot);
+
+		const commands = commandsIn(await fs.readFile(settingsPath, "utf8"));
+		assert.ok(commands.includes("echo user-stop"));
+		assert.equal(commands.some((command) => PRISM_HOOK_COMMAND_PATTERN.test(command)), false);
+		const gitignore = await fs.readFile(path.join(repoRoot, ".gitignore"), "utf8");
+		assert.match(gitignore, /^user-cache\/$/m);
+		assert.doesNotMatch(gitignore, /git-gates-state/);
+	});
+});
+
+test("eject backs up a created file the user changed and names it (AC-4)", async () => {
+	await withAdoptedHostRepo({}, async (repoRoot) => {
+		const editedPath = path.join(repoRoot, ".claude", "hooks", "hook.mjs");
+		await fs.appendFile(editedPath, "// user edit\n");
+		const edited = await fs.readFile(editedPath, "utf8");
+
+		const report = await ejectHostRepo(repoRoot);
+
+		assert.equal(await fileExists(editedPath), false);
+		assert.equal(await fs.readFile(`${editedPath}.bak`, "utf8"), edited);
+		assert.deepEqual(
+			report.removed.filter((entry) => entry.backupPath !== undefined),
+			[{ path: ".claude/hooks/hook.mjs", backupPath: ".claude/hooks/hook.mjs.bak" }]
+		);
+		assert.match(formatEjectReport(report), /\.claude\/hooks\/hook\.mjs\.bak/);
+	});
+});
+
+test("eject without a record removes PRISM's hooks by marker and pattern and lists what it cannot attribute (AC-5)", async () => {
+	await withAdoptedHostRepo({}, async (repoRoot) => {
+		await fs.rm(path.join(repoRoot, ".prism", ".install-record.json"));
+
+		const report = await ejectHostRepo(repoRoot);
+
+		for (const prismPath of [".claude/hooks/hook.mjs", ".githooks/pre-commit", ".claude/skills/prism-implement"]) {
+			assert.equal(await fileExists(path.join(repoRoot, prismPath)), false, `${prismPath} is removed`);
+		}
+		const commands = commandsIn(await fs.readFile(path.join(repoRoot, ".claude", "settings.json"), "utf8"));
+		assert.equal(commands.some((command) => PRISM_HOOK_COMMAND_PATTERN.test(command)), false);
+		assert.ok(commands.length > 0, "the fixture's own hook entries remain");
+		for (const hostPath of [".claude/skills/acme-build/SKILL.md", ".githooks/post-checkout", ".cursor/rules/next-image.mdc"]) {
+			assert.equal(await fileExists(path.join(repoRoot, hostPath)), true, `${hostPath} survives`);
+		}
+		assert.equal(await fileExists(path.join(repoRoot, ".codex", "codex-config.toml")), true);
+		assert.ok(report.unattributed.some((entry) => entry.includes(".codex/codex-config.toml")));
+		assert.match(formatEjectReport(report), /Unattributed/);
+	});
+});
+
+test("eject refuses a recorded path outside the repo and leaves the target intact (AC-6)", async () => {
+	await withTempConsumerRoot(async ({ consumerRepoRoot, consumerContentRoot }) => {
+		const outsideDir = path.join(path.dirname(consumerRepoRoot), `${path.basename(consumerRepoRoot)}-outside`);
+		await fs.mkdir(outsideDir, { recursive: true });
+		const sentinel = path.join(outsideDir, "sentinel");
+		await fs.writeFile(sentinel, "keep");
+		try {
+			await writeConsumerManifest(consumerContentRoot, {});
+			const outsideRelative = `../${path.basename(outsideDir)}/sentinel`;
+			await writeInstallRecord(consumerRepoRoot, {
+				schemaVersion: 1,
+				created: { [outsideRelative]: hashContent("keep") },
+				createdDirs: [],
+				replaced: {},
+				edits: {},
+				gitHooksPath: { local: null, worktree: null },
+			});
+
+			const report = await runEject({
+				consumerRepoRoot,
+				consumerContentRoot,
+				pathDefinitions: PATH_DEFINITIONS,
+				confirmed: true,
+				dryRun: false,
+			});
+
+			assert.equal(await fs.readFile(sentinel, "utf8"), "keep");
+			assert.deepEqual(report.refused.map((entry) => entry.path), [outsideRelative]);
+			assert.match(formatEjectReport(report), /sentinel/);
+		} finally {
+			await fs.rm(outsideDir, { force: true, recursive: true });
+		}
+	});
+});
+
+test("eject puts back a host's project_doc_max_bytes that adopt raised", async () => {
+	await withTempConsumerRoot(async ({ consumerRepoRoot, consumerContentRoot }) => {
+		await writeConsumerManifest(consumerContentRoot, {});
+		await writeFile(consumerRepoRoot, ".codex/config.toml", 'model = "x"\nproject_doc_max_bytes = 131072\n');
+		await writeInstallRecord(consumerRepoRoot, {
+			schemaVersion: 1,
+			created: {},
+			createdDirs: [],
+			replaced: {},
+			edits: {
+				".codex/config.toml": { kind: "toml-key", key: "project_doc_max_bytes", value: 131072, prior: 40000, created: false },
+			},
+			gitHooksPath: { local: null, worktree: null },
+		});
+
+		await runEject({
+			consumerRepoRoot,
+			consumerContentRoot,
+			pathDefinitions: PATH_DEFINITIONS,
+			confirmed: true,
+			dryRun: false,
+		});
+
+		assert.equal(
+			await fs.readFile(path.join(consumerRepoRoot, ".codex", "config.toml"), "utf8"),
+			'model = "x"\nproject_doc_max_bytes = 40000\n'
+		);
+	});
+});
+
+test("eject keeps a recorded key whose value the user changed and reports it", async () => {
+	await withTempConsumerRoot(async ({ consumerRepoRoot, consumerContentRoot }) => {
+		await writeConsumerManifest(consumerContentRoot, {});
+		await writeFile(consumerRepoRoot, ".codex/config.toml", "project_doc_max_bytes = 999999\n");
+		await writeInstallRecord(consumerRepoRoot, {
+			schemaVersion: 1,
+			created: {},
+			createdDirs: [],
+			replaced: {},
+			edits: {
+				".codex/config.toml": { kind: "toml-key", key: "project_doc_max_bytes", value: 131072, prior: null, created: false },
+			},
+			gitHooksPath: { local: null, worktree: null },
+		});
+
+		const report = await runEject({
+			consumerRepoRoot,
+			consumerContentRoot,
+			pathDefinitions: PATH_DEFINITIONS,
+			confirmed: true,
+			dryRun: false,
+		});
+
+		assert.equal(
+			await fs.readFile(path.join(consumerRepoRoot, ".codex", "config.toml"), "utf8"),
+			"project_doc_max_bytes = 999999\n"
+		);
+		assert.ok(report.kept.some((line) => line.includes(".codex/config.toml")));
+	});
 });
