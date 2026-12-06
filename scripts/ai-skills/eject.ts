@@ -907,8 +907,11 @@ async function findCreatedKeepReason(
 		return !matchesRecord && classifyPath(contentRelative) !== "prism" ? "is yours and changed after adopt" : null;
 	}
 
+	// The marker decides even when the hash matches: update rehashes a file it
+	// rewrites in part, such as AGENTS.md's block, so the hash can absorb a
+	// user's edit, marker removal included.
 	const carriesMarker = resolveMarkerCheck(recordedPath);
-	if (carriesMarker === null || matchesRecord) {
+	if (carriesMarker === null) {
 		return null;
 	}
 

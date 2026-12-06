@@ -30,7 +30,13 @@ import { buildHostRepo, type HostRepoOptions } from "./__fixtures__/host-repo/bu
 import { runAdopt } from "./adopt";
 import { mergeProjectDocMaxBytes } from "./codex-project-doc";
 import { type InstallRecord, readInstallRecord, writeInstallRecord } from "./install-record";
-import { HOOK_RUNTIME_MARKER, PRISM_HOOK_COMMAND_PATTERN, REVIEW_MD_MARKER_PREFIX } from "./update";
+import {
+	HOOK_RUNTIME_MARKER,
+	PRISM_HOOK_COMMAND_PATTERN,
+	resolvePrismContentRoot,
+	REVIEW_MD_MARKER_PREFIX,
+	runUpdate,
+} from "./update";
 import { loadPathDefinitions } from "./utils";
 import { GENERATED_MARKDOWN_HEADER_LINE } from "./generate-skills";
 import {
@@ -963,7 +969,7 @@ test("runEject refuses to run outside a git repository", async () => {
 const PRISM_SOURCE_ROOT = process.cwd();
 
 async function withAdoptedHostRepo(
-	options: HostRepoOptions,
+	options: HostRepoOptions & { seedAgentsMd?: boolean },
 	body: (repoRoot: string, statusBefore: string) => Promise<void>
 ): Promise<void> {
 	const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "prism-eject-host-"));
@@ -974,7 +980,7 @@ async function withAdoptedHostRepo(
 	try {
 		const repoRoot = await buildHostRepo(tempRoot, options);
 		const statusBefore = gitStatusIgnored(repoRoot);
-		await runAdopt({ prismSourceRoot: PRISM_SOURCE_ROOT, consumerRepoRoot: repoRoot });
+		await runAdopt({ prismSourceRoot: PRISM_SOURCE_ROOT, consumerRepoRoot: repoRoot, seedAgentsMd: options.seedAgentsMd });
 		await body(repoRoot, statusBefore);
 	} finally {
 		console.warn = originalWarn;
@@ -1103,6 +1109,21 @@ test("eject without a record removes PRISM's hooks by marker and pattern and lis
 	});
 });
 
+test("eject without a record keeps a platform SPEC.md that differs from .prism/SPEC.md and lists it", async () => {
+	await withAdoptedHostRepo({}, async (repoRoot) => {
+		await fs.rm(path.join(repoRoot, ".prism", ".install-record.json"));
+		const specCopyPath = path.join(repoRoot, ".claude", "SPEC.md");
+		const ownSpec = `${await fs.readFile(specCopyPath, "utf8")}\n## Our own section\n`;
+		await fs.writeFile(specCopyPath, ownSpec);
+
+		const report = await ejectHostRepo(repoRoot);
+
+		assert.equal(await fs.readFile(specCopyPath, "utf8"), ownSpec);
+		assert.ok(report.unattributed.some((entry) => entry.includes(".claude/SPEC.md")));
+		assert.equal(await fileExists(path.join(repoRoot, ".codex", "SPEC.md")), false, "a matching copy is removed");
+	});
+});
+
 test("eject without a record keeps a host file in a marked platform area in place and lists it as unattributed (AC-5)", async () => {
 	const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "prism-eject-host-"));
 	const originalWarn = console.warn;
@@ -1203,6 +1224,32 @@ test("eject keeps REVIEW.md, a hook runtime file, and a prism skill whose PRISM 
 		for (const subject of ["REVIEW.md", ".claude/hooks/hook.mjs", ".claude/skills/prism-implement/SKILL.md"]) {
 			assert.ok(report.kept.some((line) => line.includes(subject)), `kept names ${subject}`);
 		}
+	});
+});
+
+test("eject keeps a seeded AGENTS.md the user disowned even after update rehashed it", async () => {
+	await withAdoptedHostRepo({ seedAgentsMd: true }, async (repoRoot) => {
+		const agentsPath = path.join(repoRoot, "AGENTS.md");
+		const seeded = await fs.readFile(agentsPath, "utf8");
+		assert.ok(seeded.includes(AGENTS_MD_SEEDED_MARKER));
+		const blockStart = seeded.indexOf(AGENTS_MD_BLOCK_BEGIN) + AGENTS_MD_BLOCK_BEGIN.length;
+		const staleBlock = `${seeded.slice(0, blockStart)}\n\nan older PRISM's block\n\n${seeded.slice(seeded.indexOf(AGENTS_MD_BLOCK_END))}`;
+		await fs.writeFile(agentsPath, `${staleBlock.replace(AGENTS_MD_SEEDED_MARKER, "")}\n## Our own agent notes\n`);
+
+		const contentRoot = path.join(repoRoot, ".prism");
+		await runUpdate({
+			prismRepoRoot: PRISM_SOURCE_ROOT,
+			consumerRepoRoot: repoRoot,
+			prismContentRoot: resolvePrismContentRoot(PRISM_SOURCE_ROOT),
+			consumerContentRoot: contentRoot,
+		});
+		const disowned = await fs.readFile(agentsPath, "utf8");
+		assert.equal((await readInstallRecord(repoRoot))?.created["AGENTS.md"], hashContent(disowned), "update rehashed the file");
+
+		const report = await ejectHostRepo(repoRoot);
+
+		assert.equal(await fs.readFile(agentsPath, "utf8"), disowned);
+		assert.ok(report.kept.some((line) => line.includes("AGENTS.md")), "kept names AGENTS.md");
 	});
 });
 
