@@ -16,10 +16,10 @@ Leave status at draft. Only the auto-approval script, or the approval script aft
 ## Tasks
 
 Part 1 of 3: T1-T6
-Part 2 of 3: T7, T8, T10-T14, T16
+Part 2 of 3: T7, T8, T10-T14, T16, T17
 Part 3 of 3: T15
 
-Group 1: T16
+Group 1: T17
 
 ### T1: Merge paths.json and scope the consumer skill and agent prune to prism-* IDs
 
@@ -167,6 +167,16 @@ The changelog names the doctor exit-code change and links with absolute GitHub U
 
 The record only narrows `resolveCleanupAction`: with no record, the backup-then-remove rule from the "Consumer cleanup of a consumer-classified copy" Decision stays as it is, because a never-adopted install has nothing else to go on.
 
+### T17: Pass the install record's targets into update's content cleanup and describe the rule
+
+- files: scripts/ai-skills/update.ts, scripts/ai-skills/update.test.ts, .prism/architect/_toolkit/consumer-sync-flow.md, templates/install/.prism/architect/_toolkit/consumer-sync-flow.md, .claude/architect/_toolkit/consumer-sync-flow.md, .codex/architect/_toolkit/consumer-sync-flow.md, .cursor/architect/_toolkit/consumer-sync-flow.md
+- proof: pnpm exec tsx --test scripts/ai-skills/update.test.ts (through `runUpdate` with an install record present, a host file in a platform `architect/` dir with no source survives with its bytes and no `.bak`); the "Orphan cleanup" paragraph says that with an install record an unrecorded consumer-classified copy is kept, and without one it is backed up and removed
+- proof fails on main: yes
+- depends on: T16
+
+`recordedTargets` holds the record's `created` and `replaced` keys, joined to the repo root as absolute paths: a replaced path holds PRISM's copy and the host's bytes already sit in its backup, so leaving it out would strand a stale PRISM copy forever once its source is deleted.
+The platform copies come from `pnpm prism:build`, and the templates twin is a curated seed edited by hand, as in T14.
+
 ## Challenge
 
 <!-- One line per challenge round: "round <n>: clean", "round <n>: resolved <count>", "round <n>: blocking <count>", or, from a confirm round only, "round <n>: carried <count>". -->
@@ -236,6 +246,7 @@ At close, add a verdict line under each entry: "→ promoted to <path>" or "→ 
 - **A `.bak` or `.bak.N` file is never recorded as created (T10).** Backups hold the host's bytes, so eject names them and leaves them, per AC-4. Recording them as created was rejected because eject deletes created files, which would destroy the only copy of a replaced host file.
 - **Eject refuses a recorded path that is a symlink (T12).** A link's target can sit outside the paths adopt wrote, which is the tampered-record case AC-6 guards, so the path is listed under refused entries and left alone. Following the link was rejected because eject would then remove or rewrite a file the record never named.
 - **Eject's no-record platform-copy removal reuses `removeManagedContentAreas` (T12).** The fallback removes the same manifest-recorded copies a dropped host loses, so it calls the same scoped sweep. A separate walk in eject.ts was rejected because it would miss the scoping part 1 added to that function.
+- **Part 2 adds T17 so the record narrowing reaches `prism update` (re-plan).** T16 added `recordedTargets` to the cleanup options, but `runUpdate` reads the record and never passes it, so the narrowing ran only in unit tests. The record's `replaced` keys count as recorded targets beside `created`, because those paths hold PRISM's copy with the host's bytes in a backup; counting only `created` was rejected because a deleted source would leave its copy at a replaced path forever.
 
 ## Verification
 
