@@ -79,8 +79,11 @@ export const ROUND_LINE =
 const FIRST_CONFIRM_ROUND = 4;
 const FIT_REVIEW_LINE =
 	/^round (\d+): (proceed|proceed with changes|don't proceed|proceed by person)$/;
+// An unindented line that opens with a round number, bare or behind a bullet
+// or bold, is meant as a round line, so one that misses the grammar fails.
+const FIT_REVIEW_ATTEMPT = /^(?:[-*] |\d+\. |\*\*)?round\s*\d/i;
 // The review runs at most 3 rounds, so a later bare `proceed` had no ruling.
-const LAST_REVIEW_ROUND = 3;
+const LAST_FIT_REVIEW_ROUND = 3;
 const USAGE = "Usage: auto-approve.mjs <plan-folder> [--check]";
 
 /**
@@ -301,8 +304,9 @@ function checkApproved(intentPath) {
  * Passes when the highest-numbered `## Fit review` round line is
  * `proceed by person`, or `proceed` at round 3 or below.
  *
- * Sub-bullets and prose are skipped, and a line that opens with `round`, in
- * any case, must match the grammar or the condition fails.
+ * Indented lines and prose are skipped. An unindented line that opens with
+ * `round` and a number, in any case and after an optional `- `, `* `, `1. `,
+ * or `**`, must match the grammar or the condition fails.
  *
  * @param {string} specText
  * @returns {Failures}
@@ -311,8 +315,10 @@ function checkFitReview(specText) {
 	/** @type {{ number: number, line: string, verdict: string }[]} */
 	const rounds = [];
 	for (const raw of (sectionBody(specText, "Fit review") ?? "").split("\n")) {
-		const line = raw.trimEnd().replace(/^- /, "");
-		if (!/^round /i.test(line)) continue;
+		const trimmed = raw.trimEnd();
+		if (!FIT_REVIEW_ATTEMPT.test(trimmed)) continue;
+
+		const line = trimmed.replace(/^- /, "");
 
 		const match = FIT_REVIEW_LINE.exec(line);
 		if (!match) {
@@ -345,11 +351,11 @@ function checkFitReview(specText) {
 		return [["fit review", `the last round line reads "${last.line}"`]];
 	}
 
-	if (last.number > LAST_REVIEW_ROUND) {
+	if (last.number > LAST_FIT_REVIEW_ROUND) {
 		return [
 			[
 				"fit review",
-				`the last round line reads "${last.line}", and after round ${LAST_REVIEW_ROUND} only "proceed by person" passes`,
+				`the last round line reads "${last.line}", and after round ${LAST_FIT_REVIEW_ROUND} only "proceed by person" passes`,
 			],
 		];
 	}

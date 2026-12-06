@@ -1057,6 +1057,10 @@ describe("the spec's fit review", () => {
 			"round 2: proceed\nround 1: proceed with changes",
 		],
 		[
+			"an indented round line, read as a sub-bullet",
+			"round 1: proceed\n  round 2: don't proceed",
+		],
+		[
 			"a failing line inside an HTML comment",
 			"round 1: proceed\n<!--\nround 2: don't proceed\n-->",
 		],
@@ -1098,6 +1102,31 @@ describe("the spec's fit review", () => {
 			"a capitalized round line",
 			"round 1: proceed\nRound 2: don't proceed",
 			'"Round 2: don\'t proceed" under ## Fit review doesn\'t read as round <n>: <verdict>',
+		],
+		[
+			"a round line with no space before its number",
+			"round 1: proceed\nround2: don't proceed",
+			'"round2: don\'t proceed" under ## Fit review doesn\'t read as round <n>: <verdict>',
+		],
+		[
+			"a round line with a tab before its number",
+			"round 1: proceed\nround\t2: don't proceed",
+			'"round\t2: don\'t proceed" under ## Fit review doesn\'t read as round <n>: <verdict>',
+		],
+		[
+			"a round line behind a star bullet",
+			"round 1: proceed\n* round 2: don't proceed",
+			'"* round 2: don\'t proceed" under ## Fit review doesn\'t read as round <n>: <verdict>',
+		],
+		[
+			"a round line behind a numbered bullet",
+			"round 1: proceed\n1. round 2: don't proceed",
+			'"1. round 2: don\'t proceed" under ## Fit review doesn\'t read as round <n>: <verdict>',
+		],
+		[
+			"a bold round line",
+			"round 1: proceed\n**round 2**: don't proceed",
+			'"**round 2**: don\'t proceed" under ## Fit review doesn\'t read as round <n>: <verdict>',
 		],
 		[
 			"a bare proceed at round 4",
