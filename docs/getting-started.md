@@ -3,12 +3,12 @@ title: "Getting Started"
 description: "How to install PRISM into a new or existing repository."
 category: "getting-started"
 audience: "developer-user"
-last_updated: "2026-12-01"
+last_updated: "2026-12-06"
 ---
 
 # Getting Started
 
-This guide takes you from zero to a working PRISM install in your repository. By the end you'll have a configured `.claude/`, `.codex/`, or `.cursor/` directory written to your repo with personas, rules, and templates tailored to your stack.
+This guide takes you from zero to a working PRISM install in your repository. By the end you'll have configured `.claude/`, `.agents/skills/`, `.codex/`, or `.cursor/` directories written to your repo with personas, rules, and templates tailored to your stack.
 
 ## Prerequisites
 
@@ -32,7 +32,7 @@ npx @huntermcgrew/prism init
 npx @huntermcgrew/prism adopt
 ```
 
-`prism adopt` seeds `.prism/` from the PRISM install surface and projects the persona roster into `.claude/`, `.codex/`, and `.cursor/`. It's a first-contact command — it refuses to run a second time once `.prism/` already has a sync record; use `npx @huntermcgrew/prism update` from that point on.
+`prism adopt` seeds `.prism/` from the PRISM install surface and projects the persona roster into `.claude/`, `.agents/skills/`, `.codex/`, and `.cursor/`. It's a first-contact command — it refuses to run a second time once `.prism/` already has a sync record; use `npx @huntermcgrew/prism update` from that point on.
 
 ## Step 3 — Run Atlas for AI-assisted onboarding
 

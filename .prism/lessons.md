@@ -88,6 +88,8 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 
 **Also:** 2026-11-29 (PRISM-598 retro): `prism-intent` let three section-sign citations into an intent the person then approved, so `prism:check` could never pass, and fixing them meant a fresh approval and two blocking challenge rounds. Run the check on an intent before asking for `approve`, because an approved intent can't be edited without approving it again.
 
+**Also:** 2026-12-06 (PRISM-630 retro): a section sign reached both `intent.md` and `spec.md` of an approved plan again, and the fix cost a chat re-approval of the intent. Third incident, so run `pnpm run prism:plan-citations` on the intent before asking for `approve`.
+
 ## A reworded architect-doc sentence that fixes one half can narrow the other
 
 **Why:** 2026-11-18 (PRISM-522, PR #531) — Eric's first review found the Token bullet claimed too much about the prompt-event half, and the fix probed that half only. The same sentence's file-edit half was reworded to "whose target is the token file", which understated the Codex `apply_patch` case, where the target is the whole patch text. A second review caught it by probing the guard.
@@ -231,6 +233,12 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 **Why:** 2026-12-01 (PRISM-490 part 2 retro): the onboarding skill now writes the config before it generates rules, so the review-stack check can read `commands`. `ONBOARDING_STEPS` in `scripts/ai-skills/lib/onboarding-state.ts` still lists `rule-generation` and `anchor-substitution` ahead of `config-write`, and the skill prints the same old order. A review fix added a Mode clause that runs the write first on a resume, which patches one case and leaves two sources disagreeing.
 
 **How to apply:** When a change reorders steps in a skill, find the list the resume state walks, reorder it in the same change, and test a resume that lands on each moved step. A prose search for the old order cannot find it, because the list is data and not a sentence.
+
+## When a fix scopes a removal path, scope the matching write path
+
+**Why:** 2026-12-06 (PRISM-630 retro): part 1 limited what the consumer prune may remove to `prism-*` IDs, but `generatePlatformSkills` still wrote to every roster ID with no marker check, no `.bak`, and no record entry, so a host file at `prism-review` or `tdd` was overwritten and later deleted by eject. Two review rounds of parts 1 and 2 did not raise it, and it surfaced when part 3's docs were checked against the code.
+
+**How to apply:** When a change narrows what a sweep may delete, grep for the code that writes the same paths and give it the same ownership test, or record the gap as a Decision. Give the fixture a host file at a shipped ID, because a fixture with no collision passes every criterion while the unsafe case exists.
 
 ## Size a ticket from `size.mjs` output after the build, not from the file types you plan to edit
 
