@@ -290,6 +290,23 @@ test("decomposeSkillMarkdown: handles cursor target in header", () => {
 	assert.equal(result.body, "Body content here.");
 });
 
+test("decomposeSkillMarkdown: strips the header a consumer's prism update renders", () => {
+	const input = [
+		"---",
+		"name: foo",
+		"---",
+		"",
+		"<!-- AUTO-GENERATED FILE. DO NOT EDIT DIRECTLY. -->",
+		"<!-- Source: .ai-skills/skills/foo -->",
+		"<!-- Target: claude | Regenerate with: prism update -->",
+		"",
+		"Body content here.",
+	].join("\n");
+
+	const result = decomposeSkillMarkdown(input);
+	assert.equal(result.body, "Body content here.");
+});
+
 // ---------------------------------------------------------------------------
 // Round-trip tests — one per source shape using live prism-changelog
 //
