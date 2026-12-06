@@ -110,9 +110,11 @@ These docs say "the roadmap" and never the path, so they need no crossref pair; 
 
 ### T11: Describe Nora's PM lane in the human persona docs
 
-- files: docs/personas.md
-- proof: grep -q prism-product docs/personas.md && grep -q roadmap docs/personas.md
+- files: docs/personas.md, docs/ai-skills/parker.md, docs/workflow.md
+- proof: grep -q prism-product docs/personas.md && grep -q roadmap docs/personas.md && grep -q prism-product docs/ai-skills/parker.md && grep -q prism-product docs/workflow.md
 - depends on: none
+- amended: docs/ai-skills/parker.md: review round 1 found it still describes Parker's handoff as an optional Linear initiative and the descent as Parker to Nora's ticket setup
+- amended: docs/workflow.md: review round 1 found its persona table lists Nora only as `prism-start-ticket`
 
 Set the page's `last_updated` per the docs convention.
 

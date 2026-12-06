@@ -190,4 +190,6 @@ templates/install/.prism/architect/_toolkit/closing-messages.md
 .codex/architect/_toolkit/closing-messages.md
 .cursor/architect/_toolkit/closing-messages.md
 docs/personas.md
+docs/ai-skills/parker.md
+docs/workflow.md
 ```
