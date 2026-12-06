@@ -28,6 +28,7 @@ import {
 } from "./lib/onboarding-config";
 import type { OnboardingConfig } from "./lib/onboarding-types";
 import { validateConsumerConfigAgainstSchema } from "./lib/config-schema-validate";
+import type { ConfigDefaults, GitHooksConfig } from "./lib/config-defaults";
 import type { DetectedLanguage } from "./lib/stack-detect";
 
 const SAMPLE_CONFIG: OnboardingConfig = {
@@ -607,4 +608,135 @@ test("toOnDiskConfig maps next to nextjs and sveltekit to svelte, deduplicated a
 		["next", "react", "sveltekit", "svelte", "express"],
 		"the flow-internal techStack keeps detector names for the framework-guidelines generator"
 	);
+});
+
+// --- hooks and gitHooks ---
+
+const DEFAULTS: ConfigDefaults = {
+	hooks: { commitCleanupPass: true, pushVerification: true },
+	gitHooks: {
+		preCommit: { command: "pnpm exec prettier --stdin-filepath {path}", globs: ["**/*.ts", "!.prism/**"] },
+		prePush: { command: "pnpm exec eslint {files}", globs: ["**/*.ts", "!.prism/**"] },
+	},
+};
+
+test("toOnDiskConfig carries hooks and gitHooks when present and emits neither when absent", () => {
+	const onDisk = toOnDiskConfig({
+		...SAMPLE_CONFIG,
+		hooks: { commitCleanupPass: false },
+		gitHooks: { preCommit: { command: "" } },
+	});
+	assert.deepEqual(onDisk.hooks, { commitCleanupPass: false });
+	assert.deepEqual(onDisk.gitHooks, { preCommit: { command: "" } });
+
+	const bare = toOnDiskConfig(SAMPLE_CONFIG);
+	assert.equal("hooks" in bare, false);
+	assert.equal("gitHooks" in bare, false);
+});
+
+test("writeOnboardingConfig writes hooks then gitHooks right after documentation, before unknown fields", async () => {
+	await withTempRepo(async (root) => {
+		await fs.mkdir(path.join(root, ".ai-skills"), { recursive: true });
+		await fs.writeFile(
+			path.join(root, ".ai-skills", "config.json"),
+			`${JSON.stringify({ aaa: "first", features: { mainSessionMayMerge: true } }, null, "\t")}\n`,
+			"utf8"
+		);
+
+		await writeOnboardingConfig(root, {
+			...SAMPLE_CONFIG,
+			documentation: { location: "guides/", audience: "end-user", keepsDevDocs: false, format: "x" },
+			gitHooks: { prePush: { command: "pnpm run lint", globs: ["**/*.ts"] } },
+			hooks: { pushVerification: true },
+		});
+
+		const topLevel = Object.keys((await readConfig(root)).parsed);
+		assert.equal(topLevel.indexOf("hooks"), topLevel.indexOf("documentation") + 1);
+		assert.equal(topLevel.indexOf("gitHooks"), topLevel.indexOf("hooks") + 1);
+		assert.equal(topLevel.indexOf("aaa"), topLevel.indexOf("gitHooks") + 1);
+	});
+});
+
+test("writeOnboardingConfig keeps the on-disk hooks and gitHooks blocks when its input has neither", async () => {
+	await withTempRepo(async (root) => {
+		const hooks = { commitCleanupPass: false, pushVerificationTimeoutMs: 5000 };
+		const gitHooks: GitHooksConfig = { preCommit: { command: "" }, prePush: { command: "make lint", globs: ["src/**"] } };
+		await writeOnboardingConfig(root, { ...SAMPLE_CONFIG, hooks, gitHooks });
+		await writeOnboardingConfig(root, SAMPLE_CONFIG);
+
+		const { parsed } = await readConfig(root);
+		assert.deepEqual(parsed.hooks, hooks);
+		assert.deepEqual(parsed.gitHooks, gitHooks);
+	});
+});
+
+test("writeOnboardingConfig replaces the on-disk gitHooks block when its input carries one", async () => {
+	await withTempRepo(async (root) => {
+		await writeOnboardingConfig(root, {
+			...SAMPLE_CONFIG,
+			gitHooks: { prePush: { command: "make lint", globs: ["src/**"] } },
+		});
+		await writeOnboardingConfig(root, { ...SAMPLE_CONFIG, gitHooks: { preCommit: { command: "" } } });
+
+		assert.deepEqual((await readConfig(root)).parsed.gitHooks, { preCommit: { command: "" } });
+	});
+});
+
+test("writeOnboardingConfig with defaults fills every absent key and writes a schema-valid file", async () => {
+	await withTempRepo(async (root) => {
+		await writeOnboardingConfig(root, SAMPLE_CONFIG, { defaults: DEFAULTS });
+
+		const { parsed } = await readConfig(root);
+		assert.deepEqual(parsed.hooks, { commitCleanupPass: true, pushVerification: true });
+		assert.deepEqual(parsed.gitHooks, DEFAULTS.gitHooks);
+		assert.doesNotThrow(() => validateConsumerConfigAgainstSchema(root, process.cwd()));
+	});
+});
+
+test("writeOnboardingConfig with defaults keeps a present false and an empty command, from input or disk", async () => {
+	await withTempRepo(async (root) => {
+		await writeOnboardingConfig(root, {
+			...SAMPLE_CONFIG,
+			hooks: { pushVerification: false },
+			gitHooks: { preCommit: { command: "" } },
+		});
+		await writeOnboardingConfig(root, SAMPLE_CONFIG, { defaults: DEFAULTS });
+
+		const { parsed } = await readConfig(root);
+		assert.deepEqual(parsed.hooks, { pushVerification: false, commitCleanupPass: true });
+		assert.deepEqual(parsed.gitHooks, { preCommit: { command: "" }, prePush: DEFAULTS.gitHooks.prePush });
+		assert.doesNotThrow(() => validateConsumerConfigAgainstSchema(root, process.cwd()));
+	});
+});
+
+test("writeOnboardingConfig with defaults that detect nothing writes no gitHooks block", async () => {
+	await withTempRepo(async (root) => {
+		await writeOnboardingConfig(root, SAMPLE_CONFIG, { defaults: { hooks: DEFAULTS.hooks, gitHooks: {} } });
+
+		const { parsed } = await readConfig(root);
+		assert.deepEqual(parsed.hooks, { commitCleanupPass: true, pushVerification: true });
+		assert.equal("gitHooks" in parsed, false);
+	});
+});
+
+test("writeOnboardingConfig without defaults fills nothing", async () => {
+	await withTempRepo(async (root) => {
+		await writeOnboardingConfig(root, SAMPLE_CONFIG);
+
+		const { parsed } = await readConfig(root);
+		assert.equal("hooks" in parsed, false);
+		assert.equal("gitHooks" in parsed, false);
+	});
+});
+
+test("writeOnboardingConfig with defaults never changes the caller's input or the shared defaults", async () => {
+	await withTempRepo(async (root) => {
+		const input: OnboardingConfig = { ...SAMPLE_CONFIG, hooks: {}, gitHooks: {} };
+		const defaultsBefore = structuredClone(DEFAULTS);
+		await writeOnboardingConfig(root, input, { defaults: DEFAULTS });
+
+		assert.deepEqual(input.hooks, {});
+		assert.deepEqual(input.gitHooks, {});
+		assert.deepEqual(DEFAULTS, defaultsBefore);
+	});
 });

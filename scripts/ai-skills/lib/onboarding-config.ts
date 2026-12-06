@@ -25,6 +25,12 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
+import {
+	applyAbsentDefaults,
+	type ConfigDefaults,
+	type GitHooksConfig,
+	type HooksConfig,
+} from "./config-defaults";
 import type { OnboardingConfig } from "./onboarding-types";
 
 /**
@@ -68,6 +74,8 @@ export interface PrismOnDiskConfig {
 		/** Open string — not validated against an enum. New consumers add their own value without changing this type. */
 		format?: string;
 	};
+	hooks?: HooksConfig;
+	gitHooks?: GitHooksConfig;
 }
 
 export interface WriteOnboardingConfigOptions {
@@ -92,6 +100,11 @@ export interface WriteOnboardingConfigOptions {
 	 * when absent.
 	 */
 	linearWorkspace?: string;
+	/**
+	 * Defaults to add where a `hooks` or `gitHooks` key is still absent after
+	 * the on-disk carry-over. Unset fills nothing.
+	 */
+	defaults?: ConfigDefaults;
 }
 
 export interface WriteOnboardingConfigResult {
@@ -118,6 +131,8 @@ const ORDERED_TOP_LEVEL_KEYS: ReadonlyArray<keyof PrismOnDiskConfig> = [
 	"slackChannel",
 	"productDomain",
 	"documentation",
+	"hooks",
+	"gitHooks",
 ];
 
 /**
@@ -261,6 +276,14 @@ export function toOnDiskConfig(
 		onDisk.commands = { ...config.commands };
 	}
 
+	if (config.hooks !== undefined) {
+		onDisk.hooks = structuredClone(config.hooks);
+	}
+
+	if (config.gitHooks !== undefined) {
+		onDisk.gitHooks = structuredClone(config.gitHooks);
+	}
+
 	if (config.documentation !== undefined) {
 		onDisk.documentation = {
 			location: config.documentation.location,
@@ -386,6 +409,20 @@ export async function writeOnboardingConfig(
 	// validation rejects it rather than the write dropping it unseen.
 	if (onDisk.commands === undefined && existing?.commands !== undefined) {
 		onDisk.commands = existing.commands as Record<string, string>;
+	}
+
+	// `hooks` and `gitHooks` are known keys for the same reason, and a value
+	// that is not an object is carried as it is, which the merge leaves alone.
+	if (onDisk.hooks === undefined && existing?.hooks !== undefined) {
+		onDisk.hooks = existing.hooks as HooksConfig;
+	}
+
+	if (onDisk.gitHooks === undefined && existing?.gitHooks !== undefined) {
+		onDisk.gitHooks = existing.gitHooks as GitHooksConfig;
+	}
+
+	if (options.defaults !== undefined) {
+		applyAbsentDefaults(onDisk as unknown as Record<string, unknown>, options.defaults);
 	}
 
 	validateOnDiskConfig(onDisk);

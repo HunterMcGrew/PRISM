@@ -13,6 +13,7 @@
  * from `nextIncompleteStep` instead of restarting from step one (per the
  * `prism-onboard` skill's "Survey, then ask").
  */
+import type { GitHooksConfig, HooksConfig } from "./config-defaults";
 import type { DetectedStack } from "./stack-detect";
 
 /**
@@ -63,6 +64,18 @@ export interface OnboardingConfig {
 	 * block; when absent the write keeps the block already on disk.
 	 */
 	commands?: Record<string, string>;
+	/**
+	 * The agent git gates. When present it replaces the whole on-disk block;
+	 * when absent the write keeps the block already on disk.
+	 */
+	hooks?: HooksConfig;
+	/**
+	 * The git pre-commit and pre-push hooks. When present it replaces the
+	 * whole on-disk block; when absent the write keeps the block already on
+	 * disk. A declined hook is `{ command: "" }`, because an absent entry is
+	 * refilled by the next `prism update`.
+	 */
+	gitHooks?: GitHooksConfig;
 }
 
 /**
