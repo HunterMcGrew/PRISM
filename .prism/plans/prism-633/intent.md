@@ -2,7 +2,10 @@
 title: Ship the git hooks and git gates switched on
 ticket: PRISM-633
 stage: intent
-status: draft
+status: approved
+approved_by: Hunter McGrew
+approved_at: 2026-12-06
+approved_via: chat
 size: standard
 ---
 
