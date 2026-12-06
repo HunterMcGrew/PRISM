@@ -191,7 +191,7 @@ If you adopted before the seed-delivery check above existed, expect `doctor` to 
 
 ### `prism detect`
 
-`prism detect` reports your detected tech stack, doc layout, and proposed verification commands as JSON:
+`prism detect` reports your detected tech stack, doc layout, proposed verification commands, and the git hook entries `prism init` would write, as JSON:
 
 ```bash
 npx @huntermcgrew/prism detect
@@ -212,7 +212,7 @@ npx @huntermcgrew/prism onboard state
 npx @huntermcgrew/prism onboard state mark config-write
 ```
 
-- **`onboard write-config --answers <file>`** writes `.ai-skills/config.json` from the answers file Atlas saves, checked against the config schema's rules first. A bad value is named and nothing is written. When the answers carry `commands`, they replace the whole block, so Atlas carries over any slot you added yourself. The answers carry `hooks` and `gitHooks` too, and a block they leave out keeps the one already in the config. Any of the four default keys still absent after that is filled the way `init` writes it, so when you decline a hook, Atlas writes it as `{ "command": "" }` rather than leaving it out.
+- **`onboard write-config --answers <file>`** writes `.ai-skills/config.json` from the answers file Atlas saves, checked against the config schema's rules first. A bad value is named and nothing is written. When the answers carry `commands`, they replace the whole block, so Atlas carries over any slot you added yourself. The answers carry `hooks` and `gitHooks` too, and a block they leave out keeps the one already in the config. Within a block they carry, a key or hook entry they leave out keeps its value too. Any of the four default keys still absent after that is filled the way `init` writes it, so when you decline a hook, Atlas writes it as `{ "command": "" }` rather than leaving it out.
 - **`onboard generate-rules --answers <file> [--force]`** writes the per-team rules under `.prism/rules/` and the review stack checks under `.prism/review/stack/`. It runs after the config write, because the correctness check is written only when `commands.typecheck` or `commands.test` is already set. A rule file that exists is skipped so your edits survive, unless you pass `--force`. A generator that fails is listed with its error while the others still write, and the command exits `1`.
 - **`onboard state`** prints the onboarding state and the next step still to do, and **`onboard state mark <step>...`** marks steps done. An unknown step name exits `1` and lists the known ones. A state file that won't parse is reported, never overwritten.
 

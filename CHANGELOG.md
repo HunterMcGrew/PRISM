@@ -13,6 +13,17 @@ PRISM uses semantic versioning; this file tracks evolution by phase and epic, mo
 - An install from before the record ejects by PRISM's markers and command patterns, and lists under "Unattributed" what it could not attribute instead of deleting it. Eject no longer removes a `codex-config.toml` on its generated header alone, because another generator can write the same header.
 - **`prism doctor` can now exit non-zero on an install it called healthy.** It reports an error when a host in `hosts` is missing a PRISM skill or agent file, which happens when another generator that writes `.ai-skill-generated` removes them. Run `prism update` to restore them. A CI step that runs `prism doctor` fails until you do. See the [install layout doc](https://github.com/HunterMcGrew/PRISM/blob/main/templates/install/.prism/architect/_toolkit/install-layout.md).
 
+### Git gates and git hooks are on by default
+
+- **The next `prism update` turns on the git gates and git hooks.** It adds the `hooks` and `gitHooks` keys your `.ai-skills/config.json` lacks. Set a key to `false`, or a hook's `command` to `""`, before updating to keep that one off.
+- `prism init` writes `gitHooks.preCommit` when `package.json` declares Prettier or Biome, and `gitHooks.prePush` when it declares ESLint or Biome, or the repo configures Ruff. `prism adopt` and every `prism update` add an entry your config lacks. A repo that declares neither tool gets no entry.
+- A detected command runs the tool's own binary, never a `package.json` script of the same name: `pnpm exec` with pnpm, `yarn run --binaries-only` with Yarn 2 or later, and `npx --no --` with npm, Yarn 1, and Bun, which fails instead of downloading a missing tool.
+- `prism init` writes `hooks.commitCleanupPass` and `hooks.pushVerification` as `true`, and `prism adopt` and `prism update` add either one that is absent, so the agent's cleanup-pass hold and push verification are on after the update. Adopt and update print one line per key they add, `--dry-run` only lists them, and a config with nothing to add isn't rewritten.
+- To keep a gate off, set its `hooks` key to `false`. To keep a git hook off, set its `command` to `""`. A deleted key comes back at the next update, and a key that is there is never changed. `prism eject` leaves the added keys in your config.
+- A glob that starts with `!` excludes the files it matches. Detected entries end with excludes for the files PRISM writes, such as `!.claude/**`, `!.prism/**`, `!REVIEW.md`, and `!AGENTS.md`, and the formatter entry also excludes `pnpm-lock.yaml`, `package-lock.json`, and `npm-shrinkwrap.json`.
+- A hook with no command, no globs, or only `!` globs skips with a notice and exits 0. The hooks still match their globs when a commit runs with `GIT_LITERAL_PATHSPECS=1` set, as PRISM's own commit script does.
+- The agent's push gate skips `commands.lint` or `commands.format` only when PRISM's pre-push hook runs that same command, so a broader lint command still runs at push.
+
 ---
 
 ## [1.0.0] — 2026-11-28
@@ -23,7 +34,6 @@ PRISM 1.0.0 is a clean break. Run `npx @huntermcgrew/prism@1.0.0 update`, then `
 
 - Anyone on 0.10.0 or earlier should read this entry before updating.
 - Left alone: flat plans, your own skills and plans, and a `core.hooksPath` that isn't PRISM's.
-- The update adds `hooks` and `gitHooks` keys to `.ai-skills/config.json` that turn on the git gates and git hooks (§ Git hooks below). Set a key to `false`, or a hook's `command` to `""`, before updating to keep that one off.
 - Upgrading from 0.10.0 may leave `.bak` copies of the four guides in `.prism/architect/guides/` behind: `writing-a-plan.md`, `writing-a-rule.md`, `writing-a-skill.md`, and `writing-an-architect-doc.md`. If you never edited those guides, delete the `.bak` files.
 - A repo that already ran `update` from the unpublished 1.0.0 tree: `prism update` removes `prism-self-review`, `prism-pr-review`, their agent files, the removed reconcile gate (backed up first as `.claude/hooks/reconcile-gate.mjs.bak`, which you can delete), and that gate's `SubagentStop` registration, and keeps your own `SubagentStop` entries. That tree's PR review also put a `<!-- prism-verdict -->` marker in its summary comment, and nothing writes or reads it now.
 - Versions 0.7.0 to 0.10.0 are not recorded in this file.
@@ -45,11 +55,7 @@ A deny message names what clears it. The [troubleshooting page](https://github.c
 
 - `prism adopt`, `prism update`, and the agent's session start set `core.hooksPath` to `.githooks`, which holds PRISM's `pre-commit` and `pre-push` shims. They are delivered when `claude` or `codex` is in `hosts`.
 - A `core.hooksPath` that isn't PRISM's, or hooks already in `.git/hooks`, are left alone, and `prism doctor` reports it as info.
-- `prism init` writes `gitHooks.preCommit` when `package.json` declares Prettier or Biome, and `gitHooks.prePush` when it declares ESLint or Biome, or the repo configures Ruff, each run through the package runner the lockfile names. `prism adopt` and every `prism update` add an entry your config lacks, so an existing install gets its hooks at the update to 1.0.0. A repo that declares neither tool gets no entry.
-- `prism init` writes `hooks.commitCleanupPass` and `hooks.pushVerification` as `true`, and `prism adopt` and `prism update` add either one that is absent, so the agent's cleanup-pass hold and push verification are on after the update. Adopt and update print one line per key they add, `--dry-run` only lists them, and a config with nothing to add isn't rewritten.
-- To keep a gate off, set its `hooks` key to `false`. To keep a git hook off, set its `command` to `""`. A deleted key comes back at the next update, and a key that is there is never changed.
-- A glob that starts with `!` excludes the files it matches. Detected entries end with excludes for the files PRISM writes, such as `!.claude/**`, `!.prism/**`, `!REVIEW.md`, and `!AGENTS.md`.
-- A hook with no command, no globs, or only `!` globs skips with a notice and exits 0. The hooks still match their globs when a commit runs with `GIT_LITERAL_PATHSPECS=1` set, as PRISM's own commit script does.
+- A hook with no command in the `gitHooks` key of `.ai-skills/config.json` skips with a notice and exits 0.
 
 ### Skill renames and removals
 
