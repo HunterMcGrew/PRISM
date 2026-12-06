@@ -95,6 +95,7 @@ Nora gains a second pointer line naming the other modes and leaves the part 1 li
 - amended: scripts/ai-skills/routing-coverage.test.ts: part 1 review deferred two minors here, a test that keeps an owner's routing row above a sharing role's row and a roster check that names a sharing skill's id
 - amended: scripts/ai-skills/generate-skills.ts: part 1 review deferred a nit, the "claimed by both" build error naming `sharesPersonaWith` as the fix
 - amended: scripts/ai-skills/discovery-metadata.test.ts: the existing "claimed by both" case asserts the new hint
+- behavior change: the roster check for a sharing role reads only the Skill Roster rows, because review round 1 found a whole-file match passing on the Cross-skill Handoffs row with the roster row deleted
 
 The loop checks the part 1 phrases and the unchanged `prism-start-ticket` phrase as well as the new ones, so a dropped case fails; the `AGENTS.md.tmpl` ownership row gains Nora's PM lane.
 Write the roster row from the spec's mode list and boundaries, since the review source-verifies it against the landed skill, and edit the curated twins by hand.
