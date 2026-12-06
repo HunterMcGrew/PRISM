@@ -623,9 +623,9 @@ export async function runUpdate(
 		consumerContentRun.replaced
 	);
 
-	for (const { path: replacedPath, backupPath } of consumerContentRun.replaced) {
+	for (const { path: replacedPath, backupPath, removed } of consumerContentRun.replaced) {
 		console.log(
-			`prism:update: ${dryRun ? "would back up" : "backed up"} ${path.relative(consumerRepoRoot, replacedPath)} as ${path.relative(consumerRepoRoot, backupPath)} before replacing it`
+			`prism:update: ${dryRun ? "would back up" : "backed up"} ${path.relative(consumerRepoRoot, replacedPath)} as ${path.relative(consumerRepoRoot, backupPath)} before ${removed ? "removing" : "replacing"} it`
 		);
 	}
 
@@ -1148,9 +1148,11 @@ export const OVERLAY_SUBPATH = "custom";
  * `checkModeArg` — that function already supports a read-only preview mode
  * for `prism:build`'s drift check, so no new write-guarding is needed here.
  *
- * `consumerRun` scopes the base pass and the dropped-host sweep to copies the
- * previous sync manifest recorded, so a host's own files in those dirs
- * survive. The overlay pass stays marker-based.
+ * `consumerRun` scopes the base pass's cleanup and the dropped-host sweep to
+ * copies the previous sync manifest recorded, so a host's own files in those
+ * dirs survive. A copy of a consumer-owned source, which the manifest never
+ * records, is backed up before removal, and with no manifest neither step
+ * removes one. The overlay pass stays marker-based.
  */
 async function refreshPlatformDirs(
 	consumerContentRoot: string,

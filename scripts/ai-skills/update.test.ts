@@ -1344,6 +1344,33 @@ test("dropping a host sweeps only PRISM's skills, agents, and recorded content c
 	);
 });
 
+test("a host's own architect file survives a first update, and a later host drop backs it up before removing it", async () => {
+	await withTempRepoRoots(
+		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+			await writeFile(prismContentRoot, "architect/_toolkit/shipped.md", "# Shipped doc\n");
+			await writeFile(consumerRepoRoot, ".claude/architect/host-notes.md", "# Host notes\n");
+			const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+
+			await runUpdate(roots);
+
+			assert.equal(
+				await fs.readFile(path.join(consumerRepoRoot, ".claude/architect/host-notes.md"), "utf8"),
+				"# Host notes\n"
+			);
+			assert.equal(await fileExists(consumerRepoRoot, ".claude/architect/host-notes.md.bak"), false);
+
+			await writeHostsConfig(consumerRepoRoot, ["cursor"]);
+			await runUpdate(roots);
+
+			assert.equal(await fileExists(consumerRepoRoot, ".claude/architect/host-notes.md"), false);
+			assert.equal(
+				await fs.readFile(path.join(consumerRepoRoot, ".claude/architect/host-notes.md.bak"), "utf8"),
+				"# Host notes\n"
+			);
+		}
+	);
+});
+
 test("an orphaned overlay copy under rules/custom/ is still removed", async () => {
 	await withTempRepoRoots(
 		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
