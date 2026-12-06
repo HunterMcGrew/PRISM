@@ -83,7 +83,7 @@ The seed `consumer-sync-flow.md` is a curated twin and is edited by hand; the se
 ### T8: Describe the new defaults in the verification-commands rule
 
 - files: .prism/rules/verification-commands.md, templates/install/.prism/rules/verification-commands.md, .claude/rules/verification-commands.md, .codex/rules/verification-commands.md, .cursor/rules/verification-commands.mdc
-- proof: pnpm exec tsx scripts/ai-skills/build.ts --check && pnpm run prism:crossref-lint && ! grep -q "off until" .prism/rules/verification-commands.md templates/install/.prism/rules/verification-commands.md
+- proof: pnpm exec tsx scripts/ai-skills/build.ts --check && pnpm run prism:crossref-lint && ! grep -qE "off until|opt-in gates" .prism/rules/verification-commands.md templates/install/.prism/rules/verification-commands.md
 - depends on: none
 
 The seed copy is a curated twin and is edited by hand, with the same sentence change as the source.
@@ -100,17 +100,17 @@ Covers AC-10. A declined hook is written as `{ "command": "" }`, because an abse
 ### T10: Update the user docs and the changelog
 
 - files: docs/parameterization.md, docs/troubleshooting.md, docs/ai-skills/compatibility.md, docs/adopt-prism.md, docs/what-prism-writes.md, docs/adopting-into-existing-repos.md, CHANGELOG.md
-- proof: pnpm run prism:crossref-lint && ! grep -rq "off until" docs && ! grep -q "Off when absent" docs/parameterization.md
+- proof: pnpm run prism:crossref-lint && ! grep -rqE "off until|opt-in git gates" docs && ! grep -q "Off when absent" docs/parameterization.md
 - depends on: none
 
 ### T11: Give PRISM's own config a gitHooks block and update the schema descriptions
 
 - files: .ai-skills/config.json, .ai-skills/config.schema.json, scripts/ai-skills/git-hooks-pre-push.test.ts
-- proof: grep -q crossref-lint scripts/ai-skills/git-hooks-pre-push.test.ts && ! grep -q "Absent means every gate is off" .ai-skills/config.schema.json && pnpm exec tsx --test scripts/ai-skills/git-hooks-pre-push.test.ts scripts/ai-skills/plan-config-schema.test.ts
+- proof: grep -q crossref-lint scripts/ai-skills/git-hooks-pre-push.test.ts && ! grep -qE "Absent means every gate is off|set by hand, like features" .ai-skills/config.schema.json && pnpm exec tsx --test scripts/ai-skills/git-hooks-pre-push.test.ts scripts/ai-skills/plan-config-schema.test.ts
 - proof fails on main: yes
 - depends on: T12
 
-Covers AC-9: the test runs the pre-push module with PRISM's real `gitHooks.prePush` on a push that changes a `.md` file and asserts the command ran, not the skip notice. `crossref-lint.ts` ignores its argv, so the file list the hook appends to a command with no `{files}` is harmless.
+Covers AC-9: the test reads PRISM's real `gitHooks.prePush`, checks its command and globs, and runs the pre-push module in a temp repo with that block's globs and a stub command, asserting it ran rather than skipped; the real command needs PRISM's `package.json`. `crossref-lint.ts` reads argv only for its entry guard, so the file list the hook appends is harmless.
 Both `globs` descriptions in the schema name the `!` exclude form.
 
 ### T12: Read a `!` glob as an exclude in the git hooks
@@ -139,6 +139,15 @@ round 1: blocking 7
   - plan (non-blocking): the PRISM-630 part 2 wait is a Decision with no check, and the resume table starts implement right after approval. Add a preflight to T6, or drop the wait.
   - T3 (non-blocking): the spec type `GitHooksPreCommit` requires `globs`, but the documented off switch `{ "command": "" }` has none and the schema allows that. Make `globs` optional in the answers type-check.
   - plan (non-blocking): the AC `pnpm prism:check` passes has no task proof, and AC-7 and AC-8 are human evidence run in the smoke step. Record both results under `## Verification`.
+
+round 2: blocking 1
+  - T2 (blocking, major): the fixed excludes miss PRISM-written markdown that the Prettier `**/*.md` glob still matches. `REVIEW.md` sits at the repo root and `prism adopt` and `prism update` deliver it, and an `AGENTS.md` carrying PRISM's generated block gets that block rewritten on every update. Run with an existing local Prettier 3.9.10 binary, `--no-config --stdin-filepath REVIEW.md` on the repo's `REVIEW.md` exits 0 and prints different bytes (42 diff lines, the table re-padded). The generated block of `AGENTS.md` fed through the same command differs on 136 of its 531 lines. So the decision's smoke step cannot pass as written ("commits adopt's own output and passes the pre-commit hook", "Prettier leaves `AGENTS.md`'s PRISM block alone"), and AC-7's second commit fails if adopt's output is staged. Fix changes the ruled exclude list in the spec: add `!REVIEW.md`, and decide whether `!AGENTS.md` is excluded or `**/*.md` leaves Prettier's default globs. `prism-architect` should rule on the `AGENTS.md` half, since it hides a consumer-owned file from their formatter.
+  - T12 (non-blocking): `plan/commit.mjs` runs `git --literal-pathspecs commit`, which sets `GIT_LITERAL_PATHSPECS=1` in the environment of every hook, and `pre-commit.mjs` passes `process.env` through to its own git calls. In a scratch repo a hook run that way printed `LIT=1` and matched nothing for `:(glob)**/*.json`, where a plain commit matched the file. So on a folder-plan branch every commit through `plan/commit.mjs` skips the formatter check, and AC-7 and AC-8 as written (a person's plain `git commit`) would not show it. T12 already owns both hooks: drop that variable from the env of their git calls, add a test, and add one commit through `plan/commit.mjs` to the smoke step.
+  - T8, T10, T11 (non-blocking): the `off until` greps miss other wording of the same claim: the rule's "Two opt-in gates" sentence, `docs/ai-skills/compatibility.md` "two opt-in git gates", and the schema `hooks` description's "set by hand, like features". T11's proof checks one sentence of that description. Grep `opt-in` and `set by hand` in the same files.
+  - T11 (non-blocking): the test must run PRISM's `gitHooks.prePush` command, which is `pnpm run prism:crossref-lint`. In a temp repo it finds no `package.json` and fails, and in the real tree it runs the whole lint, so give the test a seam (a stub command substituted in the copied config, or a check on the `failed` notice rather than `skipped`). I did not read `crossref-lint.ts`, so the claim that it ignores its argv is unchecked.
+  - T11 (non-blocking): `scripts/ai-skills/git-hooks-config.test.ts` names a test "PRISM's own config, which has no gitHooks block, still passes". It still passes after T11 and its title turns false. The file is in no task and not in Affected systems, and rewriting the line would count as a removed test line, so leave it and tell the review.
+  - plan (non-blocking, carried from round 1): the `pnpm prism:check` result has no home. Name it in the `## Verification` step beside the smoke results.
+  - Round 1 blocking findings, all confirmed fixed: the T3, T4, T5, T6 and T11 proofs now start with a `grep -q` that exits 1 on the current tree, and T2's `test -f` exits 1. T1's proof exits 1 with `Could not find 'scripts/ai-skills/config-defaults.test.ts'`. T12's two greps exit 1. The T7 to T10 proofs ran their parts apart: `build.ts --check` and `prism:crossref-lint` exit 0, and each task's `! grep` or `grep` conjunct exits 1 on the current tree, so none passes before its change. Proofs run: 12 of 12, none skipped, no aggregate command. `bundles.mjs` reports no duplicate claim, cycle, or unlisted file, and `auto-approve.mjs --check` fails only on the challenge rounds.
 
 ## Decisions
 
