@@ -95,3 +95,10 @@ templates/install/.prism/architect/_toolkit/plan-chain-scripts.md
 docs/workflow.md
 docs/personas.md
 ```
+
+## Fit review
+
+round 1: proceed with changes
+  - Q3: `## Options considered` leaves out running `prism-challenge` alone against the spec; add a Rejected bullet, because the issue and the intent's `Chosen:` line name `prism-architect`, whose premise gate and existing-utility check are the ones to reuse, while the challenge judges a plan against a spec
+  - Resume: REQ-6 sends a fresh session straight to the next round after a `proceed with changes`, which reviews the unrevised spec again and contradicts REQ-2; the row reads the highest line and its sub-bullets: an `intent-level` sub-bullet asks the person, a failing line whose spec's last commit is `plan: record fit review` sends `prism-spec` to revise, and anything else runs the next round
+  - The `intent-level` sub-bullet convention lives only in `plan.md`'s Decisions, so `prism-spec` has no source for it on a revision; carry it in the spec
