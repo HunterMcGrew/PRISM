@@ -45,6 +45,12 @@ export interface ConfigDefaults {
 	gitHooks: GitHooksConfig;
 }
 
+/** The two config keys the merge reads; either may hold any JSON value a person wrote. */
+export interface FillableConfig {
+	hooks?: unknown;
+	gitHooks?: unknown;
+}
+
 const CONFIG_RELATIVE_PATH = path.join(".ai-skills", "config.json");
 
 /**
@@ -56,10 +62,7 @@ const CONFIG_RELATIVE_PATH = path.join(".ai-skills", "config.json");
  * entry to put in it, so a repo with nothing detected never gets an empty
  * block.
  */
-export function applyAbsentDefaults(
-	config: Record<string, unknown>,
-	defaults: ConfigDefaults
-): string[] {
+export function applyAbsentDefaults(config: FillableConfig, defaults: ConfigDefaults): string[] {
 	const added: string[] = [];
 
 	const hooks = readOrCreateBlock(config, "hooks");
@@ -129,7 +132,13 @@ export async function fillConfigDefaults(
 	const indent = /^([ \t]+)"/m.exec(raw)?.[1] ?? "\t";
 	const finalNewline = raw.endsWith("\n") ? "\n" : "";
 	const tmpPath = `${configPath}.tmp`;
-	await fs.writeFile(tmpPath, `${JSON.stringify(config, null, indent)}${finalNewline}`, "utf8");
+	// A symlink a repo commits at the temp path is removed, not written
+	// through, and `wx` refuses anything that reappears there before the write.
+	await fs.rm(tmpPath, { force: true });
+	await fs.writeFile(tmpPath, `${JSON.stringify(config, null, indent)}${finalNewline}`, {
+		encoding: "utf8",
+		flag: "wx",
+	});
 	try {
 		await fs.rename(tmpPath, configPath);
 	} catch (error) {
@@ -155,8 +164,8 @@ export function formatConfigFillLines(added: string[], prefix: string, dryRun: b
  * holds anything other than a plain object, which the merge leaves alone.
  */
 function readOrCreateBlock(
-	config: Record<string, unknown>,
-	key: string
+	config: FillableConfig,
+	key: keyof FillableConfig
 ): Record<string, unknown> | null {
 	if (config[key] === undefined) {
 		config[key] = {};

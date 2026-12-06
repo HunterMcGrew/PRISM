@@ -155,6 +155,24 @@ test("a two-space file is rewritten with two spaces and no final newline when it
 	});
 });
 
+test("a symlink at the temp path is replaced, never written through", async () => {
+	await withConfig('{\n\t"project": "acme"\n}\n', async (repoRoot, configPath) => {
+		const outside = path.join(repoRoot, "outside.txt");
+		await fs.writeFile(outside, "untouched\n", "utf8");
+		await fs.symlink(outside, `${configPath}.tmp`);
+
+		const result = await fillConfigDefaults(repoRoot, BARE_DEFAULTS, { dryRun: false });
+
+		assert.deepEqual(result.added, ["hooks.commitCleanupPass", "hooks.pushVerification"]);
+		assert.equal(await fs.readFile(outside, "utf8"), "untouched\n");
+		assert.equal((await fs.lstat(configPath)).isSymbolicLink(), false);
+		assert.deepEqual(JSON.parse(await fs.readFile(configPath, "utf8")), {
+			project: "acme",
+			hooks: { commitCleanupPass: true, pushVerification: true },
+		});
+	});
+});
+
 test("a config that already holds every key is not written", async () => {
 	const handFormatted =
 		'{ "project": "acme", "list": [1, 2],\n  "hooks": { "commitCleanupPass": false, "pushVerification": true },\n  "gitHooks": { "preCommit": { "command": "" }, "prePush": { "command": "" } } }\n';
