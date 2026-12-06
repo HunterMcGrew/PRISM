@@ -2,7 +2,10 @@
 title: Add a Winston fit review of the spec before the plan stage
 ticket: PRISM-640
 stage: intent
-status: draft
+status: approved
+approved_by: Hunter McGrew
+approved_at: 2026-12-06
+approved_via: chat
 size: standard
 ---
 
