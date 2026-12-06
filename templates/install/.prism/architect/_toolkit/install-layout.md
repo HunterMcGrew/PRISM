@@ -47,6 +47,8 @@ Copied areas (mirrored to every platform dir):
 - `.prism/review/` (whole tree)
 - `.prism/SPEC.md` (loose file)
 
+A backup in those areas, `<file>.bak` or `<file>.bak.N`, is never mirrored. It holds a host's own bytes, and a mirrored copy could take the place of the backup a host's platform file gets at the same name.
+
 Canonical-only (lives at `.prism/` and is not mirrored):
 
 - `.prism/plans/` — agent-written; mirroring would create write conflicts when an agent edits a plan and the next build overwrites the platform copy

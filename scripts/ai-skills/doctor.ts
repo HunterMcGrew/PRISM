@@ -1415,10 +1415,18 @@ async function checkProjectedRoster(
 			? null
 			: new Set([...Object.keys(installRecord.created), ...Object.keys(installRecord.replaced)]);
 
+	// Without a record, update leaves a skill dir with no marker to the host and
+	// never writes its SKILL.md, so running update could not clear the finding.
+	const checkIsHostSkillDir = async (expectedPath: string): Promise<boolean> =>
+		path.basename(expectedPath) === "SKILL.md" &&
+		(await pathExists(path.dirname(expectedPath))) &&
+		!(await pathExists(path.join(path.dirname(expectedPath), MANAGED_MARKER)));
 	const missing: string[] = [];
 	for (const expectedPath of expected) {
 		const relativePath = path.relative(consumerRepoRoot, expectedPath).split(path.sep).join("/");
-		if ((recordedPaths === null || recordedPaths.has(relativePath)) && !(await pathExists(expectedPath))) {
+		const expectedHere =
+			recordedPaths === null ? !(await checkIsHostSkillDir(expectedPath)) : recordedPaths.has(relativePath);
+		if (expectedHere && !(await pathExists(expectedPath))) {
 			missing.push(relativePath);
 		}
 	}
