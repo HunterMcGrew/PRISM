@@ -2,7 +2,10 @@
 title: Add an MVP-cut utility skill for greenfield projects
 ticket: PRISM-634
 stage: intent
-status: draft
+status: approved
+approved_by: Hunter McGrew
+approved_at: 2026-12-06
+approved_via: chat
 size: small
 ---
 
