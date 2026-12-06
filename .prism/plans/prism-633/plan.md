@@ -2,7 +2,9 @@
 title: Ship the git hooks and git gates switched on
 ticket: PRISM-633
 stage: plan
-status: draft
+status: approved
+approved_by: auto
+approved_at: 2026-12-06
 ---
 
 ## Tasks
