@@ -348,9 +348,12 @@ async function withUnadoptedRepo(body: (repoRoot: string) => Promise<void>): Pro
 }
 
 function runCli(repoRoot: string, args: string[]): { status: number | null; stdout: string } {
+	// Windows resolves the tsx bin to tsx.cmd, which only runs through a shell;
+	// every argument is a fixed literal, so the shell adds no risk.
 	const result = spawnSync(tsxBin, [cliSourcePath, ...args], {
 		cwd: repoRoot,
 		encoding: "utf8",
+		shell: process.platform === "win32",
 		env: { ...process.env, PRISM_HOOK_DISABLE: "1" },
 	});
 
