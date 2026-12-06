@@ -16,7 +16,7 @@ Group 5: T7
 ### T1: Refuse a plan whose spec has no passing fit review in `auto-approve.mjs`
 
 - files: scripts/ai-skills/hooks/plan/auto-approve.mjs, scripts/ai-skills/plan-auto-approve.test.ts, scripts/ai-skills/__fixtures__/auto-approve/blocking-then-resolved/spec.md, scripts/ai-skills/__fixtures__/auto-approve/clean/spec.md, scripts/ai-skills/__fixtures__/auto-approve/contract-path/spec.md, scripts/ai-skills/__fixtures__/auto-approve/dependency-file/spec.md, scripts/ai-skills/__fixtures__/auto-approve/one-round/spec.md, scripts/ai-skills/__fixtures__/auto-approve/outside-affected-systems/spec.md, scripts/ai-skills/__fixtures__/auto-approve/round-2-blocking/spec.md, scripts/ai-skills/__fixtures__/auto-approve/thirteen-tasks/spec.md
-- proof: grep -q '"fit review"' scripts/ai-skills/hooks/plan/auto-approve.mjs && grep -q "proceed by person" scripts/ai-skills/plan-auto-approve.test.ts && grep -q "## Fit review" scripts/ai-skills/__fixtures__/auto-approve/clean/spec.md && pnpm exec tsx --test scripts/ai-skills/plan-auto-approve.test.ts
+- proof: grep -q '"fit review"' scripts/ai-skills/hooks/plan/auto-approve.mjs && grep -q "proceed by person" scripts/ai-skills/plan-auto-approve.test.ts && grep -q "## Fit review" scripts/ai-skills/__fixtures__/auto-approve/clean/spec.md && pnpm exec tsx --test scripts/ai-skills/plan-auto-approve.test.ts scripts/ai-skills/plan-approve.test.ts
 - proof fails on main: yes
 - depends on: none
 - behavior change: tests that write `spec.md` inline gain a passing `## Fit review` line, and tests that assert the full failure list or an exact message gain the `fit review` failure, because every standard plan now needs a passing fit review
@@ -37,11 +37,11 @@ Add the heading to the pinned list as its own new line between "Requirements" an
 ### T3: Give `prism-architect` the spec review
 
 - files: .ai-skills/skills/prism-architect/shared.md, .ai-skills/skills/prism-architect/frontmatter.yml, .claude/skills/prism-architect/SKILL.md, .cursor/skills/prism-architect/SKILL.md, .claude/agents/prism-architect.md, .codex/agents/prism-architect.toml
-- proof: grep -q "proceed by person" .ai-skills/skills/prism-architect/shared.md && grep -q "intent-level" .ai-skills/skills/prism-architect/shared.md && grep -q "Affected systems" .ai-skills/skills/prism-architect/shared.md && grep -qi "spec" .ai-skills/skills/prism-architect/frontmatter.yml && grep -q "Dispatched" .ai-skills/skills/prism-architect/shared.md && pnpm exec tsx --test scripts/ai-skills/skill-loaded-lines.test.ts scripts/ai-skills/persona-voice.test.ts scripts/ai-skills/discovery-metadata.test.ts && pnpm exec tsx scripts/ai-skills/build.ts --check
+- proof: grep -q "spec review" .ai-skills/skills/prism-architect/shared.md && grep -q "proceed by person" .ai-skills/skills/prism-architect/shared.md && grep -q "round 3" .ai-skills/skills/prism-architect/shared.md && grep -q "spec review" .ai-skills/skills/prism-architect/frontmatter.yml && grep -q "Dispatched" .ai-skills/skills/prism-architect/shared.md && pnpm exec tsx --test scripts/ai-skills/skill-loaded-lines.test.ts scripts/ai-skills/persona-voice.test.ts scripts/ai-skills/discovery-metadata.test.ts && pnpm exec tsx scripts/ai-skills/build.ts --check
 - proof fails on main: yes
 - depends on: none
 
-Winston returns the exact line for the session to record, `round <n>: <verdict>`, with an `intent-level` sub-bullet when the fix would change `intent.md` (spec REQ-3's narrower test), and he still writes no file.
+Call it the "spec review" in both files, and name the four questions and the round-3 limit there; Winston returns the exact line for the session to record, `round <n>: <verdict>`, with an `intent-level` sub-bullet when the fix would change `intent.md` (spec REQ-3's narrower test), and he still writes no file.
 Startup routes architect docs by the spec's Affected systems paths in a spec review; the existing Dispatched case and its wider intent-level definition stay as they are for every other stage.
 
 ### T4: Map the `fit review` failure in `prism-plan`
@@ -52,16 +52,17 @@ Startup routes architect docs by the spec's Affected systems paths in a spec rev
 - depends on: none
 
 The re-plan trigger is `plan.md` already existing while `## Fit review` holds a round before the passing one, and it reuses the Re-plan section (Decisions).
+The `fit review` mapping dispatches the review directly, not through the resume table, because the row skips an approved plan and `--check` after a task change runs on one.
 
 ### T5: Add the fit-review stage, resume row, and round-3 stop to the workflow rule
 
 - files: .prism/rules/workflow.md, .claude/rules/workflow.md, .codex/rules/workflow.md, .cursor/rules/workflow.mdc, templates/install/.prism/rules/workflow.md, AGENTS.md
-- proof: pnpm exec tsx --test scripts/ai-skills/rule-budget.test.ts scripts/ai-skills/one-review.test.ts scripts/ai-skills/agents-md-budget.test.ts && node -e 'const l=require("fs").readFileSync(".prism/rules/workflow.md","utf8").split("\n");const i=p=>l.findIndex(x=>x.startsWith(p));const s=i("| standard or epic, no `spec.md` |"),f=l.findIndex(x=>x.startsWith("|")&&/fit review/i.test(x)),p=i("| standard, no `plan.md` |");const ok=s>0&&f>s&&p>f&&!/small/.test(l[f])&&/epic child/.test(l[f])&&l.some(x=>x.includes("spec → fit review → plan"))&&l.some(x=>x.includes("proceed by person"))&&i("| intent draft |")>0&&i("| small or standard, no PR |")>0;process.exit(ok?0:1)' && pnpm exec tsx scripts/ai-skills/build.ts --check
+- proof: pnpm exec tsx --test scripts/ai-skills/rule-budget.test.ts scripts/ai-skills/one-review.test.ts scripts/ai-skills/agents-md-budget.test.ts && node -e 'const l=require("fs").readFileSync(".prism/rules/workflow.md","utf8").split("\n");const i=p=>l.findIndex(x=>x.startsWith(p));const s=i("| standard or epic, no `spec.md` |"),f=l.findIndex(x=>x.startsWith("|")&&/fit review/i.test(x)),p=i("| standard, no `plan.md` |"),a=l.find(x=>x.startsWith("**Advancing.**"))||"";const r=l[f]||"";const ok=s>0&&f>s&&p>f&&!/small/.test(r)&&/epic child/.test(r)&&/missing or unapproved/.test(r)&&r.includes("intent-level")&&r.includes("proceed by person")&&r.includes("plan: record fit review")&&i("- **Standard:** intent → design when needed → spec → fit review → plan → challenge twice → implement → verify → review → PR → retro.")>=0&&/fit review/i.test(a)&&/round 3/.test(a)&&i("| intent draft |")>0&&i("| small or standard, no PR |")>0&&i("| standard, a task with no commit naming it |")>0;process.exit(ok?0:1)' && pnpm exec tsx scripts/ai-skills/build.ts --check
 - proof fails on main: yes
 - depends on: none
 
-The always-on rules hold 4,931 of 5,000 words, so the stage name, the row (dispatch below round 3 with no `intent-level` sub-bullet, else ask the person, whose go-ahead is `proceed by person`), and the Advancing stop fit in that room or the same edit trims workflow.md wording.
-The row matches only a standard or epic-child folder whose `plan.md` is missing or unapproved, so an approved in-flight plan and every small folder skip it.
+The always-on rules hold 4,931 of 5,000 words, and the stage name, the row, and the Advancing stop need more than that room, so plan the trim of other workflow.md wording in the same edit.
+Measure with `measureAlwaysOnRules` before writing; the row follows the spec's REQ-6 order, keys revise-versus-next-round on `spec.md`'s last commit subject, and matches only a standard or epic-child folder whose `plan.md` is missing or unapproved.
 
 ### T6: Document the `fit review` condition in the plan-chain scripts doc
 
@@ -83,13 +84,24 @@ Set each page's `last_updated` per the docs convention.
 
 ## Challenge
 
+round 1: blocking 1
+  - T5 (blocking): the proof pins only `spec → fit review → plan` in the Standard stage line, and checks the new row for just `fit review`, `epic child`, and no `small`, so dropping the line's unchanged stages or the row's "missing or unapproved" clause, or the Advancing round-3 stop, still exits 0; pin the full reworded Standard line and the Advancing stop
+  - T4 (non-blocking): the `fit review` mapping says to run the review from the resume table, but that row matches only a missing or unapproved plan, so an approved plan hit by `--check` after a task change has no row; this ticket's own plan hits it after T1 lands, because its spec gets no `## Fit review` line, so say how the review is dispatched there or record a line for this spec
+  - T5 (non-blocking): after a recorded `proceed with changes`, a fresh session cannot tell whether `prism-spec` already revised, so it would spend the next round on an unrevised spec; key the row on whether the last commit touching `spec.md` is `plan: record fit review`
+  - T3 (non-blocking): the proof's `intent-level`, `Dispatched`, `Affected systems`, and `spec` greps already match on main, so only `proceed by person` can fail, and nothing pins the four questions or the 3-round limit
+  - T2, T3, T4, T5, T6 (non-blocking): each proof runs `scripts/ai-skills/build.ts --check`, which fails on a sibling group's source edit that is not built yet when groups run in parallel; run the drift check once per head in the verify stage, as the prism-635 plan decided
+  - plan (non-blocking): AC-5's small-plan tests (`scripts/ai-skills/plan-approve.test.ts`) and AC-10's `pnpm prism:check` run in no task proof, so they rest on the verify stage
+  - T5 (non-blocking): the always-on rules hold 4,931 of 5,000 words and the stage name, row, and Advancing stop likely need more than the 69 spare, so plan the trim of `.prism/rules/workflow.md` wording up front
+  - plan (non-blocking): the One PR Decision carries no `prism-architect` verdict, though a stack cut is Winston's call on a PRISM run, and "no part stands alone" is arguable because the skill, row, and template text are inert without the gate
+
 ## Decisions
 
 - **A person's go-ahead is recorded as `round <n>: proceed by person` (`prism-architect`, 2026-12-06).** The intent sends a review still failing after round 3 to the person but doesn't say how their answer clears the gate. A bare `proceed` passes only through round 3, and `proceed by person` passes at any round, so an automatic round 4 a fresh session started on its own can never pass. The resume row dispatches a round only below round 3. A bare `proceed` with a person sub-bullet lost because the gate can't tell it from that automatic round, and a ruling in `intent.md` lost because a ruling on the spec's approach is not intent-level by this intent's own test. The spec was revised for it, and the PR body lists it.
 - **An intent-level verdict in round 1 or 2 is recorded as an `intent-level` sub-bullet under its round line.** The line alone can't tell a fresh session that the verdict needs the person, so the row would start a revision the spec can't make. The session reads the sub-bullet before dispatching, and the gate never parses it, because the line under it already fails. A fifth verdict word lost because it adds a word to Winston's three-verdict set for a case the sub-bullet covers.
 - **A spec revised after `plan.md` exists sends the plan through a re-plan (`prism-architect`, 2026-12-06).** It reaches only folders in flight when this ships. The trigger is any round before the passing one, and the plan stage reuses its Re-plan section. Deleting the draft `plan.md` lost because it throws away the challenge history.
-- **One PR, no stack.** The gate without the skill text and the resume row would refuse every in-flight plan with no stage to clear it, and the skill text without the gate changes nothing, so no part stands alone. Most of the changed files are generated copies of a few sources. The PR body lists the call so Hunter can veto it.
-- **This ticket's own spec gets no fit review.** The review and its gate don't exist until this merges, and `prism-architect` already ruled on the spec's one open design question.
+- **One PR, no stack (`prism-architect`, 2026-12-06).** The gate, the skill text, the plan-stage mapping, the resume row, and the architect doc only work together: the gate alone strands in-flight plans, and the rest alone changes nothing. T2 has value alone but is one skill source and a template line, too small for its own review and retro. Most changed files are generated copies of about 12 sources. The PR body lists the call so Hunter can veto it.
+- **This ticket's own spec got the fit review by hand.** Once T1 lands, `--check` on this plan needs a passing line, so `prism-architect` reviewed the spec against the intent's four questions before the gate existed: three rounds, passing at round 3, recorded under `## Fit review` in `spec.md`.
+- **Each task's proof runs the drift check.** The build runs one writer at a time, so no sibling's unbuilt source edit can trip `build.ts --check`, and drift shows in the task that caused it rather than at verify.
 
 ## Verification
 
