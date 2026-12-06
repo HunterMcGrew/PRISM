@@ -110,6 +110,8 @@ test("prism onboard state on an empty repo prints only its own JSON", async () =
 		"utf8"
 	);
 	const consumer = await fs.mkdtemp(path.join(tempDir, "consumer-"));
+	// prism onboard refuses a directory outside git, as adopt and update do.
+	spawnSync("git", ["init", "-q"], { cwd: consumer, stdio: "ignore" });
 
 	const result = spawnSync(process.execPath, [bundlePath, "onboard", "state"], {
 		cwd: consumer,
@@ -123,4 +125,21 @@ test("prism onboard state on an empty repo prints only its own JSON", async () =
 	);
 	assert.equal(result.stderr, "");
 	assert.deepEqual(JSON.parse(result.stdout), { state: null, next: null });
+});
+
+test("a subcommand's --help prints its usage from the bundle without running the subcommand", async () => {
+	const consumer = await fs.mkdtemp(path.join(tempDir, "help-"));
+
+	for (const args of [["adopt", "--help"], ["eject", "-h"], ["hooks", "install", "--help"]]) {
+		const result = spawnSync(process.execPath, [bundlePath, ...args], {
+			cwd: consumer,
+			encoding: "utf8",
+		});
+
+		assert.equal(result.status, 0, `${args.join(" ")}: stderr ${result.stderr}`);
+		assert.equal(result.stderr, "");
+		assert.match(result.stdout, new RegExp(`^Usage: prism ${args[0]}`));
+		assert.doesNotMatch(result.stdout, NO_SUBCOMMAND_OUTPUT);
+	}
+	assert.deepEqual(await fs.readdir(consumer), []);
 });

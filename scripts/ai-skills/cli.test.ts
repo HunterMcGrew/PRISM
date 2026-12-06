@@ -8,6 +8,7 @@
  * suites plus this file's coverage of the shared resolution and guard seams.
  */
 import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
@@ -313,4 +314,102 @@ test("runUpdate refuses an empty PRISM source — the guard now fires through th
 	} finally {
 		await fs.rm(tempRoot, { force: true, recursive: true });
 	}
+});
+
+// --- per-subcommand help ---
+
+const cliSourcePath = fileURLToPath(new URL("./cli.ts", import.meta.url));
+const tsxBin = path.join(path.dirname(cliSourcePath), "..", "..", "node_modules", ".bin", "tsx");
+
+/** Every subcommand the dispatcher lists, with the words that reach its help. */
+const HELP_INVOCATIONS: { usage: string; args: string[] }[] = [
+	{ usage: "init", args: ["init"] },
+	{ usage: "adopt", args: ["adopt"] },
+	{ usage: "detect", args: ["detect"] },
+	{ usage: "onboard", args: ["onboard"] },
+	{ usage: "update", args: ["update"] },
+	{ usage: "doctor", args: ["doctor"] },
+	{ usage: "hooks", args: ["hooks"] },
+	{ usage: "hooks", args: ["hooks", "install"] },
+	{ usage: "eject", args: ["eject"] },
+];
+
+async function withUnadoptedRepo(body: (repoRoot: string) => Promise<void>): Promise<void> {
+	const repoRoot = await fs.mkdtemp(path.join(os.tmpdir(), "prism-cli-help-"));
+	try {
+		gitInit(repoRoot);
+		await writeFile(repoRoot, "README.md", "# Host\n");
+		execFileSync("git", ["add", "-A"], { cwd: repoRoot, stdio: "ignore" });
+		execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: repoRoot, stdio: "ignore" });
+		await body(repoRoot);
+	} finally {
+		await fs.rm(repoRoot, { force: true, recursive: true });
+	}
+}
+
+function runCli(repoRoot: string, args: string[]): { status: number | null; stdout: string } {
+	// Windows resolves the tsx bin to tsx.cmd, which only runs through a shell;
+	// every argument is a fixed literal, so the shell adds no risk.
+	const result = spawnSync(tsxBin, [cliSourcePath, ...args], {
+		cwd: repoRoot,
+		encoding: "utf8",
+		shell: process.platform === "win32",
+		env: { ...process.env, PRISM_HOOK_DISABLE: "1" },
+	});
+
+	return { status: result.status, stdout: result.stdout };
+}
+
+test("every subcommand prints its own usage on --help and -h, exits 0, and writes nothing", async () => {
+	await withUnadoptedRepo(async (repoRoot) => {
+		const hooksPathBefore = spawnSync("git", ["config", "--get", "core.hooksPath"], {
+			cwd: repoRoot,
+			encoding: "utf8",
+		}).stdout;
+
+		for (const { usage, args } of HELP_INVOCATIONS) {
+			for (const flag of ["--help", "-h"]) {
+				const label = `prism ${args.join(" ")} ${flag}`;
+				const { status, stdout } = runCli(repoRoot, [...args, flag]);
+
+				assert.equal(status, 0, `${label} exits 0`);
+				assert.ok(
+					stdout.startsWith(`Usage: prism ${usage}`),
+					`${label} starts with its usage line, got: ${stdout.slice(0, 80)}`
+				);
+				assert.equal(
+					execFileSync("git", ["status", "--porcelain", "--ignored"], {
+						cwd: repoRoot,
+						encoding: "utf8",
+					}),
+					"",
+					`${label} leaves the repo unchanged`
+				);
+			}
+		}
+
+		assert.equal(
+			spawnSync("git", ["config", "--get", "core.hooksPath"], { cwd: repoRoot, encoding: "utf8" })
+				.stdout,
+			hooksPathBefore,
+			"no help request sets core.hooksPath"
+		);
+	});
+});
+
+test("a help flag after -- or as an onboard flag value is not a help request", async () => {
+	await withUnadoptedRepo(async (repoRoot) => {
+		const afterSeparator = runCli(repoRoot, ["detect", "--", "--help"]);
+		assert.equal(afterSeparator.status, 0);
+		assert.doesNotMatch(afterSeparator.stdout, /^Usage:/);
+		assert.ok(JSON.parse(afterSeparator.stdout), "detect ran and printed its JSON");
+
+		const asFlagValue = runCli(repoRoot, ["onboard", "state", "mark", "x", "--mode", "-h"]);
+		assert.doesNotMatch(asFlagValue.stdout, /^Usage:/);
+
+		for (const flag of ["--ticket-system", "--slack-channel", "--answers", "--consumer"]) {
+			const asValue = runCli(repoRoot, ["init", flag, "-h"]);
+			assert.doesNotMatch(asValue.stdout, /^Usage:/, flag);
+		}
+	});
 });

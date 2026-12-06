@@ -3,7 +3,7 @@ title: "Adopting PRISM into an existing repo"
 description: "How PRISM coexists with a repo that already has its own AI tooling — what adopt touches, what it skips, and how to resolve .bak files after an update."
 category: "getting-started"
 audience: "developer-user"
-last_updated: "2026-12-02"
+last_updated: "2026-12-05"
 ---
 
 # Adopting PRISM into an existing repo
@@ -14,13 +14,13 @@ For the general adopt/update/eject walkthrough, see [docs/adopt-prism.md](./adop
 
 ## The short version
 
-`prism adopt` never overwrites a file that's already there. Every write it makes is either into a fresh subdirectory it created (`.prism/`, the `prism-*` skill folders) or into a file that didn't previously exist. If you've got existing content at any of the paths PRISM would otherwise write to, adopt quietly skips that path and moves on.
+`prism adopt` keeps what's already there. Under `.prism/` it skips any file you already have. In your platform directories it writes PRISM's own files beside yours, and when one of your files sits at a name PRISM writes, such as a `.claude/rules/` file or `.codex/codex-config.toml`, adopt copies it to a `.bak` file first, so your bytes survive. Your `.ai-skills/definitions/paths.json` is merged: PRISM adds only the keys it needs and keeps yours.
 
 The one thing to know going in: **if your repo already has an `AGENTS.md`, PRISM's constitution content — the cross-cutting rules every Codex-based agent needs — does not get seeded into it.** Adopt never edits your existing `AGENTS.md` outside PRISM's begin and end marker lines, so the generated rules block lands there only once you add those lines. See [When you already have an AGENTS.md](#when-you-already-have-an-agentsmd) below for what to do about it.
 
 ## What adopt touches vs. skips
 
-`prism adopt` does two things: it seeds `.prism/` from PRISM's install surface, and it projects the persona skill roster into `.claude/`, `.codex/`, and `.cursor/`. Both passes follow the same rule — an existing file at the target path is left untouched.
+`prism adopt` does two things: it seeds `.prism/` from PRISM's install surface, and it projects the persona skill roster and PRISM's rule and doc copies into `.claude/`, `.codex/`, and `.cursor/`. The seed skips a file you already have. The projection leaves your other files in those directories alone, and backs up a file of yours that sits at a name PRISM writes before replacing it. One exception applies on a later `prism update`, never on adopt: a file in a directory PRISM manages, at a path PRISM reserves for copies of your own `.prism/` files, such as `.claude/architect/notes.md` with no `.prism/architect/notes.md` behind it, is copied to `.bak` and then removed.
 
 | Path | If it already exists | If it doesn't |
 |---|---|---|
@@ -29,7 +29,9 @@ The one thing to know going in: **if your repo already has an `AGENTS.md`, PRISM
 | `CLAUDE.md` | Left alone entirely | Not created by `prism adopt` (see note below) |
 | `.claude/settings.json` | Your permissions, env vars, and your own hooks survive — PRISM merges only its own hook registration in | Written from PRISM's install seed, carrying the architect-context hook registration |
 | `.claude/skills/`, `.codex/`, `.cursor/skills/` | Existing non-PRISM skills are untouched; PRISM adds its own `prism-*` entries alongside them | `prism-*` skill roster written |
-| `.cursor/rules` | Left alone — no PRISM content merges into it | Not created by `prism adopt` |
+| `.claude/rules/`, `.cursor/rules/` | Your own rule files stay; PRISM adds its rule copies beside them (`.mdc` in Cursor), and a file of yours at one of those names is copied to `.bak` first | Created with PRISM's rule copies |
+| `.codex/codex-config.toml` | When it differs from PRISM's, copied to `.bak`, then replaced | Written by PRISM |
+| `.ai-skills/definitions/paths.json` | Merged: PRISM adds the keys it needs and keeps yours. A key you set to another path keeps your value. A file that doesn't parse, or a key PRISM can't read, is copied to `.bak` first | Written from PRISM's copy |
 
 **Why `AGENTS.md` and `CLAUDE.md` aren't in the seed step:** the seed pass (`seedConsumerContentRoot` in `scripts/ai-skills/adopt.ts`) only ever writes into `.prism/`. Neither file is part of PRISM's current install seed, so on a fresh repo `prism adopt` doesn't create either — you'd still need to hand-write or generate them yourself (or run Atlas, PRISM's onboarding persona, which does populate rule content for a truly greenfield repo). What adopt guarantees is narrower and more important for coexistence: **if either file already exists, PRISM will never overwrite or append to it during `adopt` or `update`.** The one edit it makes is refilling the block between PRISM's marker lines in an `AGENTS.md` that carries them.
 

@@ -17,6 +17,7 @@
  * refuses to run when the source resolves to the consumer itself — that is
  * `prism:build`, not `prism:update`.
  */
+import { spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -29,6 +30,8 @@ import {
 	replaceTier1Block,
 } from "./agents-md-block";
 import {
+	type ConsumerContentRun,
+	type ReplacedContentFile,
 	resolvePrismVersion,
 	resolveSourceCommit,
 	removeManagedContentAreas,
@@ -56,7 +59,7 @@ import { deriveOptedIn, resolveHosts, type HostName } from "./lib/hosts";
 import { invertRenames, loadSeedCurationRenames } from "./lib/seed-curation";
 import { deriveTokenMap, loadConfig, type PrismConfig } from "./lib/tokens";
 import { runLeftoverTokenGuard } from "./literal-guard";
-import { classifyPath } from "./ownership";
+import { checkIsPrismSkillId, classifyPath } from "./ownership";
 import {
 	generateSyncManifest,
 	listPrismOwnedRelativePaths,
@@ -67,6 +70,7 @@ import {
 import {
 	buildPlatformDirs,
 	GENERATED_HEADER_LINE,
+	hashContent,
 	hashFile,
 	type PathDefinitions,
 	pathExists,
@@ -544,13 +548,23 @@ export async function runUpdate(
 		seedToConsumerRenames
 	);
 
+	// Built from the manifest read before `applyFilePass` rewrote it, because the
+	// rewritten one records every current source and would mark a host file at
+	// a new source's target name as PRISM's.
+	const consumerContentRun: ConsumerContentRun = {
+		recordedSources: consumerManifest ? new Set(Object.keys(consumerManifest.files)) : null,
+		replaced: [],
+		backupFile: backupConsumerFile,
+	};
+
 	await refreshPlatformDirs(
 		consumerContentRoot,
 		overlayContentRoot,
 		platformDirs,
 		droppedPlatformDirs,
 		tokenMap,
-		dryRun
+		dryRun,
+		consumerContentRun
 	);
 
 	const hookOutcomes = await refreshHookRuntime(
@@ -605,8 +619,15 @@ export async function runUpdate(
 		consumerConfig,
 		tokenMap,
 		dryRun,
-		hosts
+		hosts,
+		consumerContentRun.replaced
 	);
+
+	for (const { path: replacedPath, backupPath, removed } of consumerContentRun.replaced) {
+		console.log(
+			`prism:update: ${dryRun ? "would back up" : "backed up"} ${path.relative(consumerRepoRoot, replacedPath)} as ${path.relative(consumerRepoRoot, backupPath)} before ${removed ? "removing" : "replacing"} it`
+		);
+	}
 
 	const { refreshed } = await refreshConsumerAgentsMdBlock(
 		consumerRepoRoot,
@@ -931,7 +952,8 @@ async function refreshPlatformSkills(
 	consumerConfig: PrismConfig,
 	tokenMap: Map<string, string>,
 	dryRun: boolean,
-	hosts: HostName[]
+	hosts: HostName[],
+	replaced: ReplacedContentFile[]
 ): Promise<void> {
 	const anchorContent = buildContentByAnchor({
 		productDomain: consumerConfig.productDomain ?? "",
@@ -971,6 +993,10 @@ async function refreshPlatformSkills(
 
 	const optedIn = deriveOptedIn(hosts);
 	const changedPaths: string[] = [];
+	const priorCodexConfig =
+		optedIn.codexConfig && (await pathExists(codexConfigPath))
+			? await fs.readFile(codexConfigPath)
+			: null;
 	await generatePlatformSkills({
 		anchorContent,
 		sourceSkillsRoot,
@@ -981,19 +1007,35 @@ async function refreshPlatformSkills(
 		optedIn,
 		checkMode: dryRun,
 		changedPaths,
+		consumerRun: true,
 	});
 
-	// An empty known-id set turns each cleanup helper into a full sweep of its
-	// own root: every marker-bearing directory is now an id PRISM no longer
-	// ships for a host the consumer dropped. Runs even on a dry run so the
-	// preview reports what would be removed — `checkMode: dryRun` on each call
-	// stops it from actually deleting anything.
+	// The render rewrote a Codex config that held other bytes. Nothing records
+	// who wrote it, and a host's generator can use PRISM's header line, so the
+	// prior bytes are kept under a free `.bak` name.
+	if (priorCodexConfig !== null && changedPaths.includes(codexConfigPath)) {
+		const backupPath = await resolveBackupPath(codexConfigPath, hashContent(priorCodexConfig));
+		if (!dryRun && !(await pathExists(backupPath))) {
+			await fs.writeFile(backupPath, priorCodexConfig);
+		}
+		if (!dryRun) {
+			await ignoreBackupLikeOriginal(consumerRepoRoot, codexConfigPath, backupPath);
+		}
+		replaced.push({ path: codexConfigPath, backupPath });
+	}
+
+	// An empty known-id set turns each cleanup helper into a sweep of its own
+	// root, limited to PRISM's IDs because a host's generator can write the same
+	// marker and header. Runs even on a dry run so the preview reports what
+	// would be removed — `checkMode: dryRun` on each call stops it from
+	// actually deleting anything.
 	if (!optedIn.claude) {
 		await removeDeletedManagedSkills(
 			targetRoots.claude,
 			new Set(),
 			dryRun,
-			changedPaths
+			changedPaths,
+			checkIsPrismSkillId
 		);
 	}
 	if (!optedIn.cursor) {
@@ -1001,7 +1043,8 @@ async function refreshPlatformSkills(
 			targetRoots.cursor,
 			new Set(),
 			dryRun,
-			changedPaths
+			changedPaths,
+			checkIsPrismSkillId
 		);
 	}
 	if (!optedIn.codex) {
@@ -1009,7 +1052,8 @@ async function refreshPlatformSkills(
 			targetRoots.codex,
 			new Set(),
 			dryRun,
-			changedPaths
+			changedPaths,
+			checkIsPrismSkillId
 		);
 	}
 	if (!optedIn.claudeAgents) {
@@ -1019,7 +1063,8 @@ async function refreshPlatformSkills(
 			".md",
 			GENERATED_MARKDOWN_HEADER_LINE,
 			dryRun,
-			changedPaths
+			changedPaths,
+			checkIsPrismSkillId
 		);
 	}
 	if (!optedIn.codexAgents) {
@@ -1029,7 +1074,8 @@ async function refreshPlatformSkills(
 			".toml",
 			GENERATED_HEADER_LINE,
 			dryRun,
-			changedPaths
+			changedPaths,
+			checkIsPrismSkillId
 		);
 	}
 	if (!optedIn.codexConfig) {
@@ -1038,10 +1084,9 @@ async function refreshPlatformSkills(
 			codexConfigContent !== null &&
 			codexConfigContent.startsWith(GENERATED_HEADER_LINE)
 		) {
-			changedPaths.push(codexConfigPath);
-			if (!dryRun) {
-				await fs.rm(codexConfigPath, { force: true });
-			}
+			console.warn(
+				`prism:update: kept ${path.relative(consumerRepoRoot, codexConfigPath)} after Codex left hosts. It carries the generated header, which another generator can write too, so delete it by hand if PRISM wrote it.`
+			);
 		}
 	}
 
@@ -1102,6 +1147,12 @@ export const OVERLAY_SUBPATH = "custom";
  * `dryRun` passes straight through as `syncAllPlatformContentCopies`'s own
  * `checkModeArg` — that function already supports a read-only preview mode
  * for `prism:build`'s drift check, so no new write-guarding is needed here.
+ *
+ * `consumerRun` scopes the base pass's cleanup and the dropped-host sweep to
+ * copies the previous sync manifest recorded, so a host's own files in those
+ * dirs survive. A copy of a consumer-owned source, which the manifest never
+ * records, is backed up before removal, and with no manifest neither step
+ * removes one. The overlay pass stays marker-based.
  */
 async function refreshPlatformDirs(
 	consumerContentRoot: string,
@@ -1109,14 +1160,17 @@ async function refreshPlatformDirs(
 	platformDirs: ReturnType<typeof buildPlatformDirs>,
 	droppedDirs: ReturnType<typeof buildPlatformDirs>,
 	tokenMap: Map<string, string>,
-	dryRun: boolean
+	dryRun: boolean,
+	consumerRun: ConsumerContentRun
 ): Promise<void> {
 	await syncAllPlatformContentCopies(
 		consumerContentRoot,
 		platformDirs,
 		dryRun,
 		[],
-		tokenMap
+		tokenMap,
+		"",
+		consumerRun
 	);
 
 	if (await pathExists(overlayContentRoot)) {
@@ -1131,7 +1185,7 @@ async function refreshPlatformDirs(
 	}
 
 	for (const entry of droppedDirs) {
-		await removeManagedContentAreas(entry.dir, dryRun, []);
+		await removeManagedContentAreas(entry.dir, dryRun, [], entry.dialect, consumerRun);
 	}
 }
 
@@ -1449,6 +1503,49 @@ async function removeDeliveredGitHookShims(
 	}
 
 	return outcomes;
+}
+
+/**
+ * Keeps a backup out of `git status` when git ignores the file it copies.
+ *
+ * `codex-config.toml` is per-user and usually ignored by an exact-path rule
+ * that a `.bak` name does not match, so its backup would show up as a file to
+ * commit. The backup's path goes into `.git/info/exclude`, which is local to
+ * this clone, rather than the shared `.gitignore`. Outside a git repo, or when
+ * git is unavailable, nothing is written.
+ */
+async function ignoreBackupLikeOriginal(
+	repoRoot: string,
+	originalPath: string,
+	backupPath: string
+): Promise<void> {
+	const checkIgnored = (absolutePath: string): boolean =>
+		spawnSync("git", ["check-ignore", "-q", "--", path.relative(repoRoot, absolutePath)], {
+			cwd: repoRoot,
+			stdio: "ignore",
+		}).status === 0;
+	if (!checkIgnored(originalPath) || checkIgnored(backupPath)) {
+		return;
+	}
+
+	const excludeResult = spawnSync("git", ["rev-parse", "--git-path", "info/exclude"], {
+		cwd: repoRoot,
+		encoding: "utf8",
+	});
+	if (excludeResult.status !== 0) {
+		return;
+	}
+
+	const excludePath = path.resolve(repoRoot, excludeResult.stdout.trim());
+	const line = `/${path.relative(repoRoot, backupPath).split(path.sep).join("/")}`;
+	const current = (await readFileIfExists(excludePath)) ?? "";
+	if (current.split(/\r?\n/).includes(line)) {
+		return;
+	}
+
+	await fs.mkdir(path.dirname(excludePath), { recursive: true });
+	const separator = current === "" || current.endsWith("\n") ? "" : "\n";
+	await fs.writeFile(excludePath, `${current}${separator}${line}\n`, "utf8");
 }
 
 /** Lines `refreshHookRuntime` appends to the consumer's `.gitignore` — the hook state-file globs, so adopting a consumer never has to git-ignore them by hand. */

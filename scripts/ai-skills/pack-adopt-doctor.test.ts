@@ -156,3 +156,69 @@ test("a packed and adopted install passes prism doctor with no errors", async (t
 		await fs.rm(tempRoot, { recursive: true, force: true });
 	}
 });
+
+test("npx --package <tgz> runs the packed prism bin", async (t) => {
+	const tempRoot = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), "prism-pack-npx-"));
+
+	try {
+		const packed = packRepo(tempRoot);
+		if ("failure" in packed) {
+			const { action, message } = choosePackFailureAction(packed.failure, process.env.CI);
+			if (action === "fail") {
+				assert.fail(message);
+			}
+
+			t.skip(message);
+
+			return;
+		}
+
+		// `npm pack --ignore-scripts` ships whatever bundle is on disk, which may
+		// be stale or absent, so the fresh bundle goes into the unpacked package
+		// and that package is packed again.
+		execFileSync("tar", ["-xzf", packed.tarball, "-C", tempRoot]);
+		const packageRoot = path.join(tempRoot, "package");
+		await buildBundle(path.join(packageRoot, "dist", "cli.js"));
+		// The package's prepack and prepare scripts run scripts/ai-skills/bundle.ts,
+		// which the tarball does not ship, and CI's npm ran prepack despite
+		// --ignore-scripts, so the repack drops them.
+		const packageJsonPath = path.join(packageRoot, "package.json");
+		const packageJson = JSON.parse(await fs.readFile(packageJsonPath, "utf8"));
+		delete packageJson.scripts;
+		await fs.writeFile(packageJsonPath, JSON.stringify(packageJson, null, 2));
+		const repackDir = path.join(tempRoot, "repacked");
+		await fs.mkdir(repackDir);
+		const repack = spawnSync(
+			"npm",
+			["pack", "--ignore-scripts", "--pack-destination", repackDir],
+			{ cwd: packageRoot, encoding: "utf8", shell: process.platform === "win32" }
+		);
+		assert.equal(repack.status, 0, `npm pack of the unpacked package: ${repack.stderr}`);
+		const repackedTarball = path.join(repackDir, repack.stdout.trim().split(/\r?\n/).pop() ?? "");
+
+		const emptyDir = path.join(tempRoot, "empty");
+		await fs.mkdir(emptyDir);
+		// A cache of its own, so a tarball an earlier run cached can't answer.
+		const result = spawnSync(
+			"npx",
+			["--yes", "--package", repackedTarball, "prism", "adopt", "--help"],
+			{
+				cwd: emptyDir,
+				encoding: "utf8",
+				shell: process.platform === "win32",
+				env: {
+					...process.env,
+					npm_config_cache: path.join(tempRoot, "npm-cache"),
+					npm_config_audit: "false",
+					npm_config_fund: "false",
+					npm_config_update_notifier: "false",
+				},
+			}
+		);
+
+		assert.equal(result.status, 0, `stdout: ${result.stdout}\nstderr: ${result.stderr}`);
+		assert.match(result.stdout, /^Usage: prism adopt/);
+	} finally {
+		await fs.rm(tempRoot, { recursive: true, force: true });
+	}
+});

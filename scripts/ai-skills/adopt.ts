@@ -41,7 +41,12 @@ import {
 	runUpdate,
 	type UpdateSummary,
 } from "./update";
-import { ensureConsumerPathDefinitions, ensureDirectory, pathExists } from "./utils";
+import {
+	ensureConsumerPathDefinitions,
+	ensureDirectory,
+	pathExists,
+	type PathDefinitionsMergeResult,
+} from "./utils";
 
 export interface SeedSummary {
 	written: string[];
@@ -49,7 +54,7 @@ export interface SeedSummary {
 }
 
 export interface AdoptSummary {
-	pathsProvisioned: "written" | "ok";
+	pathDefinitions: PathDefinitionsMergeResult;
 	seed: SeedSummary;
 	update: UpdateSummary;
 	rootFileNotices: string[];
@@ -240,7 +245,7 @@ export async function runAdopt(options: {
 
 	await assertConsumerIsEstablished(consumerContentRoot);
 
-	const pathsProvisioned = await ensureConsumerPathDefinitions(
+	const pathDefinitions = await ensureConsumerPathDefinitions(
 		prismSourceRoot,
 		consumerRepoRoot,
 		dryRun
@@ -271,9 +276,74 @@ export async function runAdopt(options: {
 		dryRun,
 	});
 
+	if (dryRun && installSeedRoot === prismContentRoot) {
+		predictSeededFilesAsCurrent(update, seed);
+	}
+
 	const rootFileNotices = agentsMdSeeded ? [] : await collectRootFileNotices(consumerRepoRoot);
 
-	return { pathsProvisioned, seed, update, rootFileNotices, agentsMdSeeded };
+	return { pathDefinitions, seed, update, rootFileNotices, agentsMdSeeded };
+}
+
+/**
+ * Reclassifies, on a dry run, each file the seed would have written from
+ * `written` to `no-op`.
+ *
+ * A dry run skips the seed, so the file pass finds those paths absent. A real
+ * run seeds first from the same directory the file pass reads, so each one is
+ * byte-equal to its incoming copy and counts as a no-op. The caller checks
+ * that the two roots are the same directory, which is what makes this true.
+ */
+function predictSeededFilesAsCurrent(update: UpdateSummary, seed: SeedSummary): void {
+	const seeded = new Set(seed.written);
+	update.outcomes = update.outcomes.map((outcome) =>
+		outcome.action === "written" && seeded.has(outcome.relativePath)
+			? { ...outcome, action: "no-op" }
+			: outcome
+	);
+}
+
+/**
+ * The lines adopt prints about `.ai-skills/definitions/paths.json`: whether it
+ * was provisioned or merged, any unparseable file it backed up, and one line
+ * per required key the host holds with another value: a string PRISM keeps and
+ * uses, or a value PRISM cannot read and replaced, naming the backup.
+ */
+export function formatPathDefinitionsLines(
+	result: PathDefinitionsMergeResult,
+	dryRun: boolean
+): string[] {
+	const prefix = dryRun ? "prism:adopt (dry run)" : "prism:adopt";
+	const file = ".ai-skills/definitions/paths.json";
+	const lines: string[] = [];
+	const backup =
+		result.backupPath === null ? null : `${file}${path.basename(result.backupPath).slice("paths.json".length)}`;
+	const replacedConflicts = result.conflicts.filter((conflict) => !conflict.kept);
+
+	if (backup !== null && replacedConflicts.length === 0) {
+		lines.push(
+			`${prefix} ${dryRun ? "would back up" : "backed up"} ${file}, which did not parse as a JSON object, as ${backup} and ${dryRun ? "would provision" : "provisioned"} PRISM's copy.`
+		);
+	} else if (result.created) {
+		lines.push(`${prefix} ${dryRun ? "would provision" : "provisioned"} ${file}.`);
+	}
+
+	const addedKeys = Object.keys(result.added);
+	if (addedKeys.length > 0) {
+		lines.push(
+			`${prefix} ${dryRun ? "would add" : "added"} ${addedKeys.length} key(s) PRISM needs to ${file}: ${addedKeys.join(", ")}.`
+		);
+	}
+
+	for (const conflict of result.conflicts) {
+		lines.push(
+			conflict.kept
+				? `${prefix} ${file} keeps your ${conflict.key} ("${conflict.hostValue}"), so PRISM uses ${conflict.hostValue} instead of its default ${conflict.prismValue}.`
+				: `${prefix} ${dryRun ? "would replace" : "replaced"} your ${conflict.key} (${conflict.hostValue}), which is not a value PRISM can read, with its default ${conflict.prismValue}. Your file ${dryRun ? "would be" : "is"} backed up as ${backup}.`
+		);
+	}
+
+	return lines;
 }
 
 export async function runAdoptCli(): Promise<void> {
@@ -309,15 +379,11 @@ export async function runAdoptCli(): Promise<void> {
 }
 
 function reportSummary(summary: AdoptSummary, dryRun = false): void {
-	const { pathsProvisioned, seed, update, rootFileNotices, agentsMdSeeded } = summary;
+	const { pathDefinitions, seed, update, rootFileNotices, agentsMdSeeded } = summary;
 	const prefix = dryRun ? "prism:adopt (dry run)" : "prism:adopt";
 
-	if (pathsProvisioned === "written") {
-		console.log(
-			dryRun
-				? `${prefix} would provision .ai-skills/definitions/paths.json (absent or incomplete).`
-				: `${prefix} provisioned .ai-skills/definitions/paths.json (was absent or incomplete).`
-		);
+	for (const line of formatPathDefinitionsLines(pathDefinitions, dryRun)) {
+		console.log(line);
 	}
 
 	if (seed.written.length > 0) {
