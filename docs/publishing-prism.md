@@ -112,7 +112,7 @@ npx --yes --package "$OLDPWD"/huntermcgrew-prism-*.tgz prism adopt --help
 cd -
 ```
 
-It should print a line starting `Usage: prism adopt` and exit 0. Name the tarball with `--package` and the command with the bin name, `prism`. The positional form, `npx <tgz> adopt`, exits 126 with `Permission denied`, because npx treats the tarball path as the command and the shell tries to execute the `.tgz` file. That is npm's behavior, so no change to PRISM fixes it. PRISM's test suite runs the same `--package` form in `pack-adopt-doctor.test.ts`.
+It should print a line starting `Usage: prism adopt` and exit 0. Name the tarball with `--package` and the command with the bin name, `prism`. The positional form with an absolute path, `npx /abs/path/<tgz> adopt`, exits 126 with `Permission denied`, because npx treats the path as the command and the shell tries to execute the `.tgz` file. A relative path such as `./<tgz>` runs on npm 12.2.3, but that is npm's behavior and can change, so the smoke test keeps the `--package` form. No change to PRISM fixes the absolute-path failure. PRISM's test suite runs the same `--package` form in `pack-adopt-doctor.test.ts`.
 
 ### Step 6 — Publish
 

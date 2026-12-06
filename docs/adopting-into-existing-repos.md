@@ -148,7 +148,9 @@ node .claude/hooks/git-hooks/pre-commit.mjs --all
 
 ## The `.bak` conflict-resolution workflow
 
-A `.bak` appears wherever PRISM replaces or removes a file of yours: a PRISM-owned `.prism/` file you edited (see the ownership split below), a file of yours at a name PRISM writes in a platform directory or `.claude/hooks/`, a `codex-config.toml` that wasn't PRISM's, a `paths.json` PRISM couldn't read, and a file you changed that `prism eject` removes. They never apply to `AGENTS.md`, `CLAUDE.md`, or a `.githooks/` hook without PRISM's marker, because PRISM never replaces those.
+A `.bak` appears wherever PRISM replaces or removes a file of yours: a PRISM-owned `.prism/` file you edited (see the ownership split below), a file of yours at a name PRISM writes in a platform directory's `rules/`, `architect/`, or other copied areas or in `.claude/hooks/`, a `codex-config.toml` that wasn't PRISM's, a `paths.json` PRISM couldn't read, and a file you changed that `prism eject` removes. They never apply to `AGENTS.md`, `CLAUDE.md`, or a `.githooks/` hook without PRISM's marker, because PRISM never replaces those.
+
+One exception: a file of yours at the path of a skill or agent PRISM ships gets no `.bak`. The paths are `prism-*` and `tdd` under `.claude/skills/`, `.agents/skills/`, `.cursor/skills/`, `.claude/agents/`, and `.codex/agents/`. PRISM overwrites the file, records nothing about it, and a later `prism eject` deletes it. Keep your own skills and agents off those names.
 
 ### What counts as PRISM-owned
 
@@ -173,7 +175,7 @@ When that happens:
 
 A `.bak` file means: "you customized this file, and the update just replaced it with PRISM's current version." Your options:
 
-- **Keep PRISM's version.** Do nothing further — the live file is already PRISM's latest. Delete the `.bak` once you've confirmed you don't need your edits (or just leave it; PRISM never reads `.bak` files back in).
+- **Keep PRISM's version.** Do nothing further — the live file is already PRISM's latest. Delete the `.bak` once you've confirmed you don't need your edits. PRISM never restores a `.bak` over a live file, but its copy pass mirrors a `.bak` left under `.prism/rules/`, `architect/`, `spec/`, `templates/`, `references/`, or `review/` into each platform directory like any other file, so a `.bak` you keep there shows up in `.claude/`, `.codex/`, and `.cursor/` as well.
 - **Keep your version.** Copy the `.bak` content back over the live file. On the *next* `prism update`, your restored edits will look diverged again (since they don't match PRISM's incoming content) and will get backed up again before being overwritten — this repeats on every future sync unless you either stop editing that specific file, or move your customization to a consumer-owned location instead (see below).
 - **Merge the two.** Diff the `.bak` against the live file and hand-merge whatever from your edit you want to keep into PRISM's new version.
 
@@ -186,7 +188,7 @@ A `.bak` file means: "you customized this file, and the update just replaced it 
 
 ## Taking PRISM back out
 
-`prism eject` reverses what adopt did, using the install record adopt wrote, `.prism/.install-record.json`. It takes PRISM's hook entries, lines, and keys back out of the shared files above and leaves yours, moves each `.bak` adopt made back over the file it replaced, removes the files adopt created, and puts `core.hooksPath` back. Most of what you changed after adopt is kept and listed in its output, or copied to `.bak` before removal, and a file that still carries PRISM's marker, such as a skill, goes whole. A repo adopted before the record existed gets a marker-based eject instead, which lists what it can't attribute rather than deleting it. See [Ejecting PRISM](./adopt-prism.md#ejecting-prism) for the full rules.
+`prism eject` reverses what adopt did, using the install record adopt wrote, `.prism/.install-record.json`. It takes PRISM's hook entries, lines, and keys back out of the shared files above and leaves yours, moves back the `.bak` of each platform copy, hook runtime file, and `paths.json` adopt replaced, removes the files adopt created, and puts `core.hooksPath` back. A `.prism/` file of yours that adopt backed up is not in that set: eject removes PRISM's copy, and your bytes stay at `<file>.bak`, which eject does not name, so move that file back by hand. Most of what you changed after adopt is kept and listed in its output, or copied to `.bak` before removal, and a file that still carries PRISM's marker, such as a skill, goes whole. A repo adopted before the record existed gets a marker-based eject instead, which lists what it can't attribute rather than deleting it. See [Ejecting PRISM](./adopt-prism.md#ejecting-prism) for the full rules.
 
 ## Related Pages
 

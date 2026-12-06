@@ -27,7 +27,7 @@ Start here whenever `prism adopt`, `prism update`, `prism eject`, or a build ste
 
 **Cause:** this is expected, not an error. A `.bak` appears when a PRISM-owned file has diverged from what PRISM last wrote — meaning you or someone on your team edited it directly. Rather than silently overwriting your edit, PRISM copies your version to `.bak` first, then writes its current content to the original path. Your edit isn't lost; it's sitting right next to the new file.
 
-**Resolution:** decide what to do with each `.bak` — keep PRISM's new version (delete the `.bak`, or just leave it, PRISM never reads `.bak` files back in), restore your version (copy the `.bak` content back over the live file — note this will diverge again on the next update), or hand-merge the two. If you find yourself repeatedly restoring the same edit to the same PRISM-owned file, that's a sign the customization belongs in a consumer-owned path instead (`.prism/architect/<topic>.md`, `.prism/custom/**`) rather than as a standing hand-edit to a file PRISM regenerates every sync.
+**Resolution:** decide what to do with each `.bak` — keep PRISM's new version (delete the `.bak`; PRISM never restores one over a live file, but a `.bak` left under `.prism/rules/`, `architect/`, `spec/`, `templates/`, `references/`, or `review/` is mirrored into the platform directories like any other file), restore your version (copy the `.bak` content back over the live file — note this will diverge again on the next update), or hand-merge the two. If you find yourself repeatedly restoring the same edit to the same PRISM-owned file, that's a sign the customization belongs in a consumer-owned path instead (`.prism/architect/<topic>.md`, `.prism/custom/**`) rather than as a standing hand-edit to a file PRISM regenerates every sync.
 
 For the full walkthrough — including how to preview which files would get a `.bak` before running a real update — see [docs/adopting-into-existing-repos.md § The `.bak` conflict-resolution workflow](./adopting-into-existing-repos.md#the-bak-conflict-resolution-workflow).
 
@@ -53,14 +53,14 @@ For the full walkthrough — including how to preview which files would get a `.
 
 ## `npx` on a packed tarball exits 126
 
-**Symptom:** running PRISM from a local tarball, such as `npx --yes ./huntermcgrew-prism-<version>.tgz adopt`, fails with `Permission denied` and exit code 126.
+**Symptom:** running PRISM from a local tarball by its absolute path, such as `npx --yes /tmp/huntermcgrew-prism-<version>.tgz adopt`, fails with `Permission denied` and exit code 126.
 
-**Cause:** npx treats the tarball path as the command to run, so the shell tries to execute the `.tgz` file itself. This is npm's behavior, not PRISM's.
+**Cause:** npx treats the absolute tarball path as the command to run, so the shell tries to execute the `.tgz` file itself. On npm 12.2.3 a relative path such as `./huntermcgrew-prism-<version>.tgz` is read as a package and runs, so only the absolute form fails there. This is npm's behavior, not PRISM's, and it can change between npm versions.
 
-**Resolution:** use the form `npx --package <tgz> prism <command>`, which names the tarball with `--package` and the command with PRISM's bin name, `prism`:
+**Resolution:** use the form `npx --package <tgz> prism <command>`, which names the tarball with `--package` and the command with PRISM's bin name, `prism`. It works with an absolute or a relative path:
 
 ```bash
-npx --yes --package ./huntermcgrew-prism-<version>.tgz prism adopt
+npx --yes --package /tmp/huntermcgrew-prism-<version>.tgz prism adopt
 ```
 
 PRISM's own test suite runs this form against a freshly packed tarball.

@@ -8,7 +8,7 @@ last_updated: "2026-12-06"
 
 # Distribution
 
-How PRISM gets into a consumer team's codebase, how updates flow, and what stays under team control. The install layout is bifurcated — canonical platform-agnostic content at `.prism/`, build-time copies at each platform dir. See [ADR-0031](https://github.com/HunterMcGrew/PRISM/blob/main/.prism/spec/adrs/_toolkit/0031-bifurcated-install-layout.md) for the decision and reasoning.
+How PRISM gets into a consumer team's codebase, how updates flow, and what stays under team control. The install layout is bifurcated — canonical platform-agnostic content at `.prism/`, copies of it at each platform dir. See [ADR-0031](https://github.com/HunterMcGrew/PRISM/blob/main/.prism/spec/adrs/_toolkit/0031-bifurcated-install-layout.md) for the decision and reasoning.
 
 ## Primary model: npm (public)
 
@@ -51,7 +51,7 @@ See [Adopt PRISM into your repo](./adopt-prism.md) for the global `prism` comman
 
 ## What gets installed where
 
-When `npx @huntermcgrew/prism adopt` (or `pnpm prism:adopt` from a checkout) runs, the consumer's repo receives a bifurcated layout: canonical content at `.prism/<area>/` plus a build-time copy of the read-only areas inside each platform dir.
+When `npx @huntermcgrew/prism adopt` (or `pnpm prism:adopt` from a checkout) runs, the consumer's repo receives a bifurcated layout: canonical content at `.prism/<area>/` plus a copy of the read-only areas inside each platform dir.
 
 ### Canonical content (one source per file)
 
@@ -70,7 +70,7 @@ Sourced from `templates/install/.prism/<area>/` and written to the consumer's `.
 
 ### Platform copies (regenerated on every update)
 
-After the canonical content lands, `adopt`, and every `update` after it, writes copies of the read-only areas into each platform dir, with your config's values substituted for tokens and rules translated to `.mdc` for Cursor. Each copied area carries an `.ai-skill-generated` marker at its root so the build can manage it across renames.
+After the canonical content lands, `adopt`, and every `update` after it, writes copies of the read-only areas into the platform dir of each host in your config's `hosts` key (all three when it is absent), with your config's values substituted for tokens and rules translated to `.mdc` for Cursor. Each copied area carries an `.ai-skill-generated` marker at its root so the build can manage it across renames.
 
 | Canonical                  | Copies regenerated at                                                                |
 | -------------------------- | ------------------------------------------------------------------------------------ |
@@ -119,9 +119,11 @@ After the first sync, the consumer repo has two bookkeeping files in `.prism/`. 
 
 On each update, for every PRISM-owned file:
 
-- **Already equal to PRISM's version** → left as is.
-- **Unchanged since the last sync** → overwritten with PRISM's current version.
-- **Edited since the last sync** → copied to `.bak`, or the next free `.bak.N`, then overwritten. The run lists each backup.
+- **Not in your repo yet** → `written`.
+- **Already equal to PRISM's version** → `no-op`, left as is.
+- **Unchanged since the last sync** → `overwritten` with PRISM's current version.
+- **Edited since the last sync** → copied to `.bak`, or the next free `.bak.N`, then replaced, and reported as `backed-up`. The run lists each backup.
+- **No longer shipped by PRISM** (a file the manifest recorded that this version drops) → `removed` when you haven't changed it since the last sync, or copied to `.bak` first and reported as `removed-with-backup` when you have.
 
 Hand-authored files under names PRISM doesn't ship (your own skills, rules with new names, and flat ADRs) are never overwritten or removed, because sync writes only the paths PRISM ships.
 
@@ -145,7 +147,7 @@ pnpm prism:update --consumer ../ktc-codebase
 
 `prism update` refreshes canonical content in the consumer repo and regenerates platform copies. CI on the consumer side can run `npx @huntermcgrew/prism doctor`, which exits non-zero when the install is unhealthy.
 
-The sync prints a summary of files written, unchanged, overwritten, and backed up. A PRISM-owned file you edited is copied to `.bak` before PRISM's version replaces it, so nothing waits on you to resolve it.
+The sync prints a count for each outcome above (`written`, `no-op`, `overwritten`, `backed-up`, `removed`, `removed-with-backup`) and lists each `.bak` it made. A PRISM-owned file you edited is copied to `.bak` before PRISM's version replaces or removes it, so nothing waits on you to resolve it.
 
 ## What stays under team control
 
