@@ -18,6 +18,12 @@
 		"commitCleanupPass": true,
 		"pushVerification": true
 	},
+	"gitHooks": {
+		"prePush": {
+			"command": "pnpm run prism:crossref-lint",
+			"globs": ["**/*.md", "**/*.ts"]
+		}
+	},
 	"testGlobs": ["scripts/ai-skills/*.test.ts", "scripts/ai-skills/**/*.test.ts"],
 	"reviewIgnore": [
 		".prism/plans/**",
