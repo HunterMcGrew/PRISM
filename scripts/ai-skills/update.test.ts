@@ -31,6 +31,7 @@ import {
 	refreshHookRuntime,
 	resolvePrismContentRoot,
 	runUpdate,
+	runUpdateCli,
 } from "./update";
 import { hashContent, loadPathDefinitions, pathExists } from "./utils";
 import { buildInstallRecordScope, type InstallRecord, readInstallRecord, writeInstallRecord } from "./install-record";
@@ -3774,4 +3775,187 @@ test("refreshHookRuntime reports a host file it backed up and the shared-file ed
 		]);
 		assert.deepEqual(Object.keys(collector.edits).sort(), [".claude/settings.json", ".gitignore"]);
 	});
+});
+
+// --- config fill: absent hooks and gitHooks defaults ---
+
+/** A consumer that declares Prettier and ESLint under pnpm, so detection fills both git hook slots. */
+async function declarePrettierAndEslint(consumerRepoRoot: string): Promise<void> {
+	await writeFile(
+		consumerRepoRoot,
+		"package.json",
+		`${JSON.stringify({ name: "acme", devDependencies: { prettier: "^3.0.0", eslint: "^9.0.0" } }, null, "\t")}\n`
+	);
+	await writeFile(consumerRepoRoot, "pnpm-lock.yaml", "lockfileVersion: '9.0'\n");
+}
+
+test("runUpdate fills absent hooks booleans and detected gitHooks entries, keeping every other key, the indent, and the final newline", async () => {
+	await withTempRepoRoots(
+		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+			await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+			await declarePrettierAndEslint(consumerRepoRoot);
+			await writeFile(
+				consumerRepoRoot,
+				".ai-skills/config.json",
+				`${JSON.stringify({ ...CONSUMER_CONFIG_JSON, hooks: { pushVerificationTimeoutMs: 90000 } }, null, "  ")}\n`
+			);
+
+			const summary = await runUpdate({
+				prismRepoRoot,
+				consumerRepoRoot,
+				prismContentRoot,
+				consumerContentRoot,
+			});
+
+			assert.deepEqual(summary.configFill.added, [
+				"hooks.commitCleanupPass",
+				"hooks.pushVerification",
+				"gitHooks.preCommit",
+				"gitHooks.prePush",
+			]);
+			const raw = await readFile(consumerRepoRoot, ".ai-skills/config.json");
+			const config = JSON.parse(raw) as Record<string, unknown> & {
+				hooks: Record<string, unknown>;
+				gitHooks: { preCommit: { command: string }; prePush: { command: string } };
+			};
+			assert.equal(config.org, "Acme");
+			assert.equal(config.project, "AcmeApp");
+			assert.deepEqual(config.ticketSystem, { kind: "github-issues" });
+			assert.deepEqual(config.hooks, {
+				pushVerificationTimeoutMs: 90000,
+				commitCleanupPass: true,
+				pushVerification: true,
+			});
+			assert.equal(config.gitHooks.preCommit.command, "pnpm exec prettier --stdin-filepath {path}");
+			assert.equal(config.gitHooks.prePush.command, "pnpm exec eslint {files}");
+			assert.equal(raw, `${JSON.stringify(config, null, "  ")}\n`, "the file keeps its two-space indent and final newline");
+		}
+	);
+});
+
+test("runUpdate leaves a config that already holds every default key byte-for-byte alone, off switches included", async () => {
+	await withTempRepoRoots(
+		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+			await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+			await declarePrettierAndEslint(consumerRepoRoot);
+			const before =
+				'{\n  "org": "Acme", "project": "AcmeApp", "ticketPrefix": "ACME",\n' +
+				'  "ticketSystem": { "kind": "github-issues" },\n' +
+				'  "hooks": { "commitCleanupPass": false, "pushVerification": false },\n' +
+				'  "gitHooks": { "preCommit": { "command": "" }, "prePush": { "command": "" } }\n}\n';
+			await writeFile(consumerRepoRoot, ".ai-skills/config.json", before);
+
+			const summary = await runUpdate({
+				prismRepoRoot,
+				consumerRepoRoot,
+				prismContentRoot,
+				consumerContentRoot,
+			});
+
+			assert.deepEqual(summary.configFill.added, []);
+			assert.equal(await readFile(consumerRepoRoot, ".ai-skills/config.json"), before);
+		}
+	);
+});
+
+/** Runs `runUpdateCli` against `consumerRepoRoot` with `extraArgs` and returns what it printed. */
+async function runUpdateCliCapturing(
+	prismRepoRoot: string,
+	consumerRepoRoot: string,
+	extraArgs: string[] = []
+): Promise<string[]> {
+	const printed: string[] = [];
+	const savedArgv = process.argv;
+	const savedLog = console.log;
+	process.argv = ["node", "prism", "update", "--consumer", consumerRepoRoot, "--prism-source", prismRepoRoot, ...extraArgs];
+	console.log = (...args: unknown[]) => {
+		printed.push(args.map(String).join(" "));
+	};
+	try {
+		await runUpdateCli();
+	} finally {
+		process.argv = savedArgv;
+		console.log = savedLog;
+	}
+
+	return printed;
+}
+
+test("prism update keeps a set false and a custom gitHooks.prePush, adds only the absent keys, and prints one line per key added", async () => {
+	await withTempRepoRoots(async ({ prismRepoRoot, consumerRepoRoot }) => {
+		await writeFile(resolvePrismContentRoot(prismRepoRoot), "rules/shipped.md", "# Shipped rule\n");
+		await declarePrettierAndEslint(consumerRepoRoot);
+		const customPrePush = { command: "make lint FILES='{files}'", globs: ["**/*.go"] };
+		await writeFile(
+			consumerRepoRoot,
+			".ai-skills/config.json",
+			`${JSON.stringify({ ...CONSUMER_CONFIG_JSON, hooks: { pushVerification: false }, gitHooks: { prePush: customPrePush } }, null, "\t")}\n`
+		);
+
+		const printed = await runUpdateCliCapturing(prismRepoRoot, consumerRepoRoot);
+
+		const config = JSON.parse(await readFile(consumerRepoRoot, ".ai-skills/config.json")) as {
+			hooks: Record<string, unknown>;
+			gitHooks: Record<string, unknown>;
+		};
+		assert.deepEqual(config.hooks, { pushVerification: false, commitCleanupPass: true });
+		assert.deepEqual(config.gitHooks.prePush, customPrePush);
+		assert.ok(config.gitHooks.preCommit !== undefined, "the absent preCommit entry is filled from detection");
+		const fillLines = printed.filter((line) => line.includes(".ai-skills/config.json") && line.startsWith("prism:update:"));
+		assert.deepEqual(fillLines, [
+			"prism:update: added hooks.commitCleanupPass to .ai-skills/config.json",
+			"prism:update: added gitHooks.preCommit to .ai-skills/config.json",
+		]);
+	});
+});
+
+test("prism update --dry-run prints the config keys it would add", async () => {
+	await withTempRepoRoots(async ({ prismRepoRoot, consumerRepoRoot }) => {
+		await writeFile(resolvePrismContentRoot(prismRepoRoot), "rules/shipped.md", "# Shipped rule\n");
+
+		const printed = await runUpdateCliCapturing(prismRepoRoot, consumerRepoRoot, ["--dry-run"]);
+
+		assert.deepEqual(
+			printed.filter((line) => line.includes("would add")),
+			[
+				"prism:update: would add hooks.commitCleanupPass to .ai-skills/config.json",
+				"prism:update: would add hooks.pushVerification to .ai-skills/config.json",
+			]
+		);
+	});
+});
+
+test("runUpdate --dry-run reports the config keys it would add and writes nothing", async () => {
+	await withTempRepoRoots(
+		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+			await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+			const before = await readFile(consumerRepoRoot, ".ai-skills/config.json");
+
+			const summary = await runUpdate({
+				prismRepoRoot,
+				consumerRepoRoot,
+				prismContentRoot,
+				consumerContentRoot,
+				dryRun: true,
+			});
+
+			assert.deepEqual(summary.configFill.added, ["hooks.commitCleanupPass", "hooks.pushVerification"]);
+			assert.equal(await readFile(consumerRepoRoot, ".ai-skills/config.json"), before);
+		}
+	);
+});
+
+test("runUpdate writes no config default when it refuses an empty source", async () => {
+	await withTempRepoRoots(
+		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+			const before = await readFile(consumerRepoRoot, ".ai-skills/config.json");
+
+			await assert.rejects(
+				runUpdate({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }),
+				/looks empty/
+			);
+
+			assert.equal(await readFile(consumerRepoRoot, ".ai-skills/config.json"), before);
+		}
+	);
 });
