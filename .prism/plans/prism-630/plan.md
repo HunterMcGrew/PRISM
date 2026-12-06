@@ -16,10 +16,10 @@ Leave status at draft. Only the auto-approval script, or the approval script aft
 ## Tasks
 
 Part 1 of 3: T1-T6
-Part 2 of 3: T7, T8, T10-T14
+Part 2 of 3: T7, T8, T10-T14, T16
 Part 3 of 3: T15
 
-Group 1: T1
+Group 1: T16
 
 ### T1: Merge paths.json and scope the consumer skill and agent prune to prism-* IDs
 
@@ -121,7 +121,8 @@ Shared files a writer created (`.gitignore`, `.gitattributes`, `.codex/config.to
 
 ### T12: Eject reverses the record, or falls back to markers and patterns without one
 
-- files: scripts/ai-skills/eject.ts, scripts/ai-skills/eject.test.ts
+- files: scripts/ai-skills/eject.ts, scripts/ai-skills/eject.test.ts, scripts/ai-skills/update.ts
+- amended: scripts/ai-skills/update.ts: eject's no-record fallback reuses four update.ts helpers, which the builder exported rather than copy (Decision "Eject's fallback reuses four update.ts exports")
 - proof: pnpm exec tsx --test scripts/ai-skills/eject.test.ts (AC-2 on every fixture option, including the one with no `.gitignore`, `.gitattributes`, or `.codex/config.toml`, via `git status --porcelain --ignored` and `core.hooksPath`; a host's overwritten `project_doc_max_bytes` gets its prior value back; AC-3 a user hook entry and `.gitignore` line survive; AC-4 `.bak` named; AC-5 no-record fallback with an "Unattributed" list; AC-6 `../outside` refused with its sentinel intact; the record deleted last)
 - proof fails on main: yes
 - depends on: T11
@@ -156,6 +157,15 @@ The changelog names the doctor exit-code change and links with absolute GitHub U
 - depends on: T14
 
 `publishing-prism.md` gains the working tarball form for smoke tests, `npx --package <tgz> prism <command>`, and why the positional form fails.
+
+### T16: Narrow consumer-classified cleanup to what the install record or manifest lists
+
+- files: scripts/ai-skills/build.ts, scripts/ai-skills/content-copy.test.ts
+- proof: pnpm exec tsx --test scripts/ai-skills/content-copy.test.ts (with an install record present, a platform copy the record or the previous sync manifest lists is cleaned, and an unrecorded consumer-classified copy, such as a flat `architect/*.md` copy whose source is gone or under a dropped host, stays with its bytes and gets no `.bak`; with no record the part 1 rule still backs up and removes it)
+- proof fails on main: yes
+- depends on: T7
+
+The record only narrows `resolveCleanupAction`: with no record, the backup-then-remove rule from the "Consumer cleanup of a consumer-classified copy" Decision stays as it is, because a never-adopted install has nothing else to go on.
 
 ## Challenge
 
@@ -220,6 +230,12 @@ At close, add a verdict line under each entry: "→ promoted to <path>" or "→ 
 - **A consumer-classified copy is a content cleanup candidate too, per prism-architect (2026-12-05).** In a consumer run a platform copy may be removed when the previous sync manifest recorded its source or its mapped source classifies `consumer` in `classifyPath`, because the manifest never records a consumer-owned source such as a flat `architect/*.md` while every sync copies it, so a deleted product doc kept a stale copy in every host. `removeDeletedManagedContent` removes such a copy only when its source is gone, and `removeManagedContentAreas` (dropped host) removes it whether or not the source exists. A host's own file under `rules/` maps to a PRISM-owned source, so it stays unless recorded. Part 2's install record narrows the rule to what adopt actually wrote.
 - **The paths.json and scoped-sweep paragraphs of `consumer-sync-flow.md` move from T14 into part 1, per prism-architect (2026-12-05).** Part 1 changes both behaviors, and an architect doc that contradicts the code it routes for misleads every session that loads it until part 2 lands. The rest of the doc's changes stay in T14.
 - **One task owns each source file within a part.** `bundles.mjs` adds a dependency from every task whose listed file imports a file another open task owns, so two tasks sharing `utils.ts`, `update.ts`, or `adopt.ts` formed a cycle. Tasks follow the import order instead (utils and generate-skills, then build, update, adopt, cli), and a behavior proven only through a higher module, such as the `paths.json` merge, is proven by the task that owns that module's test.
+- **Part 2 adds T16 so the install record narrows the consumer-classified cleanup rule (re-plan).** The Decisions above say part 2's record narrows part 1's rule, but no part-2 task listed build.ts or content-copy.test.ts, so the builder returned needs-replan. Folding the change into a done task was rejected because a commit naming a done task completes nothing the bundler can track.
+- **Eject's fallback reuses four update.ts exports (T12).** The builder exported four existing helpers from update.ts for eject's no-record fallback rather than copy them, so the fallback and update judge PRISM's files the same way. A copy in eject.ts was rejected because two versions of the same rule drift.
+- **The `.git/info/exclude` line is recorded only for the repo's own exclude file (T10).** A linked worktree's exclude file sits in the main checkout's git dir, outside this repo root, where the record's path validation refuses it and eject has no business editing. Recording it by absolute path was rejected because the record holds only repo-relative paths.
+- **A `.bak` or `.bak.N` file is never recorded as created (T10).** Backups hold the host's bytes, so eject names them and leaves them, per AC-4. Recording them as created was rejected because eject deletes created files, which would destroy the only copy of a replaced host file.
+- **Eject refuses a recorded path that is a symlink (T12).** A link's target can sit outside the paths adopt wrote, which is the tampered-record case AC-6 guards, so the path is listed under refused entries and left alone. Following the link was rejected because eject would then remove or rewrite a file the record never named.
+- **Eject's no-record platform-copy removal reuses `removeManagedContentAreas` (T12).** The fallback removes the same manifest-recorded copies a dropped host loses, so it calls the same scoped sweep. A separate walk in eject.ts was rejected because it would miss the scoping part 1 added to that function.
 
 ## Verification
 
