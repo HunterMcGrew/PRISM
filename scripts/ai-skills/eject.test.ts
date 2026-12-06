@@ -1025,7 +1025,7 @@ for (const [label, options] of [
 	["the host fixture", {}],
 	["a host with no shared files and core.hooksPath unset", { withoutSharedFiles: true, hooksPathUnset: true }],
 ] as const) {
-	test(`adopt then eject returns ${label} to its pre-adopt tree and core.hooksPath`, async () => {
+	test(`adopt then eject returns ${label} to its pre-adopt tree and core.hooksPath, keeping the config keys the fill added`, async () => {
 		await withAdoptedHostRepo(options, async (repoRoot, statusBefore) => {
 			const hooksPathBefore = options.hooksPathUnset ? null : ".githooks";
 
