@@ -80,6 +80,7 @@ import {
 	type SyncManifest,
 } from "./sync-manifest";
 import {
+	BACKUP_BASENAME_PATTERN,
 	buildPlatformDirs,
 	GENERATED_HEADER_LINE,
 	hashContent,
@@ -1700,13 +1701,6 @@ const HOOK_RUNTIME_ENTRY_POINTS = [
  * in-place edit to a marked file does not survive the next update.
  */
 export const HOOK_RUNTIME_MARKER = "@prism-hook-runtime";
-
-/**
- * Matches the basenames `backupConsumerFile` produces — `<file>.bak`,
- * `<file>.bak.1`, `<file>.bak.2`, … — so `pruneStaleHookRuntimeFiles` can
- * recognize its own recovery copies without reading them.
- */
-const BACKUP_BASENAME_PATTERN = /\.bak(\.\d+)?$/;
 
 /**
  * Delivers one runtime file. Absent is a write, byte-identical is a no-op, a

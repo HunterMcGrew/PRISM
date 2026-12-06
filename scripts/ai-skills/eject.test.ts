@@ -1371,6 +1371,33 @@ test("adopt records a host's .prism file it backed up, and eject's preview and r
 	});
 });
 
+test("adopt mirrors no .prism backup into a platform dir, and eject puts each host file back from its own backup", async () => {
+	const hostRule = "# Our own code comments rule\n";
+	const hostClaudeRule = "# Our Claude copy of the rule\n";
+	await withAdoptedOverHostFiles(
+		{ ".prism/rules/code-comments.md": hostRule, ".claude/rules/code-comments.md": hostClaudeRule },
+		async (repoRoot) => {
+			assert.equal(await fs.readFile(path.join(repoRoot, ".prism", "rules", "code-comments.md.bak"), "utf8"), hostRule);
+			for (const platformDir of [".codex", ".cursor"]) {
+				assert.deepEqual(
+					(await fs.readdir(path.join(repoRoot, platformDir, "rules"))).filter((name) => /\.bak(\.\d+)?$/.test(name)),
+					[],
+					`${platformDir}/rules holds no backup`
+				);
+			}
+			assert.equal(
+				await fs.readFile(path.join(repoRoot, ".claude", "rules", "code-comments.md.bak"), "utf8"),
+				hostClaudeRule
+			);
+
+			await ejectHostRepo(repoRoot);
+
+			assert.equal(await fs.readFile(path.join(repoRoot, ".prism", "rules", "code-comments.md"), "utf8"), hostRule);
+			assert.equal(await fs.readFile(path.join(repoRoot, ".claude", "rules", "code-comments.md"), "utf8"), hostClaudeRule);
+		}
+	);
+});
+
 test("eject preview reports exactly what the real run then does", async () => {
 	await withAdoptedHostRepo({}, async (repoRoot) => {
 		const manifestPath = path.join(repoRoot, ".prism", "architect", "manifest.json");

@@ -178,7 +178,7 @@ When that happens:
 
 A `.bak` file means: "you customized this file, and the update just replaced it with PRISM's current version." Your options:
 
-- **Keep PRISM's version.** Do nothing further — the live file is already PRISM's latest. Delete the `.bak` once you've confirmed you don't need your edits. PRISM never restores a `.bak` over a live file, but its copy pass mirrors a `.bak` left under `.prism/rules/`, `architect/`, `spec/`, `templates/`, `references/`, or `review/` into each platform directory like any other file, so a `.bak` you keep there shows up in `.claude/`, `.codex/`, and `.cursor/` as well.
+- **Keep PRISM's version.** Do nothing further — the live file is already PRISM's latest. Delete the `.bak` once you've confirmed you don't need your edits. PRISM never restores a `.bak` over a live file, and its copy pass leaves a `.bak` out of the platform directories. One an earlier version already copied into `.claude/`, `.codex/`, or `.cursor/` stays there until you delete it.
 - **Keep your version.** Copy the `.bak` content back over the live file. On the *next* `prism update`, your restored edits will look diverged again (since they don't match PRISM's incoming content) and will get backed up again before being overwritten — this repeats on every future sync unless you either stop editing that specific file, or move your customization to a consumer-owned location instead (see below).
 - **Merge the two.** Diff the `.bak` against the live file and hand-merge whatever from your edit you want to keep into PRISM's new version.
 
