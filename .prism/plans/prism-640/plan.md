@@ -7,6 +7,8 @@ approved_by: auto
 approved_at: 2026-12-06
 ---
 
+> Closed: 2026-12-06
+
 ## Tasks
 
 Group 1: T1
@@ -105,16 +107,27 @@ round 2: resolved 1
 ## Decisions
 
 - **A person's go-ahead is recorded as `round <n>: proceed by person` (`prism-architect`, 2026-12-06).** The intent sends a review still failing after round 3 to the person but doesn't say how their answer clears the gate. A bare `proceed` passes only through round 3, and `proceed by person` passes at any round, so an automatic round 4 a fresh session started on its own can never pass. The resume row dispatches a round only below round 3. A bare `proceed` with a person sub-bullet lost because the gate can't tell it from that automatic round, and a ruling in `intent.md` lost because a ruling on the spec's approach is not intent-level by this intent's own test. The spec was revised for it, and the PR body lists it.
+  - → promoted to .prism/architect/_toolkit/plan-chain-scripts.md
 - **An intent-level verdict in round 1 or 2 is recorded as an `intent-level` sub-bullet under its round line.** The line alone can't tell a fresh session that the verdict needs the person, so the row would start a revision the spec can't make. The session reads the sub-bullet before dispatching, and the gate never parses it, because the line under it already fails. A fifth verdict word lost because it adds a word to Winston's three-verdict set for a case the sub-bullet covers.
+  - → promoted to .prism/rules/workflow.md
 - **A spec revised after `plan.md` exists sends the plan through a re-plan (`prism-architect`, 2026-12-06).** It reaches only folders in flight when this ships. The trigger is a round before the passing one and a `plan.md` first committed before the spec's last `plan: record fit review` commit, because a fresh ticket whose review took two rounds writes its plan after the pass and needs no re-plan. The plan stage reuses its Re-plan section. Deleting the draft `plan.md` lost because it throws away the challenge history.
+  - → promoted to .ai-skills/skills/prism-plan/shared.md
 - **One PR, no stack (`prism-architect`, 2026-12-06).** The gate, the skill text, the plan-stage mapping, the resume row, and the architect doc only work together: the gate alone strands in-flight plans, and the rest alone changes nothing. T2 has value alone but is one skill source and a template line, too small for its own review and retro. Most changed files are generated copies of about 12 sources. The PR body lists the call so Hunter can veto it.
+  - → no promotion needed (a one-time cut for this ticket, listed in the PR body)
 - **This ticket's own spec got the fit review by hand.** Once T1 lands, `--check` on this plan needs a passing line, so `prism-architect` reviewed the spec against the intent's four questions before the gate existed: three rounds, passing at round 3, recorded under `## Fit review` in `spec.md`.
+  - → no promotion needed (a bootstrap that applied only before the gate existed)
 - **Each task's proof runs the drift check.** This ticket's build runs one task at a time, a tighter limit than the workflow rule's three writers, so no sibling's unbuilt source edit can trip `build.ts --check`, and drift shows in the task that caused it. A build that runs groups in parallel drops the check from the proofs and leaves it to verify, as PRISM-635 did.
+  - → no promotion needed (a build-scheduling choice for this ticket)
 - **`prism-plan` dispatches a failed fit review directly.** The spec says to run it from the resume table, but the row skips an approved plan, and `--check` after a task change runs on one, so T4 sends the plan stage to `prism-architect` itself. It keeps the spec's outcome and changes only the route.
+  - → promoted to .ai-skills/skills/prism-plan/shared.md
 - **AC-5 and AC-10 are graded at verify.** The small-plan tests (`scripts/ai-skills/plan-approve.test.ts`) also run in T1's proof, and `pnpm prism:check` runs once on the committed head, because a task-level run would repeat the whole suite per task.
+  - → no promotion needed (where this ticket grades two criteria)
 - **`prism-plan` may edit `spec.md` to record a fit-review line.** Its opening said it never edits `spec.md`, which contradicts the plan stage recording the line itself when it dispatches a failed fit review (T4). The plan stage runs in the session, and the spec's Flow has the session record the line, so the sentence now carves out that one edit. Routing the line through `prism-spec` lost because that stage writes the spec's design, not Winston's verdict.
+  - → promoted to .ai-skills/skills/prism-plan/shared.md
 - **workflow.md's Advancing paragraph defers merge-bar detail to `.prism/rules/git-conventions.md`.** T5's additions fit the always-on rules under the 5,000-word ceiling only after trims, and the largest cut the inline-post and merge-bar sentences that the `Who merges` section of that rule, also always-on, already states. The PR body lists it so Hunter can keep the duplicate. Keeping both copies lost because the budget had no other 21 words to give without cutting meaning.
+  - → promoted to .prism/rules/workflow.md
 - **The prism-spec description names the options section, outside Affected systems.** Review round 2 found `.ai-skills/skills/prism-spec/frontmatter.yml` still listing only requirements, design, and globs after T2 added `## Options considered`, so a one-line edit (`T2 fix`) went to a file the spec never listed. It follows from the approved outcome, and leaving the description stale lost because it routes the stage.
+  - → promoted to .ai-skills/skills/prism-spec/frontmatter.yml
 
 ## Verification
 
@@ -145,4 +158,4 @@ head: 986e9c42
 
 <!-- The retro's close step always runs and fills the Retro line with the report's path, or with `none — no trigger` when retro-trigger.mjs finds no trigger and no report runs. -->
 
-Retro:
+Retro: .prism/retros/per-pr/prism-640.md
