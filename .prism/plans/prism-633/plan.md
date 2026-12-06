@@ -69,7 +69,7 @@ The answers check accepts an entry whose `command` is `""` with no `globs`, beca
 - proof fails on main: yes
 - depends on: T1, T2
 
-Before starting, merge `origin/main` and confirm it holds PRISM-630's `(part 2 of 3)` squash subject; with none, report `blocked`. If a test outside these files (`git-hooks-delivery`, `plan-runtime-delivery`, `hook-gate`, `cli`, `eject`, `pack-adopt-doctor`) breaks on the config rewrite, report `needs-replan` naming it rather than editing it.
+Before starting, merge `origin/main` and confirm it holds a subject starting `PRISM-630` and ending `(part 2 of 3)` (PRISM-597 has its own part 2); with none, report `blocked`. If a test outside these files (`git-hooks-delivery`, `plan-runtime-delivery`, `hook-gate`, `cli`, `eject`, `pack-adopt-doctor`) breaks on the config rewrite, report `needs-replan` naming it rather than editing it.
 
 ### T7: Describe the new defaults in the architect docs
 
@@ -116,7 +116,7 @@ Both `globs` descriptions in the schema name the `!` exclude form.
 ### T12: Read a `!` glob as an exclude in the git hooks
 
 - files: scripts/ai-skills/hooks/git-hooks/pre-commit.mjs, scripts/ai-skills/hooks/git-hooks/pre-push.mjs, scripts/ai-skills/git-hooks-pre-commit.test.ts, scripts/ai-skills/git-hooks-pre-push.test.ts
-- proof: grep -q exclude scripts/ai-skills/git-hooks-pre-commit.test.ts && grep -q exclude scripts/ai-skills/git-hooks-pre-push.test.ts && pnpm exec tsx --test scripts/ai-skills/git-hooks-pre-commit.test.ts scripts/ai-skills/git-hooks-pre-push.test.ts
+- proof: grep -q exclude scripts/ai-skills/git-hooks-pre-commit.test.ts && grep -q exclude scripts/ai-skills/git-hooks-pre-push.test.ts && grep -q GIT_LITERAL_PATHSPECS scripts/ai-skills/git-hooks-pre-commit.test.ts && grep -q GIT_LITERAL_PATHSPECS scripts/ai-skills/git-hooks-pre-push.test.ts && pnpm exec tsx --test scripts/ai-skills/git-hooks-pre-commit.test.ts scripts/ai-skills/git-hooks-pre-push.test.ts
 - proof fails on main: yes
 - depends on: none
 
@@ -149,6 +149,13 @@ round 2: blocking 1
   - T11 (non-blocking): `scripts/ai-skills/git-hooks-config.test.ts` names a test "PRISM's own config, which has no gitHooks block, still passes". It still passes after T11 and its title turns false. The file is in no task and not in Affected systems, and rewriting the line would count as a removed test line, so leave it and tell the review.
   - plan (non-blocking, carried from round 1): the `pnpm prism:check` result has no home. Name it in the `## Verification` step beside the smoke results.
   - Round 1 blocking findings, all confirmed fixed: the T3, T4, T5, T6 and T11 proofs now start with a `grep -q` that exits 1 on the current tree, and T2's `test -f` exits 1. T1's proof exits 1 with `Could not find 'scripts/ai-skills/config-defaults.test.ts'`. T12's two greps exit 1. The T7 to T10 proofs ran their parts apart: `build.ts --check` and `prism:crossref-lint` exit 0, and each task's `! grep` or `grep` conjunct exits 1 on the current tree, so none passes before its change. Proofs run: 12 of 12, none skipped, no aggregate command. `bundles.mjs` reports no duplicate claim, cycle, or unlisted file, and `auto-approve.mjs --check` fails only on the challenge rounds.
+
+round 3: resolved 1
+  - T12 (non-blocking): the proof's two `grep -q exclude` checks do not guard requirement 15. A builder who adds the `!` form and skips `--no-literal-pathspecs` and its `GIT_LITERAL_PATHSPECS=1` tests still passes. Add `grep -q GIT_LITERAL_PATHSPECS` for both test files to the proof.
+  - T6 (non-blocking): origin/main holds PRISM-630 part 1 only (`11368c60`, `(part 1 of 3)`), so the preflight reports `blocked` until part 2 merges. Name the check as a grep for a subject starting `PRISM-630` and ending `(part 2 of 3)`, because `1706d91b` (PRISM-597, `(part 2 of 3)`) is already on origin/main and satisfies a bare `(part 2 of 3)` grep.
+  - plan (non-blocking): the T4 and T5 import edge on `update.ts` holds both behind T6, so a part 2 that has not merged stalls them too. The Decision already accepts this, and T1 to T3 and T7 to T12 can build while T6 waits.
+  - Round 2 blocking finding, confirmed fixed: the spec, T2, and the Decisions now exclude `!REVIEW.md` and `!AGENTS.md`. In a scratch repo (git 2.56.1) `:(glob)**/*.json`, `:(glob)**/*.md`, and `:(exclude,glob)` for `.claude/**`, one root `.md`, and another root `.md` left only `src/a.json`. A list of excludes alone returned the whole tree minus the excluded paths, which confirms the skip-when-no-positive-glob check. With `GIT_LITERAL_PATHSPECS=1` the same pathspecs matched nothing, and `git --no-literal-pathspecs` restored `src/a.json` for both `diff --cached` and `ls-files`. So the flag fixes the `plan/commit.mjs` case and the env still passes through. The templates/install root ships `AGENTS.md.tmpl` and `REVIEW.md` only, so no other PRISM-written root file matches the globs.
+  - Proofs run: 8 open tasks' first conjuncts (T1 to T6, T11, T12) each exit 1 on the current tree, T7, T8 and T12's `! grep` or `grep` conjuncts exit 1, and `build.ts --check` and `prism:crossref-lint` exit 0. Not run: T9 and T10's grep conjuncts, which sit behind route gates for docs I did not read, and whose proof text is unchanged since round 2 ran them. No aggregate command ran, and `git status --porcelain` was unchanged after the runs. `bundles.mjs` reports no duplicate claim or cycle, and `auto-approve.mjs --check` fails only on the round 2 blocking line.
 
 ## Decisions
 
