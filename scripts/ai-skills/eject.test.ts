@@ -28,8 +28,9 @@ import {
 import { formatEjectReport, runEject, type EjectReport } from "./eject";
 import { buildHostRepo, type HostRepoOptions } from "./__fixtures__/host-repo/build-host-repo";
 import { runAdopt } from "./adopt";
-import { writeInstallRecord } from "./install-record";
-import { PRISM_HOOK_COMMAND_PATTERN } from "./update";
+import { mergeProjectDocMaxBytes } from "./codex-project-doc";
+import { type InstallRecord, readInstallRecord, writeInstallRecord } from "./install-record";
+import { HOOK_RUNTIME_MARKER, PRISM_HOOK_COMMAND_PATTERN, REVIEW_MD_MARKER_PREFIX } from "./update";
 import { loadPathDefinitions } from "./utils";
 import { GENERATED_MARKDOWN_HEADER_LINE } from "./generate-skills";
 import {
@@ -1022,12 +1023,18 @@ for (const [label, options] of [
 		await withAdoptedHostRepo(options, async (repoRoot, statusBefore) => {
 			const hooksPathBefore = options.hooksPathUnset ? null : ".githooks";
 
+			const record = await readInstallRecord(repoRoot);
+			assert.ok(record !== null && record.createdDirs.length > 0);
+
 			const report = await ejectHostRepo(repoRoot);
 
 			assert.equal(gitStatusIgnored(repoRoot), statusBefore);
 			assert.equal(readHooksPath(repoRoot), hooksPathBefore);
 			assert.deepEqual(report.refused, []);
 			assert.equal(await fileExists(path.join(repoRoot, ".prism", ".install-record.json")), false);
+			for (const createdDir of record.createdDirs) {
+				assert.equal(await fileExists(path.join(repoRoot, createdDir)), false, `${createdDir} is removed`);
+			}
 		});
 	});
 }
@@ -1088,7 +1095,308 @@ test("eject without a record removes PRISM's hooks by marker and pattern and lis
 		}
 		assert.equal(await fileExists(path.join(repoRoot, ".codex", "codex-config.toml")), true);
 		assert.ok(report.unattributed.some((entry) => entry.includes(".codex/codex-config.toml")));
+		assert.ok(report.unattributed.some((entry) => entry.includes(".ai-skills/definitions/paths.json")));
+		for (const specCopy of [".claude/SPEC.md", ".codex/SPEC.md", ".cursor/SPEC.md"]) {
+			assert.equal(await fileExists(path.join(repoRoot, specCopy)), false, `${specCopy} is removed`);
+		}
 		assert.match(formatEjectReport(report), /Unattributed/);
+	});
+});
+
+test("eject without a record keeps a host file in a marked platform area in place and lists it as unattributed (AC-5)", async () => {
+	const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "prism-eject-host-"));
+	const originalWarn = console.warn;
+	const originalLog = console.log;
+	console.warn = () => {};
+	console.log = () => {};
+	try {
+		const repoRoot = await buildHostRepo(tempRoot, {});
+		await writeFile(repoRoot, ".claude/architect/host-notes.md", "host notes\n");
+		execFileSync("git", ["add", "-A"], { cwd: repoRoot });
+		execFileSync("git", ["commit", "-qm", "host notes"], { cwd: repoRoot });
+		await runAdopt({ prismSourceRoot: PRISM_SOURCE_ROOT, consumerRepoRoot: repoRoot });
+		await fs.rm(path.join(repoRoot, ".prism", ".install-record.json"));
+
+		const report = await ejectHostRepo(repoRoot);
+
+		const notesPath = path.join(repoRoot, ".claude", "architect", "host-notes.md");
+		assert.equal(await fs.readFile(notesPath, "utf8"), "host notes\n");
+		assert.equal(await fileExists(`${notesPath}.bak`), false, "an unattributed host file gets no backup");
+		assert.ok(report.unattributed.some((entry) => entry.includes(".claude/architect/host-notes.md")));
+		assert.ok(!report.removed.some((entry) => entry.path.includes("host-notes")));
+	} finally {
+		console.warn = originalWarn;
+		console.log = originalLog;
+		await fs.rm(tempRoot, { force: true, recursive: true });
+	}
+});
+
+// --- what the user changed after adopt stays ---
+
+test("eject keeps a replaced file, an added paths.json key, and core.hooksPath the user changed after adopt, and reports each", async () => {
+	await withAdoptedHostRepo({ hooksPathUnset: true }, async (repoRoot) => {
+		const record = await readInstallRecord(repoRoot);
+		const pathsEdit = record?.edits[".ai-skills/definitions/paths.json"];
+		assert.ok(pathsEdit?.kind === "json-keys" && Object.keys(pathsEdit.added).length > 0);
+		const [addedKey] = Object.keys(pathsEdit.added);
+
+		const codexConfigPath = path.join(repoRoot, ".codex", "codex-config.toml");
+		await fs.writeFile(codexConfigPath, "# my own config now\n");
+		const pathsJsonPath = path.join(repoRoot, ".ai-skills", "definitions", "paths.json");
+		const pathsJson = JSON.parse(await fs.readFile(pathsJsonPath, "utf8")) as Record<string, Record<string, unknown>>;
+		const [section, leaf] = addedKey.split(".");
+		pathsJson[section][leaf] = "my/own/root";
+		await fs.writeFile(pathsJsonPath, `${JSON.stringify(pathsJson, null, "\t")}\n`);
+		execFileSync("git", ["config", "--local", "core.hooksPath", ".husky"], { cwd: repoRoot });
+
+		const report = await ejectHostRepo(repoRoot);
+
+		assert.equal(await fs.readFile(codexConfigPath, "utf8"), "# my own config now\n");
+		assert.equal(await fileExists(`${codexConfigPath}.bak`), true, "the host's original stays in its backup");
+		const pathsAfter = JSON.parse(await fs.readFile(pathsJsonPath, "utf8")) as Record<string, Record<string, unknown>>;
+		assert.equal(pathsAfter[section][leaf], "my/own/root");
+		assert.equal(readHooksPath(repoRoot), ".husky");
+		for (const subject of [".codex/codex-config.toml", addedKey, "core.hooksPath"]) {
+			assert.ok(report.kept.some((line) => line.includes(subject)), `kept names ${subject}`);
+		}
+	});
+});
+
+test("eject keeps a consumer-owned .prism file the user changed after adopt, with no backup", async () => {
+	await withAdoptedHostRepo({}, async (repoRoot) => {
+		const manifestPath = path.join(repoRoot, ".prism", "architect", "manifest.json");
+		const routes = JSON.parse(await fs.readFile(manifestPath, "utf8")) as Record<string, unknown>;
+		routes["src/**"] = "my-doc.md";
+		const customized = `${JSON.stringify(routes, null, "\t")}\n`;
+		await fs.writeFile(manifestPath, customized);
+
+		const report = await ejectHostRepo(repoRoot);
+
+		assert.equal(await fs.readFile(manifestPath, "utf8"), customized);
+		assert.equal(await fileExists(`${manifestPath}.bak`), false);
+		assert.ok(!report.removed.some((entry) => entry.path === ".prism/architect/manifest.json"));
+		assert.ok(report.kept.some((line) => line.includes(".prism/architect/manifest.json")));
+	});
+});
+
+test("eject keeps REVIEW.md, a hook runtime file, and a prism skill whose PRISM marker the user removed", async () => {
+	await withAdoptedHostRepo({}, async (repoRoot) => {
+		const reviewPath = path.join(repoRoot, "REVIEW.md");
+		const review = await fs.readFile(reviewPath, "utf8");
+		assert.ok(review.startsWith(REVIEW_MD_MARKER_PREFIX));
+		const ownReview = review.slice(review.indexOf("\n") + 1);
+		await fs.writeFile(reviewPath, ownReview);
+		const hookPath = path.join(repoRoot, ".claude", "hooks", "hook.mjs");
+		const ownHook = (await fs.readFile(hookPath, "utf8")).replaceAll(HOOK_RUNTIME_MARKER, "my own hook");
+		await fs.writeFile(hookPath, ownHook);
+		const skillDir = path.join(repoRoot, ".claude", "skills", "prism-implement");
+		await fs.rm(path.join(skillDir, MANAGED_MARKER));
+		const skillBody = await fs.readFile(path.join(skillDir, "SKILL.md"), "utf8");
+
+		const report = await ejectHostRepo(repoRoot);
+
+		assert.equal(await fs.readFile(reviewPath, "utf8"), ownReview);
+		assert.equal(await fileExists(`${reviewPath}.bak`), false);
+		assert.equal(await fs.readFile(hookPath, "utf8"), ownHook);
+		assert.equal(await fileExists(`${hookPath}.bak`), false);
+		assert.equal(await fs.readFile(path.join(skillDir, "SKILL.md"), "utf8"), skillBody);
+		for (const subject of ["REVIEW.md", ".claude/hooks/hook.mjs", ".claude/skills/prism-implement/SKILL.md"]) {
+			assert.ok(report.kept.some((line) => line.includes(subject)), `kept names ${subject}`);
+		}
+	});
+});
+
+test("eject preview reports exactly what the real run then does", async () => {
+	await withAdoptedHostRepo({}, async (repoRoot) => {
+		const manifestPath = path.join(repoRoot, ".prism", "architect", "manifest.json");
+		await fs.writeFile(manifestPath, `${await fs.readFile(manifestPath, "utf8")}\n`);
+		const options = {
+			consumerRepoRoot: repoRoot,
+			consumerContentRoot: path.join(repoRoot, ".prism"),
+			pathDefinitions: await loadPathDefinitions(repoRoot),
+		};
+		const comparable = (report: EjectReport) => ({
+			...report,
+			confirmed: null,
+			dryRun: null,
+			preservedNotices: report.preservedNotices.map((notice) =>
+				notice.replace(/^Would remove/, "Removed").replace(/carries/g, "carried")
+			),
+		});
+
+		const preview = await runEject({ ...options, confirmed: false, dryRun: false });
+		const real = await runEject({ ...options, confirmed: true, dryRun: false });
+
+		assert.deepEqual(comparable(preview), comparable(real));
+	});
+});
+
+test("eject in a linked worktree reports an exclude-file edit it cannot reach and finishes", async () => {
+	await withTempConsumerRoot(async ({ consumerRepoRoot }) => {
+		await writeFile(consumerRepoRoot, "README.md", "# repo\n");
+		execFileSync("git", ["add", "-A"], { cwd: consumerRepoRoot });
+		execFileSync("git", ["commit", "-qm", "init"], { cwd: consumerRepoRoot });
+		const worktreeRoot = path.join(consumerRepoRoot, "linked");
+		execFileSync("git", ["worktree", "add", "-q", worktreeRoot], { cwd: consumerRepoRoot });
+		const worktreeContentRoot = path.join(worktreeRoot, ".prism");
+		await writeConsumerManifest(worktreeContentRoot, {});
+		await writeFile(worktreeRoot, ".claude/hooks/hook.mjs", `// ${HOOK_RUNTIME_MARKER}\n`);
+		await writeInstallRecord(worktreeRoot, {
+			...EMPTY_RECORD,
+			created: { ".claude/hooks/hook.mjs": hashContent(`// ${HOOK_RUNTIME_MARKER}\n`) },
+			edits: {
+				".git/info/exclude": { kind: "lines", added: [".prism/*.bak"], addedSeparator: false, created: false },
+			},
+		});
+
+		const report = await runEject({
+			consumerRepoRoot: worktreeRoot,
+			consumerContentRoot: worktreeContentRoot,
+			pathDefinitions: PATH_DEFINITIONS,
+			confirmed: true,
+			dryRun: false,
+		});
+
+		assert.ok(report.kept.some((line) => line.includes(".git/info/exclude")));
+		assert.equal(await fileExists(path.join(worktreeRoot, ".claude", "hooks", "hook.mjs")), false);
+		assert.equal(await fileExists(path.join(worktreeContentRoot, ".install-record.json")), false);
+	});
+});
+
+// --- each recorded edit reverses to the host's own bytes ---
+
+const EMPTY_RECORD: InstallRecord = {
+	schemaVersion: 1,
+	created: {},
+	createdDirs: [],
+	replaced: {},
+	edits: {},
+	gitHooksPath: { local: null, worktree: null },
+};
+
+async function ejectWithRecord(
+	consumerRepoRoot: string,
+	consumerContentRoot: string,
+	record: Partial<InstallRecord>
+): Promise<EjectReport> {
+	await writeConsumerManifest(consumerContentRoot, {});
+	await writeInstallRecord(consumerRepoRoot, { ...EMPTY_RECORD, ...record });
+
+	return runEject({
+		consumerRepoRoot,
+		consumerContentRoot,
+		pathDefinitions: PATH_DEFINITIONS,
+		confirmed: true,
+		dryRun: false,
+	});
+}
+
+test("eject deletes a .codex/config.toml adopt created that holds only PRISM's key", async () => {
+	await withTempConsumerRoot(async ({ consumerRepoRoot, consumerContentRoot }) => {
+		await writeFile(consumerRepoRoot, ".codex/config.toml", mergeProjectDocMaxBytes(null, { kind: "absent" }, 131072));
+
+		await ejectWithRecord(consumerRepoRoot, consumerContentRoot, {
+			edits: {
+				".codex/config.toml": { kind: "toml-key", key: "project_doc_max_bytes", value: 131072, prior: null, created: true },
+			},
+		});
+
+		assert.equal(await fileExists(path.join(consumerRepoRoot, ".codex", "config.toml")), false);
+	});
+});
+
+test("eject removes the project_doc_max_bytes lines adopt prepended and keeps the host's own config", async () => {
+	await withTempConsumerRoot(async ({ consumerRepoRoot, consumerContentRoot }) => {
+		const hostConfig = 'model = "x"\n';
+		await writeFile(
+			consumerRepoRoot,
+			".codex/config.toml",
+			mergeProjectDocMaxBytes(hostConfig, { kind: "absent" }, 131072)
+		);
+
+		await ejectWithRecord(consumerRepoRoot, consumerContentRoot, {
+			edits: {
+				".codex/config.toml": { kind: "toml-key", key: "project_doc_max_bytes", value: 131072, prior: null, created: false },
+			},
+		});
+
+		assert.equal(await fs.readFile(path.join(consumerRepoRoot, ".codex", "config.toml"), "utf8"), hostConfig);
+	});
+});
+
+test("eject puts back a hook registration file's own formatting once PRISM's entries are out", async () => {
+	await withTempConsumerRoot(async ({ consumerRepoRoot, consumerContentRoot }) => {
+		const userHook = { matcher: "Bash", hooks: [{ type: "command", command: "echo mine" }] };
+		const prior = `${JSON.stringify({ hooks: { PreToolUse: [userHook] } }, null, 2)}\n`;
+		const prismHook = {
+			matcher: "Write",
+			hooks: [{ type: "command", command: 'node "$CLAUDE_PROJECT_DIR/.claude/hooks/hook.mjs" --tool=claude --event=PreToolUse' }],
+		};
+		assert.ok(PRISM_HOOK_COMMAND_PATTERN.test(prismHook.hooks[0].command));
+		await writeFile(
+			consumerRepoRoot,
+			".claude/settings.json",
+			`${JSON.stringify({ hooks: { PreToolUse: [userHook, prismHook] } }, null, "\t")}\n`
+		);
+
+		await ejectWithRecord(consumerRepoRoot, consumerContentRoot, {
+			edits: { ".claude/settings.json": { kind: "hook-registration", prior } },
+		});
+
+		assert.equal(await fs.readFile(path.join(consumerRepoRoot, ".claude", "settings.json"), "utf8"), prior);
+	});
+});
+
+test("eject puts the AGENTS.md block back to its text before adopt", async () => {
+	await withTempConsumerRoot(async ({ consumerRepoRoot, consumerContentRoot }) => {
+		const block = (inner: string) => `# Mine\n\n${AGENTS_MD_BLOCK_BEGIN}${inner}${AGENTS_MD_BLOCK_END}\n`;
+		await writeFile(consumerRepoRoot, "AGENTS.md", block("\nPRISM's rules\n"));
+
+		await ejectWithRecord(consumerRepoRoot, consumerContentRoot, {
+			edits: { "AGENTS.md": { kind: "agents-md-block", prior: "\nthe host's older text\n" } },
+		});
+
+		assert.equal(await fs.readFile(path.join(consumerRepoRoot, "AGENTS.md"), "utf8"), block("\nthe host's older text\n"));
+	});
+});
+
+test("eject removes the separator adopt added only when nothing follows PRISM's lines", async () => {
+	await withTempConsumerRoot(async ({ consumerRepoRoot, consumerContentRoot }) => {
+		await writeFile(consumerRepoRoot, ".gitignore", "dist\n.prism/state.json\nuser-cache/\n");
+
+		await ejectWithRecord(consumerRepoRoot, consumerContentRoot, {
+			edits: { ".gitignore": { kind: "lines", added: [".prism/state.json"], addedSeparator: true, created: false } },
+		});
+
+		assert.equal(await fs.readFile(path.join(consumerRepoRoot, ".gitignore"), "utf8"), "dist\nuser-cache/\n");
+	});
+});
+
+test("eject restores a worktree-scope core.hooksPath and unsets the local one adopt set", async () => {
+	await withTempConsumerRoot(async ({ consumerRepoRoot, consumerContentRoot }) => {
+		execFileSync("git", ["config", "extensions.worktreeConfig", "true"], { cwd: consumerRepoRoot });
+		execFileSync("git", ["config", "--local", "core.hooksPath", ".githooks"], { cwd: consumerRepoRoot });
+
+		const report = await ejectWithRecord(consumerRepoRoot, consumerContentRoot, {
+			gitHooksPath: { local: null, worktree: "tools/hooks" },
+		});
+
+		assert.equal(readHooksPath(consumerRepoRoot, "--worktree"), "tools/hooks");
+		assert.equal(readHooksPath(consumerRepoRoot), null);
+		assert.deepEqual(report.refused, []);
+	});
+});
+
+test("eject refuses a recorded core.hooksPath outside the repo and leaves the current value", async () => {
+	await withTempConsumerRoot(async ({ consumerRepoRoot, consumerContentRoot }) => {
+		execFileSync("git", ["config", "--local", "core.hooksPath", ".githooks"], { cwd: consumerRepoRoot });
+
+		const report = await ejectWithRecord(consumerRepoRoot, consumerContentRoot, {
+			gitHooksPath: { local: "/tmp/elsewhere-hooks", worktree: null },
+		});
+
+		assert.equal(readHooksPath(consumerRepoRoot), ".githooks");
+		assert.ok(report.refused.some((entry) => entry.path.includes("core.hooksPath")));
 	});
 });
 
