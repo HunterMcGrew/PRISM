@@ -3612,6 +3612,11 @@ test("runUpdate records a replaced host codex-config.toml and the exclude line t
 				backup: ".codex/codex-config.toml.bak",
 				hash: hashContent(await readFile(consumerRepoRoot, ".codex/codex-config.toml")),
 			});
+			assert.deepEqual(
+				Object.keys(record?.created ?? {}).filter((recorded) => recorded.includes(".bak")),
+				[],
+				"a backup holds the host's bytes, so it is never a created file eject would delete"
+			);
 			const excludeEdit = record?.edits[".git/info/exclude"];
 			assert.equal(excludeEdit?.kind, "lines");
 			assert.deepEqual(excludeEdit?.kind === "lines" ? excludeEdit.added : [], ["/.codex/codex-config.toml.bak"]);

@@ -758,14 +758,16 @@ const WRITE_ACTIONS: readonly FileAction[] = ["written", "overwritten", "backed-
 
 /**
  * Names that sit under the install-record scope but are never created files:
- * the sync manifest and the record itself, which eject removes by name, and
- * temporary files a concurrent hook writes.
+ * the sync manifest and the record itself, which eject removes by name,
+ * temporary files a concurrent hook writes, and backups, which hold the
+ * host's bytes and must outlive an eject.
  */
 function checkIsUntrackedScopePath(relativePath: string): boolean {
 	return (
 		relativePath === `.prism/${SYNC_MANIFEST_FILENAME}` ||
 		relativePath === `.prism/${INSTALL_RECORD_FILENAME}` ||
-		relativePath.endsWith(".tmp")
+		relativePath.endsWith(".tmp") ||
+		BACKUP_BASENAME_PATTERN.test(path.posix.basename(relativePath))
 	);
 }
 
