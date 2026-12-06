@@ -216,3 +216,12 @@ scripts/ai-skills/refactor-scout-fixture.test.ts
 docs/personas.md
 docs/workflow.md
 ```
+
+## Fit review
+
+round 1: proceed with changes
+  - Q1: the ticket names a second route for a picked candidate, "Nora's backlog once #635 lands", and #635 is closed with `prism-product` shipped, but `## Options considered` never weighs it; add a Rejected bullet with its evidence: the ledger already holds an unpicked candidate as `open`, so a tracker ticket would keep the same state in a second place that drifts, promotion keys on an intent citing the candidate's path, and the approved intent routes a pick through `prism-architect` to `prism-intent`
+  - REQ-8 and the loaded-lines Decision forbid an allowlist entry, which is narrower than AC-10 and `.prism/rules/skill-authoring.md`'s soft cap; Zoe's body alone loads 61 lines (`measureSkillLoad`), and Ren's body plus `refactor-workflow.md` carries more procedure, so an overage would come back as `needs-replan`; keep 120 as the aim and allow an `OVER_CAP_ALLOWLIST` entry with its reason
+  - Decision 10 (search S in an incremental run) stands, and it is not intent-level: candidates open only at threshold, so two below-threshold copies in untouched files are listed nowhere, and without the search an incremental run misses the third copy the Problem names; the searches start from changed files, so cost still follows what changed, and AC-4's step changes a file a candidate already lists, so no search fires there; list it as a scope change in the PR body per the workflow rule
+  - Decision 4 (ADR-0090 also amends ADR-0037) stands: ADR-0037's Decision says a cadence persona "operates over the entire `.prism/` surface" and writes a dedicated state file, and Ren breaks both; amend rather than supersede, because the axis itself stands, and an `> Amended by` note matches the ADRs that already carry one
+  - Decision 7 (a 7-word routing line) stands: `measureAlwaysOnRules` gives 4,993 at this head, the example line splits into 7 words for 5,000, `assertRuleBudget` passes at equal, and `origin/main` had no commits ahead of the branch at review; a 5-word line without "duplicated logic" would leave slack, since the description carries that trigger
