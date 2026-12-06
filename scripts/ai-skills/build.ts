@@ -104,10 +104,14 @@ export interface SeedCuration {
 	renames: Record<string, string>;
 }
 
-/** A host file a consumer content sync replaced, and the backup holding its bytes. */
+/**
+ * A host file a consumer content sync replaced, or removed when `removed` is
+ * set, and the backup holding its bytes.
+ */
 export interface ReplacedContentFile {
 	path: string;
 	backupPath: string;
+	removed?: true;
 }
 
 /**
@@ -116,9 +120,10 @@ export interface ReplacedContentFile {
  * A consumer's platform dirs can hold the host's own files beside PRISM's
  * copies, and adopt marks a host's existing `rules/` dir as managed, so the
  * area marker no longer proves PRISM wrote a file. The previous sync manifest
- * does: a copy is PRISM's when the manifest recorded its source, or when the
- * source is consumer-owned and so never recorded. PRISM's own build passes no
- * run and keeps its marker-based cleanup.
+ * does: a copy is PRISM's when the manifest recorded its source. A copy of a
+ * consumer-owned source is never recorded, so cleanup backs it up before
+ * removing it. PRISM's own build passes no run and keeps its marker-based
+ * cleanup.
  */
 export interface ConsumerContentRun {
 	/**
@@ -519,7 +524,7 @@ async function claudeAgentsRootHasManagedContent(
  * the area-level managed marker; refuses to delete files in directories that
  * lack the marker.
  *
- * With `consumerRun`, only a copy `checkIsCleanupCandidate` accepts is a
+ * With `consumerRun`, only a copy `resolveCleanupAction` accepts is a
  * candidate, and an area whose source is gone loses only those copies and its
  * marker, because a marked area can hold the host's own files.
  */
@@ -560,7 +565,10 @@ export async function removeDeletedManagedContent(
 				area,
 				entry.relativePath
 			);
-			if (consumerRun && !checkIsCleanupCandidate(consumerRun, area, sourceRelativePath)) {
+			const cleanupAction = consumerRun
+				? resolveCleanupAction(consumerRun, area, sourceRelativePath)
+				: "remove";
+			if (cleanupAction === null) {
 				continue;
 			}
 			const sourcePath = path.join(sourceArea, sourceRelativePath);
@@ -584,12 +592,13 @@ export async function removeDeletedManagedContent(
 			if (sourceExists && sourceMapsBack && !sourceIsSkillRule) {
 				continue;
 			}
-			const targetPath = path.join(targetArea, entry.relativePath);
-			changedPathsArg.push(targetPath);
-			if (checkModeArg) {
-				continue;
-			}
-			await fs.rm(targetPath, { force: true });
+			await removeCleanupCandidate(
+				path.join(targetArea, entry.relativePath),
+				cleanupAction,
+				consumerRun,
+				checkModeArg,
+				changedPathsArg
+			);
 		}
 
 		if (!(await pathExists(sourceArea))) {
@@ -631,7 +640,7 @@ export async function removeDeletedManagedContent(
  * wanted."
  *
  * With `consumerRun`, a marked area loses only the copies
- * `checkIsCleanupCandidate` accepts, whether or not their source still exists,
+ * `resolveCleanupAction` accepts, whether or not their source still exists,
  * then its marker and any directory left empty, because adopt marks a host's
  * existing `rules/` dir too. `dialect`
  * maps a copy's name back to its source, such as Cursor's `.mdc` to `.md`.
@@ -664,14 +673,17 @@ export async function removeManagedContentAreas(
 					continue;
 				}
 				const sourceRelativePath = dialect.mapSourceRelativePath(area, entry.relativePath);
-				if (!checkIsCleanupCandidate(consumerRun, area, sourceRelativePath)) {
+				const cleanupAction = resolveCleanupAction(consumerRun, area, sourceRelativePath);
+				if (cleanupAction === null) {
 					continue;
 				}
-				const targetPath = path.join(targetArea, entry.relativePath);
-				changedPathsArg.push(targetPath);
-				if (!checkModeArg) {
-					await fs.rm(targetPath, { force: true });
-				}
+				await removeCleanupCandidate(
+					path.join(targetArea, entry.relativePath),
+					cleanupAction,
+					consumerRun,
+					checkModeArg,
+					changedPathsArg
+				);
 			}
 			await removeMarkerAndEmptyDirs(targetArea, checkModeArg, changedPathsArg);
 			continue;
@@ -684,22 +696,53 @@ export async function removeManagedContentAreas(
 	}
 }
 
+type CleanupAction = "remove" | "back-up-and-remove";
+
 /**
- * Whether a consumer run may remove a copy: PRISM wrote it when the previous
- * sync manifest recorded its source, or when its source is consumer-owned.
+ * How a consumer run may clean up a copy, or null to keep it.
  *
- * The manifest never records a consumer-owned source such as a flat
- * `architect/*.md`, yet every sync copies it, so without the second test a
- * consumer who deletes one would keep a stale copy in every host forever.
+ * A copy whose source the previous sync manifest recorded is PRISM's and is
+ * removed. The manifest never records a consumer-owned source such as a flat
+ * `architect/*.md`, yet every sync copies it, so a consumer who deletes one
+ * would otherwise keep a stale copy in every host. Such a path can also be the
+ * host's own file in a dir adopt marked, so it is backed up before removal.
+ * With no manifest, nothing on disk is known to be PRISM's, so nothing goes.
  */
-function checkIsCleanupCandidate(
+function resolveCleanupAction(
 	run: ConsumerContentRun,
 	area: string,
 	sourceRelativePath: string
-): boolean {
-	const sourceKey = toSourceKey(area, sourceRelativePath);
+): CleanupAction | null {
+	if (run.recordedSources === null) {
+		return null;
+	}
 
-	return (run.recordedSources?.has(sourceKey) ?? false) || classifyPath(sourceKey) === "consumer";
+	const sourceKey = toSourceKey(area, sourceRelativePath);
+	if (run.recordedSources.has(sourceKey)) {
+		return "remove";
+	}
+
+	return classifyPath(sourceKey) === "consumer" ? "back-up-and-remove" : null;
+}
+
+/** Removes one cleanup candidate, first backing it up when the action asks. */
+async function removeCleanupCandidate(
+	targetPath: string,
+	action: CleanupAction,
+	consumerRun: ConsumerContentRun | undefined,
+	checkModeArg: boolean,
+	changedPathsArg: string[]
+): Promise<void> {
+	if (action === "back-up-and-remove" && consumerRun) {
+		const backupPath = await consumerRun.backupFile(targetPath, checkModeArg);
+		consumerRun.replaced.push({ path: targetPath, backupPath, removed: true });
+		changedPathsArg.push(backupPath);
+	}
+
+	changedPathsArg.push(targetPath);
+	if (!checkModeArg) {
+		await fs.rm(targetPath, { force: true });
+	}
 }
 
 /**
@@ -725,6 +768,8 @@ async function removeMarkerAndEmptyDirs(
 	await removeEmptyDirs(targetArea);
 }
 
+// Not eject's pruneEmptyDirs, which is private to eject.ts and takes a preview
+// flag and the files a preview treats as gone. This runs only for real.
 async function removeEmptyDirs(dir: string): Promise<void> {
 	if (!(await pathExists(dir))) {
 		return;

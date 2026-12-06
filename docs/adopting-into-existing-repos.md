@@ -20,7 +20,7 @@ The one thing to know going in: **if your repo already has an `AGENTS.md`, PRISM
 
 ## What adopt touches vs. skips
 
-`prism adopt` does two things: it seeds `.prism/` from PRISM's install surface, and it projects the persona skill roster and PRISM's rule and doc copies into `.claude/`, `.codex/`, and `.cursor/`. The seed skips a file you already have. The projection leaves your other files in those directories alone, and backs up a file of yours that sits at a name PRISM writes before replacing it.
+`prism adopt` does two things: it seeds `.prism/` from PRISM's install surface, and it projects the persona skill roster and PRISM's rule and doc copies into `.claude/`, `.codex/`, and `.cursor/`. The seed skips a file you already have. The projection leaves your other files in those directories alone, and backs up a file of yours that sits at a name PRISM writes before replacing it. One exception applies on a later `prism update`, never on adopt: a file in a directory PRISM manages, at a path PRISM reserves for copies of your own `.prism/` files, such as `.claude/architect/notes.md` with no `.prism/architect/notes.md` behind it, is copied to `.bak` and then removed.
 
 | Path | If it already exists | If it doesn't |
 |---|---|---|

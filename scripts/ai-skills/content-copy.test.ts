@@ -778,7 +778,7 @@ test("a consumer content sync removes every host's copy of a flat architect doc 
 	});
 });
 
-test("removeManagedContentAreas on a consumer run removes a copy of a consumer-owned source whose source still exists", async () => {
+test("removeManagedContentAreas on a consumer run backs up and removes a copy of a consumer-owned source whose source still exists", async () => {
 	await withTempDir(async (tempRoot) => {
 		const { contentRoot, platformDirs } = await buildConsumerWithFlatArchitectDoc(tempRoot);
 		await fs.writeFile(path.join(contentRoot, "architect", "payments.md"), "# Payments\n", "utf8");
@@ -790,8 +790,111 @@ test("removeManagedContentAreas on a consumer run removes a copy of a consumer-o
 			backupFile: backupConsumerFile,
 		});
 
-		assert.equal(await checkExists(path.join(claude.dir, "architect")), false);
+		const copy = path.join(claude.dir, "architect", "payments.md");
+		assert.equal(await checkExists(copy), false);
+		assert.equal(await fs.readFile(`${copy}.bak`, "utf8"), "# Payments\n");
+		assert.equal(await checkExists(path.join(claude.dir, "architect", "_toolkit")), false);
 		assert.equal(await fs.readFile(path.join(claude.dir, "rules", "host-own.md"), "utf8"), "# Host rule\n");
+	});
+});
+
+/**
+ * Builds a consumer on its first sync: no previous manifest, and a host whose
+ * own `.claude/architect/` holds `host-notes.md` beside an area adopt marked.
+ * The note's path classifies `consumer` as a flat architect doc, though PRISM
+ * never copied it.
+ */
+async function buildHostWithOwnArchitectNote(tempRoot: string): Promise<{
+	contentRoot: string;
+	claudeDir: string;
+	hostNote: string;
+}> {
+	const contentRoot = path.join(tempRoot, ".prism");
+	const claudeDir = path.join(tempRoot, ".claude");
+	const hostNote = path.join(claudeDir, "architect", "host-notes.md");
+	const files: Record<string, string> = {
+		[path.join(contentRoot, "architect", "_toolkit", "kept.md")]: "# Kept\n",
+		[path.join(claudeDir, "architect", MANAGED_MARKER)]: "Managed\n",
+		[hostNote]: "# Host notes\n",
+	};
+	for (const [filePath, content] of Object.entries(files)) {
+		await fs.mkdir(path.dirname(filePath), { recursive: true });
+		await fs.writeFile(filePath, content, "utf8");
+	}
+
+	return { contentRoot, claudeDir, hostNote };
+}
+
+test("a first consumer content sync keeps a host file whose path classifies consumer", async () => {
+	await withTempDir(async (tempRoot) => {
+		const { contentRoot, claudeDir, hostNote } = await buildHostWithOwnArchitectNote(tempRoot);
+
+		await syncAllPlatformContentCopies(
+			contentRoot,
+			[{ dir: claudeDir, dialect: verbatimRuleDialect }],
+			false,
+			[],
+			new Map(),
+			"",
+			{ recordedSources: null, replaced: [], backupFile: backupConsumerFile }
+		);
+
+		assert.equal(await fs.readFile(hostNote, "utf8"), "# Host notes\n");
+		assert.equal(await checkExists(`${hostNote}.bak`), false);
+	});
+});
+
+test("removeManagedContentAreas with no previous manifest keeps a host file whose path classifies consumer", async () => {
+	await withTempDir(async (tempRoot) => {
+		const { claudeDir, hostNote } = await buildHostWithOwnArchitectNote(tempRoot);
+
+		await removeManagedContentAreas(claudeDir, false, [], verbatimRuleDialect, {
+			recordedSources: null,
+			replaced: [],
+			backupFile: backupConsumerFile,
+		});
+
+		assert.equal(await fs.readFile(hostNote, "utf8"), "# Host notes\n");
+		assert.equal(await checkExists(path.join(claudeDir, "architect", MANAGED_MARKER)), false);
+	});
+});
+
+test("with a previous manifest, consumer cleanup backs up an unrecorded consumer-classified file before removing it", async () => {
+	await withTempDir(async (tempRoot) => {
+		const { contentRoot, claudeDir, hostNote } = await buildHostWithOwnArchitectNote(tempRoot);
+		const recordedSources = new Set(["architect/_toolkit/kept.md"]);
+		const replaced: ReplacedContentFile[] = [];
+
+		await syncAllPlatformContentCopies(
+			contentRoot,
+			[{ dir: claudeDir, dialect: verbatimRuleDialect }],
+			false,
+			[],
+			new Map(),
+			"",
+			{ recordedSources, replaced, backupFile: backupConsumerFile }
+		);
+
+		assert.equal(await checkExists(hostNote), false);
+		assert.equal(await fs.readFile(`${hostNote}.bak`, "utf8"), "# Host notes\n");
+		assert.deepEqual(replaced, [{ path: hostNote, backupPath: `${hostNote}.bak`, removed: true }]);
+	});
+});
+
+test("removeManagedContentAreas with a previous manifest backs up an unrecorded consumer-classified file before removing it", async () => {
+	await withTempDir(async (tempRoot) => {
+		const { claudeDir, hostNote } = await buildHostWithOwnArchitectNote(tempRoot);
+		const replaced: ReplacedContentFile[] = [];
+
+		await removeManagedContentAreas(claudeDir, false, [], verbatimRuleDialect, {
+			recordedSources: new Set(["architect/_toolkit/kept.md"]),
+			replaced,
+			backupFile: backupConsumerFile,
+		});
+
+		assert.equal(await checkExists(hostNote), false);
+		assert.equal(await fs.readFile(`${hostNote}.bak`, "utf8"), "# Host notes\n");
+		assert.deepEqual(replaced, [{ path: hostNote, backupPath: `${hostNote}.bak`, removed: true }]);
 	});
 });
 
