@@ -145,6 +145,23 @@ round 2: resolved 5
 
 ## Verification
 
+verdict: done
+base: b11f2a93
+head: bc9d8df2
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.GR5HvXVveU/typecheck.log |
+| test | pass | /tmp/tmp.GR5HvXVveU/test.log |
+| lint | pass | /tmp/tmp.GR5HvXVveU/lint.log |
+| format | n/a: not configured | none |
+| build | pass | /tmp/tmp.GR5HvXVveU/build.log |
+| spec | pass | /tmp/tmp.GR5HvXVveU/spec.log |
+
+### Failures
+
+- none
+
 ## Review
 
 ## PR Readiness
