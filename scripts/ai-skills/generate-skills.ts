@@ -698,10 +698,19 @@ export interface GeneratePlatformSkillsOptions {
 	 * committed output.
 	 */
 	consumerRun?: boolean;
+	/**
+	 * Absolute skill directories and agent files the host owns. The render
+	 * writes nothing at these paths, so a host's own skill or agent at a
+	 * roster ID keeps its bytes. A consumer run builds the set
+	 * (`refreshPlatformSkills`), and PRISM's own build leaves it unset.
+	 */
+	hostOwnedTargets?: ReadonlySet<string>;
 }
 
 export interface GeneratePlatformSkillsResult {
 	knownSkillIds: Set<string>;
+	/** The host-owned targets the render would have written and left alone. */
+	skippedTargets: string[];
 }
 
 /**
@@ -725,7 +734,17 @@ export async function generatePlatformSkills(
 		checkMode,
 		changedPaths,
 		consumerRun = false,
+		hostOwnedTargets = new Set<string>(),
 	} = options;
+	const skippedTargets: string[] = [];
+	const checkIsWritable = (target: string): boolean => {
+		if (!hostOwnedTargets.has(target)) {
+			return true;
+		}
+		skippedTargets.push(target);
+
+		return false;
+	};
 	const regenerateCommand = consumerRun
 		? CONSUMER_REGENERATE_COMMAND
 		: BUILD_REGENERATE_COMMAND;
@@ -777,7 +796,7 @@ export async function generatePlatformSkills(
 		const codexSkillRoot = path.join(targetRoots.codex, skillId);
 		const cursorSkillRoot = path.join(targetRoots.cursor, skillId);
 
-		if (optedIn.claude) {
+		if (optedIn.claude && checkIsWritable(claudeSkillRoot)) {
 			await writeFileIfChanged(
 				path.join(claudeSkillRoot, "SKILL.md"),
 				claudeMarkdown,
@@ -792,7 +811,7 @@ export async function generatePlatformSkills(
 			);
 		}
 
-		if (optedIn.codex) {
+		if (optedIn.codex && checkIsWritable(codexSkillRoot)) {
 			await writeFileIfChanged(
 				path.join(codexSkillRoot, "SKILL.md"),
 				codexMarkdown,
@@ -813,7 +832,7 @@ export async function generatePlatformSkills(
 			);
 		}
 
-		if (optedIn.cursor) {
+		if (optedIn.cursor && checkIsWritable(cursorSkillRoot)) {
 			await writeFileIfChanged(
 				path.join(cursorSkillRoot, "SKILL.md"),
 				cursorMarkdown,
@@ -834,7 +853,8 @@ export async function generatePlatformSkills(
 			);
 		}
 
-		if (optedIn.codexAgents && roleDefinition.type !== "utility") {
+		const codexAgentPath = path.join(targetRoots.codexAgents, `${skillId}.toml`);
+		if (optedIn.codexAgents && roleDefinition.type !== "utility" && checkIsWritable(codexAgentPath)) {
 			const description =
 				skillSource.frontmatterMap.get("description") ??
 				`Generated codex agent adapter for ${skillId}.`;
@@ -848,14 +868,15 @@ export async function generatePlatformSkills(
 				tokenMap,
 			});
 			await writeFileIfChanged(
-				path.join(targetRoots.codexAgents, `${skillId}.toml`),
+				codexAgentPath,
 				codexAgentToml,
 				checkMode,
 				changedPaths
 			);
 		}
 
-		if (optedIn.claudeAgents && roleDefinition.type !== "utility") {
+		const claudeAgentPath = path.join(targetRoots.claudeAgents, `${skillId}.md`);
+		if (optedIn.claudeAgents && roleDefinition.type !== "utility" && checkIsWritable(claudeAgentPath)) {
 			const description =
 				skillSource.frontmatterMap.get("description") ??
 				`Generated claude agent definition for ${skillId}.`;
@@ -871,7 +892,7 @@ export async function generatePlatformSkills(
 				tools: skillSource.frontmatterMap.get("tools"),
 			});
 			await writeFileIfChanged(
-				path.join(targetRoots.claudeAgents, `${skillId}.md`),
+				claudeAgentPath,
 				claudeAgentMarkdown,
 				checkMode,
 				changedPaths
@@ -944,5 +965,5 @@ export async function generatePlatformSkills(
 		isOwnedId
 	);
 
-	return { knownSkillIds };
+	return { knownSkillIds, skippedTargets };
 }

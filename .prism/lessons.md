@@ -236,9 +236,9 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 
 ## When a fix scopes a removal path, scope the matching write path
 
-**Why:** 2026-12-06 (PRISM-630 retro): part 1 limited what the consumer prune may remove to `prism-*` IDs, but `generatePlatformSkills` still wrote to every roster ID with no marker check, no `.bak`, and no record entry, so a host file at `prism-review` or `tdd` was overwritten and later deleted by eject. Two review rounds of parts 1 and 2 did not raise it, and it surfaced when part 3's docs were checked against the code.
+**Why:** 2026-12-06 (PRISM-630 retro): part 1 limited what the consumer prune may remove to `prism-*` IDs, but `generatePlatformSkills` still wrote to every roster ID with no marker check, no `.bak`, and no record entry, so a host file at `prism-review` or `tdd` was overwritten and later deleted by eject. Two review rounds of parts 1 and 2 did not raise it, and it surfaced when part 3's docs were checked against the code. `consumer-sync-flow.md` had said a consumer's own skills are never written, and no test put a host file at a roster ID, so the claim read as verified.
 
-**How to apply:** When a change narrows what a sweep may delete, grep for the code that writes the same paths and give it the same ownership test, or record the gap as a Decision. Give the fixture a host file at a shipped ID, because a fixture with no collision passes every criterion while the unsafe case exists.
+**How to apply:** When a change narrows what a sweep may delete, grep for the code that writes the same paths and give it the same ownership test, or record the gap as a Decision. Give the fixture a host file at a shipped ID, because a fixture with no collision passes every criterion while the unsafe case exists. When an architect doc says PRISM never writes or deletes something, name the test that proves it, or write one.
 
 ## Size a ticket from `size.mjs` output after the build, not from the file types you plan to edit
 

@@ -84,6 +84,8 @@ import {
 	GENERATED_HEADER_LINE,
 	hashContent,
 	hashFile,
+	listDirectories,
+	MANAGED_MARKER,
 	type PathDefinitions,
 	pathExists,
 	readFileIfExists,
@@ -686,7 +688,7 @@ export async function runUpdate(
 		dryRun,
 		hosts,
 		consumerContentRun.replaced,
-		{ changedPaths, installRecord, edits }
+		{ changedPaths, installRecord, edits, hasManifest: consumerManifest !== null }
 	);
 
 	for (const { path: replacedPath, backupPath, removed } of consumerContentRun.replaced) {
@@ -1260,7 +1262,12 @@ async function refreshPlatformSkills(
 	dryRun: boolean,
 	hosts: HostName[],
 	replaced: ReplacedContentFile[],
-	recordRun: { changedPaths: string[]; installRecord: InstallRecord | null; edits: SharedFileEdits }
+	recordRun: {
+		changedPaths: string[];
+		installRecord: InstallRecord | null;
+		edits: SharedFileEdits;
+		hasManifest: boolean;
+	}
 ): Promise<void> {
 	const anchorContent = buildContentByAnchor({
 		productDomain: consumerConfig.productDomain ?? "",
@@ -1312,7 +1319,13 @@ async function refreshPlatformSkills(
 		optedIn.codexConfig && (await pathExists(codexConfigPath))
 			? await fs.readFile(codexConfigPath)
 			: null;
-	await generatePlatformSkills({
+	const hostOwnedTargets = await findHostOwnedTargets(
+		consumerRepoRoot,
+		await listDirectories(sourceSkillsRoot),
+		targetRoots,
+		recordRun
+	);
+	const { skippedTargets } = await generatePlatformSkills({
 		anchorContent,
 		sourceSkillsRoot,
 		targetRoots,
@@ -1323,7 +1336,15 @@ async function refreshPlatformSkills(
 		checkMode: dryRun,
 		changedPaths,
 		consumerRun: true,
+		hostOwnedTargets: new Set(hostOwnedTargets.keys()),
 	});
+
+	for (const skippedTarget of skippedTargets) {
+		const owner = hostOwnedTargets.get(skippedTarget);
+		console.warn(
+			`prism:update: ${dryRun ? "would keep" : "kept"} your ${path.relative(consumerRepoRoot, skippedTarget).split(path.sep).join("/")}. PRISM's ${owner?.skillId} is not installed for ${owner?.host}; rename yours to get it.`
+		);
+	}
 
 	// The render rewrote a Codex config that held other bytes. Unless the
 	// install record holds those exact bytes as PRISM's, a host's generator may
@@ -1450,6 +1471,68 @@ async function refreshPlatformSkills(
 			`prism:update: ${leftoverTokenViolations.length} unresolved \${TOKEN} literal(s) in rendered persona skills:\n${detail}`
 		);
 	}
+}
+
+/**
+ * Maps each roster skill directory and agent file that exists and is not
+ * PRISM's to the skill ID and host it belongs to, so the render leaves it
+ * alone.
+ *
+ * With no sync manifest, as on adopt, nothing on disk is PRISM's yet. With an
+ * install record, a target is PRISM's only when the record lists the skill's
+ * marker or the agent file, because a host's own generator can write the same
+ * marker and header line. An install from before the record falls back to
+ * that marker and header line, which is all it has.
+ */
+async function findHostOwnedTargets(
+	consumerRepoRoot: string,
+	skillIds: string[],
+	targetRoots: ReturnType<typeof resolveConsumerSkillTargetRoots>["targetRoots"],
+	ownership: { installRecord: InstallRecord | null; hasManifest: boolean }
+): Promise<Map<string, { skillId: string; host: HostName }>> {
+	const { installRecord, hasManifest } = ownership;
+	const recorded =
+		installRecord === null
+			? null
+			: new Set([...Object.keys(installRecord.created), ...Object.keys(installRecord.replaced)]);
+	const checkIsPrisms = async (signalPath: string, carriesSignal: () => Promise<boolean>): Promise<boolean> => {
+		if (!hasManifest) {
+			return false;
+		}
+		if (recorded !== null) {
+			return recorded.has(path.relative(consumerRepoRoot, signalPath).split(path.sep).join("/"));
+		}
+
+		return carriesSignal();
+	};
+	const hostOwned = new Map<string, { skillId: string; host: HostName }>();
+
+	for (const skillId of skillIds) {
+		const skillDirs: [string, HostName][] = [
+			[path.join(targetRoots.claude, skillId), "claude"],
+			[path.join(targetRoots.codex, skillId), "codex"],
+			[path.join(targetRoots.cursor, skillId), "cursor"],
+		];
+		for (const [skillDir, host] of skillDirs) {
+			const marker = path.join(skillDir, MANAGED_MARKER);
+			if ((await pathExists(skillDir)) && !(await checkIsPrisms(marker, () => pathExists(marker)))) {
+				hostOwned.set(skillDir, { skillId, host });
+			}
+		}
+
+		const agentFiles: [string, string, HostName][] = [
+			[path.join(targetRoots.claudeAgents, `${skillId}.md`), GENERATED_MARKDOWN_HEADER_LINE, "claude"],
+			[path.join(targetRoots.codexAgents, `${skillId}.toml`), GENERATED_HEADER_LINE, "codex"],
+		];
+		for (const [agentFile, headerLine, host] of agentFiles) {
+			const carriesHeader = async () => ((await readFileIfExists(agentFile)) ?? "").includes(headerLine);
+			if ((await pathExists(agentFile)) && !(await checkIsPrisms(agentFile, carriesHeader))) {
+				hostOwned.set(agentFile, { skillId, host });
+			}
+		}
+	}
+
+	return hostOwned;
 }
 
 /**

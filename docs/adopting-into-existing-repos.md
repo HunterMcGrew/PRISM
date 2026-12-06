@@ -32,7 +32,7 @@ The one thing to know going in: **if your repo already has an `AGENTS.md`, PRISM
 | `CLAUDE.md` | Left alone entirely | Not created by `prism adopt` (see note below) |
 | `REVIEW.md` | Left alone, with a warning, when its first line lacks PRISM's `<!-- prism:review` marker. Replaced in place, with no `.bak`, when it carries it | Written |
 | `.claude/settings.json`, `.codex/hooks.json` | Your permissions, env vars, and your own hooks survive — PRISM merges only its own hook registrations in | Written holding only PRISM's registrations |
-| `.claude/skills/`, `.agents/skills/`, `.cursor/skills/`, `.claude/agents/`, `.codex/agents/` | Your own skills and agents are untouched; PRISM adds its `prism-*` entries and `tdd` alongside them. A file of yours at one of those names is overwritten with no `.bak` | PRISM's roster written |
+| `.claude/skills/`, `.agents/skills/`, `.cursor/skills/`, `.claude/agents/`, `.codex/agents/` | Your own skills and agents are untouched; PRISM adds its `prism-*` entries and `tdd` alongside them. A skill or agent of yours at one of those names is left alone, and PRISM's of that name is not installed | PRISM's roster written |
 | Content copies in `.claude/`, `.codex/`, and `.cursor/` (`rules/`, `architect/`, `spec/`, `templates/`, `references/`, `review/`) | Your own files stay; PRISM adds its copies beside them (`.mdc` rules in Cursor), and a file of yours at one of those names is copied to `.bak` first | Created with PRISM's copies |
 | `.claude/hooks/` | A file at a name the hook runtime uses is copied to `.bak` first, unless it carries PRISM's marker line | The hook runtime written |
 | `.githooks/pre-commit`, `.githooks/pre-push` | Left alone, with a warning, when it lacks PRISM's marker line | PRISM's shims written, when `hosts` includes `claude` or `codex` |
@@ -90,7 +90,7 @@ That second case is the deliberate escape hatch: if you want to keep a seeded `A
 
 Every skill PRISM generates uses the `prism-` prefix — `prism-implement`, `prism-plan`, and so on — except `tdd`, which keeps its bare name. This is the whole coexistence mechanism for skills: PRISM only ever writes the skills it ships, and only deletes one under its own names that carries its generated-file marker. A skill you or another toolkit already installed under any other name — an org-specific prefix like `acme-code-review`, or a fully custom name — is invisible to PRISM's sync. It's never read, never overwritten, never deleted.
 
-If you're adopting PRISM alongside skills from another toolkit that also uses hyphenated names, the only collision risk is a skill actually named `prism-<something>` that you authored yourself. PRISM's cleanup pass only deletes a `prism-*` directory if it also carries PRISM's managed-file marker, so a hand-authored `prism-*` skill without that marker is left alone. One at the name of a skill PRISM ships, such as `prism-review`, is overwritten on every adopt and update with no `.bak`, so keep the prefix out of your own skills.
+If you're adopting PRISM alongside skills from another toolkit that also uses hyphenated names, the only collision risk is a skill actually named `prism-<something>` that you authored yourself. PRISM's cleanup pass only deletes a `prism-*` directory if it also carries PRISM's managed-file marker, so a hand-authored `prism-*` skill without that marker is left alone. One at the name of a skill PRISM ships, such as `prism-review`, is left alone, and every adopt and update prints a line saying PRISM's `prism-review` is not installed for that host. Rename yours to get PRISM's.
 
 **Your own skill naming convention.** Two safe options:
 
@@ -153,7 +153,7 @@ node .claude/hooks/git-hooks/pre-commit.mjs --all
 
 A `.bak` appears wherever PRISM replaces or removes a file of yours: a PRISM-owned `.prism/` file you edited (see the ownership split below), a file of yours at a name PRISM writes in a platform directory's `rules/`, `architect/`, or other copied areas or in `.claude/hooks/`, a `codex-config.toml` that wasn't PRISM's, a `paths.json` PRISM couldn't read, and a file you changed that `prism eject` removes. They never apply to `AGENTS.md`, `CLAUDE.md`, or a `.githooks/` hook without PRISM's marker, because PRISM never replaces those.
 
-One exception: a file of yours at the path of a skill or agent PRISM ships gets no `.bak`. The paths are `prism-*` and `tdd` under `.claude/skills/`, `.agents/skills/`, `.cursor/skills/`, `.claude/agents/`, and `.codex/agents/`. PRISM overwrites the file, records nothing about it, and a later `prism eject` deletes it. Keep your own skills and agents off those names.
+One exception: a skill or agent of yours at the path of one PRISM ships gets no `.bak`, because PRISM never writes there. The paths are `prism-*` and `tdd` under `.claude/skills/`, `.agents/skills/`, `.cursor/skills/`, `.claude/agents/`, and `.codex/agents/`. PRISM leaves yours in place, records nothing about it, and `prism eject` leaves it too. An install adopted before PRISM left these alone had its file overwritten with no `.bak`, and that file can't be recovered from PRISM.
 
 ### What counts as PRISM-owned
 

@@ -3959,3 +3959,87 @@ test("runUpdate writes no config default when it refuses an empty source", async
 		}
 	);
 });
+
+// --- a host's own skill or agent at a roster ID ---
+
+/** Adds a persona skill to the PRISM source fixture, beside `prism-sample`. */
+async function addSourceSkill(prismRepoRoot: string, skillId: string): Promise<void> {
+	await writeFile(prismRepoRoot, `.ai-skills/skills/${skillId}/frontmatter.yml`, `name: ${skillId}\ndescription: ${skillId} for tests.\n`);
+	await writeFile(prismRepoRoot, `.ai-skills/skills/${skillId}/shared.md`, "You review ${PROJECT}.\n");
+	await writeFile(
+		prismRepoRoot,
+		".ai-skills/definitions/roles.json",
+		`${JSON.stringify(
+			{
+				skills: [
+					{ id: "prism-sample", persona: "Sample", routing: "auto" },
+					{ id: skillId, persona: "Newcomer", routing: "auto" },
+				],
+			},
+			null,
+			"\t"
+		)}\n`
+	);
+}
+
+test("with an install record, update skips a host's marked skill and agent at a new roster ID and rewrites the skills it created", async () => {
+	await withTempRepoRoots(async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+		const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+		await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+		const first = await runUpdate(roots);
+		await writeRecordOfCreated(consumerRepoRoot, first.createdPaths);
+
+		const hostFiles = {
+			".claude/skills/prism-new/SKILL.md": "# Host skill\n",
+			".claude/skills/prism-new/.ai-skill-generated": "acme\n",
+			".claude/agents/prism-new.md": "<!-- AUTO-GENERATED FILE. DO NOT EDIT DIRECTLY. -->\n# Host agent\n",
+		};
+		for (const [relativePath, content] of Object.entries(hostFiles)) {
+			await writeFile(consumerRepoRoot, relativePath, content);
+		}
+		await addSourceSkill(prismRepoRoot, "prism-new");
+		await writeFile(prismRepoRoot, ".ai-skills/skills/prism-sample/shared.md", "You ship ${PROJECT}.\n");
+
+		const { warnings } = await withCapturedWarnings(() => runUpdate(roots));
+
+		for (const [relativePath, content] of Object.entries(hostFiles)) {
+			assert.equal(await readFile(consumerRepoRoot, relativePath), content, `${relativePath} keeps the host's bytes`);
+		}
+		assert.ok(
+			warnings.some((warning) =>
+				warning.includes("kept your .claude/skills/prism-new. PRISM's prism-new is not installed for claude")
+			)
+		);
+		assert.ok(warnings.some((warning) => warning.includes("kept your .claude/agents/prism-new.md")));
+		assert.match(await readFile(consumerRepoRoot, ".cursor/skills/prism-new/SKILL.md"), /You review AcmeApp\./);
+		assert.match(await readFile(consumerRepoRoot, ".claude/skills/prism-sample/SKILL.md"), /You ship AcmeApp\./);
+		assert.deepEqual(
+			(await fs.readdir(path.join(consumerRepoRoot, ".claude", "skills", "prism-sample"))).sort(),
+			[".ai-skill-generated", "SKILL.md"]
+		);
+		const record = await readInstallRecord(consumerRepoRoot);
+		assert.ok(record !== null);
+		assert.equal(Object.keys(record.created).some((recorded) => recorded.startsWith(".claude/skills/prism-new/")), false);
+		assert.equal(record.created[".claude/agents/prism-new.md"], undefined);
+		assert.ok(record.created[".cursor/skills/prism-new/.ai-skill-generated"] !== undefined);
+	});
+});
+
+test("without an install record, update rewrites a marked skill at a roster ID and skips an unmarked one", async () => {
+	await withTempRepoRoots(async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+		const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+		await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+		await runUpdate(roots);
+
+		await writeFile(consumerRepoRoot, ".claude/skills/prism-new/SKILL.md", "# Host skill\n");
+		await writeFile(consumerRepoRoot, ".cursor/skills/prism-new/SKILL.md", "# Stale PRISM skill\n");
+		await writeFile(consumerRepoRoot, ".cursor/skills/prism-new/.ai-skill-generated", "Managed by scripts/ai-skills/build.ts\n");
+		await addSourceSkill(prismRepoRoot, "prism-new");
+
+		await runUpdate(roots);
+
+		assert.equal(await readFile(consumerRepoRoot, ".claude/skills/prism-new/SKILL.md"), "# Host skill\n");
+		assert.equal(await fileExists(consumerRepoRoot, ".claude/skills/prism-new/.ai-skill-generated"), false);
+		assert.match(await readFile(consumerRepoRoot, ".cursor/skills/prism-new/SKILL.md"), /You review AcmeApp\./);
+	});
+});

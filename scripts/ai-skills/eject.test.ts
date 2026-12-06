@@ -1267,6 +1267,63 @@ test("eject keeps a seeded AGENTS.md the user disowned even after update rehashe
 	});
 });
 
+/** A host's own skills and agent at PRISM roster IDs, one of them marked by the host's generator. */
+const HOST_ROSTER_FILES: Record<string, string> = {
+	".claude/skills/tdd/SKILL.md": "# Our own TDD skill\n",
+	".claude/skills/tdd/checklist.md": "- red\n- green\n",
+	".claude/agents/prism-implement.md": "# Our implement agent\n",
+	".cursor/skills/prism-review/SKILL.md": "# Our review skill\n",
+	".cursor/skills/prism-review/.ai-skill-generated": "acme generator\n",
+};
+
+const HOST_ROSTER_TARGETS = [".claude/skills/tdd", ".claude/agents/prism-implement.md", ".cursor/skills/prism-review"];
+
+test("adopt leaves a host's own skill and agent at a PRISM roster ID alone, records none of it, and eject keeps it", async () => {
+	const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "prism-eject-roster-"));
+	const originalWarn = console.warn;
+	const originalLog = console.log;
+	const lines: string[] = [];
+	console.warn = (...args: unknown[]) => lines.push(args.join(" "));
+	console.log = (...args: unknown[]) => lines.push(args.join(" "));
+	try {
+		const repoRoot = await buildHostRepo(tempRoot);
+		for (const [relativePath, content] of Object.entries(HOST_ROSTER_FILES)) {
+			await writeFile(repoRoot, relativePath, content);
+		}
+
+		await runAdopt({ prismSourceRoot: PRISM_SOURCE_ROOT, consumerRepoRoot: repoRoot });
+
+		for (const [relativePath, content] of Object.entries(HOST_ROSTER_FILES)) {
+			assert.equal(await fs.readFile(path.join(repoRoot, relativePath), "utf8"), content, `adopt left ${relativePath}`);
+		}
+		assert.equal(await fileExists(path.join(repoRoot, ".claude", "skills", "tdd", MANAGED_MARKER)), false);
+		const record = await readInstallRecord(repoRoot);
+		assert.ok(record !== null);
+		const recordedPaths = [...Object.keys(record.created), ...Object.keys(record.replaced)];
+		for (const target of HOST_ROSTER_TARGETS) {
+			assert.ok(
+				lines.some((line) => line.includes(`kept your ${target}`)),
+				`adopt says it kept ${target}`
+			);
+			assert.equal(
+				recordedPaths.some((recorded) => recorded === target || recorded.startsWith(`${target}/`)),
+				false,
+				`${target} is not recorded`
+			);
+		}
+
+		await ejectHostRepo(repoRoot);
+
+		for (const [relativePath, content] of Object.entries(HOST_ROSTER_FILES)) {
+			assert.equal(await fs.readFile(path.join(repoRoot, relativePath), "utf8"), content, `eject left ${relativePath}`);
+		}
+	} finally {
+		console.warn = originalWarn;
+		console.log = originalLog;
+		await fs.rm(tempRoot, { force: true, recursive: true });
+	}
+});
+
 test("eject preview reports exactly what the real run then does", async () => {
 	await withAdoptedHostRepo({}, async (repoRoot) => {
 		const manifestPath = path.join(repoRoot, ".prism", "architect", "manifest.json");

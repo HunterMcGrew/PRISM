@@ -3249,6 +3249,27 @@ test("runDoctor checks an install with a record against the paths its record lis
 	});
 });
 
+test("runDoctor reports no missing projection for a roster ID whose host-owned skill and agent adopt left alone", async () => {
+	await withTempRoots(async (roots) => {
+		await seedProjectedRoster(roots);
+		await fs.rm(path.join(roots.consumerRepoRoot, ".claude", "skills", "prism-alpha"), { recursive: true });
+		await fs.rm(path.join(roots.consumerRepoRoot, ".claude", "agents", "prism-alpha.md"));
+		await writeFile(roots.consumerRepoRoot, ".claude/skills/prism-alpha/notes.md", "# The host's own notes\n");
+		await writeInstallRecord(roots.consumerRepoRoot, {
+			schemaVersion: 1,
+			created: { ".claude/skills/prism-util/SKILL.md": "sha256:b" },
+			createdDirs: [],
+			replaced: {},
+			edits: {},
+			gitHooksPath: { local: null, worktree: null },
+		});
+
+		const report = await runDoctor({ ...roots, npmVersionFetcher: NEVER_FETCH });
+
+		assert.deepEqual(rosterFindings(report.findings), []);
+	});
+});
+
 test("runDoctor only warns about missing projections when a record-less install was synced by another PRISM version", async () => {
 	await withTempRoots(async (roots) => {
 		await seedProjectedRoster(roots);
