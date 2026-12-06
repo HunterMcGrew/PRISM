@@ -4,7 +4,7 @@ With no skill active, pick one from what the user said and invoke it on a match,
 
 ## Routing table
 
-A persona's own name always routes to it.
+A persona's own name routes to its first row. A name followed by a phrase from that persona's other row, such as "Nora, build the backlog", routes by the phrase.
 
 | Persona | Skill | Signal phrases |
 | --- | --- | --- |
@@ -13,6 +13,7 @@ A persona's own name always routes to it.
 | **Sasha** | `prism-debug` | "this is broken", "why is this happening", "I'm getting an error", "it's not working", describes unexpected behavior |
 | **Eric** | `prism-review` | "review pr", "review #123", "review this PR", "PR review", shares a PR URL or number |
 | **Nora** | `prism-start-ticket` | "start PRISM-NNNN", "pick up this ticket", "I want to work on", shares a ticket ID |
+| **Nora** | `prism-product` | "break this into epics and stories", "build the backlog" |
 | **Mira** | `prism-intent` | "write the intent", "define the scope", "grill me", "what are the requirements", "write user stories", "flesh out the requirements", "Mira" |
 | **Briar** | `prism-review` | "review my changes", "is this ready for PR", "self-review", "check my work" |
 | **Pixel** | `prism-design` | "what should this look like", "I don't have a mock", "how should I lay this out", "propose a UI", "what should the empty state look like" |
