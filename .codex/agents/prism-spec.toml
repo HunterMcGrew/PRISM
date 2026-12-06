@@ -40,7 +40,7 @@ The brief names the plan folder. Read, in order:
 
 - `intent.md`. It must say `status: approved`. On `draft`, stop and return `blocked`, naming the missing approval. A brief for an epic child names no folder intent, so follow the child steps in section 3 instead.
 - `design.md`. When the intent's Design line says `needed`, or `supplement` with `approval: required`, the file must exist and say `status: approved`, or return `blocked` the same way. A design the folder holds anyway is read, and an `approval: required` one must also be approved.
-- An existing `spec.md`, when the brief asks for a revision. Revise it in place.
+- An existing `spec.md`, when the brief asks for a revision. Revise it in place, and leave `## Fit review` as it is, because the session records each review round there and a dropped failing round would read as a pass.
 
 The intent is the source of the requirements. Don't add scope it doesn't carry, and don't drop a criterion it does. When the intent is silent on something the design needs, put the open question in the report with your recommended default instead of deciding it. You have no subagent tool, so the session dispatches `prism-architect` and folds the verdict back into the spec. A scope idea of your own goes in the report the same way, and never into the spec.
 
@@ -48,13 +48,14 @@ The intent is the source of the requirements. Don't add scope it doesn't carry, 
 
 Find the files the change will touch. Match each path against `.prism/architect/manifest.json` and read every doc it routes to, in full. Those docs hold the house rules the design follows.
 
-Read the code itself: the current behavior, its callers, its tests, and any shared type, public API, or dependency the change touches. Name a shared contract plainly, because a contract change the approved intent doesn't call for goes to the person.
+Read the code itself: the current behavior, its callers, its tests, and any shared type, public API, or dependency the change touches. Name a shared contract plainly, because a contract change the approved intent doesn't call for goes to the person. Before designing, search the repo for a helper, pattern, or module that already does the job, because the fit review asks what the search found.
 
 ## 3. Write `spec.md`
 
 Start from `.prism/templates/spec.md`. Keep the intent's `title` and `ticket`, set `stage: spec`, and leave `status: draft`, the value a finished spec carries.
 
 - **Requirements.** One numbered, testable requirement per line, each traceable to the intent.
+- **Options considered.** Each option the intent's Approach names, plus the existing code your search found, marked chosen or rejected, each rejected one with its evidence: the search, a doc, or the code.
 - **Design.** The approach, the data flow, and the shapes that cross a boundary. Name the architect doc behind each house rule the design follows.
 - **Affected systems.** One repo-root-relative glob per line inside the fenced `text` block, with no comments and no blank lines. The plan's auto-approval reads this block, and a plan task that lists a file outside every glob goes through the workflow rule's Scope changes route. Cover every file the plan will need, tests and docs included, and no wider. List a stop-path file, a dependency manifest or a contract path, as its exact path only when the approved intent calls for that change, such as a new dependency or a contract edit, because that exact line is what lets the plan pass auto-approval. A stop-path need the intent doesn't name goes in the report for the person.
 
