@@ -81,7 +81,7 @@ Each persona owns a domain. They read the branch plan to pick up context, do the
 
 ### Nora — product backlog (`prism-product`)
 
-**What she does:** Nora's second skill makes her PRISM's product manager. She breaks a PRD or its MVP cut into one epic and a story per slice, cut into groups that can start together with each dependency named, and files them in your tracker only after you say yes. She keeps the roadmap at `.prism/roadmap.md` in Now, Next, and Later horizons, orders the backlog by Vera's priorities and then reach, severity, and frequency, grooms and triages tickets in batches, and scopes a release against a milestone. A strategy conflict goes to Vera and a PRD gap to Parker, and release notes and QA checklists stay with Sage and Reese.
+**What she does:** Nora's second skill makes her PRISM's product manager. She breaks a PRD or its MVP cut into one epic and a story per now slice, cut into groups that can start together with each dependency named, and files them in your tracker only after you say yes. She keeps the roadmap at `.prism/roadmap.md` in Now, Next, and Later horizons, orders the backlog by Vera's priorities and then reach, severity, and frequency, grooms and triages tickets in batches, and scopes a release against a milestone. A strategy conflict goes to Vera and a PRD gap to Parker, and release notes and QA checklists stay with Sage and Reese.
 
 **When to call:** "Break this into epics and stories." "Show me the roadmap." "Groom the backlog." "Triage new tickets." "Scope the release for 1.0." A bare "Nora" still means ticket setup.
 
