@@ -5,6 +5,7 @@ stage: intent
 status: approved
 approved_by: Hunter McGrew
 approved_at: 2026-12-05
+approved_via: chat
 size: standard
 ---
 
@@ -87,7 +88,7 @@ Each criterion cites `REQ-N`, item N of GitHub issue #630 as numbered under Prob
 - [ ] **AC-10** When the packed tarball is run through `npx --yes <tgz> adopt --help` and `npx --package <tgz> prism adopt --help`, Then both exit 0, or the spec records the reproduced cause of the 126 as environmental and the docs name the form that works (REQ-6)
   - Evidence (machine): a packed-CLI test runs both forms against a fresh `npm pack` → exit 0 for each · UNMET looks like: exit 126 with no recorded cause
 - [ ] **AC-11** The adopt and eject docs in `docs/` and the architect docs that describe install and eject state what eject removes, reverses, keeps, and reports, matching the code (REQ-7)
-  - Evidence (human): walk each claim in `docs/adopt-prism.md` § Ejecting PRISM, `docs/what-prism-writes.md` § What `prism eject` removes, `docs/adopting-into-existing-repos.md`, and `docs/troubleshooting.md` against `eject.ts` → every claim verified, none diverged or missing · UNMET looks like: a doc still saying eject leaves hooks behind
+  - Evidence (human): walk each claim in the "Ejecting PRISM" section of `docs/adopt-prism.md`, the "What `prism eject` removes" section of `docs/what-prism-writes.md`, `docs/adopting-into-existing-repos.md`, and `docs/troubleshooting.md` against `eject.ts` → every claim verified, none diverged or missing · UNMET looks like: a doc still saying eject leaves hooks behind
 
 ## Open questions
 
