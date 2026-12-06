@@ -49,19 +49,29 @@ const PRISM_EXCLUDES = [
 ];
 
 /**
- * Lockfiles the package manager writes in its own style, which Prettier would
- * rewrite and so fail every commit that adds a dependency. Biome skips them on
- * its own, and no lint glob matches them.
+ * Lockfiles the package manager writes in its own style, which a formatter
+ * would rewrite and so fail every commit that adds a dependency. No lint glob
+ * matches them.
  */
 const LOCKFILE_EXCLUDES = ["!**/pnpm-lock.yaml", "!**/package-lock.json", "!**/npm-shrinkwrap.json"];
 
-/** `npx --no` refuses to download a package that isn't installed, so a missing tool fails instead of fetching one. */
+/**
+ * Each runner runs the tool's binary and never a `package.json` script of the
+ * same name, which `yarn run` and `bun run` prefer and which could rewrite the
+ * tree inside a commit. `npx --no` refuses to download a package that isn't
+ * installed, so a missing tool fails instead of fetching one. Bun uses it over
+ * its ordinary `node_modules`, and so does yarn classic, which has no
+ * binaries-only form.
+ */
 const RUNNERS: Record<PackageManager, string> = {
 	pnpm: "pnpm exec",
-	yarn: "yarn",
-	bun: "bun run",
+	yarn: "yarn run --binaries-only",
+	bun: "npx --no --",
 	npm: "npx --no --",
 };
+
+/** Yarn classic writes this marker into `yarn.lock`; Berry writes YAML without it. */
+const YARN_CLASSIC_MARKER = "yarn lockfile v1";
 
 interface JsTool<Entry> {
 	pkg: string;
@@ -92,8 +102,8 @@ const FORMATTERS: ReadonlyArray<JsTool<GitHooksPreCommit>> = [
 		pkg: "@biomejs/biome",
 		entry: (run) => ({
 			command: `${run} biome format --stdin-file-path={path}`,
-			fix: `${run} biome format --write {files}`,
-			globs: [...JS_FAMILY, "**/*.json", "**/*.jsonc", ...PRISM_EXCLUDES],
+			fix: `${run} biome format --write --no-errors-on-unmatched {files}`,
+			globs: [...JS_FAMILY, "**/*.json", "**/*.jsonc", ...LOCKFILE_EXCLUDES, ...PRISM_EXCLUDES],
 		}),
 	},
 ];
@@ -106,7 +116,10 @@ const LINTERS: ReadonlyArray<JsTool<GitHooksPrePush>> = [
 	},
 	{
 		pkg: "@biomejs/biome",
-		entry: (run) => ({ command: `${run} biome lint {files}`, globs: [...JS_FAMILY, ...PRISM_EXCLUDES] }),
+		entry: (run) => ({
+			command: `${run} biome lint --no-errors-on-unmatched {files}`,
+			globs: [...JS_FAMILY, ...PRISM_EXCLUDES],
+		}),
 	},
 ];
 
@@ -114,7 +127,7 @@ const LINTERS: ReadonlyArray<JsTool<GitHooksPrePush>> = [
 export async function detectGitHooks(repoRoot: string): Promise<GitHooksConfig> {
 	const declared = await readDeclaredPackages(repoRoot);
 	const detected: GitHooksConfig = {};
-	const run = RUNNERS[await detectPackageManager(repoRoot)];
+	const run = await detectToolRunner(repoRoot);
 
 	const formatter = FORMATTERS.find((tool) => declared.has(tool.pkg));
 	if (formatter !== undefined) {
@@ -140,6 +153,23 @@ export async function buildConfigDefaults(repoRoot: string): Promise<ConfigDefau
 		hooks: { commitCleanupPass: true, pushVerification: true },
 		gitHooks: await detectGitHooks(repoRoot),
 	};
+}
+
+async function detectToolRunner(repoRoot: string): Promise<string> {
+	const manager = await detectPackageManager(repoRoot);
+	if (manager === "yarn" && (await isYarnClassic(repoRoot))) {
+		return RUNNERS.npm;
+	}
+
+	return RUNNERS[manager];
+}
+
+async function isYarnClassic(repoRoot: string): Promise<boolean> {
+	try {
+		return (await fs.readFile(path.join(repoRoot, "yarn.lock"), "utf8")).includes(YARN_CLASSIC_MARKER);
+	} catch {
+		return false;
+	}
 }
 
 /** Package names in `dependencies` and `devDependencies`; empty for a missing or unparseable `package.json`. */
