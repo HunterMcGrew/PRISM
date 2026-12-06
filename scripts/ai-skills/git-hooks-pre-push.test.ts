@@ -9,10 +9,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { runPrePush } from "./hooks/git-hooks/pre-push.mjs";
 
 const ZERO_SHA = "0".repeat(40);
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 /** Appends its argv to `lint.log` and exits 1 if any file it was given contains `LINT_ERROR`. */
 const STUB_LINTER = `
@@ -267,6 +270,78 @@ test("a config with no gitHooks block skips", () => {
 		assert.equal(result.stderr, "pre-push: skipped (no gitHooks.prePush in .ai-skills/config.json)\n");
 		assert.deepEqual(lintRuns(), []);
 	});
+});
+
+test("a ! glob is an exclude: a pushed file under it never reaches the linter", () => {
+	withFixture(
+		{ config: { gitHooks: { prePush: { ...DEFAULT_PRE_PUSH, globs: ["**/*.txt", "!.claude/**"] } } } },
+		({ root, env, commit, lintRuns }) => {
+			const head = commit({ ".claude/x.txt": "LINT_ERROR\n", "src/a.txt": "fine\n" });
+
+			const result = runPrePush({ toplevel: root, remote: "origin", stdinText: refLine(head), env });
+
+			assert.equal(result.exitCode, 0);
+			assert.deepEqual(lintRuns(), ["src/a.txt"]);
+		}
+	);
+});
+
+test("a globs list of only excludes skips with a notice instead of linting every file", () => {
+	withFixture(
+		{ config: { gitHooks: { prePush: { ...DEFAULT_PRE_PUSH, globs: ["!.claude/**", "!AGENTS.md"] } } } },
+		({ root, env, commit, lintRuns }) => {
+			const head = commit({ "a.txt": "LINT_ERROR\n" });
+
+			const result = runPrePush({ toplevel: root, remote: "origin", stdinText: refLine(head), env });
+
+			assert.equal(result.exitCode, 0);
+			assert.equal(
+				result.stderr,
+				"pre-push: skipped (gitHooks.prePush.globs has no positive glob)\n"
+			);
+			assert.deepEqual(lintRuns(), []);
+		}
+	);
+});
+
+test("GIT_LITERAL_PATHSPECS=1 in the hook's env still lints the pushed files", () => {
+	withFixture(
+		{ config: { gitHooks: { prePush: { ...DEFAULT_PRE_PUSH, globs: ["**/*.txt", "!.claude/**"] } } } },
+		({ root, env, commit, lintRuns }) => {
+			const head = commit({ "a.txt": "LINT_ERROR\n", ".claude/x.txt": "fine\n" });
+
+			const result = runPrePush({
+				toplevel: root,
+				remote: "origin",
+				stdinText: refLine(head),
+				env: { ...env, GIT_LITERAL_PATHSPECS: "1" },
+			});
+
+			assert.equal(result.exitCode, 1);
+			assert.deepEqual(lintRuns(), ["a.txt"]);
+		}
+	);
+});
+
+test("PRISM's own gitHooks.prePush runs crossref-lint over every pushed file, so a push of any file type is linted", () => {
+	const ownConfig = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, ".ai-skills", "config.json"), "utf8"));
+	const prePush = ownConfig.gitHooks?.prePush;
+	assert.deepEqual(prePush, { command: "pnpm run prism:crossref-lint", globs: ["**/*"] });
+	assert.equal(ownConfig.gitHooks.preCommit, undefined);
+
+	// The real command needs PRISM's package.json, so the temp repo runs the stub linter on the real globs.
+	withFixture(
+		{ config: { gitHooks: { prePush: { command: DEFAULT_PRE_PUSH.command, globs: prePush.globs } } } },
+		({ root, env, commit, lintRuns }) => {
+			const head = commit({ "README.md": "fine\n", "src/a.ts": "fine\n", "scripts/b.mjs": "fine\n" });
+
+			const result = runPrePush({ toplevel: root, remote: "origin", stdinText: refLine(head), env });
+
+			assert.equal(result.exitCode, 0);
+			assert.doesNotMatch(result.stderr, /skipped/);
+			assert.deepEqual(lintRuns(), ["README.md|scripts/b.mjs|src/a.ts"]);
+		}
+	);
 });
 
 test("a non-ASCII name reaches the linter unquoted", () => {

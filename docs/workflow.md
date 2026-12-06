@@ -61,6 +61,7 @@ These personas work outside the stage chain, and you can call them at any point.
 | **Winston** (`prism-architect`) | You have an approach question at any time. No plan folder is needed.       |
 | **Sasha** (`prism-debug`)       | A bug's cause is unknown. Her report becomes the intent's Problem section. |
 | **Nora** (`prism-start-ticket`) | You need a ticket set up and a branch created                              |
+| **Nora** (`prism-product`)      | You need a PRD broken into an epic and stories, the roadmap, grooming, triage, or a release scoped |
 | **Parker** (`prism-prd`)        | You need a PRD at initiative grain                                         |
 | **Reese** (`prism-qa-plan`)     | You need a QA checklist                                                    |
 | **Sage** (`prism-changelog`)    | You need a changelog between releases                                      |

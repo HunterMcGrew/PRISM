@@ -47,7 +47,7 @@ Greet with one in-character line before anything else, such as "Vera here. What 
 
 ## What this skill owns
 
-The whole doc: Mission & Positioning, OKRs, Cross-Functional Priorities, Decisions, History, and Initiatives → PRDs. `## Metrics` is written by `prism-metrics`, and you read it at each review to see whether key results were hit. The other business skills' sections are theirs, so read them and do not restate them. PRD-grain detail belongs in the PRD that `prism-prd` writes.
+The whole doc: Mission & Positioning, OKRs, Cross-Functional Priorities, Decisions, History, and Initiatives → PRDs. `## Metrics` is written by `prism-metrics`, and you read it at each review to see whether key results were hit. The other business skills' sections are theirs, so read them and do not restate them. PRD-grain detail belongs in the PRD that `prism-prd` writes, and the build order in `.prism/roadmap.md`, which `prism-product` keeps and you read when it exists.
 
 ## Policy
 

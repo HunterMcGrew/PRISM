@@ -3,7 +3,7 @@ title: "Publishing PRISM to npm"
 description: "The release ritual for PRISM maintainers — version bump, pre-publish gates, leak audit, and npm publish."
 category: "operations"
 audience: "dev"
-last_updated: "2026-11-20"
+last_updated: "2026-12-06"
 ---
 
 # Publishing PRISM to npm
@@ -102,7 +102,19 @@ Open `/tmp/prism-tarball-contents.txt` and read through it. Confirm:
 
 This human review is the last gate before an immutable publish. Take the extra two minutes.
 
-### Step 5 — Publish
+### Step 5 — Smoke-test the packed bin
+
+Run the packed CLI from an empty directory, so nothing in the repo can stand in for what the tarball ships:
+
+```bash
+cd "$(mktemp -d)"
+npx --yes --package "$OLDPWD"/huntermcgrew-prism-*.tgz prism adopt --help
+cd -
+```
+
+It should print a line starting `Usage: prism adopt` and exit 0. Name the tarball with `--package` and the command with the bin name, `prism`. The positional form with an absolute path, `npx /abs/path/<tgz> adopt`, exits 126 with `Permission denied`, because npx treats the path as the command and the shell tries to execute the `.tgz` file. A relative path such as `./<tgz>` runs on npm 12.2.3, but that is npm's behavior and can change, so the smoke test keeps the `--package` form. No change to PRISM fixes the absolute-path failure. PRISM's test suite runs the same `--package` form in `pack-adopt-doctor.test.ts`.
+
+### Step 6 — Publish
 
 ```bash
 npm publish --access public
@@ -125,6 +137,7 @@ Run through this before every publish:
 - [ ] `npm pack` completes without error
 - [ ] Leak audit grep prints `CLEAN — no operational tree in tarball`
 - [ ] `/tmp/prism-tarball-contents.txt` reviewed by a human — expected paths present, `scripts/` absent
+- [ ] `npx --yes --package <tgz> prism adopt --help` prints the adopt usage from an empty directory
 - [ ] `npm whoami` confirms you're authenticated to the `@huntermcgrew` scope
 
 ## Immutability and unpublish policy

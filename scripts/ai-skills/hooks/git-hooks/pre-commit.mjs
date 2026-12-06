@@ -18,6 +18,10 @@
  * `process.env` passes through untouched because `git commit -a` and `git
  * commit <paths>` point hooks at a temporary index through `GIT_INDEX_FILE`.
  *
+ * A glob starting with `!` excludes the files it matches, and a list with no
+ * positive glob skips, because git reads a list of excludes alone as the
+ * whole tree minus them.
+ *
  * A missing config block or a missing formatter binary skips with a notice and
  * exits 0: a hook that blocked on its own setup would be one people bypass.
  *
@@ -40,12 +44,17 @@ const MAX_BUFFER_BYTES = 64 * 1024 * 1024;
  */
 
 /**
+ * Runs git with `--no-literal-pathspecs`, because `git --literal-pathspecs
+ * commit` hands the hook `GIT_LITERAL_PATHSPECS=1`, under which every
+ * `:(glob)` pathspec matches nothing and the hook would pass every commit.
+ * The flag covers this call only, so `env` still passes through as it is.
+ *
  * @param {string} toplevel
  * @param {NodeJS.ProcessEnv} env
  * @param {string[]} args
  */
 function runGit(toplevel, env, args) {
-	return spawnSync("git", ["-c", "core.quotePath=false", ...args], {
+	return spawnSync("git", ["--no-literal-pathspecs", "-c", "core.quotePath=false", ...args], {
 		cwd: toplevel,
 		env,
 		maxBuffer: MAX_BUFFER_BYTES,
@@ -67,6 +76,27 @@ function splitNulSeparated(output) {
 }
 
 /**
+ * Maps each glob to a git pathspec: `!<glob>` to `:(exclude,glob)<glob>`, and
+ * any other glob to `:(glob)<glob>`.
+ *
+ * @param {string[]} globs
+ * @returns {string[]}
+ */
+function toPathspecs(globs) {
+	return globs.map((glob) =>
+		String(glob).startsWith("!") ? `:(exclude,glob)${String(glob).slice(1)}` : `:(glob)${glob}`
+	);
+}
+
+/**
+ * @param {unknown[]} globs
+ * @returns {boolean}
+ */
+function hasPositiveGlob(globs) {
+	return globs.some((glob) => !String(glob).startsWith("!"));
+}
+
+/**
  * @param {string} toplevel
  * @param {NodeJS.ProcessEnv} env
  * @param {boolean} all
@@ -74,7 +104,7 @@ function splitNulSeparated(output) {
  * @returns {string[]}
  */
 function listCandidatePaths(toplevel, env, all, globs) {
-	const pathspecs = globs.map((glob) => `:(glob)${glob}`);
+	const pathspecs = toPathspecs(globs);
 	const args = all
 		? ["ls-files", "-z", "--", ...pathspecs]
 		: ["diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR", "--", ...pathspecs];
@@ -129,6 +159,14 @@ export function runPreCommit({ toplevel, all = false, env = process.env, platfor
 			exitCode: 0,
 			stdout: "",
 			stderr: "pre-commit: skipped (no gitHooks.preCommit in .ai-skills/config.json)\n",
+		};
+	}
+
+	if (!hasPositiveGlob(globs)) {
+		return {
+			exitCode: 0,
+			stdout: "",
+			stderr: "pre-commit: skipped (gitHooks.preCommit.globs has no positive glob)\n",
 		};
 	}
 

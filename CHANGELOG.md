@@ -13,6 +13,17 @@ PRISM uses semantic versioning; this file tracks evolution by phase and epic, mo
 - An install from before the record ejects by PRISM's markers and command patterns, and lists under "Unattributed" what it could not attribute instead of deleting it. Eject no longer removes a `codex-config.toml` on its generated header alone, because another generator can write the same header.
 - **`prism doctor` can now exit non-zero on an install it called healthy.** It reports an error when a host in `hosts` is missing a PRISM skill or agent file, which happens when another generator that writes `.ai-skill-generated` removes them. Run `prism update` to restore them. A CI step that runs `prism doctor` fails until you do. See the [install layout doc](https://github.com/HunterMcGrew/PRISM/blob/main/templates/install/.prism/architect/_toolkit/install-layout.md).
 
+### Git gates and git hooks are on by default
+
+- **The next `prism update` turns on the git gates and git hooks.** It adds the `hooks` and `gitHooks` keys your `.ai-skills/config.json` lacks. Set a key to `false`, or a hook's `command` to `""`, before updating to keep that one off.
+- `prism init` writes `gitHooks.preCommit` when `package.json` declares Prettier or Biome, and `gitHooks.prePush` when it declares ESLint or Biome, or the repo configures Ruff. `prism adopt` and every `prism update` add an entry your config lacks. A repo that declares neither tool gets no entry.
+- A detected command runs the tool's own binary, never a `package.json` script of the same name: `pnpm exec` with pnpm, `yarn run --binaries-only` with Yarn 2 or later, and `npx --no --` with npm, Yarn 1, and Bun, which fails instead of downloading a missing tool.
+- `prism init` writes `hooks.commitCleanupPass` and `hooks.pushVerification` as `true`, and `prism adopt` and `prism update` add either one that is absent, so the agent's cleanup-pass hold and push verification are on after the update. Adopt and update print one line per key they add, `--dry-run` only lists them, and a config with nothing to add isn't rewritten.
+- To keep a gate off, set its `hooks` key to `false`. To keep a git hook off, set its `command` to `""`. A deleted key comes back at the next update, and a key that is there is never changed. `prism eject` leaves the added keys in your config.
+- A glob that starts with `!` excludes the files it matches. Detected entries end with excludes for the files PRISM writes, such as `!.claude/**`, `!.prism/**`, `!REVIEW.md`, and `!AGENTS.md`, and the formatter entry also excludes `pnpm-lock.yaml`, `package-lock.json`, and `npm-shrinkwrap.json`.
+- A hook with no command, no globs, or only `!` globs skips with a notice and exits 0. The hooks still match their globs when a commit runs with `GIT_LITERAL_PATHSPECS=1` set, as PRISM's own commit script does.
+- The agent's push gate skips `commands.lint` or `commands.format` only when PRISM's pre-push hook runs that same lint command, or its pre-commit hook that same format command, so a broader lint command still runs at push.
+
 ---
 
 ## [1.0.0] — 2026-11-28

@@ -25,6 +25,12 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
+import {
+	applyAbsentDefaults,
+	type ConfigDefaults,
+	type GitHooksConfig,
+	type HooksConfig,
+} from "./config-defaults";
 import type { OnboardingConfig } from "./onboarding-types";
 
 /**
@@ -68,6 +74,8 @@ export interface PrismOnDiskConfig {
 		/** Open string — not validated against an enum. New consumers add their own value without changing this type. */
 		format?: string;
 	};
+	hooks?: HooksConfig;
+	gitHooks?: GitHooksConfig;
 }
 
 export interface WriteOnboardingConfigOptions {
@@ -92,6 +100,11 @@ export interface WriteOnboardingConfigOptions {
 	 * when absent.
 	 */
 	linearWorkspace?: string;
+	/**
+	 * Defaults to add where a `hooks` or `gitHooks` key is still absent after
+	 * the on-disk carry-over. Unset fills nothing.
+	 */
+	defaults?: ConfigDefaults;
 }
 
 export interface WriteOnboardingConfigResult {
@@ -118,6 +131,8 @@ const ORDERED_TOP_LEVEL_KEYS: ReadonlyArray<keyof PrismOnDiskConfig> = [
 	"slackChannel",
 	"productDomain",
 	"documentation",
+	"hooks",
+	"gitHooks",
 ];
 
 /**
@@ -261,6 +276,14 @@ export function toOnDiskConfig(
 		onDisk.commands = { ...config.commands };
 	}
 
+	if (config.hooks !== undefined) {
+		onDisk.hooks = structuredClone(config.hooks);
+	}
+
+	if (config.gitHooks !== undefined) {
+		onDisk.gitHooks = structuredClone(config.gitHooks);
+	}
+
 	if (config.documentation !== undefined) {
 		onDisk.documentation = {
 			location: config.documentation.location,
@@ -388,13 +411,37 @@ export async function writeOnboardingConfig(
 		onDisk.commands = existing.commands as Record<string, string>;
 	}
 
+	// `hooks` and `gitHooks` are known keys for the same reason, and a value
+	// that is not an object is carried as it is, which the merge leaves alone.
+	// When both sides are objects, the input is laid over the on-disk block key
+	// by key, and per slot for `gitHooks`, so a `false` or an empty `command`
+	// the input omits stays and the fill below never turns it back on.
+	if (onDisk.hooks === undefined && existing?.hooks !== undefined) {
+		onDisk.hooks = existing.hooks as HooksConfig;
+	} else if (onDisk.hooks !== undefined && isPlainObject(existing?.hooks)) {
+		onDisk.hooks = { ...existing.hooks, ...onDisk.hooks };
+	}
+
+	if (onDisk.gitHooks === undefined && existing?.gitHooks !== undefined) {
+		onDisk.gitHooks = existing.gitHooks as GitHooksConfig;
+	} else if (onDisk.gitHooks !== undefined && isPlainObject(existing?.gitHooks)) {
+		onDisk.gitHooks = { ...existing.gitHooks, ...onDisk.gitHooks };
+	}
+
+	if (options.defaults !== undefined) {
+		applyAbsentDefaults(onDisk, options.defaults);
+	}
+
 	validateOnDiskConfig(onDisk);
 
 	await fs.mkdir(targetDir, { recursive: true });
 
 	const serialized = serializeConfig(onDisk, pickUnknownFields(existing));
 
-	await fs.writeFile(tmpPath, serialized, "utf8");
+	// A symlink a repo commits at the temp path is removed, not written
+	// through, and `wx` refuses anything that reappears there before the write.
+	await fs.rm(tmpPath, { force: true });
+	await fs.writeFile(tmpPath, serialized, { encoding: "utf8", flag: "wx" });
 
 	try {
 		await fs.rename(tmpPath, targetPath);

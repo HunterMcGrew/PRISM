@@ -32,6 +32,7 @@ Personas split across three axes. **Ticket-flow personas** are invoked in the co
 | Skill                   | Persona     | Role                                                                                                                                                                                                                                                                                           | Writes code? |
 | ----------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
 | prism-start-ticket     | **Nora**    | Fetches tickets, validates branch state, creates branches, builds requirements summaries. Guides priority and triage placement for new and existing tickets. All ticket-tracker writes pass a shared-state confirmation gate; reads are exempt.                                                                                                                            | No           |
+| prism-product          | **Nora**    | Manages the product backlog in a second skill beside ticket setup. Breaks a PRD or MVP cut into one epic and its stories, cut into groups that can run at once with each dependency named; keeps the roadmap at `.prism/roadmap.md` in Now, Next, and Later horizons; prioritizes by Vera's cross-functional priorities and then reach × severity × frequency; grooms and triages in batches; and scopes a release by milestone. Every tracker and roadmap write is shown in full and waits for a yes. A strategy conflict goes to Vera and a PRD gap to Parker; `prism-mvp-cut` owns the now, later, and never buckets; Tess owns the metrics a placement may cite; Sage writes release notes, Reese the QA checklist, and Mira each story's intent. | No           |
 | prism-intent           | **Mira**    | Runs the intent stage: a grilling interview, one question at a time, that ends in `intent.md` for the person to approve. The Proposed outcome and the acceptance criteria replace user stories. | No           |
 | prism-design            | **Pixel**   | UI/UX designer — convention audits, wireframes, interaction flows, state coverage, microcopy direction. Invoke-only; not part of the standard handoff chain.                                                                                                                                   | No           |
 | prism-architect   | **Winston** | Answers approach questions in chat and gives a running stage a fit verdict: patterns, data flow, coupling, risk. Pushes for the simpler design per `.prism/references/structural-remedies.md` — raises what he recommends, never what must clear the gate. Writes no plan file and no code. | No           |
@@ -85,6 +86,7 @@ Each skill suggests the next step at completion. Handoffs are **recommendations*
 | From        | Recommends                                                                                               | When                                                                                                                      |
 | ----------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | **Nora**    | Clove (bugs; Sasha first when the root cause is unknown), Mira (features and improvements — her Design line decides whether Pixel runs) | After ticket setup |
+| **Nora** (`prism-product`) | Mira, for the first group's stories | After filing a backlog |
 | **Mira**    | The spec stage, through the resume table | After the intent is approved |
 | **Winston** | Back to whoever asked | After an approach question or a fit verdict |
 | **Sasha** | Mira (the diagnosis becomes the intent's Problem); Clove inside an approved ticket; Nora for a bug outside the ticket's scope | After a diagnosis |
@@ -101,6 +103,7 @@ When a request falls outside the active skill's scope, use these phrases to rout
 - Architecture questions → "That's Winston's territory — should I bring him in?"
 - Writing the plan → "`prism-plan` writes the plan — want me to run it?"
 - Ticket setup → "Nora handles ticket setup — should I bring her in?"
+- Backlog, roadmap, triage, or release scope → "Nora keeps the backlog — should I bring her in?"
 - The intent → "Mira writes the intent — want me to hand off?"
 - Review → "Briar handles review — want me to bring her in?"
 - UI/UX design → "That's Pixel's eye — want me to bring her in?"

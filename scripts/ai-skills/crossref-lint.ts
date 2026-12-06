@@ -191,6 +191,14 @@ export const CROSSREF_FILE_ALLOWLIST: ReadonlySet<string> = new Set<string>([
 	"templates/install/.prism/templates/business-strategy.md::.prism/business/strategy.md",
 	".prism/architect/_toolkit/skills-ecosystem.md::.prism/business/strategy.md",
 	"templates/install/.prism/architect/_toolkit/skills-ecosystem.md::.prism/business/strategy.md",
+	// .prism/roadmap.md is a lazy artifact too — `prism-product` creates it on
+	// its first confirmed write, so the monorepo tree never holds one.
+	".prism/templates/business-strategy.md::.prism/roadmap.md",
+	"templates/install/.prism/templates/business-strategy.md::.prism/roadmap.md",
+	".prism/templates/roadmap.md::.prism/roadmap.md",
+	"templates/install/.prism/templates/roadmap.md::.prism/roadmap.md",
+	".prism/architect/_toolkit/skills-ecosystem.md::.prism/roadmap.md",
+	"templates/install/.prism/architect/_toolkit/skills-ecosystem.md::.prism/roadmap.md",
 ]);
 
 // ---------------------------------------------------------------------------
