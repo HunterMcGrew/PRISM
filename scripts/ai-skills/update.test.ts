@@ -4091,3 +4091,32 @@ test("a host skill at a roster ID that holds an unresolved-looking token does no
 		assert.equal(await readFile(consumerRepoRoot, ".claude/skills/prism-sample/SKILL.md"), "Run `ls ${HOME}`.\n");
 	});
 });
+
+test("a host skill and agent under the host's own prefix that hold an unresolved-looking token do not fail the update", async () => {
+	await withTempRepoRoots(async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+		const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+		await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+		await writeFile(consumerRepoRoot, ".claude/skills/acme-x/SKILL.md", "Run `ls ${HOME}`.\n");
+		await writeFile(consumerRepoRoot, ".claude/agents/acme-x.md", "Run `ls ${HOME}`.\n");
+
+		await runUpdate(roots);
+		await runUpdate(roots);
+
+		assert.equal(await readFile(consumerRepoRoot, ".claude/skills/acme-x/SKILL.md"), "Run `ls ${HOME}`.\n");
+		assert.equal(await readFile(consumerRepoRoot, ".claude/agents/acme-x.md"), "Run `ls ${HOME}`.\n");
+	});
+});
+
+test("a token literal left in a skill the render wrote still fails the update", async () => {
+	await withTempRepoRoots(async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+		const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+		await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+		await writeFile(
+			consumerRepoRoot,
+			".ai-skills/config.json",
+			`${JSON.stringify({ ...CONSUMER_CONFIG_JSON, project: "${LEFTOVER}" }, null, "\t")}\n`
+		);
+
+		await assert.rejects(() => runUpdate(roots), /\.claude\/skills\/prism-sample\/SKILL\.md:\d+: \$\{LEFTOVER\}/);
+	});
+});

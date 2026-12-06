@@ -1482,13 +1482,14 @@ async function refreshPlatformSkills(
 		optedIn.cursor ? targetRoots.cursor : null,
 	].filter((root): root is string => root !== null);
 
-	// A host's own skill or agent the render left alone is not PRISM's output, so
-	// a `${HOME}` in it is not a token PRISM failed to substitute.
-	const skippedRelative = skippedTargets.map(toRepoRelative);
+	// Only what this render wrote is PRISM's output. A host's own skill or agent
+	// in the same roots, under its own prefix or at a roster ID the render
+	// skipped, can hold a `${HOME}` that is not a token PRISM failed to substitute.
+	const writtenRelative = changedPaths.map(toRepoRelative);
 	const leftoverTokenViolations = (await runLeftoverTokenGuard(consumerRepoRoot, leftoverTokenRoots)).filter(
 		(violation) =>
-			!skippedRelative.some(
-				(skipped) => violation.relativePath === skipped || violation.relativePath.startsWith(`${skipped}/`)
+			writtenRelative.some(
+				(written) => violation.relativePath === written || violation.relativePath.startsWith(`${written}/`)
 			)
 	);
 	if (leftoverTokenViolations.length > 0) {
