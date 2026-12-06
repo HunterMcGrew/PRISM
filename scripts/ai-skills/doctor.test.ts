@@ -32,6 +32,7 @@ import {
 import { installGitHooks } from "./hooks/git-hooks/install.mjs";
 import { hashContent } from "./utils";
 import { SYNC_MANIFEST_FILENAME, type SyncManifest } from "./sync-manifest";
+import { type InstallRecord, writeInstallRecord } from "./install-record";
 
 /** Initializes a git repo at `dir` with deterministic, side-effect-free config. */
 function gitInit(dir: string): void {
@@ -3197,6 +3198,7 @@ async function seedProjectedRoster(roots: { prismSourceRoot: string; consumerRep
 		`${JSON.stringify(CONSUMER_PATHS_JSON, null, "\t")}\n`
 	);
 	await writeConsumerManifest(path.join(consumerRepoRoot, ".prism"), {});
+	await setSyncedVersion(consumerRepoRoot, "9.9.9");
 	await writeFile(consumerRepoRoot, ".claude/skills/prism-alpha/SKILL.md", "# Alpha\n");
 	await writeFile(consumerRepoRoot, ".claude/skills/prism-util/SKILL.md", "# Util\n");
 	await writeFile(consumerRepoRoot, ".claude/agents/prism-alpha.md", "# Alpha agent\n");
@@ -3205,6 +3207,62 @@ async function seedProjectedRoster(roots: { prismSourceRoot: string; consumerRep
 function rosterFindings(findings: Array<{ check: string; severity: string; message: string }>) {
 	return findings.filter((finding) => finding.check === "projected-roster");
 }
+
+/** Sets the PRISM version the consumer's sync manifest says it last synced. */
+async function setSyncedVersion(consumerRepoRoot: string, prismVersion: string): Promise<void> {
+	const manifestPath = path.join(consumerRepoRoot, ".prism", SYNC_MANIFEST_FILENAME);
+	const manifest = JSON.parse(await fs.readFile(manifestPath, "utf8")) as SyncManifest;
+	await fs.writeFile(manifestPath, `${JSON.stringify({ ...manifest, prismVersion }, null, "\t")}\n`);
+}
+
+/** The running package ships `prism-beta`, which the consumer's install never projected. */
+async function addSkillTheInstallNeverShipped(prismSourceRoot: string): Promise<void> {
+	await writeFile(prismSourceRoot, ".ai-skills/skills/prism-beta/shared.md", "Beta.\n");
+}
+
+test("runDoctor checks an install with a record against the paths its record lists, so a newer package's skill is not missing", async () => {
+	await withTempRoots(async (roots) => {
+		await seedProjectedRoster(roots);
+		await addSkillTheInstallNeverShipped(roots.prismSourceRoot);
+		const record: InstallRecord = {
+			schemaVersion: 1,
+			created: {
+				".claude/skills/prism-alpha/SKILL.md": "sha256:a",
+				".claude/skills/prism-util/SKILL.md": "sha256:b",
+				".claude/agents/prism-alpha.md": "sha256:c",
+			},
+			createdDirs: [],
+			replaced: {},
+			edits: {},
+			gitHooksPath: { local: null, worktree: null },
+		};
+		await writeInstallRecord(roots.consumerRepoRoot, record);
+
+		assert.deepEqual(rosterFindings((await runDoctor({ ...roots, npmVersionFetcher: NEVER_FETCH })).findings), []);
+
+		await fs.rm(path.join(roots.consumerRepoRoot, ".claude", "skills", "prism-alpha"), { recursive: true });
+		const findings = rosterFindings((await runDoctor({ ...roots, npmVersionFetcher: NEVER_FETCH })).findings);
+		assert.equal(findings.length, 1);
+		assert.equal(findings[0]?.severity, "error");
+		assert.match(findings[0]?.message ?? "", /prism-alpha\/SKILL\.md/);
+		assert.doesNotMatch(findings[0]?.message ?? "", /prism-beta/);
+	});
+});
+
+test("runDoctor only warns about missing projections when a record-less install was synced by another PRISM version", async () => {
+	await withTempRoots(async (roots) => {
+		await seedProjectedRoster(roots);
+		await addSkillTheInstallNeverShipped(roots.prismSourceRoot);
+		await setSyncedVersion(roots.consumerRepoRoot, "1.0.0");
+
+		const findings = rosterFindings((await runDoctor({ ...roots, npmVersionFetcher: NEVER_FETCH })).findings);
+
+		assert.equal(findings.length, 1);
+		assert.equal(findings[0]?.severity, "warning");
+		assert.match(findings[0]?.message ?? "", /1\.0\.0/);
+		assert.match(findings[0]?.message ?? "", /9\.9\.9/);
+	});
+});
 
 test("runDoctor reports nothing for a complete projection, and no agent file for a utility skill", async () => {
 	await withTempRoots(async (roots) => {

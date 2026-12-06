@@ -62,6 +62,7 @@ import {
 	resolveSelfPrismSource,
 } from "./update";
 import { loadSyncManifest, SYNC_MANIFEST_FILENAME, type SyncManifest } from "./sync-manifest";
+import { readInstallRecord } from "./install-record";
 import {
 	buildPlatformDirs,
 	GENERATED_HEADER_LINE,
@@ -1347,19 +1348,7 @@ async function checkCodexDocLimit(consumerRepoRoot: string): Promise<DoctorFindi
 }
 
 /**
- * Reports a dropped host whose marker-bearing output is still on disk — the
- * mirror image of `checkHookRegistration`'s stale-delivery branch, generalized
- * past the hook. `refreshPlatformSkills` and `refreshPlatformDirs` in
- * `update.ts` take a dropped host's output back out on the next
- * `prism update`, so leftover output here means that update has not run
- * since `hosts` changed.
- *
- * `warning`, not `error` — the leftover bytes sit in a directory the
- * consumer's host never reads, and `healthy` keys on `error` alone, so this
- * check must not flip a doctor exit code.
- */
-/**
- * Reports, as one error, every PRISM skill and agent file an active host
+ * Reports, as one finding, every PRISM skill and agent file an active host
  * should have that is missing on disk.
  *
  * The roster follows `generatePlatformSkills`: each `prism-*` skill directory
@@ -1369,6 +1358,13 @@ async function checkCodexDocLimit(consumerRepoRoot: string): Promise<DoctorFindi
  * projections, which is the case this catches. A source with no skills
  * directory or no readable `roles.json` reports nothing, because there is no
  * roster to compare against, and so does a `paths.json` that does not load.
+ *
+ * The running package can be newer than the one that last synced the repo,
+ * and its roster can name a skill the install never projected. So with an
+ * install record, only the paths the record lists are expected, and a
+ * missing one is an `error`. Without a record, the whole roster is expected,
+ * as an `error` when the sync manifest's version matches the running package
+ * and as a `warning` naming both versions when it does not.
  */
 async function checkProjectedRoster(
 	consumerRepoRoot: string,
@@ -1413,10 +1409,17 @@ async function checkProjectedRoster(
 		}
 	}
 
+	const installRecord = await readInstallRecord(consumerRepoRoot).catch(() => null);
+	const recordedPaths =
+		installRecord === null
+			? null
+			: new Set([...Object.keys(installRecord.created), ...Object.keys(installRecord.replaced)]);
+
 	const missing: string[] = [];
 	for (const expectedPath of expected) {
-		if (!(await pathExists(expectedPath))) {
-			missing.push(path.relative(consumerRepoRoot, expectedPath).split(path.sep).join("/"));
+		const relativePath = path.relative(consumerRepoRoot, expectedPath).split(path.sep).join("/");
+		if ((recordedPaths === null || recordedPaths.has(relativePath)) && !(await pathExists(expectedPath))) {
+			missing.push(relativePath);
 		}
 	}
 
@@ -1424,15 +1427,34 @@ async function checkProjectedRoster(
 		return [];
 	}
 
-	return [
-		{
-			check: "projected-roster",
-			severity: "error",
-			message: `${missing.length} PRISM skill or agent file(s) are missing for an active host: ${missing.join(", ")}. Another generator that marks its output with .ai-skill-generated can remove them. Run prism update to restore them.`,
-		},
-	];
+	const message = `${missing.length} PRISM skill or agent file(s) are missing for an active host: ${missing.join(", ")}. Another generator that marks its output with .ai-skill-generated can remove them. Run prism update to restore them.`;
+	const runningVersion = readInstalledVersion(await readFileIfExists(path.join(prismSourceRoot, "package.json")));
+	const syncedVersion = (await loadSyncManifest(path.join(consumerRepoRoot, ".prism")))?.prismVersion ?? "unknown";
+	if (recordedPaths === null && syncedVersion !== runningVersion) {
+		return [
+			{
+				check: "projected-roster",
+				severity: "warning",
+				message: `${message} This repo was last synced by PRISM ${syncedVersion} and doctor runs ${runningVersion}, so a file may be one ${syncedVersion} never shipped.`,
+			},
+		];
+	}
+
+	return [{ check: "projected-roster", severity: "error", message }];
 }
 
+/**
+ * Reports a dropped host whose marker-bearing output is still on disk — the
+ * mirror image of `checkHookRegistration`'s stale-delivery branch, generalized
+ * past the hook. `refreshPlatformSkills` and `refreshPlatformDirs` in
+ * `update.ts` take a dropped host's output back out on the next
+ * `prism update`, so leftover output here means that update has not run
+ * since `hosts` changed.
+ *
+ * `warning`, not `error` — the leftover bytes sit in a directory the
+ * consumer's host never reads, and `healthy` keys on `error` alone, so this
+ * check must not flip a doctor exit code.
+ */
 async function checkHostOutput(
 	consumerRepoRoot: string,
 	pathDefinitions: PathDefinitions
