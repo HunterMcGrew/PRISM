@@ -157,6 +157,10 @@ templates/install/.prism/rules/skill-routing.md
 .claude/rules/skill-routing.md
 .codex/rules/skill-routing.md
 .cursor/rules/skill-routing.mdc
+.prism/rules/skill-authoring.md
+.claude/rules/skill-authoring.md
+.codex/rules/skill-authoring.md
+.cursor/rules/skill-authoring.mdc
 AGENTS.md
 templates/install/AGENTS.md.tmpl
 .prism/templates/roadmap.md
