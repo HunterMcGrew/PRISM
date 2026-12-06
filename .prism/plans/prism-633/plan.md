@@ -210,20 +210,31 @@ round 5: clean
 
 verdict: done
 base: 881ee09b
-head: 39565ed1
+head: bfdd6086
 
 | check | result | evidence |
 | --- | --- | --- |
-| typecheck | pass | /tmp/tmp.LUJNqGRn8q/typecheck.log |
-| lint | pass | /tmp/tmp.LUJNqGRn8q/lint.log |
-| test | pass | /tmp/tmp.LUJNqGRn8q/test.log |
+| typecheck | pass | /tmp/tmp.SLuyZJ44fR/typecheck.log |
+| lint | pass | /tmp/tmp.SLuyZJ44fR/lint.log |
+| test | pass | /tmp/tmp.SLuyZJ44fR/test.log |
 | format | n/a: not configured | none |
-| build | pass | /tmp/tmp.LUJNqGRn8q/build.log |
-| spec | pass | /tmp/tmp.LUJNqGRn8q/spec.log |
+| build | pass | /tmp/tmp.SLuyZJ44fR/build.log |
+| spec | pass | /tmp/tmp.SLuyZJ44fR/spec.log |
 
 ### Failures
 
 - none
+
+### Smoke (AC-7, AC-8)
+
+Run 2026-12-06 in scratch pnpm repos with Prettier and ESLint declared, against the branch's CLI. Prettier 3.9.10 and ESLint 9.39.2 came from existing local binaries; pnpm 12's pre-run install then fetched prettier 3.10.2 and eslint 9.39.5 into the first scratch repo, so the later checks ran on those.
+
+- AC-7: `init` wrote both `hooks` booleans as true, `gitHooks.preCommit` (`pnpm exec prettier --stdin-filepath {path}`) and `gitHooks.prePush` (`pnpm exec eslint {files}`). Committing all of adopt's output passed with no skip notice. A badly formatted `src/bad.js` failed naming the file and the `--write` fix; formatted, it passed. Pass.
+- Excludes: Prettier changes `AGENTS.md` and `REVIEW.md` in stdin mode, and committing them passed; the same `AGENTS.md` text at `notes/agents-copy.md` failed. At bfdd6086, a changed `pnpm-lock.yaml` committed cleanly while the same bytes at `config/other.yaml` failed. Pass.
+- `plan/commit.mjs` (sets `GIT_LITERAL_PATHSPECS=1`) on a badly formatted file failed with the not-formatted message. Pass.
+- Clone with no `node_modules`: with pnpm 9 and pnpm 12 offline the commit failed, as `git-hooks.md` says, but the message lists the file as not formatted instead of naming the missing tool. With pnpm 12 online, `pnpm exec` installed the dependencies inside the commit and it passed.
+- Prettier in stdin mode echoes a `.prettierignore`d file unchanged. Pass.
+- AC-8, hook level only, not a live agent session: `git-gates.mjs` denied the first `git commit` once naming `cleanup-pass.md`, then allowed. With `core.hooksPath` unset, the push gate ran `pnpm run lint` and denied on an ESLint error, then allowed once it was fixed. With PRISM's pre-push shim installed, the gate defers to it, and a real push with the lint error was blocked by the pre-push hook. Pass.
 
 ## Review
 
