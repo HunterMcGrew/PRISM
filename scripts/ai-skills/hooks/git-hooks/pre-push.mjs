@@ -16,6 +16,10 @@
  * the push does not carry. A missing config block, a missing linter binary,
  * and a ref with nothing to diff against all skip with a notice and exit 0,
  * because a hook that blocks on its own setup is one people bypass.
+ *
+ * A glob starting with `!` excludes the files it matches, and a list with no
+ * positive glob skips, because git reads a list of excludes alone as the
+ * whole tree minus them.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -35,18 +39,44 @@ const DEFAULT_BRANCH_FALLBACK = "main";
  */
 
 /**
+ * Runs git with `--no-literal-pathspecs`, because a push from a process that
+ * set `GIT_LITERAL_PATHSPECS=1` hands it to the hook, and under it every
+ * `:(glob)` pathspec matches nothing and the hook would pass every push. The
+ * flag covers this call only, so `env` still passes through as it is.
+ *
  * @param {string} toplevel
  * @param {NodeJS.ProcessEnv} env
  * @param {string[]} args
  */
 function runGit(toplevel, env, args) {
-	return spawnSync("git", ["-c", "core.quotePath=false", ...args], {
+	return spawnSync("git", ["--no-literal-pathspecs", "-c", "core.quotePath=false", ...args], {
 		cwd: toplevel,
 		env,
 		encoding: "utf8",
 		maxBuffer: MAX_BUFFER_BYTES,
 		windowsHide: true,
 	});
+}
+
+/**
+ * Maps each glob to a git pathspec: `!<glob>` to `:(exclude,glob)<glob>`, and
+ * any other glob to `:(glob)<glob>`.
+ *
+ * @param {string[]} globs
+ * @returns {string[]}
+ */
+function toPathspecs(globs) {
+	return globs.map((glob) =>
+		String(glob).startsWith("!") ? `:(exclude,glob)${String(glob).slice(1)}` : `:(glob)${glob}`
+	);
+}
+
+/**
+ * @param {unknown[]} globs
+ * @returns {boolean}
+ */
+function hasPositiveGlob(globs) {
+	return globs.some((glob) => !String(glob).startsWith("!"));
 }
 
 /**
@@ -106,9 +136,17 @@ export function runPrePush({
 		};
 	}
 
+	if (!hasPositiveGlob(globs)) {
+		return {
+			exitCode: 0,
+			stdout: "",
+			stderr: "pre-push: skipped (gitHooks.prePush.globs has no positive glob)\n",
+		};
+	}
+
 	const defaultBranch =
 		typeof config?.defaultBranch === "string" ? config.defaultBranch : DEFAULT_BRANCH_FALLBACK;
-	const pathspecs = globs.map((glob) => `:(glob)${glob}`);
+	const pathspecs = toPathspecs(globs);
 	const headSha = runGit(toplevel, env, ["rev-parse", "-q", "--verify", "HEAD"]).stdout.trim();
 
 	let stderr = "";

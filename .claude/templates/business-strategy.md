@@ -56,6 +56,8 @@ Written by `prism-metrics`, which appends measured results here for `prism-strat
 
 ## Initiatives → PRDs
 
+The order these are built in, and the epics filed from them, live in the roadmap at `.prism/roadmap.md`, which `prism-product` keeps.
+
 | Initiative | Strategy section | PRD |
 | ---------- | ---------------- | --- |
 | <name> | <e.g. Cross-Functional Priorities #1> | `.prism/prds/<slug>.md` or "pending" |

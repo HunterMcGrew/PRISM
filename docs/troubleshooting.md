@@ -1,14 +1,14 @@
 ---
 title: "Troubleshooting"
-description: "Fixes for the most common prism adopt, update, and build failures, and for an agent command a PRISM hook denied — start with prism doctor."
+description: "Fixes for the most common prism adopt, update, eject, and build failures, and for an agent command a PRISM hook denied — start with prism doctor."
 category: "getting-started"
 audience: "developer-user"
-last_updated: "2026-12-01"
+last_updated: "2026-12-06"
 ---
 
 # Troubleshooting
 
-Start here whenever `prism adopt`, `prism update`, or a build step doesn't do what you expected.
+Start here whenever `prism adopt`, `prism update`, `prism eject`, or a build step doesn't do what you expected.
 
 > [!TIP]
 > Run `npx @huntermcgrew/prism doctor` first, before anything else on this page. It's read-only — it never writes a file — and it runs every check in one pass, so most of the failures below show up in its findings before you'd otherwise notice them. See [Check install health with `prism doctor`](./adopt-prism.md#check-install-health-with-prism-doctor) for what it checks.
@@ -19,17 +19,51 @@ Start here whenever `prism adopt`, `prism update`, or a build step doesn't do wh
 
 **Cause:** `prism adopt` is a first-contact command. If `.prism/` already has a `.sync-manifest.json` — meaning `adopt` (or a prior `update`) has already run successfully in this repo — a second `adopt` refuses to proceed rather than risk re-seeding on top of an established install.
 
-**Resolution:** you almost certainly want `prism update`, not `adopt`, at this point — `update` is the steady-state command for pulling in PRISM's latest content into a repo that's already adopted. If you're intentionally trying to re-baseline (for example, after deleting `.prism/` by hand), remove the stale `.sync-manifest.json` first, or run `prism eject --yes` to fully remove PRISM's content before adopting fresh.
+**Resolution:** you almost certainly want `prism update`, not `adopt`, at this point — `update` is the steady-state command for pulling in PRISM's latest content into a repo that's already adopted. To start over, run `prism eject --yes` first, then `adopt`. Eject reads the sync manifest to know which `.prism/` files are PRISM's, so deleting `.sync-manifest.json` by hand lets adopt run again but leaves eject nothing to work from.
 
 ## `update` produced `.bak` files
 
-**Symptom:** after running `prism update`, you see one or more `<file>.bak` (or `.bak.1`, `.bak.2`, …) files under `.prism/`.
+**Symptom:** after running `prism update`, you see one or more `<file>.bak` (or `.bak.1`, `.bak.2`, …) files under `.prism/` or in a platform directory such as `.claude/rules/`.
 
 **Cause:** this is expected, not an error. A `.bak` appears when a PRISM-owned file has diverged from what PRISM last wrote — meaning you or someone on your team edited it directly. Rather than silently overwriting your edit, PRISM copies your version to `.bak` first, then writes its current content to the original path. Your edit isn't lost; it's sitting right next to the new file.
 
-**Resolution:** decide what to do with each `.bak` — keep PRISM's new version (delete the `.bak`, or just leave it, PRISM never reads `.bak` files back in), restore your version (copy the `.bak` content back over the live file — note this will diverge again on the next update), or hand-merge the two. If you find yourself repeatedly restoring the same edit to the same PRISM-owned file, that's a sign the customization belongs in a consumer-owned path instead (`.prism/architect/<topic>.md`, `.prism/custom/**`) rather than as a standing hand-edit to a file PRISM regenerates every sync.
+**Resolution:** decide what to do with each `.bak` — keep PRISM's new version (delete the `.bak`; PRISM never restores one over a live file, but a `.bak` left under `.prism/rules/`, `architect/`, `spec/`, `templates/`, `references/`, or `review/` is mirrored into the platform directories like any other file), restore your version (copy the `.bak` content back over the live file — note this will diverge again on the next update), or hand-merge the two. If you find yourself repeatedly restoring the same edit to the same PRISM-owned file, that's a sign the customization belongs in a consumer-owned path instead (`.prism/architect/<topic>.md`, `.prism/custom/**`) rather than as a standing hand-edit to a file PRISM regenerates every sync.
 
 For the full walkthrough — including how to preview which files would get a `.bak` before running a real update — see [docs/adopting-into-existing-repos.md § The `.bak` conflict-resolution workflow](./adopting-into-existing-repos.md#the-bak-conflict-resolution-workflow).
+
+## `prism doctor` reports missing PRISM skill or agent files
+
+**Symptom:** `doctor` exits non-zero with a `projected-roster` error naming paths such as `.claude/skills/prism-review/SKILL.md`.
+
+**Cause:** something in your repo removed skills or agents that `adopt` and `update` projected. The usual cause is another skill generator that marks its own output with the same `.ai-skill-generated` file and prunes every marked directory it didn't write, PRISM's included.
+
+**Resolution:** run `prism update`, which projects them again. If they keep disappearing, the other generator is pruning them on its own runs, so set it to skip `prism-*` names. On a repo with no install record that was last synced by a different PRISM version, `doctor` reports the same paths as a warning instead, because the newer roster can name a skill your install never had.
+
+## `prism eject` left files in place
+
+**Symptom:** after `prism eject --yes`, some PRISM files are still in your repo, and the output lists them under **Kept**, **Unattributed**, or **Refused install-record entries**.
+
+**Cause:** eject removes only what it can show PRISM put there, and each list says why something stayed:
+
+- **Kept** — PRISM changed it and you changed it again after adopt, such as a setting you edited or a file that no longer carries PRISM's marker, so eject left your version.
+- **Unattributed** — the repo has no install record, because it was adopted before the record existed, and the file carries a PRISM signal another tool could write too, such as a `codex-config.toml` with the generated header.
+- **Refused install-record entries** — the record names a path outside the ones adopt writes, through an absolute path, a `..` segment, or a symlink, so eject didn't touch it.
+
+**Resolution:** review each listed path and delete what you recognize as PRISM's by hand. A `.bak` that eject names holds your copy of a file it removed. If the output says `No .sync-manifest.json found — nothing to eject.`, the sync manifest is gone, and eject needs it to know which `.prism/` files are PRISM's, so restore it from git first. [Ejecting PRISM](./adopt-prism.md#ejecting-prism) has the full rules.
+
+## `npx` on a packed tarball exits 126
+
+**Symptom:** running PRISM from a local tarball by its absolute path, such as `npx --yes /tmp/huntermcgrew-prism-<version>.tgz adopt`, fails with `Permission denied` and exit code 126.
+
+**Cause:** npx treats the absolute tarball path as the command to run, so the shell tries to execute the `.tgz` file itself. On npm 12.2.3 a relative path such as `./huntermcgrew-prism-<version>.tgz` is read as a package and runs, so only the absolute form fails there. This is npm's behavior, not PRISM's, and it can change between npm versions.
+
+**Resolution:** use the form `npx --package <tgz> prism <command>`, which names the tarball with `--package` and the command with PRISM's bin name, `prism`. It works with an absolute or a relative path:
+
+```bash
+npx --yes --package /tmp/huntermcgrew-prism-<version>.tgz prism adopt
+```
+
+PRISM's own test suite runs this form against a freshly packed tarball.
 
 ## Leftover-token build failure
 
@@ -79,9 +113,9 @@ On Claude Code and Codex, PRISM's agent hooks stop some agent actions before the
 | Commit gate | A commit with `-a`, `--no-verify`, or no paths named, or more than one commit in a command; a push with `--no-verify`; a `.ai-skills/config.json` that doesn't parse, or a rejected `stopPaths` or `testGlobs` value. On a folder-plan branch, also a removed test line, a contract-path change, or a dependency change with no task allowing it. On a branch whose intent says `size: small`, also a commit that takes the branch past the small limits | Name the paths after `--`, or commit through `node .claude/hooks/plan/commit.mjs "<subject>" <paths>`. For the task checks, list the file under a task with `behavior change:` or `new dependency:`, or under any task for a contract path, and give the commit a `T<n>:` subject, because on a standard branch a subject that names no task gets no allowance. On a small branch, which has no tasks, a removed or edited test line is allowed by a `behavior change:` line in `plan.md`, after the template comment and above `## Verification`, written in its own command before the commit, or the ticket goes on as a standard one. For the size deny, or to go on as standard, set `size: standard` in `intent.md`, ask the person for a fresh `approve` of the intent, and commit the intent. Then `rm` the small `plan.md` and commit the deletion through `commit.mjs` as a `plan:` commit, so the ticket goes on as a standard one and the plan stage writes a full `plan.md`. Fix `.ai-skills/config.json` when the gate names an unparsable file or a rejected `stopPaths` or `testGlobs` value |
 | Approve guard | An agent running the approval script, or editing a chain file's approval lines | The person says `approve` in chat, then the agent runs exactly `node .claude/hooks/plan/approve.mjs <file>`. Or the person runs it in a terminal and presses `y` |
 | Brief gate | A subagent brief to a workflow stage over 15 non-blank lines, or with an override phrase | A short brief naming what the stage reads, the worktree, and the report shape, with longer detail moved into `plan.md`. On Codex it only logs |
-| Cleanup-pass hold and push gate | The first commit on each HEAD is held once, and a push is denied when lint or format fails. Both are off until `hooks.commitCleanupPass` or `hooks.pushVerification` is set in `.ai-skills/config.json` | Read `.prism/references/cleanup-pass.md` and retry the commit, and fix what lint or format reports before pushing |
-| Git hook failure | Not a deny from an agent hook. The configured `gitHooks.preCommit` command failed on a staged file, or the `gitHooks.prePush` command failed, so the commit or push stops | Fix what the command printed, such as running the `fix` command the message shows, then commit or push again. Don't reach for `--no-verify` |
-| Git hooks skipping | Not a deny. The pre-commit or pre-push hook prints a skip notice because `gitHooks` has no block, no `command`, or no `globs` in `.ai-skills/config.json`, or the tool isn't installed | Set `command` and `globs` under `gitHooks.preCommit` or `gitHooks.prePush`, or install the tool |
+| Cleanup-pass hold and push gate | The first commit on each HEAD is held once, and a push is denied when lint or format fails. Both are on in a new install, and in an existing one after its next `prism update`, through `hooks.commitCleanupPass` and `hooks.pushVerification` in `.ai-skills/config.json` | Read `.prism/references/cleanup-pass.md` and retry the commit, and fix what lint or format reports before pushing. To turn a gate off, set its key to `false`, because a deleted key comes back at the next update |
+| Git hook failure | Not a deny from an agent hook. The configured `gitHooks.preCommit` command failed on a staged file, or the `gitHooks.prePush` command failed, so the commit or push stops. A command PRISM detected runs through the package runner, such as `pnpm exec prettier`, so in a clone that hasn't installed its packages it fails here rather than skipping, unless the package manager installs them first, as pnpm 12 does when online | Fix what the command printed, such as running the `fix` command the message shows, or install the packages, then commit or push again. Don't reach for `--no-verify` |
+| Git hooks skipping | Not a deny. The pre-commit or pre-push hook prints a skip notice because `gitHooks` has no block, no `command`, or no `globs` in `.ai-skills/config.json`, or no glob that isn't a `!` exclude, or the tool isn't installed. PRISM writes the block only for a formatter or linter the repo declares, and `""` as a `command` is the off switch | Set `command` and `globs` under `gitHooks.preCommit` or `gitHooks.prePush`, or install the tool |
 | Git hooks left alone | Not a deny. `prism doctor` reports another hooks setup, such as `core.hooksPath` set to `.husky`, so PRISM's git hooks are not active by design | Keep your setup, or remove the other hooks path and run `prism hooks install` |
 
 Two environment switches turn gates off. `PRISM_HOOK_DENY_DISABLE=1` turns off every deny except the secrets gate's and the approve guard's, and `PRISM_HOOK_DISABLE=1` stops every hook except those two. The commit gate denies a command that sets either one, and the git hooks read neither. For the detail behind each gate, see [hook-runtime.md](../.prism/architect/_toolkit/hook-runtime.md).
@@ -91,4 +125,5 @@ Two environment switches turn gates off. `PRISM_HOOK_DENY_DISABLE=1` turns off e
 - [docs/what-prism-writes.md](./what-prism-writes.md) — the full inventory of paths PRISM can create or modify, and which are safe to hand-edit
 - [docs/adopting-into-existing-repos.md](./adopting-into-existing-repos.md) — coexistence rules and the full `.bak` conflict-resolution workflow
 - [docs/adopt-prism.md](./adopt-prism.md) — the full adopt/update/eject command reference, including `--dry-run`
+- [docs/publishing-prism.md](./publishing-prism.md) — packing and smoke-testing a release tarball
 - [SECURITY.md](../SECURITY.md) — the trust model and how to report a security issue

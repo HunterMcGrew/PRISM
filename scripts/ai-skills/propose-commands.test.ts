@@ -10,6 +10,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { proposeCommands } from "./lib/propose-commands";
+import { detectPackageManager } from "./lib/propose-commands";
 
 async function withRepo<T>(
 	files: Record<string, string>,
@@ -72,6 +73,22 @@ test("picks the package manager by lockfile, pnpm first, npm when none", async (
 				{ test: expected },
 				`lockfiles: ${Object.keys(lockfiles).join(", ") || "none"}`
 			);
+		});
+	}
+});
+
+test("detectPackageManager reads the lockfiles in order, with no package.json needed", async () => {
+	const cases: Array<[Record<string, string>, string]> = [
+		[{ "pnpm-lock.yaml": "", "yarn.lock": "" }, "pnpm"],
+		[{ "yarn.lock": "", "bun.lock": "" }, "yarn"],
+		[{ "bun.lockb": "" }, "bun"],
+		[{ "bun.lock": "" }, "bun"],
+		[{}, "npm"],
+	];
+
+	for (const [lockfiles, expected] of cases) {
+		await withRepo(lockfiles, async (dir) => {
+			assert.equal(await detectPackageManager(dir), expected);
 		});
 	}
 });

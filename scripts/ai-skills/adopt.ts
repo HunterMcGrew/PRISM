@@ -37,6 +37,7 @@ import {
 	writeInstallRecord,
 } from "./install-record";
 import { isDirectCliEntry } from "./lib/cli-entry";
+import { formatConfigFillLines } from "./lib/config-defaults";
 import { validateConsumerConfigAgainstSchema } from "./lib/config-schema-validate";
 import { invertRenames, loadSeedCurationRenames } from "./lib/seed-curation";
 import { loadSyncManifest } from "./sync-manifest";
@@ -68,7 +69,7 @@ export interface SeedSummary {
 export interface AdoptSummary {
 	pathDefinitions: PathDefinitionsMergeResult;
 	seed: SeedSummary;
-	update: UpdateSummary;
+	update: RunUpdateSummary;
 	rootFileNotices: string[];
 	agentsMdSeeded: boolean;
 }
@@ -531,6 +532,10 @@ function reportSummary(summary: AdoptSummary, dryRun = false): void {
 		for (const backup of update.backups) {
 			console.log(`  ${backup}`);
 		}
+	}
+
+	for (const line of formatConfigFillLines(update.configFill.added, "prism:adopt", dryRun)) {
+		console.log(line);
 	}
 
 	for (const notice of rootFileNotices) {

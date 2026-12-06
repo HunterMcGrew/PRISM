@@ -3,7 +3,7 @@ title: "Adopt PRISM into your repo"
 description: "How to adopt PRISM into a consumer repo — via npx (recommended), or via a local checkout for air-gapped environments and contributors."
 category: "getting-started"
 audience: "developer-user"
-last_updated: "2026-12-01"
+last_updated: "2026-12-06"
 ---
 
 # Adopt PRISM into your repo
@@ -24,6 +24,8 @@ npx @huntermcgrew/prism init
 `init` asks for your project name, ticket prefix, ticket system (`linear` or `github-issues`), and GitHub owner/repo, then writes the config. It detects your tech stack automatically. In CI or scripts, pass the same values as flags (`--project`, `--ticket-prefix`, etc.) instead of answering prompts.
 
 `init` also fills `commands` in the config, the checks the verify stage and the push gate run, from your `package.json` scripts. Each slot takes the first script it finds: `typecheck` from `typecheck`, `type-check`, or `check-types`, `test` from `test`, `lint` from `lint`, `format` from `format:check`, `format-check`, or `prettier:check`, and `build` from `build`. The package manager comes from your lockfile (`pnpm`, then `yarn`, then `bun`, else `npm`), so a slot reads like `pnpm run test`. It leaves the slot empty when the script it finds is npm's placeholder `test` script, or a `lint` or format script that passes `--fix` or `--write`, because the push gate must never rewrite your files. A plain `format` script never fills `format` for the same reason. `init` prints each command it wrote, or a line saying it found none. Edit them under `commands` in `.ai-skills/config.json`, and Atlas asks you to confirm them later. A repo with no `package.json` gets none, and `prism doctor` warns until one is set.
+
+`init` also switches on the git gates and the git hooks, so they run with no hand edit. It writes `hooks.commitCleanupPass` and `hooks.pushVerification` as `true`: the first agent commit on each HEAD is held once until the cleanup pass has been read, and an agent's push runs `commands.lint` and `commands.format` first. It writes `gitHooks.preCommit` when your `package.json` declares Prettier or Biome, and `gitHooks.prePush` when it declares ESLint or Biome, or the repo configures Ruff, each run through the package runner your lockfile names. A repo that declares neither gets no `gitHooks` entry, never a guessed command, and `init` prints a line saying where to set one. Set a `hooks` key to `false`, or a `gitHooks` entry's `command` to `""`, to turn that one off. See [Parameterization](./parameterization.md) for every key.
 
 Once the config is written, run `adopt` below. After that, open Claude Code and run Atlas for the richer, AI-assisted onboarding (confirming your commands, per-team rules, stack-specific guidance, and writing the config `update` renders into your persona roster). Atlas does this through `prism detect` and `prism onboard`, so it works from npm with no PRISM checkout.
 
@@ -129,9 +131,13 @@ The explicit flag always takes priority over auto-detection. Both commands also 
 
 ## First contact — prism adopt
 
-`prism adopt` seeds `.prism/` and projects the full persona roster into `.claude/`, `.cursor/`, and `.codex/` (whichever platforms are relevant to your setup).
+`prism adopt` seeds `.prism/` and projects the full persona roster into `.claude/`, `.agents/skills/` (Codex's skills), `.codex/`, and `.cursor/`, for each host the `hosts` key in `.ai-skills/config.json` names, and for all three when the key is absent. It also merges `.ai-skills/definitions/paths.json`: an absent file is copied from PRISM's, and an existing one gains only the keys PRISM needs and keeps yours, including a key you set to another path. [What PRISM writes](./what-prism-writes.md) lists every path it touches.
+
+A successful adopt ends by writing the install record, `.prism/.install-record.json`, which `prism eject` reads to put the repo back the way adopt found it. A dry run writes none.
 
 `prism adopt` is a first-contact command. It refuses to run a second time once `.prism/` already has a sync record — that's the signal that the repo is already adopted, and `prism update` is the right command from that point on.
+
+`prism adopt` and every `prism update` also add any of `hooks.commitCleanupPass`, `hooks.pushVerification`, `gitHooks.preCommit`, and `gitHooks.prePush` that your config lacks, with the same values `init` writes, and print one line per key they add. So a repo adopted before these defaults existed gets them at its next update. A key that is there keeps its value, `false` and an empty `command` included, and a config with nothing to add is left byte for byte. Adding a key rewrites the file with its own indentation, which turns any inline arrays or objects into one entry per line on that one run. `--dry-run` prints the keys it would add and writes nothing.
 
 ## Preview a run with `--dry-run`
 
@@ -142,7 +148,7 @@ npx @huntermcgrew/prism update --dry-run
 npx @huntermcgrew/prism adopt --dry-run
 ```
 
-The printed summary is the same shape a real run produces, prefixed with `(dry run)` so it's unambiguous in CI logs. Useful before a first `adopt` on an unfamiliar repo, or before an `update` when you want to see how many files have diverged and would get a `.bak` before committing to the sync. See [docs/adopting-into-existing-repos.md § The `.bak` conflict-resolution workflow](./adopting-into-existing-repos.md#the-bak-conflict-resolution-workflow) for what a `.bak` means and how to resolve one.
+The printed summary is the same shape a real run produces, prefixed with `(dry run)` so it's unambiguous in CI logs, and a dry-run `adopt` reports the same written and no-op counts a real one would. One preview can differ: the `project_doc_max_bytes` edit to `.codex/config.toml` is sized from the `AGENTS.md` as it was before the run's block refresh, so its previewed action can differ from a real run's. Useful before a first `adopt` on an unfamiliar repo, or before an `update` when you want to see how many files have diverged and would get a `.bak` before committing to the sync. See [docs/adopting-into-existing-repos.md § The `.bak` conflict-resolution workflow](./adopting-into-existing-repos.md#the-bak-conflict-resolution-workflow) for what a `.bak` means and how to resolve one.
 
 `pnpm prism:adopt --dry-run` and `pnpm prism:update --dry-run` work the same way from a local checkout.
 
@@ -176,6 +182,7 @@ npx @huntermcgrew/prism doctor
 - **Git hooks.** Whether PRISM's git hooks are installed in this clone, delivered but not installed, or left alone because another hooks setup is in force (reported as info). Its findings print under the `hook-registration` label.
 - **Codex doc limit.** For adopted repos whose `hosts` includes `codex`: warns when `AGENTS.md` is larger than the `project_doc_max_bytes` Codex will read.
 - **`REVIEW.md`.** For adopted repos only: reports whether the root rulebook is absent, current, behind PRISM's copy, or unmarked (your own, which `update` leaves alone).
+- **Projected roster.** For adopted repos: an error, which fails `doctor`, when an active host is missing a PRISM skill or agent file that `adopt` and `update` project, naming each path. Another tool that marks its own output with `.ai-skill-generated` can remove them, and `prism update` puts them back. With an install record, only the files the record lists are expected. Without one, a repo last synced by a different PRISM version gets a warning naming both versions instead.
 - **Host output.** Warns when a host dropped from `hosts` still has PRISM output on disk.
 - **Version.** Compares the installed PRISM version against the latest published on npm. When the network is unavailable or the package hasn't been published yet, this check degrades to "unavailable" rather than failing the whole command.
 
@@ -187,13 +194,13 @@ If you adopted before the seed-delivery check above existed, expect `doctor` to 
 
 ### `prism detect`
 
-`prism detect` reports your detected tech stack, doc layout, and proposed verification commands as JSON:
+`prism detect` reports your detected tech stack, doc layout, proposed verification commands, and the git hook entries `prism init` would write, as JSON:
 
 ```bash
 npx @huntermcgrew/prism detect
 ```
 
-It's read-only — it writes no file — so it's safe to run as many times as you like. The output has three keys: `stack` (languages, frameworks, and the evidence paths that led to each), `docLayout` (the doc tool it found, and where your docs live), and `commands` (the verification commands `prism init` would propose from your `package.json` scripts, an empty object when it would propose none).
+It's read-only — it writes no file — so it's safe to run as many times as you like. The output has four keys: `stack` (languages, frameworks, and the evidence paths that led to each), `docLayout` (the doc tool it found, and where your docs live), `commands` (the verification commands `prism init` would propose from your `package.json` scripts, an empty object when it would propose none), and `gitHooks` (the formatter and linter entries `prism init` would write, an empty object when it finds neither).
 
 Atlas calls `detect` itself during onboarding to answer the same questions it would otherwise need you to answer by hand, so you'll rarely need to run this directly — it's here mainly for scripting a stack check outside of an Atlas session, or for sanity-checking what Atlas is about to see.
 
@@ -208,7 +215,7 @@ npx @huntermcgrew/prism onboard state
 npx @huntermcgrew/prism onboard state mark config-write
 ```
 
-- **`onboard write-config --answers <file>`** writes `.ai-skills/config.json` from the answers file Atlas saves, checked against the config schema's rules first. A bad value is named and nothing is written. When the answers carry `commands`, they replace the whole block, so Atlas carries over any slot you added yourself.
+- **`onboard write-config --answers <file>`** writes `.ai-skills/config.json` from the answers file Atlas saves, checked against the config schema's rules first. A bad value is named and nothing is written. When the answers carry `commands`, they replace the whole block, so Atlas carries over any slot you added yourself. The answers carry `hooks` and `gitHooks` too, and a block they leave out keeps the one already in the config. Within a block they carry, a key or hook entry they leave out keeps its value too. Any of the four default keys still absent after that is filled the way `init` writes it, so when you decline a hook, Atlas writes it as `{ "command": "" }` rather than leaving it out.
 - **`onboard generate-rules --answers <file> [--force]`** writes the per-team rules under `.prism/rules/` and the review stack checks under `.prism/review/stack/`. It runs after the config write, because the correctness check is written only when `commands.typecheck` or `commands.test` is already set. A rule file that exists is skipped so your edits survive, unless you pass `--force`. A generator that fails is listed with its error while the others still write, and the command exits `1`.
 - **`onboard state`** prints the onboarding state and the next step still to do, and **`onboard state mark <step>...`** marks steps done. An unknown step name exits `1` and lists the known ones. A state file that won't parse is reported, never overwritten.
 
@@ -224,35 +231,47 @@ It leaves another hooks setup alone and tells you so: a `core.hooksPath` at any 
 
 ## Ejecting PRISM
 
-`prism eject` removes PRISM from a repo. It exists for the case where a team evaluates PRISM and decides not to keep it — adopting shouldn't read as lock-in.
+`prism eject` takes PRISM back out of a repo. It exists for the case where a team evaluates PRISM and decides not to keep it, because adopting shouldn't read as lock-in.
 
 ```bash
 npx @huntermcgrew/prism eject --yes
 ```
 
-**What it removes:** every PRISM-owned `.prism/` file (the same `classifyPath` classification `prism update` uses), every projected `prism-*` skill and agent adapter under `.claude/`, `.codex/`, `.agents/`, and `.cursor/` — and, last, `.prism/.sync-manifest.json` itself.
+How much eject can put back depends on the install record, `.prism/.install-record.json`. A successful `adopt` writes it, listing every file adopt created, every file of yours it replaced outside `.prism/` (a platform copy, a hook runtime file, `paths.json`) with the `.bak` that holds your copy, and every edit it made to a file you share with PRISM ([The install record](./what-prism-writes.md#the-install-record)). A `.prism/` file of yours that adopt backed up is not listed. A repo adopted before the record existed has none, and `prism update` never adds one.
 
-**What it leaves behind:** the hook runtime under `.claude/hooks/`, the git hook shims in `.githooks/`, and the `core.hooksPath` setting `adopt` wrote, so the git hooks keep running after an eject. To stop them, delete `.githooks/pre-commit` and `.githooks/pre-push` and run `git config --local --unset core.hooksPath`.
+**What it removes either way:**
 
-**What it preserves:**
+- Every PRISM-owned `.prism/` file the sync manifest lists, by the same `classifyPath` rule `prism update` uses. One you edited is copied to `.bak` first.
+- Every PRISM skill and agent file (`prism-*`, plus `tdd`) under `.claude/`, `.agents/`, `.codex/`, and `.cursor/` that carries PRISM's `.ai-skill-generated` marker, or for a flat agent file, PRISM's generated header line.
+- A root `REVIEW.md` whose first line carries PRISM's marker, and an `AGENTS.md` that still carries the `prism:seeded-agents-md` comment. Both go whole, with no `.bak`, so delete the marker line first to keep one.
+- `.prism/.sync-manifest.json`, and then the install record last.
 
-- Consumer-owned content — `plans/`, `lessons.md`, `custom/**`, flat `architect/*.md`, `architect/manifest.json`, flat `spec/adrs/*.md` — and any path the manifest doesn't recognize as PRISM-owned.
-- Any `prism-`-prefixed skill or agent file that lacks PRISM's `.ai-skill-generated` marker (or, for the flat Codex/Claude agent adapters, the generated header line). That combination — the `prism-` prefix without the marker — means you hand-authored it, so eject never touches it.
-- `AGENTS.md` and `CLAUDE.md`. Both are seeded once and commonly hand-edited afterward, so eject leaves them in place and instead reports what PRISM contributed: the delimited block markers in `AGENTS.md` you can delete by hand, and a note that `CLAUDE.md` was seeded by PRISM and may carry your own edits.
+**With an install record**, the record decides every path outside `.prism/`:
 
-**The `.bak` guarantee.** If you edited a PRISM-owned file, eject backs it up to `.bak` (or the next free `.bak.N`, never clobbering an earlier snapshot) before removing it — the same backup primitive `prism update` uses for diverged files. Eject never destroys your edits silently; the completeness report lists every `.bak` path it wrote so you can find and review them afterward.
+- **It reverses each edit, and only PRISM's part of it.** PRISM's hook entries come out of `.claude/settings.json` and `.codex/hooks.json`. The lines it appended come out of `.gitignore`, `.gitattributes`, and `.git/info/exclude`, and the keys it added come out of `.ai-skills/definitions/paths.json`. `project_doc_max_bytes` in `.codex/config.toml` goes back to your value, or away if you had none, and the `AGENTS.md` block goes back to the text it held before adopt. Your own entries, lines, and keys stay. A file left equal to what it was before adopt gets its original bytes back, formatting included, and a file adopt created is deleted once nothing but PRISM's content is left in it.
+- **It removes every other file adopt created**, such as the hook runtime under `.claude/hooks/`, the `.githooks/` shims, the platform copies, and `.codex/codex-config.toml`. One you changed since is copied to `.bak` first. Directories adopt created go once they are empty.
+- **It puts back what the record lists as replaced.** A file of yours outside `.prism/` that adopt copied to `.bak` before writing its own, such as a platform copy or `paths.json`, gets that `.bak` moved back, while PRISM's copy is still unchanged. Two cases are not covered. A `.prism/` file of yours that adopt backed up is removed with PRISM's copy, and your bytes stay at `<file>.bak`, which eject does not name, so move it back by hand. A file of yours at the path of a skill or agent PRISM ships was overwritten with no `.bak`, so eject deletes it and nothing holds your copy. Keep your own skills and agents off `prism-*` and `tdd` names.
+- **It restores `core.hooksPath`** to the local and worktree values from before adopt, while each still holds what adopt left.
+
+An adopt followed by an eject leaves `git status --ignored` and `core.hooksPath` as they were before the adopt, which `eject.test.ts` checks on a fixture repo with its own AI tooling. That round trip is not a general guarantee: it does not hold for a `.prism/` file adopt backed up, or for a file of yours at a shipped skill or agent path, as above.
+
+**Without an install record**, eject falls back to PRISM's markers and command patterns. It removes PRISM's hook entries, the `.gitignore` and `.gitattributes` lines PRISM adds, the hook runtime files and `.githooks/` shims that carry PRISM's marker, and the platform copies of files the sync manifest lists. Once `.githooks/` is gone, it unsets a local `core.hooksPath` of `.githooks`. What carries a PRISM signal but could be yours is listed under **Unattributed** and left in place: a `codex-config.toml` with the generated header, `paths.json`, a `project_doc_max_bytes` line, a platform `SPEC.md` that differs from `.prism/SPEC.md`, and a platform copy of a file you own, such as a flat architect doc, because that path may hold your own file. Delete what you recognize as PRISM's by hand. The `AGENTS.md` block stays too, with a note naming its marker lines.
+
+**What it keeps and reports.** With an install record, under **Kept**, the report lists what PRISM changed and you changed again, so eject left it: a key or setting you edited, a `core.hooksPath` you set after adopt, a file that lost PRISM's marker (`REVIEW.md`, a seeded `AGENTS.md`, a hook runtime file, a `.githooks/` shim), a file of yours adopt replaced that changed since (its `.bak` still holds your original), and a file eject could not reach. With or without a record, content you wrote under `.prism/` stays: `plans/`, `lessons.md`, `custom/**`, `review/stack/**`, flat `architect/*.md`, and flat `spec/adrs/*.md`. The `hooks` and `gitHooks` keys `adopt` or `update` filled into `.ai-skills/config.json` stay as well, because the install record doesn't hold that fill. A consumer-owned file adopt seeded, such as `architect/manifest.json`, is removed while unchanged and kept once you edit it. A `prism-*` skill or agent without PRISM's marker is yours and stays. A `CLAUDE.md` gets a note to review it, since PRISM never writes one. A record entry that points outside the paths adopt writes, through an absolute path, a `..` segment, or a symlink, is listed under **Refused install-record entries** and left alone.
+
+**The `.bak` guarantee.** A PRISM-owned `.prism/` file, or a file adopt created, that you changed since is copied to `.bak` before eject removes it, or to the next free `.bak.N` so an earlier snapshot is never overwritten, the same backup step `prism update` uses, and the output names each backup. A file that still carries PRISM's marker goes whole, with no copy: a skill or agent, a `REVIEW.md`, a seeded `AGENTS.md`, and, without an install record, a hook runtime file or `.githooks/` shim. Delete the marker first to keep an edited one. Apart from moving a replaced file's `.bak` back into place, eject leaves every backup where it is.
 
 **`--yes` and `--dry-run`.** Like `adopt`/`update`, `eject` never writes without asking:
 
 ```bash
-npx @huntermcgrew/prism eject             # dry run — prints what would happen, deletes nothing
+npx @huntermcgrew/prism eject             # preview — prints what would happen, changes nothing
 npx @huntermcgrew/prism eject --dry-run   # same as above, explicit
 npx @huntermcgrew/prism eject --yes       # performs the eject
 ```
 
-Without `--yes`, eject computes the full report — every file and skill's outcome — and prints it, but performs no `fs` write. `--dry-run` is an explicit preview synonym and always wins: `eject --yes --dry-run` still previews only. This mirrors the `--dry-run` posture `adopt`/`update` already use.
+Without `--yes`, eject computes the full report and prints it, but changes nothing. `--dry-run` is an explicit preview synonym and always wins: `eject --yes --dry-run` still previews only. The preview runs the same passes in the same order, so it reports what a real run would do.
 
-**Re-adopting.** Because eject removes `.sync-manifest.json` last, `prism adopt` will run cleanly again afterward — eject leaves no tombstone that would block a future re-adopt.
+**Re-adopting.** Because eject removes `.sync-manifest.json` and the install record, `prism adopt` runs cleanly again afterward.
 
 `pnpm prism:eject` runs the same command from a local checkout.
 
@@ -262,7 +281,7 @@ Without `--yes`, eject computes the full report — every file and skill's outco
 npx @huntermcgrew/prism --help
 ```
 
-Prints available subcommands and flags.
+Prints available subcommands and flags. `prism <command> --help` (or `-h`) prints that command's usage and writes nothing.
 
 ## What's running under the hood
 
