@@ -2,7 +2,10 @@
 title: Trust evidence over code review
 ticket: https://github.com/HunterMcGrew/PRISM/issues/650
 stage: intent
-status: draft
+status: approved
+approved_by: Hunter McGrew
+approved_at: 2026-12-06
+approved_via: chat
 size: epic
 ---
 
