@@ -1,14 +1,14 @@
 ---
 title: "Troubleshooting"
-description: "Fixes for the most common prism adopt, update, and build failures, and for an agent command a PRISM hook denied — start with prism doctor."
+description: "Fixes for the most common prism adopt, update, eject, and build failures, and for an agent command a PRISM hook denied — start with prism doctor."
 category: "getting-started"
 audience: "developer-user"
-last_updated: "2026-12-01"
+last_updated: "2026-12-06"
 ---
 
 # Troubleshooting
 
-Start here whenever `prism adopt`, `prism update`, or a build step doesn't do what you expected.
+Start here whenever `prism adopt`, `prism update`, `prism eject`, or a build step doesn't do what you expected.
 
 > [!TIP]
 > Run `npx @huntermcgrew/prism doctor` first, before anything else on this page. It's read-only — it never writes a file — and it runs every check in one pass, so most of the failures below show up in its findings before you'd otherwise notice them. See [Check install health with `prism doctor`](./adopt-prism.md#check-install-health-with-prism-doctor) for what it checks.
@@ -19,17 +19,51 @@ Start here whenever `prism adopt`, `prism update`, or a build step doesn't do wh
 
 **Cause:** `prism adopt` is a first-contact command. If `.prism/` already has a `.sync-manifest.json` — meaning `adopt` (or a prior `update`) has already run successfully in this repo — a second `adopt` refuses to proceed rather than risk re-seeding on top of an established install.
 
-**Resolution:** you almost certainly want `prism update`, not `adopt`, at this point — `update` is the steady-state command for pulling in PRISM's latest content into a repo that's already adopted. If you're intentionally trying to re-baseline (for example, after deleting `.prism/` by hand), remove the stale `.sync-manifest.json` first, or run `prism eject --yes` to fully remove PRISM's content before adopting fresh.
+**Resolution:** you almost certainly want `prism update`, not `adopt`, at this point — `update` is the steady-state command for pulling in PRISM's latest content into a repo that's already adopted. To start over, run `prism eject --yes` first, then `adopt`. Eject reads the sync manifest to know which `.prism/` files are PRISM's, so deleting `.sync-manifest.json` by hand lets adopt run again but leaves eject nothing to work from.
 
 ## `update` produced `.bak` files
 
-**Symptom:** after running `prism update`, you see one or more `<file>.bak` (or `.bak.1`, `.bak.2`, …) files under `.prism/`.
+**Symptom:** after running `prism update`, you see one or more `<file>.bak` (or `.bak.1`, `.bak.2`, …) files under `.prism/` or in a platform directory such as `.claude/rules/`.
 
 **Cause:** this is expected, not an error. A `.bak` appears when a PRISM-owned file has diverged from what PRISM last wrote — meaning you or someone on your team edited it directly. Rather than silently overwriting your edit, PRISM copies your version to `.bak` first, then writes its current content to the original path. Your edit isn't lost; it's sitting right next to the new file.
 
-**Resolution:** decide what to do with each `.bak` — keep PRISM's new version (delete the `.bak`, or just leave it, PRISM never reads `.bak` files back in), restore your version (copy the `.bak` content back over the live file — note this will diverge again on the next update), or hand-merge the two. If you find yourself repeatedly restoring the same edit to the same PRISM-owned file, that's a sign the customization belongs in a consumer-owned path instead (`.prism/architect/<topic>.md`, `.prism/custom/**`) rather than as a standing hand-edit to a file PRISM regenerates every sync.
+**Resolution:** decide what to do with each `.bak` — keep PRISM's new version (delete the `.bak`; PRISM never restores one over a live file, but a `.bak` left under `.prism/rules/`, `architect/`, `spec/`, `templates/`, `references/`, or `review/` is mirrored into the platform directories like any other file), restore your version (copy the `.bak` content back over the live file — note this will diverge again on the next update), or hand-merge the two. If you find yourself repeatedly restoring the same edit to the same PRISM-owned file, that's a sign the customization belongs in a consumer-owned path instead (`.prism/architect/<topic>.md`, `.prism/custom/**`) rather than as a standing hand-edit to a file PRISM regenerates every sync.
 
 For the full walkthrough — including how to preview which files would get a `.bak` before running a real update — see [docs/adopting-into-existing-repos.md § The `.bak` conflict-resolution workflow](./adopting-into-existing-repos.md#the-bak-conflict-resolution-workflow).
+
+## `prism doctor` reports missing PRISM skill or agent files
+
+**Symptom:** `doctor` exits non-zero with a `projected-roster` error naming paths such as `.claude/skills/prism-review/SKILL.md`.
+
+**Cause:** something in your repo removed skills or agents that `adopt` and `update` projected. The usual cause is another skill generator that marks its own output with the same `.ai-skill-generated` file and prunes every marked directory it didn't write, PRISM's included.
+
+**Resolution:** run `prism update`, which projects them again. If they keep disappearing, the other generator is pruning them on its own runs, so set it to skip `prism-*` names. On a repo with no install record that was last synced by a different PRISM version, `doctor` reports the same paths as a warning instead, because the newer roster can name a skill your install never had.
+
+## `prism eject` left files in place
+
+**Symptom:** after `prism eject --yes`, some PRISM files are still in your repo, and the output lists them under **Kept**, **Unattributed**, or **Refused install-record entries**.
+
+**Cause:** eject removes only what it can show PRISM put there, and each list says why something stayed:
+
+- **Kept** — PRISM changed it and you changed it again after adopt, such as a setting you edited or a file that no longer carries PRISM's marker, so eject left your version.
+- **Unattributed** — the repo has no install record, because it was adopted before the record existed, and the file carries a PRISM signal another tool could write too, such as a `codex-config.toml` with the generated header.
+- **Refused install-record entries** — the record names a path outside the ones adopt writes, through an absolute path, a `..` segment, or a symlink, so eject didn't touch it.
+
+**Resolution:** review each listed path and delete what you recognize as PRISM's by hand. A `.bak` that eject names holds your copy of a file it removed. If the output says `No .sync-manifest.json found — nothing to eject.`, the sync manifest is gone, and eject needs it to know which `.prism/` files are PRISM's, so restore it from git first. [Ejecting PRISM](./adopt-prism.md#ejecting-prism) has the full rules.
+
+## `npx` on a packed tarball exits 126
+
+**Symptom:** running PRISM from a local tarball by its absolute path, such as `npx --yes /tmp/huntermcgrew-prism-<version>.tgz adopt`, fails with `Permission denied` and exit code 126.
+
+**Cause:** npx treats the absolute tarball path as the command to run, so the shell tries to execute the `.tgz` file itself. On npm 12.2.3 a relative path such as `./huntermcgrew-prism-<version>.tgz` is read as a package and runs, so only the absolute form fails there. This is npm's behavior, not PRISM's, and it can change between npm versions.
+
+**Resolution:** use the form `npx --package <tgz> prism <command>`, which names the tarball with `--package` and the command with PRISM's bin name, `prism`. It works with an absolute or a relative path:
+
+```bash
+npx --yes --package /tmp/huntermcgrew-prism-<version>.tgz prism adopt
+```
+
+PRISM's own test suite runs this form against a freshly packed tarball.
 
 ## Leftover-token build failure
 
@@ -91,4 +125,5 @@ Two environment switches turn gates off. `PRISM_HOOK_DENY_DISABLE=1` turns off e
 - [docs/what-prism-writes.md](./what-prism-writes.md) — the full inventory of paths PRISM can create or modify, and which are safe to hand-edit
 - [docs/adopting-into-existing-repos.md](./adopting-into-existing-repos.md) — coexistence rules and the full `.bak` conflict-resolution workflow
 - [docs/adopt-prism.md](./adopt-prism.md) — the full adopt/update/eject command reference, including `--dry-run`
+- [docs/publishing-prism.md](./publishing-prism.md) — packing and smoke-testing a release tarball
 - [SECURITY.md](../SECURITY.md) — the trust model and how to report a security issue

@@ -3,7 +3,7 @@ title: "Adopting PRISM into an existing repo"
 description: "How PRISM coexists with a repo that already has its own AI tooling — what adopt touches, what it skips, and how to resolve .bak files after an update."
 category: "getting-started"
 audience: "developer-user"
-last_updated: "2026-12-05"
+last_updated: "2026-12-06"
 ---
 
 # Adopting PRISM into an existing repo
@@ -14,29 +14,37 @@ For the general adopt/update/eject walkthrough, see [docs/adopt-prism.md](./adop
 
 ## The short version
 
-`prism adopt` keeps what's already there. Under `.prism/` it skips any file you already have. In your platform directories it writes PRISM's own files beside yours, and when one of your files sits at a name PRISM writes, such as a `.claude/rules/` file or `.codex/codex-config.toml`, adopt copies it to a `.bak` file first, so your bytes survive. Your `.ai-skills/definitions/paths.json` is merged: PRISM adds only the keys it needs and keeps yours.
+`prism adopt` keeps what's already there, and it records what it changes so `prism eject` can undo it. Under `.prism/` it never overwrites a file you own, such as a flat architect doc. A file you already have at a path PRISM owns, such as one under `.prism/rules/`, is copied to `.bak` before PRISM's version replaces it, unless the two already match. In your platform directories it writes PRISM's own files beside yours, and when one of your files sits at a name PRISM writes, such as a `.claude/rules/` file or `.codex/codex-config.toml`, adopt copies it to a `.bak` file first, so your bytes survive.
+
+Adopt also edits a few files you share with PRISM, changing only its own part of each: it merges hook registrations into `.claude/settings.json` and `.codex/hooks.json`, appends lines to `.gitignore` and `.gitattributes`, adds the keys it needs to `.ai-skills/definitions/paths.json` and keeps yours, sets `project_doc_max_bytes` in `.codex/config.toml` when Codex is a host, and refills the block between PRISM's marker lines in `AGENTS.md`. [What PRISM writes](./what-prism-writes.md) lists every path.
 
 The one thing to know going in: **if your repo already has an `AGENTS.md`, PRISM's constitution content — the cross-cutting rules every Codex-based agent needs — does not get seeded into it.** Adopt never edits your existing `AGENTS.md` outside PRISM's begin and end marker lines, so the generated rules block lands there only once you add those lines. See [When you already have an AGENTS.md](#when-you-already-have-an-agentsmd) below for what to do about it.
 
 ## What adopt touches vs. skips
 
-`prism adopt` does two things: it seeds `.prism/` from PRISM's install surface, and it projects the persona skill roster and PRISM's rule and doc copies into `.claude/`, `.codex/`, and `.cursor/`. The seed skips a file you already have. The projection leaves your other files in those directories alone, and backs up a file of yours that sits at a name PRISM writes before replacing it. One exception applies on a later `prism update`, never on adopt: a file in a directory PRISM manages, at a path PRISM reserves for copies of your own `.prism/` files, such as `.claude/architect/notes.md` with no `.prism/architect/notes.md` behind it, is copied to `.bak` and then removed.
+`prism adopt` seeds `.prism/` from PRISM's install surface, then runs the first sync, which projects the persona roster and PRISM's rule and doc copies into `.claude/`, `.agents/skills/`, `.codex/`, and `.cursor/`, delivers the hook runtime, and merges PRISM's hook registrations. The table shows what happens to a path you already have. One exception applies on a later `prism update` in a repo adopted before the install record existed, never on adopt: a file in a directory PRISM manages, at a path PRISM reserves for copies of your own `.prism/` files, such as `.claude/architect/notes.md` with no `.prism/architect/notes.md` behind it, is copied to `.bak` and then removed. With an install record, update leaves such a file in place.
 
 | Path | If it already exists | If it doesn't |
 |---|---|---|
-| `.prism/**` (rules, architect docs, templates, references) | Skipped, file-by-file | Written from the install seed |
-| `AGENTS.md` | Left alone, except the block between PRISM's marker lines once you add them | Not created by `prism adopt` (see note below) |
+| `.prism/` files you own (flat `architect/*.md`, `architect/manifest.json`, `custom/**`, `plans/**`, `review/stack/**`, `lessons.md`) | Skipped | Written from the install seed where the seed has one |
+| `.prism/` files PRISM owns (rules, templates, references, `review/`, the `_toolkit/` docs and ADRs, `SPEC.md`) | Left as is when it matches PRISM's, otherwise copied to `.bak` and replaced | Written from the install seed |
+| `AGENTS.md` | Left alone, except the block between PRISM's marker lines once you add them | Not created by `prism adopt` unless you pass `--seed-agents-md` (see note below) |
 | `CLAUDE.md` | Left alone entirely | Not created by `prism adopt` (see note below) |
-| `.claude/settings.json` | Your permissions, env vars, and your own hooks survive — PRISM merges only its own hook registration in | Written from PRISM's install seed, carrying the architect-context hook registration |
-| `.claude/skills/`, `.codex/`, `.cursor/skills/` | Existing non-PRISM skills are untouched; PRISM adds its own `prism-*` entries alongside them | `prism-*` skill roster written |
-| `.claude/rules/`, `.cursor/rules/` | Your own rule files stay; PRISM adds its rule copies beside them (`.mdc` in Cursor), and a file of yours at one of those names is copied to `.bak` first | Created with PRISM's rule copies |
+| `REVIEW.md` | Left alone, with a warning, when its first line lacks PRISM's `<!-- prism:review` marker. Replaced in place, with no `.bak`, when it carries it | Written |
+| `.claude/settings.json`, `.codex/hooks.json` | Your permissions, env vars, and your own hooks survive — PRISM merges only its own hook registrations in | Written holding only PRISM's registrations |
+| `.claude/skills/`, `.agents/skills/`, `.cursor/skills/`, `.claude/agents/`, `.codex/agents/` | Your own skills and agents are untouched; PRISM adds its `prism-*` entries and `tdd` alongside them. A file of yours at one of those names is overwritten with no `.bak` | PRISM's roster written |
+| Content copies in `.claude/`, `.codex/`, and `.cursor/` (`rules/`, `architect/`, `spec/`, `templates/`, `references/`, `review/`) | Your own files stay; PRISM adds its copies beside them (`.mdc` rules in Cursor), and a file of yours at one of those names is copied to `.bak` first | Created with PRISM's copies |
+| `.claude/hooks/` | A file at a name the hook runtime uses is copied to `.bak` first, unless it carries PRISM's marker line | The hook runtime written |
+| `.githooks/pre-commit`, `.githooks/pre-push` | Left alone, with a warning, when it lacks PRISM's marker line | PRISM's shims written, when `hosts` includes `claude` or `codex` |
 | `.codex/codex-config.toml` | When it differs from PRISM's, copied to `.bak`, then replaced | Written by PRISM |
 | `.ai-skills/definitions/paths.json` | Merged: PRISM adds the keys it needs and keeps yours. A key you set to another path keeps your value. A file that doesn't parse, or a key PRISM can't read, is copied to `.bak` first | Written from PRISM's copy |
+| `.gitignore`, `.gitattributes` | PRISM's lines appended unless already there; nothing else changes | Created holding only PRISM's lines |
+| `.codex/config.toml` | `project_doc_max_bytes` set or raised when Codex is a host; every other key stays | Created only when Codex is a host and `AGENTS.md` is over Codex's 32 KiB default |
 
 **Why `AGENTS.md` and `CLAUDE.md` aren't in the seed step:** the seed pass (`seedConsumerContentRoot` in `scripts/ai-skills/adopt.ts`) only ever writes into `.prism/`. Neither file is part of PRISM's current install seed, so on a fresh repo `prism adopt` doesn't create either — you'd still need to hand-write or generate them yourself (or run Atlas, PRISM's onboarding persona, which does populate rule content for a truly greenfield repo). What adopt guarantees is narrower and more important for coexistence: **if either file already exists, PRISM will never overwrite or append to it during `adopt` or `update`.** The one edit it makes is refilling the block between PRISM's marker lines in an `AGENTS.md` that carries them.
 
 > [!NOTE]
-> `.claude/settings.json` ships from PRISM's install surface (`templates/install/.claude/settings.json`) carrying the architect-context hook's `PreToolUse`, `PostToolUse`, `PostCompact`, `PreCompact`, and `SessionStart` registrations, plus the git gates' `PreToolUse` registration, the commit gate's, the secrets gate's own `PreToolUse` registration, the approval guard's `PreToolUse` and `UserPromptSubmit` registrations, and the brief gate's `PreToolUse` registration. The architect-context `PreToolUse` registration is the write gate: a write, a delete, or any other call touching a path your manifest routes is held until you read the route's doc. `PRISM_HOOK_DENY_DISABLE=1` turns that deny off, along with every other deny except the secrets gate's and the approval guard's, and `PRISM_HOOK_DISABLE=1` stops every hook but those two from running, with nothing unregistered. The brief and commit gates read both. If the file doesn't exist yet, adopt writes that seed. If it already exists, adopt merges PRISM's registration into it rather than replacing it: your permissions and env vars are untouched, and within each hook event your own entries are kept alongside PRISM's. Only PRISM's own prior entries — identified by the command path of a PRISM entry point under `.claude/hooks/` — are replaced on a later update.
+> `.claude/settings.json` ships from PRISM's install surface (`templates/install/.claude/settings.json`) carrying the architect-context hook's `PreToolUse`, `PostToolUse`, `PostCompact`, `PreCompact`, and `SessionStart` registrations, plus the git gates' `PreToolUse` registration, the commit gate's, the secrets gate's own `PreToolUse` registration, the approval guard's `PreToolUse` and `UserPromptSubmit` registrations, and the brief gate's `PreToolUse` registration. The architect-context `PreToolUse` registration is the write gate: a write, a delete, or any other call touching a path your manifest routes is held until you read the route's doc. `PRISM_HOOK_DENY_DISABLE=1` turns that deny off, along with every other deny except the secrets gate's and the approval guard's, and `PRISM_HOOK_DISABLE=1` stops every hook but those two from running, with nothing unregistered. The brief and commit gates read both. If the file doesn't exist yet, adopt writes that seed. If it already exists, adopt merges PRISM's registration into it rather than replacing it: your permissions and env vars are untouched, and within each hook event your own entries are kept alongside PRISM's. Only PRISM's own prior entries are replaced on a later update. A hook counts as PRISM's only when its whole command is PRISM's call to one of its entry points under `.claude/hooks/`, so a wrapper of yours that runs the same script stays yours.
 
 ## Why a pre-existing AGENTS.md matters most for Codex
 
@@ -79,9 +87,9 @@ That second case is the deliberate escape hatch: if you want to keep a seeded `A
 
 ## Skill-prefix rules and how consumer-owned skills coexist
 
-Every skill PRISM generates uses the `prism-` prefix — `prism-implement`, `prism-plan`, and so on. This is the whole coexistence mechanism for skills: PRISM only ever regenerates or deletes files under that prefix, marked with its own generated-file marker. A skill you or another toolkit already installed under any other name — an org-specific prefix like `acme-code-review`, or a fully custom name — is invisible to PRISM's sync. It's never read, never overwritten, never deleted.
+Every skill PRISM generates uses the `prism-` prefix — `prism-implement`, `prism-plan`, and so on — except `tdd`, which keeps its bare name. This is the whole coexistence mechanism for skills: PRISM only ever writes the skills it ships, and only deletes one under its own names that carries its generated-file marker. A skill you or another toolkit already installed under any other name — an org-specific prefix like `acme-code-review`, or a fully custom name — is invisible to PRISM's sync. It's never read, never overwritten, never deleted.
 
-If you're adopting PRISM alongside skills from another toolkit that also uses hyphenated names, the only collision risk is a skill actually named `prism-<something>` that you authored yourself. PRISM's cleanup pass only deletes a `prism-*` directory if it also carries PRISM's managed-file marker — a hand-authored `prism-*` skill without that marker is left alone, but it's still worth avoiding the prefix for your own skills to keep the namespace unambiguous.
+If you're adopting PRISM alongside skills from another toolkit that also uses hyphenated names, the only collision risk is a skill actually named `prism-<something>` that you authored yourself. PRISM's cleanup pass only deletes a `prism-*` directory if it also carries PRISM's managed-file marker, so a hand-authored `prism-*` skill without that marker is left alone. One at the name of a skill PRISM ships, such as `prism-review`, is overwritten on every adopt and update with no `.bak`, so keep the prefix out of your own skills.
 
 **Your own skill naming convention.** Two safe options:
 
@@ -140,14 +148,16 @@ node .claude/hooks/git-hooks/pre-commit.mjs --all
 
 ## The `.bak` conflict-resolution workflow
 
-`.bak` files only ever appear under `.prism/`, and only for files PRISM owns (see the ownership split below). They never apply to `AGENTS.md`, `CLAUDE.md`, or anything at your repo root — those are handled by the skip-if-exists rule above, not the backup rule.
+A `.bak` appears wherever PRISM replaces or removes a file of yours: a PRISM-owned `.prism/` file you edited (see the ownership split below), a file of yours at a name PRISM writes in a platform directory's `rules/`, `architect/`, or other copied areas or in `.claude/hooks/`, a `codex-config.toml` that wasn't PRISM's, a `paths.json` PRISM couldn't read, and a file you changed that `prism eject` removes. They never apply to `AGENTS.md`, `CLAUDE.md`, or a `.githooks/` hook without PRISM's marker, because PRISM never replaces those.
+
+One exception: a file of yours at the path of a skill or agent PRISM ships gets no `.bak`. The paths are `prism-*` and `tdd` under `.claude/skills/`, `.agents/skills/`, `.cursor/skills/`, `.claude/agents/`, and `.codex/agents/`. PRISM overwrites the file, records nothing about it, and a later `prism eject` deletes it. Keep your own skills and agents off those names.
 
 ### What counts as PRISM-owned
 
 `scripts/ai-skills/ownership.ts` decides this with a glob match, not a guess:
 
-- **PRISM-owned** (subject to `.bak` backup on divergence): `architect/_toolkit/**`, `architect/guides/**`, `spec/adrs/_toolkit/**`, `rules/**`, `templates/**`, `references/**`, `spec/**`, `SPEC.md`.
-- **Consumer-owned** (never touched by sync, never backed up): flat `architect/*.md` files, flat `spec/adrs/*.md` files, `architect/manifest.json`, `custom/**`, `plans/**`, `lessons.md`.
+- **PRISM-owned** (subject to `.bak` backup on divergence): `architect/_toolkit/**`, `architect/guides/**`, `spec/adrs/_toolkit/**`, `rules/**`, `templates/**`, `references/**`, `review/**`, `spec/**`, `SPEC.md`.
+- **Consumer-owned** (never touched by sync, never backed up): flat `architect/*.md` files, flat `spec/adrs/*.md` files, `architect/manifest.json`, `custom/**`, `plans/**`, `review/stack/**`, `lessons.md`.
 
 The flat-file carve-out matters: `.prism/architect/my-feature.md` is yours — PRISM only manages the `_toolkit/` and `guides/` subdirectories inside `architect/`. Same idea for `spec/adrs/` — your own ADRs at the top level are untouched; only `spec/adrs/_toolkit/` is PRISM's.
 
@@ -165,7 +175,7 @@ When that happens:
 
 A `.bak` file means: "you customized this file, and the update just replaced it with PRISM's current version." Your options:
 
-- **Keep PRISM's version.** Do nothing further — the live file is already PRISM's latest. Delete the `.bak` once you've confirmed you don't need your edits (or just leave it; PRISM never reads `.bak` files back in).
+- **Keep PRISM's version.** Do nothing further — the live file is already PRISM's latest. Delete the `.bak` once you've confirmed you don't need your edits. PRISM never restores a `.bak` over a live file, but its copy pass mirrors a `.bak` left under `.prism/rules/`, `architect/`, `spec/`, `templates/`, `references/`, or `review/` into each platform directory like any other file, so a `.bak` you keep there shows up in `.claude/`, `.codex/`, and `.cursor/` as well.
 - **Keep your version.** Copy the `.bak` content back over the live file. On the *next* `prism update`, your restored edits will look diverged again (since they don't match PRISM's incoming content) and will get backed up again before being overwritten — this repeats on every future sync unless you either stop editing that specific file, or move your customization to a consumer-owned location instead (see below).
 - **Merge the two.** Diff the `.bak` against the live file and hand-merge whatever from your edit you want to keep into PRISM's new version.
 
@@ -175,6 +185,10 @@ A `.bak` file means: "you customized this file, and the update just replaced it 
 
 > [!TIP]
 > Run `prism update --dry-run` (or `prism doctor`) before a real update to see which files have diverged and would get a `.bak`, without writing anything. `prism doctor` also pairs each diverged file with any `.bak` siblings already on disk, so you can see backlog from prior updates in one report.
+
+## Taking PRISM back out
+
+`prism eject` reverses what adopt did, using the install record adopt wrote, `.prism/.install-record.json`. It takes PRISM's hook entries, lines, and keys back out of the shared files above and leaves yours, moves back the `.bak` of each platform copy, hook runtime file, and `paths.json` adopt replaced, removes the files adopt created, and puts `core.hooksPath` back. A `.prism/` file of yours that adopt backed up is not in that set: eject removes PRISM's copy, and your bytes stay at `<file>.bak`, which eject does not name, so move that file back by hand. Most of what you changed after adopt is kept and listed in its output, or copied to `.bak` before removal, and a file that still carries PRISM's marker, such as a skill, goes whole. A repo adopted before the record existed gets a marker-based eject instead, which lists what it can't attribute rather than deleting it. See [Ejecting PRISM](./adopt-prism.md#ejecting-prism) for the full rules.
 
 ## Related Pages
 
