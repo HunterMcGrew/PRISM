@@ -21,6 +21,7 @@ import {
 	assertConsumerIsEstablished,
 	formatPathDefinitionsLines,
 	runAdopt,
+	runAdoptCli,
 	seedConsumerContentRoot,
 } from "./adopt";
 import { buildHostRepo, HOST_PATHS_JSON } from "./__fixtures__/host-repo/build-host-repo";
@@ -773,6 +774,102 @@ test("runAdopt leaves a complete consumer paths.json untouched (no clobber)", as
 			);
 		}
 	);
+});
+
+// --- config fill ---
+
+test("runAdopt fills the absent hooks.commitCleanupPass and hooks.pushVerification into the init-written config", async () => {
+	await withTempRoots(async ({ prismSourceRoot, installSeedRoot, consumerRepoRoot }) => {
+		await writeFile(installSeedRoot, "rules/some-rule.md", "# Rule\n");
+		await scaffoldConsumerAndSkills({ prismSourceRoot, consumerRepoRoot });
+
+		const summary = await runAdopt({ prismSourceRoot, consumerRepoRoot });
+
+		assert.deepEqual(summary.update.configFill.added, ["hooks.commitCleanupPass", "hooks.pushVerification"]);
+		const config = JSON.parse(await readFile(consumerRepoRoot, ".ai-skills/config.json")) as Record<string, unknown>;
+		assert.deepEqual(config.hooks, { commitCleanupPass: true, pushVerification: true });
+		assert.equal(config.project, CONSUMER_CONFIG_JSON.project);
+		assert.equal("gitHooks" in config, false, "a repo with no formatter or linter gets no gitHooks block");
+	});
+});
+
+test("prism adopt keeps a set false and a custom gitHooks.prePush, adds only the absent keys, and prints one line per key added", async () => {
+	await withTempRoots(async ({ prismSourceRoot, installSeedRoot, consumerRepoRoot }) => {
+		await writeFile(installSeedRoot, "rules/some-rule.md", "# Rule\n");
+		await scaffoldConsumerAndSkills({ prismSourceRoot, consumerRepoRoot });
+		await writeFile(
+			consumerRepoRoot,
+			"package.json",
+			`${JSON.stringify({ name: "acme", devDependencies: { prettier: "^3.0.0" } })}\n`
+		);
+		const customPrePush = { command: "make lint FILES='{files}'", globs: ["**/*.go"] };
+		await writeFile(
+			consumerRepoRoot,
+			".ai-skills/config.json",
+			`${JSON.stringify({ ...CONSUMER_CONFIG_JSON, hooks: { pushVerification: false }, gitHooks: { prePush: customPrePush } }, null, "\t")}\n`
+		);
+
+		const printed: string[] = [];
+		const savedArgv = process.argv;
+		const savedLog = console.log;
+		process.argv = ["node", "prism", "adopt", "--consumer", consumerRepoRoot, "--prism-source", prismSourceRoot];
+		console.log = (...args: unknown[]) => {
+			printed.push(args.map(String).join(" "));
+		};
+		try {
+			await runAdoptCli();
+		} finally {
+			process.argv = savedArgv;
+			console.log = savedLog;
+		}
+
+		const config = JSON.parse(await readFile(consumerRepoRoot, ".ai-skills/config.json")) as Record<string, unknown> & {
+			hooks: Record<string, unknown>;
+			gitHooks: Record<string, unknown>;
+		};
+		assert.deepEqual(config.hooks, { pushVerification: false, commitCleanupPass: true });
+		assert.deepEqual(config.gitHooks.prePush, customPrePush);
+		assert.ok(config.gitHooks.preCommit !== undefined, "the absent preCommit entry is filled from detection");
+		assert.equal(config.project, CONSUMER_CONFIG_JSON.project);
+		assert.deepEqual(
+			printed.filter((line) => line.includes(".ai-skills/config.json") && line.startsWith("prism:adopt:")),
+			[
+				"prism:adopt: added hooks.commitCleanupPass to .ai-skills/config.json",
+				"prism:adopt: added gitHooks.preCommit to .ai-skills/config.json",
+			]
+		);
+	});
+});
+
+test("runAdopt leaves a config that already holds every default key byte-for-byte alone", async () => {
+	await withTempRoots(async ({ prismSourceRoot, installSeedRoot, consumerRepoRoot }) => {
+		await writeFile(installSeedRoot, "rules/some-rule.md", "# Rule\n");
+		await scaffoldConsumerAndSkills({ prismSourceRoot, consumerRepoRoot });
+		const before = `${JSON.stringify(
+			{ ...CONSUMER_CONFIG_JSON, hooks: { commitCleanupPass: true, pushVerification: false } },
+			null,
+			"  "
+		)}\n`;
+		await writeFile(consumerRepoRoot, ".ai-skills/config.json", before);
+
+		const summary = await runAdopt({ prismSourceRoot, consumerRepoRoot });
+
+		assert.deepEqual(summary.update.configFill.added, []);
+		assert.equal(await readFile(consumerRepoRoot, ".ai-skills/config.json"), before);
+	});
+});
+
+test("runAdopt --dry-run reports the config keys it would add and leaves the config unchanged", async () => {
+	await withTempRoots(async ({ prismSourceRoot, installSeedRoot, consumerRepoRoot }) => {
+		await writeFile(installSeedRoot, "rules/some-rule.md", "# Rule\n");
+		await scaffoldConsumerAndSkills({ prismSourceRoot, consumerRepoRoot });
+		const before = await readFile(consumerRepoRoot, ".ai-skills/config.json");
+
+		const summary = await runAdopt({ prismSourceRoot, consumerRepoRoot, dryRun: true });
+
+		assert.deepEqual(summary.update.configFill.added, ["hooks.commitCleanupPass", "hooks.pushVerification"]);
+		assert.equal(await readFile(consumerRepoRoot, ".ai-skills/config.json"), before);
+	});
 });
 
 // --- --dry-run tests (issue #376) ---

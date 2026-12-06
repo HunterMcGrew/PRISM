@@ -37,6 +37,7 @@ The one thing to know going in: **if your repo already has an `AGENTS.md`, PRISM
 | `.claude/hooks/` | A file at a name the hook runtime uses is copied to `.bak` first, unless it carries PRISM's marker line | The hook runtime written |
 | `.githooks/pre-commit`, `.githooks/pre-push` | Left alone, with a warning, when it lacks PRISM's marker line | PRISM's shims written, when `hosts` includes `claude` or `codex` |
 | `.codex/codex-config.toml` | When it differs from PRISM's, copied to `.bak`, then replaced | Written by PRISM |
+| `.ai-skills/config.json` | Adopt adds only the `hooks` and `gitHooks` keys that are absent. A key you set stays, `false` and `{ "command": "" }` included, and eject leaves the added keys in place | Not created: adopt stops and asks you to run `prism init` first |
 | `.ai-skills/definitions/paths.json` | Merged: PRISM adds the keys it needs and keeps yours. A key you set to another path keeps your value. A file that doesn't parse, or a key PRISM can't read, is copied to `.bak` first | Written from PRISM's copy |
 | `.gitignore`, `.gitattributes` | PRISM's lines appended unless already there; nothing else changes | Created holding only PRISM's lines |
 | `.codex/config.toml` | `project_doc_max_bytes` set or raised when Codex is a host; every other key stays | Created only when Codex is a host and `AGENTS.md` is over Codex's 32 KiB default |
@@ -124,7 +125,9 @@ node .claude/hooks/git-hooks/pre-commit.mjs || exit 1
 node .claude/hooks/git-hooks/pre-push.mjs "$@" || exit 1
 ```
 
-Both read the `gitHooks` block in `.ai-skills/config.json` (see [Parameterization](./parameterization.md)) and skip with a notice when it is absent.
+Both read the `gitHooks` block in `.ai-skills/config.json` (see [Parameterization](./parameterization.md)) and skip with a notice when it is absent. `prism init`, `prism adopt`, and `prism update` write the block from the formatter and linter your `package.json` already declares, such as Prettier and ESLint, and leave out an entry for a tool you don't have. A key that is already there is never changed. If you call PRISM's hooks from your own and yours already format and lint, set each entry's `command` to `""` so PRISM's hooks skip instead of running the same tools a second time. Deleting the entry doesn't work, because the next update writes it back.
+
+Every detected entry ends its `globs` with excludes for the files PRISM writes, such as `!.claude/**`, `!.prism/**`, `!REVIEW.md`, and `!AGENTS.md`, because your formatter would otherwise fail a commit over PRISM's tab-indented JSON or its generated Markdown. A glob that starts with `!` is an exclude in any entry you write yourself, too. Excluding `AGENTS.md` means your own text in that file skips the formatter as well.
 
 A fresh clone needs the installer run once. Add this line to your repo's own setup step, such as a `prepare` script in `package.json`. It exits 0 on every outcome, including leaving another hooks setup alone and the installer file being absent (it is, if `hosts` later drops both `claude` and `codex`), so it cannot break that step:
 

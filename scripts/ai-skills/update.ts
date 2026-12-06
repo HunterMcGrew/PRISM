@@ -64,7 +64,9 @@ import {
 	parseDryRunFlag,
 } from "./lib/consumer-root";
 import { isDirectCliEntry } from "./lib/cli-entry";
+import { fillConfigDefaults, formatConfigFillLines } from "./lib/config-defaults";
 import { validateConsumerConfigAgainstSchema } from "./lib/config-schema-validate";
+import { buildConfigDefaults } from "./lib/detect-git-hooks";
 import { deriveOptedIn, resolveHosts, type HostName } from "./lib/hosts";
 import { invertRenames, loadSeedCurationRenames } from "./lib/seed-curation";
 import { deriveTokenMap, loadConfig, type PrismConfig } from "./lib/tokens";
@@ -167,6 +169,12 @@ export interface RunUpdateSummary extends UpdateSummary {
 	replacements: { path: string; backupPath: string }[];
 	/** Each shared file this run edited, keyed by repo-relative path, in the install record's shape. */
 	edits: SharedFileEdits;
+	/**
+	 * The default keys this run added to `.ai-skills/config.json`, or would add
+	 * on a dry run. Not a `FileOutcome`, because the config is consumer-owned
+	 * and sits outside the content root.
+	 */
+	configFill: { added: string[] };
 }
 
 /** Shared-file edits keyed by repo-relative POSIX path, in the install record's shape. */
@@ -566,6 +574,12 @@ export async function runUpdate(
 
 	await assertSourceIsPlausible(prismContentRoot, pendingDeletionCount, seedToConsumerRenames);
 
+	const configFill = await fillConfigDefaults(
+		consumerRepoRoot,
+		await buildConfigDefaults(consumerRepoRoot),
+		{ dryRun }
+	);
+
 	const installRecord = await readInstallRecord(consumerRepoRoot);
 	const recordScope = buildInstallRecordScope(consumerPathDefinitions);
 	const scopeBefore = dryRun ? null : await listInstallScopePaths(consumerRepoRoot, recordScope);
@@ -765,6 +779,7 @@ export async function runUpdate(
 		...pathChanges,
 		replacements,
 		edits,
+		configFill,
 	};
 }
 
@@ -2552,7 +2567,7 @@ export function formatVersionDeltaLine(delta: VersionDelta): string | null {
 	return `PRISM ${delta.previous} -> ${delta.current} — see CHANGELOG.md for what changed.`;
 }
 
-function reportSummary(summary: UpdateSummary, dryRun = false): void {
+function reportSummary(summary: RunUpdateSummary, dryRun = false): void {
 	const counts = summary.outcomes.reduce<Record<string, number>>(
 		(acc, outcome) => {
 			acc[outcome.action] = (acc[outcome.action] ?? 0) + 1;
@@ -2585,6 +2600,10 @@ function reportSummary(summary: UpdateSummary, dryRun = false): void {
 		for (const backup of summary.backups) {
 			console.log(`  ${backup}`);
 		}
+	}
+
+	for (const line of formatConfigFillLines(summary.configFill.added, "prism:update", dryRun)) {
+		console.log(line);
 	}
 }
 

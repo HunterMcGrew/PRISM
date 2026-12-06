@@ -252,6 +252,83 @@ test("--all refuses a committed unformatted file and passes a clean tree", () =>
 	});
 });
 
+test("a ! glob is an exclude: a staged file under it is skipped beside a matched file", () => {
+	withFixture(
+		{ gitHooks: { preCommit: { ...DEFAULT_PRE_COMMIT, globs: ["**/*.json", "!.claude/**"] } } },
+		({ root, env, git }) => {
+			writeFile(root, ".claude/settings.json", "dirty  \n");
+			writeFile(root, "src/a.json", "dirty  \n");
+			git("add", "-A");
+
+			const result = runPreCommit({ toplevel: root, env });
+
+			assert.equal(result.exitCode, 1);
+			assert.match(result.stderr, /^ {2}src\/a\.json$/m);
+			assert.doesNotMatch(result.stderr, /settings\.json/);
+		}
+	);
+});
+
+test("--all honors a ! exclude glob", () => {
+	withFixture(
+		{ gitHooks: { preCommit: { ...DEFAULT_PRE_COMMIT, globs: ["**/*.json", "!.claude/**"] } } },
+		({ root, env, git }) => {
+			writeFile(root, ".claude/settings.json", "dirty  \n");
+			writeFile(root, "src/a.json", "clean\n");
+			git("add", "-A");
+			git("commit", "-q", "-m", "add files");
+
+			assert.equal(runPreCommit({ toplevel: root, all: true, env }).exitCode, 0);
+
+			writeFile(root, "src/a.json", "dirty  \n");
+			const refused = runPreCommit({ toplevel: root, all: true, env });
+			assert.equal(refused.exitCode, 1);
+			assert.match(refused.stderr, /^ {2}src\/a\.json$/m);
+			assert.doesNotMatch(refused.stderr, /settings\.json/);
+		}
+	);
+});
+
+test("a globs list of only excludes skips with a notice instead of checking every file", () => {
+	withFixture(
+		{ gitHooks: { preCommit: { ...DEFAULT_PRE_COMMIT, globs: ["!.claude/**", "!REVIEW.md"] } } },
+		({ root, env, git }) => {
+			writeFile(root, "a.txt", "dirty  \n");
+			git("add", "a.txt");
+
+			assert.deepEqual(runPreCommit({ toplevel: root, env }), {
+				exitCode: 0,
+				stdout: "",
+				stderr: "pre-commit: skipped (gitHooks.preCommit.globs has no positive glob)\n",
+			});
+		}
+	);
+});
+
+test("GIT_LITERAL_PATHSPECS=1 from a --literal-pathspecs commit still checks the matched files", () => {
+	withFixture(
+		{ gitHooks: { preCommit: { ...DEFAULT_PRE_COMMIT, globs: ["**/*.txt", "!.claude/**"] } } },
+		({ root, env, git }) => {
+			writeFile(root, "a.txt", "dirty  \n");
+			writeFile(root, ".claude/b.txt", "dirty  \n");
+			git("add", "-A");
+
+			const result = runPreCommit({ toplevel: root, env: { ...env, GIT_LITERAL_PATHSPECS: "1" } });
+
+			assert.equal(result.exitCode, 1);
+			assert.match(result.stderr, /^ {2}a\.txt$/m);
+			assert.doesNotMatch(result.stderr, /b\.txt/);
+
+			const all = runPreCommit({
+				toplevel: root,
+				all: true,
+				env: { ...env, GIT_LITERAL_PATHSPECS: "1" },
+			});
+			assert.equal(all.exitCode, 1, "--all reads the same pathspecs");
+		}
+	);
+});
+
 test("GIT_INDEX_FILE selects the index the staged copy is read from", () => {
 	withFixture({ gitHooks: { preCommit: DEFAULT_PRE_COMMIT } }, ({ root, env, git }) => {
 		writeFile(root, "a.txt", "dirty  \n");

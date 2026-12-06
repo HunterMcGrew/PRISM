@@ -63,6 +63,28 @@ test("runDetect returns the unknown language sentinel for an empty repo rather t
 	});
 });
 
+test("runDetect reports the detected gitHooks entries, and an empty object when none is detected", async () => {
+	await withTempDir(async (dir) => {
+		await fs.writeFile(
+			path.join(dir, "package.json"),
+			JSON.stringify({ name: "test-app", devDependencies: { prettier: "^3.0.0", eslint: "^9.0.0" } }),
+			"utf8"
+		);
+		await fs.writeFile(path.join(dir, "pnpm-lock.yaml"), "", "utf8");
+
+		const report = await runDetect({ consumerRepoRoot: dir });
+
+		assert.equal(report.gitHooks.preCommit?.command, "pnpm exec prettier --stdin-filepath {path}");
+		assert.equal(report.gitHooks.prePush?.command, "pnpm exec eslint {files}");
+	});
+
+	await withTempDir(async (dir) => {
+		const report = await runDetect({ consumerRepoRoot: dir });
+
+		assert.deepEqual(report.gitHooks, {});
+	});
+});
+
 test("runDetect reports the proposed commands, and an empty object when none is proposed", async () => {
 	await withTempDir(async (dir) => {
 		await fs.writeFile(

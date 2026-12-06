@@ -1025,7 +1025,7 @@ for (const [label, options] of [
 	["the host fixture", {}],
 	["a host with no shared files and core.hooksPath unset", { withoutSharedFiles: true, hooksPathUnset: true }],
 ] as const) {
-	test(`adopt then eject returns ${label} to its pre-adopt tree and core.hooksPath`, async () => {
+	test(`adopt then eject returns ${label} to its pre-adopt tree and core.hooksPath, keeping the config keys the fill added`, async () => {
 		await withAdoptedHostRepo(options, async (repoRoot, statusBefore) => {
 			const hooksPathBefore = options.hooksPathUnset ? null : ".githooks";
 
@@ -1034,7 +1034,21 @@ for (const [label, options] of [
 
 			const report = await ejectHostRepo(repoRoot);
 
-			assert.equal(gitStatusIgnored(repoRoot), statusBefore);
+			// Eject keeps the consumer-owned config, so the defaults adopt filled stay in it.
+			const configFillLine = " M .ai-skills/config.json\n";
+			const statusAfter = gitStatusIgnored(repoRoot);
+			assert.ok(statusAfter.includes(configFillLine));
+			assert.equal(statusAfter.replace(configFillLine, ""), statusBefore);
+			const config = JSON.parse(
+				await fs.readFile(path.join(repoRoot, ".ai-skills", "config.json"), "utf8")
+			) as Record<string, unknown>;
+			const committedConfig = JSON.parse(
+				execFileSync("git", ["show", "HEAD:.ai-skills/config.json"], { cwd: repoRoot, encoding: "utf8" })
+			) as Record<string, unknown>;
+			assert.ok(config.hooks !== undefined && committedConfig.hooks === undefined);
+			delete config.hooks;
+			delete config.gitHooks;
+			assert.deepEqual(config, committedConfig);
 			assert.equal(readHooksPath(repoRoot), hooksPathBefore);
 			assert.deepEqual(report.refused, []);
 			assert.equal(await fileExists(path.join(repoRoot, ".prism", ".install-record.json")), false);

@@ -220,7 +220,7 @@
 		},
 		"hooks": {
 			"type": "object",
-			"description": "Opt-in git gates run by the hook runtime on the hosts that receive it. Absent means every gate is off. Not surfaced during init or onboarding — set by hand, like features.",
+			"description": "Git gates run by the hook runtime on the hosts that receive it. `prism init` writes both booleans as `true`, and `prism onboard write-config`, `prism adopt`, and `prism update` add one that is absent and never change one that is set. Set a boolean to `false` to turn its gate off. An absent key reads as off at runtime.",
 			"properties": {
 				"commitCleanupPass": {
 					"type": "boolean",
@@ -228,7 +228,7 @@
 				},
 				"pushVerification": {
 					"type": "boolean",
-					"description": "Run commands.lint and commands.format before every `git push`; a non-zero exit denies the push with the output tail. An unset command is skipped; a timeout allows the push and says so. When PRISM's git hooks are installed, the gate skips `lint` if `gitHooks.prePush.command` is set and skips `format` if `gitHooks.preCommit.command` is set, because the git hook already ran it."
+					"description": "Run commands.lint and commands.format before every `git push`; a non-zero exit denies the push with the output tail. An unset command is skipped; a timeout allows the push and says so. When PRISM's git hooks are installed, the gate skips `lint` when `gitHooks.prePush.command`, trimmed, equals `commands.lint` and skips `format` when `gitHooks.preCommit.command` equals `commands.format`, because the git hook already ran the same command."
 				},
 				"pushVerificationTimeoutMs": {
 					"type": "integer",
@@ -300,7 +300,7 @@
 		},
 		"gitHooks": {
 			"type": "object",
-			"description": "The commands PRISM's git hooks (.githooks/pre-commit and .githooks/pre-push) run. The hooks read this key, and onboarding proposes it from the detected stack. A hook with no `command` or no `globs` skips with a notice, so a repo that sets nothing is never blocked.",
+			"description": "The commands PRISM's git hooks (.githooks/pre-commit and .githooks/pre-push) run. `prism init`, `prism onboard write-config`, `prism adopt`, and `prism update` add an entry for the formatter and linter the repo declares when that entry is absent, and onboarding proposes them from the detected stack. A hook with no `command`, no `globs`, or no positive glob skips with a notice, so a repo that sets nothing is never blocked. To turn a hook off, set its entry to `{ \"command\": \"\" }`, because a deleted entry is refilled by the next update.",
 			"additionalProperties": false,
 			"properties": {
 				"preCommit": {
@@ -317,8 +317,8 @@
 							"type": "array",
 							"minItems": 1,
 							"items": { "type": "string" },
-							"description": "Git glob pathspecs naming the files to check. `**/` crosses directories, `*` does not, and braces are not expanded, so list each extension on its own entry.",
-							"examples": [["**/*.ts", "**/*.md"]]
+							"description": "Git glob pathspecs naming the files to check. `**/` crosses directories, `*` does not, and braces are not expanded, so list each extension on its own entry. A glob starting with `!` excludes the files it matches, as in `!.prism/**`.",
+							"examples": [["**/*.ts", "**/*.md", "!.prism/**"]]
 						},
 						"fix": {
 							"type": "string",
@@ -341,8 +341,8 @@
 							"type": "array",
 							"minItems": 1,
 							"items": { "type": "string" },
-							"description": "Git glob pathspecs naming the files to lint. `**/` crosses directories, `*` does not, and braces are not expanded, so list each extension on its own entry.",
-							"examples": [["**/*.ts", "**/*.tsx"]]
+							"description": "Git glob pathspecs naming the files to lint. `**/` crosses directories, `*` does not, and braces are not expanded, so list each extension on its own entry. A glob starting with `!` excludes the files it matches, as in `!.prism/**`.",
+							"examples": [["**/*.ts", "**/*.tsx", "!.prism/**"]]
 						}
 					}
 				}
