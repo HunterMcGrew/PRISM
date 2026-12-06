@@ -20,6 +20,7 @@ A ticket runs through a plan folder at `.prism/plans/<ticket>/`. You approve the
 A few things add a touch:
 
 - A design the intent marks as needing your approval.
+- A fit review of the spec still failing after its third round, or one whose fix would change the approved intent. Your go-ahead is recorded in the spec as `proceed by person`.
 - A plan that fails automatic approval for a reason only you can clear, such as a stop path the intent doesn't call for.
 - A question the architect finds would change the approved intent and either blocks the build or changes a later part or PR. One that reaches only the current work is built on the architect's default and lands on the draft PR for your veto.
 - A stage that stays `blocked` after its re-dispatches, or a second re-plan of the same task.
@@ -31,20 +32,21 @@ Anything else a stage can't settle lands on the draft PR as a comment and in the
 
 1. **Intent** (Mira, `prism-intent`) interviews you one question at a time and writes `intent.md`: the problem, the proposed outcome, the Approach lines (the chosen approach, the strongest rejected one, and what nobody has checked yet), the regression and security surfaces, and the acceptance criteria. The approval script refuses an intent whose Approach lines or surfaces are missing or a bare "none".
 2. **Design**, when the intent says it's needed (Pixel, `prism-design`), writes `design.md`.
-3. **Spec** (`prism-spec`, a subagent) reads the intent and the code and writes `spec.md`: requirements, design, and the systems the work may touch.
-4. **Plan** (`prism-plan`) writes `plan.md`: ordered tasks, each with its files and a proof.
-5. **Two challenge rounds** (`prism-challenge`, subagents) try to break the plan before any code exists. The plan then passes automatic approval, or the plan stage fixes what failed and asks you only for what it can't clear.
-6. **Implement** (Clove, `prism-implement`) builds the code tasks, and **docs** (Eli, `prism-docs`) writes the docs tasks.
-7. **Verify** (`prism-verify`, a subagent) runs every automated check the repo configures and records the results in `plan.md`.
-8. **Review** (Briar, `prism-review`, a fresh subagent) reviews the branch against `REVIEW.md` before the PR opens and grades the acceptance criteria. It never edits source: the implement stage fixes each round's findings, and the review runs again on the new head, for at most two rounds. It exits at zero Critical and zero Major findings. What is left after round 2 goes in the PR body, and a Critical or Major left open is also posted inline. The review never approves or merges.
-9. **Draft PR** opens from the branch.
-10. **Retro** (Iris, `prism-retro`) closes the plan. Its close step always runs: it records a verdict on each decision, writes the `Retro:` line, and marks the plan closed. The full retro report, which compares the plan against what shipped, runs only when `retro-trigger.mjs` finds a trigger: a review line that is not a bare `clean`, a third challenge round, or an amended task.
+3. **Spec** (`prism-spec`, a subagent) reads the intent and the code and writes `spec.md`: requirements, the options it weighed with the evidence behind each rejected one, design, and the systems the work may touch.
+4. **Fit review** (Winston, `prism-architect`) reviews the spec before a plan is built on it: whether every option the intent or ticket names was weighed, whether each rejected one carries evidence, whether existing code already does the job, and whether each claim about how the product is used is backed. A failing review sends the spec back for a revision and a fresh round, for at most three rounds. Each round leaves a line under the spec's `## Fit review`, and the plan can't pass automatic approval until the last one passes.
+5. **Plan** (`prism-plan`) runs once the fit review passes and writes `plan.md`: ordered tasks, each with its files and a proof.
+6. **Two challenge rounds** (`prism-challenge`, subagents) try to break the plan before any code exists. The plan then passes automatic approval, or the plan stage fixes what failed and asks you only for what it can't clear.
+7. **Implement** (Clove, `prism-implement`) builds the code tasks, and **docs** (Eli, `prism-docs`) writes the docs tasks.
+8. **Verify** (`prism-verify`, a subagent) runs every automated check the repo configures and records the results in `plan.md`.
+9. **Review** (Briar, `prism-review`, a fresh subagent) reviews the branch against `REVIEW.md` before the PR opens and grades the acceptance criteria. It never edits source: the implement stage fixes each round's findings, and the review runs again on the new head, for at most two rounds. It exits at zero Critical and zero Major findings. What is left after round 2 goes in the PR body, and a Critical or Major left open is also posted inline. The review never approves or merges.
+10. **Draft PR** opens from the branch.
+11. **Retro** (Iris, `prism-retro`) closes the plan. Its close step always runs: it records a verdict on each decision, writes the `Retro:` line, and marks the plan closed. The full retro report, which compares the plan against what shipped, runs only when `retro-trigger.mjs` finds a trigger: a review line that is not a bare `clean`, a third challenge round, or an amended task.
 
 Stages commit their own work. The session pushes and opens the PR for them.
 
 ## Sizes
 
-A ticket runs one of three sizes: small, standard, or epic. Standard is the default: one plan folder, the stages above, shipped as one PR or a stack of dependent PRs. A small ticket is code-only work that fits `size.mjs`'s limits, at most 100 added lines of product code and one new product file, all in one area, with no change to a dependency manifest or another stop path. It skips the spec, plan, and challenge stages: approving its intent writes a `plan.md` with no tasks, and the session builds it, then verify, review, the PR, and the retro run as usual. If the work outgrows the limits, it goes on as a standard ticket after you approve the intent again. An epic is work split into several parts under one tracker parent. Its folder holds `intent.md` and `spec.md`, and each child gets its own folder that runs the standard stages from its spec onward. The intent proposes the size, and your approval of the intent confirms it.
+A ticket runs one of three sizes: small, standard, or epic. Standard is the default: one plan folder, the stages above, shipped as one PR or a stack of dependent PRs. A small ticket is code-only work that fits `size.mjs`'s limits, at most 100 added lines of product code and one new product file, all in one area, with no change to a dependency manifest or another stop path. It skips the spec, fit review, plan, and challenge stages: approving its intent writes a `plan.md` with no tasks, and the session builds it, then verify, review, the PR, and the retro run as usual. If the work outgrows the limits, it goes on as a standard ticket after you approve the intent again. An epic is work split into several parts under one tracker parent. Its folder holds `intent.md` and `spec.md`, and each child gets its own folder that runs the standard stages from its spec onward. The intent proposes the size, and your approval of the intent confirms it.
 
 ## Picking up where a session left off
 
