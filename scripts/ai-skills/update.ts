@@ -26,6 +26,7 @@ import { fileURLToPath } from "node:url";
 import {
 	collectTier1RuleBodies,
 	hasTier1BlockMarkers,
+	readTier1BlockInner,
 	renderTier1Block,
 	replaceTier1Block,
 } from "./agents-md-block";
@@ -37,7 +38,7 @@ import {
 	removeManagedContentAreas,
 	syncAllPlatformContentCopies,
 } from "./build";
-import { syncCodexProjectDocLimit } from "./codex-project-doc";
+import { CODEX_CONFIG_RELATIVE_PATH, syncCodexProjectDocLimit } from "./codex-project-doc";
 import {
 	buildRoleMap,
 	generatePlatformSkills,
@@ -46,6 +47,15 @@ import {
 	type RolesDefinitions,
 } from "./generate-skills";
 import { installGitHooks, removeGitHooksPath } from "./hooks/git-hooks/install.mjs";
+import {
+	buildInstallRecordScope,
+	INSTALL_RECORD_FILENAME,
+	type InstallRecord,
+	type InstallRecordEdit,
+	type InstallRecordScope,
+	readInstallRecord,
+	writeInstallRecord,
+} from "./install-record";
 import { buildContentByAnchor } from "./lib/onboarding-run";
 import {
 	assertInsideGitRepo,
@@ -147,6 +157,28 @@ export interface UpdateSummary {
 export interface RunUpdateSummary extends UpdateSummary {
 	agentsMdRefresh: AgentsMdRefreshOutcome;
 	ruleLoadWarnings: string[];
+	/** Files this run wrote that exist after it, repo-relative POSIX. Empty on a dry run. */
+	writtenPaths: string[];
+	/** Files under the install-record scope that exist after this run and did not before. Empty on a dry run. */
+	createdPaths: string[];
+	/** Directories under the install-record scope this run brought into being. Empty on a dry run. */
+	createdDirs: string[];
+	/** Pre-existing files this run backed up before replacing them, repo-relative POSIX. */
+	replacements: { path: string; backupPath: string }[];
+	/** Each shared file this run edited, keyed by repo-relative path, in the install record's shape. */
+	edits: SharedFileEdits;
+}
+
+/** Shared-file edits keyed by repo-relative POSIX path, in the install record's shape. */
+export type SharedFileEdits = Record<string, InstallRecordEdit>;
+
+/** Lines a writer appended to a line-based file, in the install record's shape. */
+export type LinesEdit = Extract<InstallRecordEdit, { kind: "lines" }>;
+
+/** What the hook-runtime refresh reports back for the install record. */
+export interface HookRuntimeCollector {
+	edits: SharedFileEdits;
+	replaced: ReplacedContentFile[];
 }
 
 export interface RunUpdateOptions {
@@ -534,6 +566,12 @@ export async function runUpdate(
 
 	await assertSourceIsPlausible(prismContentRoot, pendingDeletionCount, seedToConsumerRenames);
 
+	const installRecord = await readInstallRecord(consumerRepoRoot);
+	const recordScope = buildInstallRecordScope(consumerPathDefinitions);
+	const scopeBefore = dryRun ? null : await listInstallScopePaths(consumerRepoRoot, recordScope);
+	const edits: SharedFileEdits = {};
+	const changedPaths: string[] = [];
+
 	const versionMetadata: VersionMetadata = {
 		prismVersion: await resolvePrismVersion(prismRepoRoot),
 		sourceCommit: await resolveSourceCommit(prismRepoRoot),
@@ -564,17 +602,22 @@ export async function runUpdate(
 		droppedPlatformDirs,
 		tokenMap,
 		dryRun,
-		consumerContentRun
+		consumerContentRun,
+		changedPaths
 	);
 
 	const hookOutcomes = await refreshHookRuntime(
 		prismRepoRoot,
 		consumerRepoRoot,
 		dryRun,
-		hosts
+		hosts,
+		{ edits, replaced: consumerContentRun.replaced }
 	);
 
-	await appendReviewMissesAttribute(consumerRepoRoot, dryRun);
+	const attributesEdit = await appendReviewMissesAttribute(consumerRepoRoot, dryRun);
+	if (attributesEdit !== null) {
+		edits[".gitattributes"] = attributesEdit;
+	}
 
 	const reviewMd = await syncReviewMd(consumerRepoRoot, prismRepoRoot, dryRun);
 
@@ -620,7 +663,8 @@ export async function runUpdate(
 		tokenMap,
 		dryRun,
 		hosts,
-		consumerContentRun.replaced
+		consumerContentRun.replaced,
+		{ changedPaths, installRecord, edits }
 	);
 
 	for (const { path: replacedPath, backupPath, removed } of consumerContentRun.replaced) {
@@ -629,11 +673,14 @@ export async function runUpdate(
 		);
 	}
 
-	const { refreshed } = await refreshConsumerAgentsMdBlock(
+	const { refreshed, prior: agentsMdPrior } = await refreshConsumerAgentsMdBlock(
 		consumerRepoRoot,
 		ruleLoadScan.rules,
 		dryRun
 	);
+	if (agentsMdPrior !== null) {
+		edits["AGENTS.md"] = { kind: "agents-md-block", prior: agentsMdPrior };
+	}
 
 	const agentsMdRefresh: AgentsMdRefreshOutcome = { refreshed };
 
@@ -647,6 +694,14 @@ export async function runUpdate(
 		console.warn(`prism:update: ${codexDocLimit.warning}`);
 	}
 
+	if (codexDocLimit?.edit !== undefined) {
+		edits[CODEX_CONFIG_RELATIVE_PATH] = {
+			kind: "toml-key",
+			key: "project_doc_max_bytes",
+			...codexDocLimit.edit,
+		};
+	}
+
 	// The hook runtime, the root REVIEW.md, and the Codex limit land outside the content root the file
 	// pass walks, so their outcomes are folded in here rather than returned by
 	// `applyFilePass`. Without this the seam would write into a consumer's tree
@@ -656,6 +711,31 @@ export async function runUpdate(
 		...(reviewMd.outcome === null ? [] : [reviewMd.outcome]),
 		...(codexDocLimit === null ? [] : [codexDocLimit.outcome]),
 	];
+
+	const toRepoRelative = (absolutePath: string): string =>
+		path.relative(consumerRepoRoot, absolutePath).split(path.sep).join("/");
+	const replacements = consumerContentRun.replaced
+		.filter((entry) => entry.removed !== true)
+		.map((entry) => ({ path: toRepoRelative(entry.path), backupPath: toRepoRelative(entry.backupPath) }));
+	const pathChanges =
+		scopeBefore === null
+			? { writtenPaths: [], createdPaths: [], createdDirs: [] }
+			: await collectPathChanges(consumerRepoRoot, recordScope, scopeBefore, [
+					...summary.outcomes
+						.filter((outcome) => WRITE_ACTIONS.includes(outcome.action))
+						.map((outcome) => toRepoRelative(path.join(consumerContentRoot, outcome.relativePath))),
+					...externalOutcomes
+						.filter((outcome) => WRITE_ACTIONS.includes(outcome.action))
+						.map((outcome) => outcome.relativePath),
+					...changedPaths.map(toRepoRelative),
+				]);
+
+	if (installRecord !== null && !dryRun) {
+		await writeInstallRecord(
+			consumerRepoRoot,
+			await updateInstallRecord(consumerRepoRoot, installRecord, { ...pathChanges, replacements, edits })
+		);
+	}
 
 	return {
 		...summary,
@@ -668,7 +748,181 @@ export async function runUpdate(
 		],
 		agentsMdRefresh,
 		ruleLoadWarnings: ruleLoadScan.warnings,
+		...pathChanges,
+		replacements,
+		edits,
 	};
+}
+
+const WRITE_ACTIONS: readonly FileAction[] = ["written", "overwritten", "backed-up"];
+
+/**
+ * Names that sit under the install-record scope but are never created files:
+ * the sync manifest and the record itself, which eject removes by name, and
+ * temporary files a concurrent hook writes.
+ */
+function checkIsUntrackedScopePath(relativePath: string): boolean {
+	return (
+		relativePath === `.prism/${SYNC_MANIFEST_FILENAME}` ||
+		relativePath === `.prism/${INSTALL_RECORD_FILENAME}` ||
+		relativePath.endsWith(".tmp")
+	);
+}
+
+/**
+ * Lists every file and directory under the install-record scope, dot entries
+ * included, because a managed marker such as `.ai-skill-generated` is a file
+ * eject has to remove. Symlinks are listed but never followed, and `.git/` is
+ * never entered.
+ *
+ * Exported for `adopt.ts`, which lists the same scope around its whole run.
+ */
+export async function listInstallScopePaths(
+	repoRoot: string,
+	scope: InstallRecordScope
+): Promise<{ files: Set<string>; dirs: Set<string> }> {
+	const files = new Set<string>();
+	const dirs = new Set<string>();
+
+	const walk = async (relativeDir: string): Promise<void> => {
+		const entries = await fs
+			.readdir(path.join(repoRoot, ...relativeDir.split("/")), { withFileTypes: true })
+			.catch(() => []);
+		for (const entry of entries) {
+			const relativePath = `${relativeDir}/${entry.name}`;
+			if (entry.isDirectory()) {
+				dirs.add(relativePath);
+				await walk(relativePath);
+			} else if (!checkIsUntrackedScopePath(relativePath)) {
+				files.add(relativePath);
+			}
+		}
+	};
+
+	for (const root of scope.roots) {
+		const rootStat = await fs.lstat(path.join(repoRoot, ...root.split("/"))).catch(() => null);
+		if (rootStat?.isDirectory()) {
+			dirs.add(root);
+			await walk(root);
+		}
+	}
+
+	for (const file of scope.files) {
+		const fileStat = await fs.lstat(path.join(repoRoot, ...file.split("/"))).catch(() => null);
+		if (fileStat !== null && !fileStat.isDirectory()) {
+			files.add(file);
+		}
+	}
+
+	return { files, dirs };
+}
+
+/**
+ * Compares the scope after a run with the listing taken before it. A path the
+ * writers reported is written when it still exists, so a removal they report
+ * does not read as a write.
+ */
+async function collectPathChanges(
+	repoRoot: string,
+	scope: InstallRecordScope,
+	before: { files: Set<string>; dirs: Set<string> },
+	reportedPaths: string[]
+): Promise<{ writtenPaths: string[]; createdPaths: string[]; createdDirs: string[] }> {
+	const after = await listInstallScopePaths(repoRoot, scope);
+	const createdPaths = [...after.files].filter((file) => !before.files.has(file)).sort();
+	const createdDirs = [...after.dirs].filter((dir) => !before.dirs.has(dir)).sort();
+	const writtenPaths = [...new Set([...reportedPaths, ...createdPaths])]
+		.filter((reported) => after.files.has(reported))
+		.sort();
+
+	return { writtenPaths, createdPaths, createdDirs };
+}
+
+/**
+ * Folds one update's changes into the install record. A created file gains an
+ * entry, a recorded file this run wrote gets its new hash, and a recorded
+ * file or directory that no longer exists is dropped. Only files this run
+ * wrote are rehashed, so an edit the user made to a recorded file stays
+ * visible to eject as a divergence. An edit to a shared file keeps the prior
+ * state the record already holds, since eject restores the state before
+ * adopt, not before this update.
+ */
+async function updateInstallRecord(
+	repoRoot: string,
+	record: InstallRecord,
+	changes: {
+		writtenPaths: string[];
+		createdPaths: string[];
+		createdDirs: string[];
+		replacements: { path: string; backupPath: string }[];
+		edits: SharedFileEdits;
+	}
+): Promise<InstallRecord> {
+	const next: InstallRecord = structuredClone(record);
+	const hashRecorded = async (relativePath: string): Promise<string> =>
+		hashFile(path.join(repoRoot, ...relativePath.split("/")));
+
+	for (const replacement of changes.replacements) {
+		if (next.created[replacement.path] !== undefined) {
+			continue;
+		}
+		next.replaced[replacement.path] = {
+			backup: next.replaced[replacement.path]?.backup ?? replacement.backupPath,
+			hash: await hashRecorded(replacement.path),
+		};
+	}
+
+	for (const written of changes.writtenPaths) {
+		if (next.replaced[written] !== undefined) {
+			next.replaced[written].hash = await hashRecorded(written);
+		} else if (next.created[written] !== undefined || changes.createdPaths.includes(written)) {
+			next.created[written] = await hashRecorded(written);
+		}
+	}
+
+	for (const recorded of Object.keys(next.created)) {
+		if (!(await pathExists(path.join(repoRoot, ...recorded.split("/"))))) {
+			delete next.created[recorded];
+		}
+	}
+
+	const createdDirs = new Set([...next.createdDirs, ...changes.createdDirs]);
+	for (const dir of createdDirs) {
+		if (!(await pathExists(path.join(repoRoot, ...dir.split("/"))))) {
+			createdDirs.delete(dir);
+		}
+	}
+	next.createdDirs = [...createdDirs].sort();
+
+	for (const [editedPath, edit] of Object.entries(changes.edits)) {
+		next.edits[editedPath] = mergeRecordedEdit(next.edits[editedPath], edit);
+	}
+
+	return next;
+}
+
+/**
+ * Merges a new edit into the one already recorded for the same file: lines
+ * accumulate, a TOML key takes its new value, and every recorded prior state
+ * stays.
+ */
+function mergeRecordedEdit(
+	recorded: InstallRecordEdit | undefined,
+	incoming: InstallRecordEdit
+): InstallRecordEdit {
+	if (recorded === undefined || recorded.kind !== incoming.kind) {
+		return incoming;
+	}
+
+	if (recorded.kind === "lines" && incoming.kind === "lines") {
+		return { ...recorded, added: [...new Set([...recorded.added, ...incoming.added])] };
+	}
+
+	if (recorded.kind === "toml-key" && incoming.kind === "toml-key") {
+		return { ...recorded, value: incoming.value };
+	}
+
+	return recorded;
 }
 
 /** Rules and per-file `load:` warnings collected by `scanConsumerRuleLoad`. */
@@ -753,25 +1007,25 @@ async function refreshConsumerAgentsMdBlock(
 	consumerRepoRoot: string,
 	rules: { name: string; body: string }[],
 	dryRun: boolean
-): Promise<{ refreshed: boolean }> {
+): Promise<{ refreshed: boolean; prior: string | null }> {
 	const agentsPath = path.join(consumerRepoRoot, "AGENTS.md");
 	const current = await readFileIfExists(agentsPath);
 	if (current === null || !hasTier1BlockMarkers(current)) {
-		return { refreshed: false };
+		return { refreshed: false, prior: null };
 	}
 
 	const block = renderTier1Block(rules);
 	const next = replaceTier1Block(current, block);
 
 	if (next === current) {
-		return { refreshed: false };
+		return { refreshed: false, prior: null };
 	}
 
 	if (!dryRun) {
 		await fs.writeFile(agentsPath, next, "utf8");
 	}
 
-	return { refreshed: true };
+	return { refreshed: true, prior: readTier1BlockInner(current) };
 }
 
 /**
@@ -953,7 +1207,8 @@ async function refreshPlatformSkills(
 	tokenMap: Map<string, string>,
 	dryRun: boolean,
 	hosts: HostName[],
-	replaced: ReplacedContentFile[]
+	replaced: ReplacedContentFile[],
+	recordRun: { changedPaths: string[]; installRecord: InstallRecord | null; edits: SharedFileEdits }
 ): Promise<void> {
 	const anchorContent = buildContentByAnchor({
 		productDomain: consumerConfig.productDomain ?? "",
@@ -992,7 +1247,15 @@ async function refreshPlatformSkills(
 	);
 
 	const optedIn = deriveOptedIn(hosts);
-	const changedPaths: string[] = [];
+	const changedPaths = recordRun.changedPaths;
+	const codexConfigRelative = path
+		.relative(consumerRepoRoot, codexConfigPath)
+		.split(path.sep)
+		.join("/");
+	const recordedCodexConfigHash =
+		recordRun.installRecord?.created[codexConfigRelative] ??
+		recordRun.installRecord?.replaced[codexConfigRelative]?.hash ??
+		null;
 	const priorCodexConfig =
 		optedIn.codexConfig && (await pathExists(codexConfigPath))
 			? await fs.readFile(codexConfigPath)
@@ -1010,16 +1273,21 @@ async function refreshPlatformSkills(
 		consumerRun: true,
 	});
 
-	// The render rewrote a Codex config that held other bytes. Nothing records
-	// who wrote it, and a host's generator can use PRISM's header line, so the
-	// prior bytes are kept under a free `.bak` name.
-	if (priorCodexConfig !== null && changedPaths.includes(codexConfigPath)) {
+	// The render rewrote a Codex config that held other bytes. Unless the
+	// install record holds those exact bytes as PRISM's, a host's generator may
+	// have written them with PRISM's header line, so they are kept under a free
+	// `.bak` name.
+	if (
+		priorCodexConfig !== null &&
+		changedPaths.includes(codexConfigPath) &&
+		hashContent(priorCodexConfig) !== recordedCodexConfigHash
+	) {
 		const backupPath = await resolveBackupPath(codexConfigPath, hashContent(priorCodexConfig));
 		if (!dryRun && !(await pathExists(backupPath))) {
 			await fs.writeFile(backupPath, priorCodexConfig);
 		}
 		if (!dryRun) {
-			await ignoreBackupLikeOriginal(consumerRepoRoot, codexConfigPath, backupPath);
+			await ignoreBackupLikeOriginal(consumerRepoRoot, codexConfigPath, backupPath, recordRun.edits);
 		}
 		replaced.push({ path: codexConfigPath, backupPath });
 	}
@@ -1078,7 +1346,19 @@ async function refreshPlatformSkills(
 			checkIsPrismSkillId
 		);
 	}
-	if (!optedIn.codexConfig) {
+	const recordedAsCreated = recordRun.installRecord?.created[codexConfigRelative] !== undefined;
+	if (!optedIn.codexConfig && recordedAsCreated && (await pathExists(codexConfigPath))) {
+		// The record proves PRISM wrote this file. Bytes that changed since are
+		// the user's, so they are backed up before the file goes.
+		if ((await hashFile(codexConfigPath)) !== recordedCodexConfigHash) {
+			const backupPath = await backupConsumerFile(codexConfigPath, dryRun);
+			replaced.push({ path: codexConfigPath, backupPath, removed: true });
+		}
+		changedPaths.push(codexConfigPath);
+		if (!dryRun) {
+			await fs.rm(codexConfigPath, { force: true });
+		}
+	} else if (!optedIn.codexConfig) {
 		const codexConfigContent = await readFileIfExists(codexConfigPath);
 		if (
 			codexConfigContent !== null &&
@@ -1161,13 +1441,14 @@ async function refreshPlatformDirs(
 	droppedDirs: ReturnType<typeof buildPlatformDirs>,
 	tokenMap: Map<string, string>,
 	dryRun: boolean,
-	consumerRun: ConsumerContentRun
+	consumerRun: ConsumerContentRun,
+	changedPaths: string[]
 ): Promise<void> {
 	await syncAllPlatformContentCopies(
 		consumerContentRoot,
 		platformDirs,
 		dryRun,
-		[],
+		changedPaths,
 		tokenMap,
 		"",
 		consumerRun
@@ -1178,14 +1459,14 @@ async function refreshPlatformDirs(
 			overlayContentRoot,
 			platformDirs,
 			dryRun,
-			[],
+			changedPaths,
 			tokenMap,
 			OVERLAY_SUBPATH
 		);
 	}
 
 	for (const entry of droppedDirs) {
-		await removeManagedContentAreas(entry.dir, dryRun, [], entry.dialect, consumerRun);
+		await removeManagedContentAreas(entry.dir, dryRun, changedPaths, entry.dialect, consumerRun);
 	}
 }
 
@@ -1517,7 +1798,8 @@ async function removeDeliveredGitHookShims(
 async function ignoreBackupLikeOriginal(
 	repoRoot: string,
 	originalPath: string,
-	backupPath: string
+	backupPath: string,
+	edits: SharedFileEdits
 ): Promise<void> {
 	const checkIgnored = (absolutePath: string): boolean =>
 		spawnSync("git", ["check-ignore", "-q", "--", path.relative(repoRoot, absolutePath)], {
@@ -1546,6 +1828,18 @@ async function ignoreBackupLikeOriginal(
 	await fs.mkdir(path.dirname(excludePath), { recursive: true });
 	const separator = current === "" || current.endsWith("\n") ? "" : "\n";
 	await fs.writeFile(excludePath, `${current}${separator}${line}\n`, "utf8");
+
+	// A linked worktree's exclude file sits in the main checkout's git dir,
+	// outside this repo root, so only the repo's own one is recorded.
+	const excludeRelative = path.relative(repoRoot, excludePath).split(path.sep).join("/");
+	if (excludeRelative === ".git/info/exclude") {
+		edits[excludeRelative] = mergeRecordedEdit(edits[excludeRelative], {
+			kind: "lines",
+			added: [line],
+			addedSeparator: separator !== "",
+			created: current === "",
+		});
+	}
 }
 
 /** Lines `refreshHookRuntime` appends to the consumer's `.gitignore` — the hook state-file globs, so adopting a consumer never has to git-ignore them by hand. */
@@ -1593,7 +1887,8 @@ export async function refreshHookRuntime(
 	prismRepoRoot: string,
 	consumerRepoRoot: string,
 	dryRun: boolean,
-	hosts: HostName[]
+	hosts: HostName[],
+	collector: HookRuntimeCollector = { edits: {}, replaced: [] }
 ): Promise<FileOutcome[]> {
 	const sourceDir = path.join(prismRepoRoot, "scripts", "ai-skills", "hooks");
 	if (!(await pathExists(sourceDir))) {
@@ -1610,14 +1905,12 @@ export async function refreshHookRuntime(
 			continue;
 		}
 
-		outcomes.push(
-			await deliverHookRuntimeFile(
-				sourcePath,
-				path.join(targetDir, ...segments),
-				`.claude/hooks/${relative}`,
-				dryRun
-			)
-		);
+		const targetPath = path.join(targetDir, ...segments);
+		const outcome = await deliverHookRuntimeFile(sourcePath, targetPath, `.claude/hooks/${relative}`, dryRun);
+		if (outcome.action === "backed-up" && outcome.backupPath !== undefined) {
+			collector.replaced.push({ path: targetPath, backupPath: outcome.backupPath });
+		}
+		outcomes.push(outcome);
 	}
 
 	outcomes.push(...(await pruneStaleHookRuntimeFiles(targetDir, dryRun)));
@@ -1640,22 +1933,31 @@ export async function refreshHookRuntime(
 			: await removeDeliveredGitHookShims(consumerRepoRoot, dryRun))
 	);
 
-	await mergeHookSettingsRegistration(
+	const settingsEdit = await mergeHookSettingsRegistration(
 		prismRepoRoot,
 		consumerRepoRoot,
 		dryRun,
 		hosts.includes("claude")
 	);
-	await mergeHookCodexRegistration(
+	if (settingsEdit !== null) {
+		collector.edits[".claude/settings.json"] = { kind: "hook-registration", ...settingsEdit };
+	}
+	const codexHooksEdit = await mergeHookCodexRegistration(
 		prismRepoRoot,
 		consumerRepoRoot,
 		dryRun,
 		hosts.includes("codex")
 	);
+	if (codexHooksEdit !== null) {
+		collector.edits[".codex/hooks.json"] = { kind: "hook-registration", ...codexHooksEdit };
+	}
 
 	// Only a registered entry point writes a state file.
 	if (runsAHookHost) {
-		await appendHookStateGitignoreLines(consumerRepoRoot, dryRun);
+		const gitignoreEdit = await appendHookStateGitignoreLines(consumerRepoRoot, dryRun);
+		if (gitignoreEdit !== null) {
+			collector.edits[".gitignore"] = gitignoreEdit;
+		}
 	}
 
 	return outcomes;
@@ -1793,17 +2095,17 @@ export async function mergeHookRegistration(
 	pattern: RegExp,
 	dryRun: boolean,
 	deliver = true
-): Promise<void> {
+): Promise<{ prior: string | null } | null> {
 	const sourceRaw = await readFileIfExists(sourcePath);
 	if (sourceRaw === null) {
-		return;
+		return null;
 	}
 
 	const sourceSettings = JSON.parse(sourceRaw) as {
 		hooks?: Record<string, unknown[]>;
 	};
 	if (!sourceSettings.hooks) {
-		return;
+		return null;
 	}
 
 	const targetRaw = await readFileIfExists(targetPath);
@@ -1834,17 +2136,19 @@ export async function mergeHookRegistration(
 	const merged = { ...targetSettings, hooks: mergedHooks };
 
 	if (targetRaw !== null && JSON.stringify(JSON.parse(targetRaw)) === JSON.stringify(merged)) {
-		return;
+		return null;
 	}
 
 	if (targetRaw === null && Object.keys(mergedHooks).length === 0) {
-		return;
+		return null;
 	}
 
 	if (!dryRun) {
 		await fs.mkdir(path.dirname(targetPath), { recursive: true });
 		await fs.writeFile(targetPath, `${JSON.stringify(merged, null, "\t")}\n`, "utf8");
 	}
+
+	return { prior: targetRaw };
 }
 
 /**
@@ -1859,7 +2163,7 @@ export async function mergeHookSettingsRegistration(
 	consumerRepoRoot: string,
 	dryRun: boolean,
 	deliver = true
-): Promise<void> {
+): Promise<{ prior: string | null } | null> {
 	const sourcePath = path.join(
 		prismRepoRoot,
 		"templates",
@@ -1869,7 +2173,7 @@ export async function mergeHookSettingsRegistration(
 	);
 	const targetPath = path.join(consumerRepoRoot, ".claude", "settings.json");
 
-	await mergeHookRegistration(
+	return mergeHookRegistration(
 		sourcePath,
 		targetPath,
 		PRISM_HOOK_COMMAND_PATTERN,
@@ -1889,7 +2193,7 @@ export async function mergeHookCodexRegistration(
 	consumerRepoRoot: string,
 	dryRun: boolean,
 	deliver = true
-): Promise<void> {
+): Promise<{ prior: string | null } | null> {
 	const sourcePath = path.join(
 		prismRepoRoot,
 		"templates",
@@ -1899,7 +2203,7 @@ export async function mergeHookCodexRegistration(
 	);
 	const targetPath = path.join(consumerRepoRoot, ".codex", "hooks.json");
 
-	await mergeHookRegistration(
+	return mergeHookRegistration(
 		sourcePath,
 		targetPath,
 		PRISM_CODEX_HOOK_COMMAND_PATTERN,
@@ -1921,16 +2225,17 @@ export async function mergeHookCodexRegistration(
 export async function appendHookStateGitignoreLines(
 	consumerRepoRoot: string,
 	dryRun: boolean
-): Promise<void> {
+): Promise<LinesEdit | null> {
 	const gitignorePath = path.join(consumerRepoRoot, ".gitignore");
-	const current = (await readFileIfExists(gitignorePath)) ?? "";
+	const existing = await readFileIfExists(gitignorePath);
+	const current = existing ?? "";
 	const existingLines = new Set(current.split("\n").map((line) => line.trim()));
 
 	const missing = HOOK_STATE_GITIGNORE_LINES.filter(
 		(line) => !existingLines.has(line)
 	);
 	if (missing.length === 0) {
-		return;
+		return null;
 	}
 
 	const separator = current.length > 0 && !current.endsWith("\n") ? "\n" : "";
@@ -1939,6 +2244,8 @@ export async function appendHookStateGitignoreLines(
 	if (!dryRun) {
 		await fs.writeFile(gitignorePath, next, "utf8");
 	}
+
+	return { kind: "lines", added: missing, addedSeparator: separator !== "", created: existing === null };
 }
 
 /**
@@ -1996,13 +2303,14 @@ export async function syncReviewMd(
 export async function appendReviewMissesAttribute(
 	consumerRepoRoot: string,
 	dryRun: boolean
-): Promise<void> {
+): Promise<LinesEdit | null> {
 	const attributesPath = path.join(consumerRepoRoot, ".gitattributes");
-	const current = (await readFileIfExists(attributesPath)) ?? "";
+	const existing = await readFileIfExists(attributesPath);
+	const current = existing ?? "";
 	const existingLines = new Set(current.split("\n").map((line) => line.trim()));
 
 	if (existingLines.has(REVIEW_MISSES_GITATTRIBUTES_LINE)) {
-		return;
+		return null;
 	}
 
 	const separator = current.length > 0 && !current.endsWith("\n") ? "\n" : "";
@@ -2011,6 +2319,13 @@ export async function appendReviewMissesAttribute(
 	if (!dryRun) {
 		await fs.writeFile(attributesPath, next, "utf8");
 	}
+
+	return {
+		kind: "lines",
+		added: [REVIEW_MISSES_GITATTRIBUTES_LINE],
+		addedSeparator: separator !== "",
+		created: existing === null,
+	};
 }
 
 /**

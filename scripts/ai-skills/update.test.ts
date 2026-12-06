@@ -22,6 +22,7 @@ import assert from "node:assert/strict";
 import { AGENTS_MD_BLOCK_BEGIN, AGENTS_MD_BLOCK_END } from "./agents-md-block";
 import {
 	appendHookStateGitignoreLines,
+	appendReviewMissesAttribute,
 	applyFilePass,
 	assertSourceIsPlausible,
 	mergeHookCodexRegistration,
@@ -31,6 +32,7 @@ import {
 	runUpdate,
 } from "./update";
 import { hashContent, pathExists } from "./utils";
+import { type InstallRecord, readInstallRecord, writeInstallRecord } from "./install-record";
 import {
 	SYNC_MANIFEST_FILENAME,
 	type SyncManifest,
@@ -3423,5 +3425,213 @@ test("appendHookStateGitignoreLines: running twice leaves exactly one copy of ea
 				`${expected} appears exactly once after a repeat run`
 			);
 		}
+	});
+});
+
+// --- install record upkeep ---
+
+/** A record as adopt would leave it: every created path with its current hash. */
+async function writeRecordOfCreated(consumerRepoRoot: string, createdPaths: string[]): Promise<InstallRecord> {
+	const created: Record<string, string> = {};
+	for (const createdPath of createdPaths) {
+		created[createdPath] = hashContent(await readFile(consumerRepoRoot, createdPath));
+	}
+	const record: InstallRecord = {
+		schemaVersion: 1,
+		created,
+		createdDirs: [],
+		replaced: {},
+		edits: {},
+		gitHooksPath: { local: null, worktree: null },
+	};
+	await writeInstallRecord(consumerRepoRoot, record);
+
+	return record;
+}
+
+test("appendHookStateGitignoreLines reports the lines it added, the separator, and whether it created the file", async () => {
+	const repoRoot = await fs.mkdtemp(path.join(os.tmpdir(), "prism-gitignore-edit-"));
+	try {
+		const created = await appendHookStateGitignoreLines(repoRoot, false);
+		assert.equal(created?.created, true);
+		assert.equal(created?.addedSeparator, false);
+		assert.equal(created?.added.length, 4);
+		assert.equal(await appendHookStateGitignoreLines(repoRoot, false), null, "nothing added on a second run");
+
+		await fs.writeFile(path.join(repoRoot, ".gitignore"), "node_modules");
+		const appended = await appendHookStateGitignoreLines(repoRoot, false);
+		assert.deepEqual(
+			{ created: appended?.created, addedSeparator: appended?.addedSeparator, count: appended?.added.length },
+			{ created: false, addedSeparator: true, count: 4 }
+		);
+	} finally {
+		await fs.rm(repoRoot, { force: true, recursive: true });
+	}
+});
+
+test("appendReviewMissesAttribute reports the line it added and returns null when the line is present", async () => {
+	const repoRoot = await fs.mkdtemp(path.join(os.tmpdir(), "prism-gitattributes-edit-"));
+	try {
+		await fs.writeFile(path.join(repoRoot, ".gitattributes"), "*.png binary");
+		const edit = await appendReviewMissesAttribute(repoRoot, false);
+		assert.equal(edit?.created, false);
+		assert.equal(edit?.addedSeparator, true);
+		assert.equal(edit?.added.length, 1);
+		assert.equal(await appendReviewMissesAttribute(repoRoot, false), null);
+	} finally {
+		await fs.rm(repoRoot, { force: true, recursive: true });
+	}
+});
+
+test("mergeHookSettingsRegistration reports the prior bytes when it writes and null when nothing changes", async () => {
+	await withHookMergeRoots(async ({ prismRepoRoot, consumerRepoRoot }) => {
+		const hostSettings = '{ "permissions": { "allow": [] } }\n';
+		await writeFile(consumerRepoRoot, ".claude/settings.json", hostSettings);
+
+		assert.deepEqual(await mergeHookSettingsRegistration(prismRepoRoot, consumerRepoRoot, false), {
+			prior: hostSettings,
+		});
+		assert.equal(await mergeHookSettingsRegistration(prismRepoRoot, consumerRepoRoot, false), null);
+	});
+
+	await withHookMergeRoots(async ({ prismRepoRoot, consumerRepoRoot }) => {
+		assert.deepEqual(await mergeHookCodexRegistration(prismRepoRoot, consumerRepoRoot, false), { prior: null });
+	});
+});
+
+test("runUpdate returns the paths it wrote and created and the shared-file edits it made", async () => {
+	await withTempRepoRoots(
+		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+			const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+			await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+
+			const summary = await runUpdate(roots);
+
+			for (const createdPath of [".prism/rules/shipped.md", ".claude/rules/shipped.md", ".codex/codex-config.toml"]) {
+				assert.ok(summary.createdPaths.includes(createdPath), `${createdPath} is created`);
+				assert.ok(summary.writtenPaths.includes(createdPath), `${createdPath} is written`);
+			}
+			assert.ok(summary.createdDirs.includes(".claude/rules"));
+			assert.equal(summary.createdPaths.includes(".prism/.sync-manifest.json"), false);
+			const attributesEdit = summary.edits[".gitattributes"];
+			assert.equal(attributesEdit?.kind, "lines");
+			assert.deepEqual(
+				attributesEdit?.kind === "lines"
+					? { created: attributesEdit.created, count: attributesEdit.added.length }
+					: null,
+				{ created: true, count: 1 }
+			);
+			assert.equal(await readInstallRecord(consumerRepoRoot), null, "an install with no record gets none");
+
+			const second = await runUpdate(roots);
+			assert.deepEqual(second.createdPaths, []);
+			assert.deepEqual(second.edits, {});
+		}
+	);
+});
+
+test("runUpdate keeps an existing install record current: adds, drops, and rehashes entries", async () => {
+	await withTempRepoRoots(
+		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+			const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+			await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+			await writeFile(prismContentRoot, "rules/retired.md", "# Retired rule\n");
+			const first = await runUpdate(roots);
+			await writeRecordOfCreated(consumerRepoRoot, first.createdPaths);
+
+			await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule, revised\n");
+			await fs.rm(path.join(prismContentRoot, "rules", "retired.md"));
+			await writeFile(prismContentRoot, "rules/added.md", "# Added rule\n");
+			await runUpdate(roots);
+
+			const record = await readInstallRecord(consumerRepoRoot);
+			assert.ok(record);
+			assert.equal(record.created[".claude/rules/shipped.md"], hashContent("# Shipped rule, revised\n"));
+			assert.equal(record.created[".claude/rules/added.md"], hashContent("# Added rule\n"));
+			assert.equal(record.created[".claude/rules/retired.md"], undefined);
+			assert.equal(record.created[".prism/rules/retired.md"], undefined);
+		}
+	);
+});
+
+test("dropping codex removes a codex-config.toml the install record lists as created", async () => {
+	await withTempRepoRoots(
+		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+			const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+			await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+			const first = await runUpdate(roots);
+			await writeRecordOfCreated(consumerRepoRoot, first.createdPaths);
+
+			await writeHostsConfig(consumerRepoRoot, ["claude"]);
+			await runUpdate(roots);
+
+			assert.equal(await fileExists(consumerRepoRoot, ".codex/codex-config.toml"), false);
+			const record = await readInstallRecord(consumerRepoRoot);
+			assert.equal(record?.created[".codex/codex-config.toml"], undefined);
+		}
+	);
+});
+
+test("a codex-config.toml the record lists as PRISM's is re-rendered with no backup", async () => {
+	await withTempRepoRoots(
+		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+			const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+			await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+			const olderRender = "# AUTO-GENERATED FILE. DO NOT EDIT DIRECTLY.\n[agents]\nmax_threads = 2\n";
+			await writeFile(consumerRepoRoot, ".codex/codex-config.toml", olderRender);
+			await writeRecordOfCreated(consumerRepoRoot, [".codex/codex-config.toml"]);
+
+			await runUpdate(roots);
+
+			assert.equal(await fileExists(consumerRepoRoot, ".codex/codex-config.toml.bak"), false);
+			const record = await readInstallRecord(consumerRepoRoot);
+			assert.equal(
+				record?.created[".codex/codex-config.toml"],
+				hashContent(await readFile(consumerRepoRoot, ".codex/codex-config.toml"))
+			);
+		}
+	);
+});
+
+test("runUpdate records a replaced host codex-config.toml and the exclude line that hides its backup", async () => {
+	await withTempRepoRoots(
+		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+			const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+			await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+			await writeFile(consumerRepoRoot, ".gitignore", "/.codex/codex-config.toml\n");
+			await writeFile(consumerRepoRoot, ".codex/codex-config.toml", "[agents]\nmax_threads = 2\n");
+			await writeRecordOfCreated(consumerRepoRoot, []);
+
+			const summary = await runUpdate(roots);
+
+			assert.deepEqual(summary.replacements, [
+				{ path: ".codex/codex-config.toml", backupPath: ".codex/codex-config.toml.bak" },
+			]);
+			const record = await readInstallRecord(consumerRepoRoot);
+			assert.deepEqual(record?.replaced[".codex/codex-config.toml"], {
+				backup: ".codex/codex-config.toml.bak",
+				hash: hashContent(await readFile(consumerRepoRoot, ".codex/codex-config.toml")),
+			});
+			const excludeEdit = record?.edits[".git/info/exclude"];
+			assert.equal(excludeEdit?.kind, "lines");
+			assert.deepEqual(excludeEdit?.kind === "lines" ? excludeEdit.added : [], ["/.codex/codex-config.toml.bak"]);
+		}
+	);
+});
+
+test("refreshHookRuntime reports a host file it backed up and the shared-file edits it made", async () => {
+	await withHookRuntimeRoots(async ({ prismRepoRoot, consumerRepoRoot }) => {
+		await writeFile(consumerRepoRoot, ".claude/hooks/hook.mjs", "// the host's own hook\n");
+		const collector = { edits: {}, replaced: [] as { path: string; backupPath: string }[] };
+
+		await refreshHookRuntime(prismRepoRoot, consumerRepoRoot, false, ["claude"], collector);
+
+		assert.deepEqual(collector.replaced, [
+			{
+				path: path.join(consumerRepoRoot, ".claude", "hooks", "hook.mjs"),
+				backupPath: path.join(consumerRepoRoot, ".claude", "hooks", "hook.mjs.bak"),
+			},
+		]);
+		assert.deepEqual(Object.keys(collector.edits).sort(), [".claude/settings.json", ".gitignore"]);
 	});
 });
