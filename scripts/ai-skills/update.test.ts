@@ -3555,6 +3555,38 @@ test("runUpdate keeps an existing install record current: adds, drops, and rehas
 	);
 });
 
+test("runUpdate drops a replaced entry whose path is gone and keeps one still on disk", async () => {
+	await withTempRepoRoots(
+		async ({ prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot }) => {
+			const roots = { prismRepoRoot, consumerRepoRoot, prismContentRoot, consumerContentRoot };
+			await writeFile(prismContentRoot, "rules/shipped.md", "# Shipped rule\n");
+			await writeFile(prismContentRoot, "rules/retired.md", "# Retired rule\n");
+			await runUpdate(roots);
+			const record = await writeRecordOfCreated(consumerRepoRoot, []);
+			for (const replacedPath of [".claude/rules/shipped.md", ".claude/rules/retired.md"]) {
+				await writeFile(consumerRepoRoot, `${replacedPath}.bak`, "# The host's own rule\n");
+				record.replaced[replacedPath] = {
+					backup: `${replacedPath}.bak`,
+					hash: hashContent(await readFile(consumerRepoRoot, replacedPath)),
+				};
+			}
+			await writeInstallRecord(consumerRepoRoot, record);
+
+			await fs.rm(path.join(prismContentRoot, "rules", "retired.md"));
+			await runUpdate(roots);
+
+			assert.equal(await fileExists(consumerRepoRoot, ".claude/rules/retired.md"), false);
+			const next = await readInstallRecord(consumerRepoRoot);
+			assert.equal(
+				next?.replaced[".claude/rules/retired.md"],
+				undefined,
+				"a kept entry makes eject report a removed path as changed after adopt"
+			);
+			assert.deepEqual(next?.replaced[".claude/rules/shipped.md"], record.replaced[".claude/rules/shipped.md"]);
+		}
+	);
+});
+
 test("listInstallScopePaths never enters a host tool's nested worktrees", async () => {
 	await withTempRepoRoots(async ({ consumerRepoRoot }) => {
 		await writeFile(consumerRepoRoot, ".claude/rules/kept.md", "# Kept\n");

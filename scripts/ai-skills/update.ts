@@ -860,10 +860,13 @@ async function collectPathChanges(
 
 /**
  * Folds one update's changes into the install record. A created file gains an
- * entry, a recorded file this run wrote gets its new hash, and a recorded
- * file or directory that no longer exists is dropped. Only files this run
- * wrote are rehashed, so an edit the user made to a recorded file stays
- * visible to eject as a divergence. An edit to a shared file keeps the prior
+ * entry, a recorded file this run wrote gets its new hash, and a created
+ * file, replaced file, or directory that no longer exists is dropped. Only
+ * files this run wrote are rehashed, so an edit the user made to a file this
+ * run left alone stays visible to eject as a divergence. A file the run
+ * rewrites only in part, such as a seeded `AGENTS.md` whose block it
+ * refreshes, is hashed whole, user edits included, so eject judges it by
+ * PRISM's marker rather than the hash. An edit to a shared file keeps the prior
  * state the record already holds, since eject restores the state before
  * adopt, not before this update.
  *
@@ -910,9 +913,11 @@ async function updateInstallRecord(
 		}
 	}
 
-	for (const recorded of Object.keys(next.created)) {
-		if (!(await pathExists(path.join(repoRoot, ...recorded.split("/"))))) {
-			delete next.created[recorded];
+	for (const entries of [next.created, next.replaced]) {
+		for (const recorded of Object.keys(entries)) {
+			if (!(await pathExists(path.join(repoRoot, ...recorded.split("/"))))) {
+				delete entries[recorded];
+			}
 		}
 	}
 
