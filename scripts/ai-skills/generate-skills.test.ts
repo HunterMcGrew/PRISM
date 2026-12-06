@@ -526,3 +526,58 @@ test("PRISM's own build prunes every marker-bearing orphan, whatever its ID", as
 		}
 	});
 });
+
+/**
+ * Reads every header-bearing file one render writes: the three skill bodies,
+ * the Claude agent, the Codex agent, and the Codex config.
+ */
+async function readRenderedHeaderFiles(roots: {
+	targetRoots: GeneratePlatformSkillsOptions["targetRoots"];
+	codexConfigPath: string;
+}): Promise<Map<string, string>> {
+	const files = [
+		path.join(roots.targetRoots.claude, "prism-sample", "SKILL.md"),
+		path.join(roots.targetRoots.codex, "prism-sample", "SKILL.md"),
+		path.join(roots.targetRoots.cursor, "prism-sample", "SKILL.md"),
+		path.join(roots.targetRoots.claudeAgents, "prism-sample.md"),
+		path.join(roots.targetRoots.codexAgents, "prism-sample.toml"),
+		roots.codexConfigPath,
+	];
+	const contents = new Map<string, string>();
+	for (const file of files) {
+		contents.set(file, await fs.readFile(file, "utf8"));
+	}
+
+	return contents;
+}
+
+test("a consumer run names `prism update` as the regenerate command in every header", async () => {
+	await withTempRoots(async (roots) => {
+		await writeSkillSource(roots.sourceSkillsRoot, "prism-sample", "Sample ${PROJECT}.\n");
+
+		await generatePlatformSkills({
+			...optionsFor(roots, [{ id: "prism-sample", persona: "Sample" }], false, []),
+			consumerRun: true,
+		});
+
+		for (const [file, content] of await readRenderedHeaderFiles(roots)) {
+			assert.match(content, /Regenerate with: prism update/, `consumer header in ${file}`);
+			assert.doesNotMatch(content, /pnpm prism:build/, `no maintainer command in ${file}`);
+		}
+	});
+});
+
+test("PRISM's own build names `pnpm prism:build` as the regenerate command in every header", async () => {
+	await withTempRoots(async (roots) => {
+		await writeSkillSource(roots.sourceSkillsRoot, "prism-sample", "Sample ${PROJECT}.\n");
+
+		await generatePlatformSkills(
+			optionsFor(roots, [{ id: "prism-sample", persona: "Sample" }], false, [])
+		);
+
+		for (const [file, content] of await readRenderedHeaderFiles(roots)) {
+			assert.match(content, /Regenerate with: pnpm prism:build/, `build header in ${file}`);
+			assert.doesNotMatch(content, /prism update/, `no consumer command in ${file}`);
+		}
+	});
+});
