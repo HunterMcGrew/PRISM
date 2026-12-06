@@ -898,6 +898,59 @@ test("removeManagedContentAreas with a previous manifest backs up an unrecorded 
 	});
 });
 
+test("with an install record, consumer cleanup keeps an unrecorded consumer-classified file in place with no backup", async () => {
+	await withTempDir(async (tempRoot) => {
+		const { contentRoot, claudeDir, hostNote } = await buildHostWithOwnArchitectNote(tempRoot);
+		const replaced: ReplacedContentFile[] = [];
+
+		await syncAllPlatformContentCopies(
+			contentRoot,
+			[{ dir: claudeDir, dialect: verbatimRuleDialect }],
+			false,
+			[],
+			new Map(),
+			"",
+			{
+				recordedSources: new Set(["architect/_toolkit/kept.md"]),
+				recordedTargets: new Set([path.join(claudeDir, "architect", "_toolkit", "kept.md")]),
+				replaced,
+				backupFile: backupConsumerFile,
+			}
+		);
+
+		assert.equal(await fs.readFile(hostNote, "utf8"), "# Host notes\n");
+		assert.equal(await checkExists(`${hostNote}.bak`), false);
+		assert.deepEqual(replaced, []);
+	});
+});
+
+test("removeManagedContentAreas with an install record removes only the copies the record or the manifest lists", async () => {
+	await withTempDir(async (tempRoot) => {
+		const { contentRoot, platformDirs } = await buildConsumerWithFlatArchitectDoc(tempRoot);
+		await fs.writeFile(path.join(contentRoot, "architect", "payments.md"), "# Payments\n", "utf8");
+		const [claude] = platformDirs;
+		const recordedCopy = path.join(claude.dir, "architect", "payments.md");
+		const hostNote = path.join(claude.dir, "architect", "host-notes.md");
+		await fs.writeFile(hostNote, "# Host notes\n", "utf8");
+		const replaced: ReplacedContentFile[] = [];
+
+		await removeManagedContentAreas(claude.dir, false, [], claude.dialect, {
+			recordedSources: new Set(["architect/_toolkit/kept.md"]),
+			recordedTargets: new Set([recordedCopy]),
+			replaced,
+			backupFile: backupConsumerFile,
+		});
+
+		assert.equal(await checkExists(recordedCopy), false);
+		assert.equal(await checkExists(`${recordedCopy}.bak`), false);
+		assert.equal(await checkExists(path.join(claude.dir, "architect", "_toolkit", "kept.md")), false);
+		assert.equal(await fs.readFile(hostNote, "utf8"), "# Host notes\n");
+		assert.equal(await checkExists(`${hostNote}.bak`), false);
+		assert.deepEqual(replaced, []);
+		assert.equal(await fs.readFile(path.join(claude.dir, "rules", "host-own.md"), "utf8"), "# Host rule\n");
+	});
+});
+
 test("copyContentToPlatformDir resolves every token across the real install seed without throwing", async () => {
 	// The adopt-path content-copy step runs substituteTokens over each seeded
 	// file. A seed file carrying a non-resolvable example literal (a bare
