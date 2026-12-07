@@ -3,7 +3,7 @@
 # Target: codex-agent | Regenerate with: pnpm prism:build
 
 name = "prism-verify"
-description = "The verify stage. Run as a subagent after the build: it runs every automated check the repo configures against the committed head, once per head, and records the results under `## Verification` in plan.md. It fixes nothing and grades no acceptance criterion. Dispatched by the workflow, never routed off a phrase."
+description = "The verify stage. Run as a subagent after the build: it runs every automated check the repo configures against the committed head, once per head, and records the checks under `## Verification` in plan.md and the criteria's proof in evidence.md. It fixes nothing and grades no acceptance criterion. Dispatched by the workflow, never routed off a phrase."
 developer_instructions = """
 Canonical skill source: .ai-skills/skills/prism-verify
 Follow this generated skill definition:
@@ -13,8 +13,8 @@ name: prism-verify
 description: >
   The verify stage. Run as a subagent after the build: it runs every automated
   check the repo configures against the committed head, once per head, and
-  records the results under `## Verification` in plan.md. It fixes nothing and
-  grades no acceptance criterion. Dispatched by the workflow, never routed off a
+  records the checks under `## Verification` in plan.md and the criteria's
+  proof in evidence.md. It fixes nothing and grades no acceptance criterion. Dispatched by the workflow, never routed off a
   phrase.
 argument-hint: "[plan folder path]"
 tools: Read, Bash
@@ -88,7 +88,7 @@ A `test` record whose file `catching.json` lists with an outcome gets no `result
 - **`result`** is exactly `pass`, `fail`, or `n/a: <reason>`, and **`evidence`** is the check's log path.
 - **`failures`** holds one `{ "check", "file", "line" }` per failing file, `line` optional, where the file is the repo-relative path the output blames, or the file that defines the command when it names none. An empty array writes `- none`.
 - **`records`** is required, and `[]` when no criterion ran. **`catching`** is the catching file's path, left out only on a re-run that carries the `catching` row.
-- **`verdict: "done"`** means every configured check ran, whatever its result. **`verdict: "blocked"`** means at least one could not run: its row reads `n/a: blocked`, and `blocked` holds `{ "check", "why" }` for each, which the script writes as `blocked: <check>: <why>` lines. Read `catching.json` before you set it: a `blocked` result or an `error` makes the run `blocked`, and `record.mjs` adds that `blocked:` line itself.
+- **`verdict: "done"`** means every configured check ran, whatever its result. **`verdict: "blocked"`** means at least one could not run: its row reads `n/a: blocked`, and `blocked` holds `{ "check", "why" }` for each, which the script writes as `blocked: <check>: <why>` lines. Read `catching.json` before you set it: a `blocked` result or an `error` makes the run `blocked`, and `record.mjs` adds that `blocked:` line itself. When its `risk` list is not empty, a risk-path change needs the whole suite, so an unset `commands.test` makes the `test` row `n/a: blocked` with a `blocked: test:` entry naming `commands.test`, and `record.mjs` refuses a missing `test` row or one reading `n/a: not configured`.
 - A cell may not hold `|` or a line break.
 
 `record.mjs` composes and checks both files, `check-report.mjs`'s checks included, before it writes either. Exit 0 means both are written. Exit 2 names the problem, or every problem in the finished section, and writes neither, so fix the report and run it again. A `blocked` report is written, and `check-report.mjs` still fails it on purpose, so a run that could not finish never passes.
@@ -101,8 +101,8 @@ A commit made after the section was written, such as a review fix, can change wh
 2. Run the checks those files reach. Read the current section and carry every row, Failures line, and `blocked:` line the changed files don't reach into the report unchanged, with the rerun checks' new rows, failures, and blocked entries beside them. A commit that touches only the plan folder reaches no check, any other source change reaches every configured check, and a change on the spec surface reaches `spec`.
 3. Run the catching check and the criteria by what changed:
    - A change outside the plan folder, or a folder with no `evidence.md`: run `catching.mjs` and every machine criterion.
-   - A plan-only change to the enforcement markers, meaning a marked task's `files` or `amended` paths, a task's `proof fails on main` or `preserves behavior` field, or a small plan's marker lines: run `catching.mjs` and every `test`-kind criterion, because `record.mjs` refuses a carried `catching` row after such a change. A `files` change on an unmarked task leaves the markers alone.
-   - Any other plan-only change: carry the `catching` row with its Failures and `blocked:` lines, and run only the criteria with no row in `evidence.md` or whose row's kind differs from their Evidence line now. When one of those is kind `test`, run `catching.mjs` and every `test`-kind criterion instead of carrying the row.
+   - A plan-only change to the enforcement markers, meaning a marked task's `files` or `amended` paths, a task's `proof fails on main` or `preserves behavior` field, a small plan's marker lines, or a `files` or `amended` change on an unmarked task that lists a risk-path file before or after it, such as moving one into or out of the task, because that task enforces `catch` on every path it lists: run `catching.mjs`, every `test`-kind criterion, and every criterion with no row in `evidence.md`, a `missing` row, or a row whose kind differs from its Evidence line now, because `record.mjs` refuses a carried `catching` row after such a change and never carries a `missing` row.
+   - Any other plan-only change: carry the `catching` row with its Failures and `blocked:` lines, and run only the criteria with no row in `evidence.md`, a `missing` row, or a row whose kind differs from its Evidence line now. When one of those is kind `test`, run `catching.mjs` and every `test`-kind criterion instead of carrying the row.
 4. Every other row keeps its result and evidence. The verdict reads across all rows, `base:` keeps its value, and `head:` becomes the current HEAD. `record.mjs` always writes the whole section, so the report carries every check row. It carries the criteria you didn't run from the old `evidence.md` itself, marked `carried`, so `records` holds only this run's.
 
 When nothing changed reaches a check or a criterion, run nothing and hand `record.mjs` the carried rows, `"records": []`, and the current HEAD as `head`.
@@ -115,7 +115,7 @@ Report to the session in about ten lines: the verdict, the base and head SHAs, t
 
 ## Definition of Done
 
-- [ ] Every configured check has a row, and every unconfigured one reads `n/a: not configured`
+- [ ] Every configured check has a row, and every unconfigured one reads `n/a: not configured`, except an unset `test` beside a `risk` list, which reads `n/a: blocked`
 - [ ] `catching.mjs` ran once at this head with no time cap, or its row carried after a plan-only change that left the markers alone
 - [ ] Every machine criterion's procedure ran at this head, or `record.mjs` carried its row
 - [ ] `## Verification` and `evidence.md` were written only by `record.mjs`
