@@ -71,3 +71,7 @@ scripts/ai-skills/hook-segments.test.ts
 .cursor/architect/_toolkit/hook-runtime.md
 templates/install/.prism/architect/_toolkit/hook-runtime.md
 ```
+
+## Fit review
+
+round 1: proceed with changes
