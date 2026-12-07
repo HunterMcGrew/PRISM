@@ -310,14 +310,14 @@ test("writeOnboardingConfig preserves unknown fields from the existing config on
 		const configPath = path.join(root, ".ai-skills", "config.json");
 		const initial = JSON.parse(await fs.readFile(configPath, "utf8")) as Record<string, unknown>;
 
-		initial["features"] = { mainSessionMayMerge: true };
+		initial["customField"] = { kept: true };
 		await fs.writeFile(configPath, JSON.stringify(initial, null, "\t") + "\n", "utf8");
 
 		await writeOnboardingConfig(root, SAMPLE_CONFIG);
 
 		const after = JSON.parse(await fs.readFile(configPath, "utf8")) as Record<string, unknown>;
-		const features = after["features"] as { mainSessionMayMerge?: boolean } | undefined;
-		assert.equal(features?.mainSessionMayMerge, true, "features.mainSessionMayMerge must survive a reconfigure");
+		const customField = after["customField"] as { kept?: boolean } | undefined;
+		assert.equal(customField?.kept, true, "an unknown field must survive a reconfigure");
 
 		assert.equal(after["project"], "PRISM", "known fields are still present after reconfigure");
 	});
@@ -328,7 +328,7 @@ test("writeOnboardingConfig does not emit unknown fields when prior config is ab
 		const result = await writeOnboardingConfig(root, SAMPLE_CONFIG);
 		const parsed = JSON.parse(await fs.readFile(result.path, "utf8")) as Record<string, unknown>;
 
-		assert.equal("features" in parsed, false, "no unknown fields appear on a fresh write");
+		assert.equal("customField" in parsed, false, "no unknown fields appear on a fresh write");
 	});
 });
 
@@ -639,7 +639,7 @@ test("writeOnboardingConfig writes hooks then gitHooks right after documentation
 		await fs.mkdir(path.join(root, ".ai-skills"), { recursive: true });
 		await fs.writeFile(
 			path.join(root, ".ai-skills", "config.json"),
-			`${JSON.stringify({ aaa: "first", features: { mainSessionMayMerge: true } }, null, "\t")}\n`,
+			`${JSON.stringify({ aaa: "first", customField: { kept: true } }, null, "\t")}\n`,
 			"utf8"
 		);
 

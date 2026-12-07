@@ -1664,6 +1664,7 @@ export const HOOK_RUNTIME_FILES = [
 	"plan/watch-ci.mjs",
 	"plan/size.mjs",
 	"plan/retro-trigger.mjs",
+	"patterns/ratchet.mjs",
 	"review/reconcile.mjs",
 	"review/ignore.mjs",
 	"review/record.mjs",

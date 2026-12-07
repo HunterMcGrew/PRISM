@@ -11,9 +11,6 @@
 	},
 	"defaultBranch": "main",
 	"hookRuntimeDir": "scripts/ai-skills/hooks",
-	"features": {
-		"mainSessionMayMerge": true
-	},
 	"hooks": {
 		"commitCleanupPass": true,
 		"pushVerification": true
