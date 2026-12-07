@@ -86,3 +86,4 @@ package.json
 round 1: proceed with changes
   - Decisions section (Text that names the entry quotes it): cover the other direction; a child that removes an unquoted copy must run `ratchet.mjs --update` and list the baseline in its Affected systems; name A6's `audit-workflow.md` and I2's `pr-description.md` and `prism-architect` skill
   - Decisions section, same entry: the vehicle is a Decision in both epic specs plus the baseline path in in-flight children's Affected systems, not child briefs
+round 2: proceed
