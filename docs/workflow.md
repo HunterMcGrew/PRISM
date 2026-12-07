@@ -3,7 +3,7 @@ title: "The PRISM Workflow"
 description: "How work moves from intent to merged PR in PRISM: the plan folder, its stages, and where you step in."
 category: "workflow"
 audience: "developer-user"
-last_updated: "2026-12-06"
+last_updated: "2026-12-07"
 ---
 
 # The PRISM Workflow
@@ -37,10 +37,10 @@ Anything else a stage can't settle lands on the draft PR as a comment and in the
 5. **Plan** (`prism-plan`) runs once the fit review passes and writes `plan.md`: ordered tasks, each with its files and a proof.
 6. **Two challenge rounds** (`prism-challenge`, subagents) try to break the plan before any code exists. The plan then passes automatic approval, or the plan stage fixes what failed and asks you only for what it can't clear.
 7. **Implement** (Clove, `prism-implement`) builds the code tasks, and **docs** (Eli, `prism-docs`) writes the docs tasks.
-8. **Verify** (`prism-verify`, a subagent) runs every automated check the repo configures and records the results in `plan.md`. It also records each machine-checkable criterion's proof, with its result, in `evidence.md`.
+8. **Verify** (`prism-verify`, a subagent) runs every automated check the repo configures and records the results in `plan.md`. That includes `commands.patterns`, the [pattern ratchet](./pattern-ratchet.md)'s full scan, which the config fill adds to every install. It also records each machine-checkable criterion's proof, with its result, in `evidence.md`.
 9. **Review** (Briar, `prism-review`, a fresh subagent) reviews the branch against `REVIEW.md` before the PR opens and grades each machine-checkable criterion from `evidence.md`: met only when its proof passed, and unmet when its proof is missing or the record is older than the reviewed code. A criterion only a person can check is listed for you, never graded. It never edits source: the implement stage fixes each round's findings, and the review runs again on the new head, for at most two rounds. It exits at zero Critical and zero Major findings. What is left after round 2 goes in the PR body, and a Critical or Major left open is also posted inline. The review never approves or merges.
 10. **Draft PR** opens from the branch. Its body opens with an Evidence section: the evidence table and the criteria awaiting you.
-11. **Retro** (Iris, `prism-retro`) closes the plan. Its close step always runs: it records a verdict on each decision, writes the `Retro:` line, and marks the plan closed. The full retro report, which compares the plan against what shipped, runs only when `retro-trigger.mjs` finds a trigger: a review line that is not a bare `clean`, a third challenge round, or an amended task.
+11. **Retro** (Iris, `prism-retro`) closes the plan. Its close step always runs: it records a verdict on each decision, writes the `Retro:` line, and marks the plan closed. The full retro report, which compares the plan against what shipped, runs only when `retro-trigger.mjs` finds a trigger: a review line that is not a bare `clean`, a third challenge round, or an amended task. For a kind of mistake review keeps missing, the retro may propose a [pattern registry](./pattern-ratchet.md) entry, which a follow-up you approve adds.
 
 Stages commit their own work. The session pushes and opens the PR for them.
 

@@ -3,7 +3,7 @@ title: "Adopting PRISM into an existing repo"
 description: "How PRISM coexists with a repo that already has its own AI tooling — what adopt touches, what it skips, and how to resolve .bak files after an update."
 category: "getting-started"
 audience: "developer-user"
-last_updated: "2026-12-06"
+last_updated: "2026-12-07"
 ---
 
 # Adopting PRISM into an existing repo
@@ -37,7 +37,7 @@ The one thing to know going in: **if your repo already has an `AGENTS.md`, PRISM
 | `.claude/hooks/` | A file at a name the hook runtime uses is copied to `.bak` first, unless it carries PRISM's marker line | The hook runtime written |
 | `.githooks/pre-commit`, `.githooks/pre-push` | Left alone, with a warning, when it lacks PRISM's marker line | PRISM's shims written, when `hosts` includes `claude` or `codex` |
 | `.codex/codex-config.toml` | When it differs from PRISM's, copied to `.bak`, then replaced | Written by PRISM |
-| `.ai-skills/config.json` | Adopt adds only the `hooks` and `gitHooks` keys that are absent. A key you set stays, `false` and `{ "command": "" }` included, and eject leaves the added keys in place | Not created: adopt stops and asks you to run `prism init` first |
+| `.ai-skills/config.json` | Adopt adds only the `hooks`, `gitHooks`, and `commands.patterns` keys that are absent. A key you set stays, `false`, `{ "command": "" }`, and `""` included, and eject leaves the added keys in place. `commands.patterns` runs the [pattern ratchet](./pattern-ratchet.md)'s full scan, and adopt writes no registry for it to read, so it passes until your team writes one | Not created: adopt stops and asks you to run `prism init` first |
 | `.ai-skills/definitions/paths.json` | Merged: PRISM adds the keys it needs and keeps yours. A key you set to another path keeps your value. A file that doesn't parse, or a key PRISM can't read, is copied to `.bak` first | Written from PRISM's copy |
 | `.gitignore`, `.gitattributes` | PRISM's lines appended unless already there; nothing else changes | Created holding only PRISM's lines |
 | `.codex/config.toml` | `project_doc_max_bytes` set or raised when Codex is a host; every other key stays | Created only when Codex is a host and `AGENTS.md` is over Codex's 32 KiB default |
@@ -197,6 +197,7 @@ A `.bak` file means: "you customized this file, and the update just replaced it 
 
 - [docs/adopt-prism.md](./adopt-prism.md) — the full adopt/update/eject walkthrough, including `--dry-run`, `prism doctor`, and ejecting PRISM entirely
 - [docs/getting-started.md](./getting-started.md) — the zero-to-installed quick start for a fresh repo
+- [docs/pattern-ratchet.md](./pattern-ratchet.md) — holding a known bad pattern at its current count, once your team writes its first registry entry
 - `.prism/rules/skill-routing.md` — the always-loaded routing table this guide's routing section describes
 - `.prism/architect/_toolkit/git-hooks.md` — how the git hooks, the installer, and the push gate fit together
 - `.prism/architect/_toolkit/documentation.md` — the doc conventions this page follows
