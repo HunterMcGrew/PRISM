@@ -171,16 +171,16 @@ At close, add a verdict line under each entry: "→ promoted to <path>" or "→ 
 
 verdict: done
 base: d062af51
-head: 18b2d850
+head: 9608c091
 
 | check | result | evidence |
 | --- | --- | --- |
-| typecheck | pass | /tmp/tmp.8Gs2CRpDAC/check-types.log |
-| test | pass | /tmp/tmp.8Gs2CRpDAC/test.log |
-| lint | pass | /tmp/tmp.8Gs2CRpDAC/crossref-lint.log |
+| typecheck | pass | /tmp/tmp.w4yVo4h0GS/check-types.log |
+| test | pass | /tmp/tmp.w4yVo4h0GS/test.log |
+| lint | pass | /tmp/tmp.w4yVo4h0GS/crossref-lint.log |
 | format | n/a: not configured | none |
-| build | pass | /tmp/tmp.8Gs2CRpDAC/build.log |
-| spec | pass | /tmp/tmp.8Gs2CRpDAC/spec.log |
+| build | pass | /tmp/tmp.w4yVo4h0GS/build.log |
+| spec | pass | /tmp/tmp.w4yVo4h0GS/spec.log |
 
 ### Failures
 
