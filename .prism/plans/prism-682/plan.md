@@ -1,0 +1,52 @@
+---
+title: Write gate keeps the session checkout's docs when a later step can go back there
+ticket: PRISM-682
+stage: plan
+status: draft
+---
+
+## Goal
+
+After a leading `cd B &&`, a later step that can run in the session checkout by any route other than a shell `cd` the walk places keeps the cwd reading, so a write there is denied while that checkout's routed docs are unread. A step with no such route keeps PRISM-671's behavior.
+
+- **Criteria:** intent AC-1 to AC-5. T1's proof covers AC-1 to AC-3, the walk in `.prism/rules/architect-doc-verification.md` covers AC-4, and verify's `pnpm prism:check` run covers AC-5.
+- **Regression:** a false match only adds the cwd reading back, costing one extra doc read. The PRISM-671 cases in `hook-gate.test.ts` and the read-credit, shell-walk, and segments tests pass unchanged, and the test diff only adds lines.
+- **Security:** the gate only denies more. The `~` reading goes through `resolveDir` and `os.homedir()`, and the secrets gate, approve guard, and commit gate are untouched.
+
+## Tasks
+
+Group 1: T1
+
+### T1: Keep the cwd reading when a later step can reach the session checkout
+
+- files: scripts/ai-skills/hooks/hook.mjs, scripts/ai-skills/hook-gate.test.ts, .prism/architect/_toolkit/hook-runtime.md, .claude/architect/_toolkit/hook-runtime.md, .codex/architect/_toolkit/hook-runtime.md, .cursor/architect/_toolkit/hook-runtime.md, templates/install/.prism/architect/_toolkit/hook-runtime.md
+- proof: f=scripts/ai-skills/hook-gate.test.ts; grep -q 'a later step that can go back to the session checkout without a shell cd still gates there' $f && grep -q "a directory flag naming the leading cd's own checkout reads only there" $f && grep -q '~nobody/x' $f && pnpm exec tsx --test $f scripts/ai-skills/hook-gate-read-credit.test.ts scripts/ai-skills/hook-shell-walk.test.ts scripts/ai-skills/hook-segments.test.ts (expect pass 253, fail 0)
+- proof fails on main: yes
+- depends on: none
+
+Apply `/tmp/claude-1000/-home-zibbix-Projects-PRISM/4e02aa7d-61a6-4b89-9dd8-eb685dcf88d9/scratchpad/prism-671-f4-final.patch`, then the spec's departures: `readDirectoryValues` returns raw values so `resolveDir` does the `~` reading (drop the `node:os` import), and a `~user` value `resolveDir` returns null for counts as reaching the cwd.
+The test diff only adds lines; the install template copy has no `~/` sentence, so its `~user` clause goes after the clause naming "your working directory or a directory above it".
+
+## Challenge
+
+round 1: blocking 1
+  - T1 (blocking): the proof passes on the pre-change tree though T1 carries `proof fails on main: yes`, and it states no expected output. Its test half names no new case, so on 373f96e8 it exits 0 with `ℹ pass 251` and `ℹ fail 0`. Prepend `grep -q` checks for both new case names and `~nobody` in scripts/ai-skills/hook-gate.test.ts, and state the expected `pass 253`, `fail 0`
+  - T1 (non-blocking): the proof chains `pnpm prism:check`, an aggregate, so it was not run; narrow the proof to the four test files and leave AC-5 to verify
+  - T1 (non-blocking): the gotcha points at a patch in a session scratchpad under /tmp, which a reboot or cleanup can remove, and a durable plan should not name session paths. Apply it before the scratchpad goes, or keep a copy the build can reach
+  - T1 (non-blocking): templates/install/.prism/architect/_toolkit/hook-runtime.md has its own consumer paragraph without the "a value of `~` or one starting `~/`" sentence, so the spec's "same edit, that clause included" can't apply word for word there. Add a gotcha saying where the `~user` clause goes in that copy
+  - plan (non-blocking): intent AC-1 says 16 return-to-A commands, and the case will hold 17 with the `~nobody/x` command
+
+## Decisions
+
+- **Sized standard because of the stack on #679, though the diff is small.** Per intent Open question 1, `size.mjs` reads `small` against #679's head and `standard` against `origin/main` only because #679's lines count, and the commit gate measures from `origin/main`. Keeping `size: small` would mean committing after #679 merges, which leaves `main` without these guards for a whole review cycle and breaks the back-to-back merge ruling.
+- **Reuse `resolveDir` for directory values instead of the patch's own `~` rule.** Winston ruled at fit review (`spec.md`, Fit review rounds 1 to 3) that `resolveDir` in `scripts/ai-skills/hooks/lib/segments.mjs` replaces the patch's second copy of the `~` rule, and that a `~user` value it returns null for counts as reaching the cwd, with a doc clause saying so. The patch's own reading lost because it resolves `~user` as a relative name under B, which lets a `git -C ~user/...` step back into the session checkout through.
+- **The build applies a patch kept in the session scratchpad.** The patch is the tested code, tests, and doc edit the intent's Approach describes, and the build runs from the same session that holds it, so copying 72 KB of diff into the plan folder buys nothing. If the scratchpad is gone, the spec's Design and this plan's T1 are enough to rebuild it by hand.
+- **The return-to-A case holds 17 commands, one more than intent AC-1's 16.** The 16 are the shapes the intent lists under Problem, and the 17th is the `~nobody/x` command fit review round 1 added in `spec.md`. AC-1 still grades on the same case name, so no criterion changes.
+
+## Verification
+
+## Review
+
+## PR Readiness
+
+Retro:
