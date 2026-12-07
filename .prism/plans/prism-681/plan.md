@@ -25,6 +25,8 @@ behavior change: a blank title is now rejected, so the parser test's empty-title
   - → no promotion needed (it names a spec path this branch's diff may touch, and the rule text it permits is the shipped change in the Who merges section of `.prism/rules/git-conventions.md`)
 - **`defaultBranch` is read from `.ai-skills/config.json` as committed at the reviewed sha, not from the working tree.** The intent said only "from config", but the branch controls its working tree, so a later commit could name its own branch and widen its own skip (review round 1 finding).
   - → promoted to .prism/architect/_toolkit/review-runtime.md (the review/merge-bar.mjs section, "The default branch" paragraph)
+- **Hunter ordered a confirming review round past the two-round cap, for a merge of `origin/main` resolved by hand: "Record and merge, and cover later hand-resolved main merges too (Recommended)".** PR 680 changed the last paragraph of the Invocation section of `review-runtime.md`, which this branch also changes, so merge aec9c013 conflicted in the doc's five copies. The resolution keeps main's paragraph and swaps in this branch's closing clause. The merge bar fails a hand-resolved merge by design, so a fresh review read 466f7fd5..9ea9b92d, checked the joined paragraph against `merge-bar.mjs` and `HOOK_RUNTIME_FILES`, and found nothing. `review/record.mjs` refuses a round past 2, so the round 3 line is written by hand, as on PR 680.
+  - → no promotion needed (a ruling on this PR; PRISM-683 adds the general rule for what review leaves open)
 
 ## Verification
 
@@ -50,6 +52,7 @@ head: 3a8f843b
 <!-- One line per review round, "- review round <n> at <sha>[ (part <k> of <m>)]: <verdict>", written by review/record.mjs per REVIEW.md. -->
 - review round 1 at 4aefb525: 0 critical, 1 major, 4 minor, 1 nit
 - review round 2 at 466f7fd5: clean
+- review round 3 at 9ea9b92d: clean
 
 ## PR Readiness
 
