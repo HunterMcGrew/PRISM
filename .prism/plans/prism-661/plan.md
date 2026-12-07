@@ -58,6 +58,7 @@ Group 7: T6, T9, T10, T11, after T3
 - proof: pnpm exec tsx --test scripts/ai-skills/verify-evidence.test.ts && pnpm run prism:check-types
 - proof fails on main: yes
 - depends on: none
+- behavior change: the class-only refusal assertions such as `assert.throws(() => parseEvidence(edited), EvidenceShapeError)` are rewritten to match the writer's own message, per REQ-19, so each one fails on the wrong error
 
 The `.git` test walks the relative path from the realpath of the repo root to the artifact's realpath, so containment and the segment check share one path; skip only the symlink case where the platform can't make one.
 
@@ -99,11 +100,12 @@ Add it as its own line with a trailing comma above an existing key, so the diff 
 ### T6: Add both markers to `prism-plan`'s bug line and the plan templates
 
 - files: .ai-skills/skills/prism-plan/shared.md, .claude/skills/prism-plan/SKILL.md, .cursor/skills/prism-plan/SKILL.md, .prism/templates/plan.md, .claude/templates/plan.md, .codex/templates/plan.md, .cursor/templates/plan.md, templates/install/.prism/templates/plan.md, .prism/templates/plan-small.md, .claude/templates/plan-small.md, .codex/templates/plan-small.md, .cursor/templates/plan-small.md, templates/install/.prism/templates/plan-small.md, scripts/ai-skills/plan-templates.test.ts
-- proof: pnpm exec tsx --test scripts/ai-skills/plan-templates.test.ts scripts/ai-skills/skill-loaded-lines.test.ts && pnpm exec tsx -e 'import("./scripts/ai-skills/lib/skill-loaded-lines.ts").then((m) => { if (m.measureSkillLoad(process.cwd(), "prism-plan").totalLines > 118) process.exit(1) })' && b="$(git merge-base origin/main HEAD)" && for f in .ai-skills/skills/prism-plan/shared.md .prism/templates/plan.md; do test "$(grep -c '' "$f")" = "$(git show "$b:$f" | grep -c '')" || exit 1; done && grep -q 'proof fails on main: yes' .ai-skills/skills/prism-plan/shared.md && grep -q 'preserves behavior' .ai-skills/skills/prism-plan/shared.md .prism/templates/plan.md
+- proof: pnpm exec tsx --test scripts/ai-skills/plan-templates.test.ts scripts/ai-skills/skill-loaded-lines.test.ts && pnpm exec tsx -e 'import("./scripts/ai-skills/lib/skill-loaded-lines.ts").then((m) => { if (m.measureSkillLoad(process.cwd(), "prism-plan").totalLines > 118) process.exit(1) })' && b="$(git merge-base origin/main HEAD)" && for f in .ai-skills/skills/prism-plan/shared.md .prism/templates/plan.md; do test "$(grep -c '' "$f")" = "$(git show "$b:$f" | grep -c '')" || exit 1; done && grep -q 'proof fails on main: yes' .ai-skills/skills/prism-plan/shared.md && grep -q 'preserves behavior' .ai-skills/skills/prism-plan/shared.md .prism/templates/plan.md && node -e 'const t = require("fs").readFileSync(".prism/templates/plan-small.md", "utf8"); const live = t.replace(/<!--[\s\S]*?-->/g, ""); if (/^(- )?(proof fails on main|preserves behavior):/m.test(live) || !t.includes("proof fails on main: yes") || !t.includes("preserves behavior: yes")) process.exit(1)'
 - proof fails on main: yes
 - depends on: T3
 
 Extend the existing lines only: `prism-plan` with its template loads 118 of 120. In `plan-small.md` both marker lines go inside the opening HTML comment, because `catching.mjs` enforces any such line outside a comment on every small plan.
+Add a `plan-templates.test.ts` assertion that `plan-small.md` names both markers inside its comment and none outside it, because that assertion is what makes the test file fail on base, so it reads `catches` for T3's and T6's marker.
 
 ### T7: Write the small-ticket marker lines from `prism-implement`
 
@@ -153,6 +155,10 @@ round 1: blocking 3
   - plan (blocking): no task's proof covers AC-16; add `pnpm prism:patterns` to the proof of T10 or T11, the tasks that write prose where the counted phrase could land
   - T3 (non-blocking): AC-8 names two test files, but a `test` record holds one artifact, so the plan should say which file AC-8's record points at
   - T3 (non-blocking): writing evidence.md and then plan.md leaves evidence.md written if the plan.md write fails; REQ-3 covers refusals only, so this is acceptable, but the test for an unwritable plan should assert what happens to evidence.md
+
+round 2: blocking 2
+  - T1 (blocking): REQ-19's "every refusal assertion matches on the writer's own message wording" comes from PR #676's note 6, which says to re-anchor the existing refusal regexes, and scripts/ai-skills/verify-evidence.test.ts already holds class-only refusal assertions (`assert.throws(() => parseEvidence(edited), EvidenceShapeError)` and two more); rewriting them removes existing test lines, so the commit gate's weakened-tests check denies T1's commit unless T1 carries `behavior change:`
+  - T6 (blocking): no proof covers AC-15's clause that plan-small.md documents both markers inside its comment with no live marker line, and T3 and T6 both enforce `catch` on scripts/ai-skills/plan-templates.test.ts while the base record.mjs ignores the new `records` and `catching` fields, so without a new assertion that fails on base, verify's `catching` row reads `fail` (`passes-on-base`) for that file; have T6 add a plan-templates.test.ts assertion on plan-small.md's two marker lines and name it in the proof
 
 ## Decisions
 
