@@ -109,6 +109,8 @@ head: ebf197f678ac12768acd8a365ade208f107bac69
 
 - review round 1 at 0d4038ad: 1 critical, 4 major, 0 minor, 4 nit
 - review round 2 at 9fad60ae: 0 critical, 2 major, 2 minor, 3 nit
+- architect ruling at a6086df0: merge
+  - prism-architect: "All four review round 2 findings are fixed in 4a02dbc0, 9d5b4d83 and efd52221, and the diff matches each claimed fix. `seen` now starts from the realpath of `cwd` alone, so a placed directory can still become a base, and a test pins `cd src; cd ..; git -C src checkout -- index.ts`. `MAX_VALUE_READINGS` is checked per segment before any value is resolved, and it shares one `OVERFLOW_DENY_REASON` with the move cap. Past the cap the hook denies, which over-denies rather than lets a write through. The doc's 'assignment or `command -p`' matches the code: `command` alone is a prefix word `stripCdPrefixWords` drops, so `command cd` is placed, while `FOO=1 cd` and `command -p cd` are reached only through `argv` and add their target without moving the arguments after them. All five mirror copies changed together. Nothing here reverses a ruling the person made or changes the approved outcome. The 14 approve-guard failures come from the `+` in this worktree's path, in a file the branch doesn't touch."
 
 ## PR Readiness
 
