@@ -132,14 +132,14 @@ PRISM's sync passes never write to these paths once they exist — not on `adopt
 
 ## Paths the personas write
 
-The CLI never writes these. A persona creates each one with its first report or record, so none exists until that persona has run, and no install ships an empty copy. They match neither glob set in `ownership.ts`, so `prism update` and `prism eject` leave them alone, the same as your own files. Whether to commit them is your call.
+The CLI never writes these. A persona creates each one with its first report or record, so none exists until that persona has run, and no install ships an empty copy. They match neither glob set in `ownership.ts`, so `prism update` and `prism eject` leave them alone, the same as your own files. Keep `.prism/retros/` and `.prism/archived/` tracked, because the retro's close step commits its report and `lessons-archive.md` through `commit.mjs`, which fails on a path git ignores. Whether to commit the rest is your call.
 
 | Path | Written by |
 |---|---|
 | `.prism/audits/` | Zoe (`prism-audit`): one dated audit report per run |
 | `.prism/audit-state.json` | Zoe: what earlier audits classified, deferred, and archived |
 | `.prism/archived/` | Zoe, when you confirm a move: old lessons in `lessons-archive.md` and closed plans under `plans/`. Iris (`prism-retro`) also moves stale lessons into `lessons-archive.md` at plan close |
-| `.prism/retros/` | Iris: retro reports, per ticket under `per-pr/` and per epic |
+| `.prism/retros/` | Iris: one report per epic under `<epic-slug>/`, and per ticket in its epic's folder, or under `per-pr/` with no parent epic |
 | `.prism/refactor/` | Ren (`prism-refactor-scout`): one candidate file per repeated concept under `candidates/`, the `index.json` cache, and one report per run under `reports/` |
 | `.prism/prds/` | Parker (`prism-prd`): PRDs and their decision logs. `prism-mvp-cut` writes `<slug>-mvp.md` beside the PRD |
 | `.prism/roadmap.md` | Nora (`prism-product`): the roadmap, built from `.prism/templates/roadmap.md` |
