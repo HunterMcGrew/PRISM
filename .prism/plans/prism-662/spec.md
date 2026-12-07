@@ -15,19 +15,22 @@ child: B4
 4. A legacy row with kind `none` is graded on its `pass` or `fail` like any other row. (The epic's Legacy lines bullet; epic requirement 13)
 5. A row with kind `invalid` grades the criterion ungradeable as a criterion defect, routed to the criterion's owner under the rule the pass file already states. (B2b's grading rule)
 6. The review never decides `weak` itself. It reads the result verify recorded, so a `test` file a `preserves behavior: yes` task lists, recorded `pass`, is met. (Hunter's risk-path ruling and the `preserves behavior: yes` exemption from `weak`, epic Decisions)
-7. When `evidence.md`'s `head:` line differs from the `head:` line under `plan.md`'s `## Verification`, or either is absent, or the file's table can't be read in the format B2b's module header gives, every machine criterion grades unmet and names that reason. (B4 row: "a stale file unmet"; epic requirement 7, "stale")
-8. Every `human` Evidence line stays ungraded, including one on a criterion that also has a machine line. Each goes on the list of criteria awaiting a person, with the `capture` artifact its line names. A criterion with both kinds is graded from its machine row and still listed for its human line. (The epic's Human criteria bullet; B2b's `humanEvidence`)
+7. The evidence record is stale when any of these holds: `evidence.md`'s `head:` line differs from the `head:` line under `plan.md`'s `## Verification`, or either is absent; the table can't be read in the format B2b's module header gives; the evidence head names no commit; or `git diff --name-only <evidence head> <reviewed head>` lists a path outside the plan folder. A stale record grades every machine criterion unmet. The reason names the test that failed and says to re-run verify at the reviewed head, because stale proof is fixed by running verify, never by a code change. (B4 row: "a stale file unmet"; epic requirement 7, "stale"; fit review round 1)
+8. Every `human` Evidence line stays ungraded, including one on a criterion that also has a machine line. Each goes on the list of criteria awaiting a person as its criterion ID and the Evidence text `humanEvidence` returns for it, which reads both B2a's `(human, capture)` line and a legacy `(human)` line that names no capture artifact. A criterion with both kinds is graded from its machine row and still listed for its human line. (The epic's Human criteria bullet; B2b's `humanEvidence`; fit review round 1)
 9. `.prism/templates/pr-description.md` gains an `## Evidence` section as the first heading after the `---` divider. Its placeholder says "Delete this section", so `reconcile.mjs` never requires it. A test in `scripts/ai-skills/review-reconcile.test.ts` proves both: `## Evidence` is the first heading after the divider, and a body without it reports no missing heading. (B4 row; epic requirement 8; the epic's PR body bullet)
-10. On a folder-plan branch, `.prism/references/shipping-flow.md` writes the `## Evidence` section in the first body and rewrites it on every body sync. The sync also fires when the push carries a change to `evidence.md`. The section holds a lead line naming the evidence head and any staleness, then `evidence.md`'s table copied as it stands, then the list of criteria awaiting a person. With no `evidence.md` and no `human` Evidence line, the section is deleted. (B4 row: "the shipping-flow sync"; epic requirement 8)
+10. On a folder-plan branch, `.prism/references/shipping-flow.md` writes the `## Evidence` section in the first body and rewrites it on every body sync. The sync also fires when the push carries a change to `evidence.md`. With `evidence.md`, the section holds a lead line naming the evidence head and, when requirement 7's test fails against the pushed head, the staleness, then `evidence.md`'s table copied as it stands, then the list of criteria awaiting a person. A folder with no `evidence.md` but with `human` Evidence lines, which is any folder verified before B3, gets the awaiting list alone, with no lead line and no table. With neither, the section is deleted. (B4 row: "the shipping-flow sync"; epic requirement 8; fit review round 1)
 11. The body sync rewrites `## Evidence` as an agent-owned section and keeps every section a person added, word for word. `.prism/rules/pr-description.md` names `## Evidence` among the agent-owned sections. (Epic requirement 8; Regression surface "PR bodies")
 12. The AC lives in the ticket tracker section of `.prism/rules/pr-description.md` narrows to the criteria's words: the body never copies a criterion's text, and `## Evidence` carries IDs, kinds, artifacts, and results. The rule's Structure list and the template's opening notes match it. (B4 row: "the narrowed AC section")
-13. `docs/workflow.md` says the review grades machine criteria from verify's evidence record and that the draft PR opens with that record and the criteria awaiting the person. The review-pause bullet stays for B5. (B4 row: "`docs/workflow.md`"; the epic's Files shared with I1)
+13. `docs/workflow.md` says verify records each machine criterion's proof in `evidence.md`, the review grades machine criteria from that record, and the draft PR opens with that record and the criteria awaiting the person. The review-pause bullet stays for B5. (B4 row: "`docs/workflow.md`"; the epic's Files shared with I1)
 14. No `load: always` rule changes, no package is added, and no file outside Affected systems changes. (Epic requirements 15 and 16; the brief's scope)
+15. When the plan folder holds `evidence.md`, step 1 of `.prism/references/shipping-flow.md` re-dispatches `prism-verify` whenever `git diff --name-only <evidence head> HEAD` lists a path outside the plan folder, the tree test requirement 7 applies, so a pushed body never shows proof from an older tree. A folder without `evidence.md` keeps the step's current trigger. (Epic requirement 7; fit review round 1)
 
 ## Options considered
 
 - **The review reads `evidence.md`'s table directly** — chosen. B2b's fit review settled it: review reads the markdown table, not `parseEvidence`, and B2b's module header states the grading rule for that reader.
 - **The review re-runs each criterion's Evidence procedure, as today** — rejected. The intent has verify produce the proof and review consume it. A re-run duplicates verify and leaves room to grade from reading the code.
+- **The two `head:` lines alone as the stale test** — rejected. B3 writes both from one report, so they never differ, and review round 2 after unverified fix commits would grade from the older proof. The compare stays beside the tree test, for a hand-edited file.
+- **A commit walk since the evidence head as the stale test** — rejected. A change made and then reverted leaves the proof true, and a tree diff sees that where a walk doesn't.
 - **A script that grades or renders the table** — rejected. B2b rejected a CLI for `evidence.mjs` because "review reads the markdown table itself", and `evidence.mjs` is B2b's file. The rule is four result values, and the table is already markdown, so copying it needs no code.
 - **A subset of columns in the PR body** — rejected. Copying the table as it stands keeps the body and the file from disagreeing, and the per-row `head` shows a record carried from an earlier run.
 - **`## Evidence` as a required heading** — rejected by the epic. A flat-plan branch, or a branch with no plan, has no evidence, and `reconcile.mjs` would report the missing heading on every such PR.
@@ -42,11 +45,12 @@ child: B4
 
 The Grading a criterion section gains one paragraph after "Where the criteria come from", keyed on the folder holding `evidence.md`, and cites the format in the header of `scripts/ai-skills/hooks/verify/evidence.mjs` instead of restating it:
 
-- **Find the record.** Read `evidence.md` beside `plan.md`, and the `head:` line under `plan.md`'s `## Verification`. A mismatch, a missing head, or a table that doesn't read is stale, and every machine criterion grades unmet with that reason.
+- **Find the record.** Read `evidence.md` beside `plan.md`, and the `head:` line under `plan.md`'s `## Verification`. Then apply requirement 7's four tests, in this order: the two `head:` lines match and are both present, the table reads, the evidence head names a commit (`git cat-file -e <head>^{commit}`), and `git diff --name-only <evidence head> HEAD`, run at the reviewed head, lists only paths under the plan folder. The plan folder is its path from the repo root with a trailing `/`, as `merge-bar.mjs` computes it, so a sibling folder sharing the name as a prefix doesn't count. The exemption matches the one `merge-bar.mjs` applies, so `plan:` commits, verify's own record commit, and review records never make the proof stale.
+- **A stale record** grades every machine criterion unmet with one reason, naming the test that failed and saying "re-run verify at the reviewed head". The fix is a verify run, never a code change, so the reason never points at the code.
 - **Grade each machine criterion from its row**, per requirements 2 to 6. The grade cites the row's criterion, result, artifact, and head, which makes it `executed` evidence under the pass file's evidence types, because verify ran it.
 - **Human lines** go on the awaiting list, per requirement 8.
 
-"Where the grades go" changes one clause: criteria awaiting a person are listed in the PR body's `## Evidence` section. The Met, Unmet, and Ungradeable bullets, the owner rule, and the disputed-unmet paragraph stay, because a folder without `evidence.md` still uses them.
+"Where the grades go" changes for plan folders only: on a plan folder, criteria awaiting a person are listed in the PR body's `## Evidence` section. On a flat plan the sentence stays as it reads today, because a flat-plan branch never runs the shipping flow and the template's placeholder deletes `## Evidence` there. The Met, Unmet, and Ungradeable bullets, the owner rule, and the disputed-unmet paragraph stay, because a folder without `evidence.md` and a flat plan still use them.
 
 ### The PR body
 
@@ -60,17 +64,19 @@ Proof from `evidence.md` at `<head>`, written by verify.
 | AC-1 | test | scripts/ai-skills/foo.test.ts | <head> | pass |  |
 
 Awaiting a person:
-- AC-4: `.prism/plans/prism-123/ac-4.png`
+- AC-4: <the Evidence text humanEvidence returns for AC-4>
 ```
 
 - **Placeholder.** "[On a folder-plan branch, the PR stage writes this section from the plan folder's `evidence.md`. Delete this section on a branch with no plan folder.]" It matches `reconcile.mjs`'s optional pattern.
-- **Stale.** When the heads differ, the lead line adds "Stale: verification last ran at `<verification head>`."
+- **Stale.** When requirement 7's test fails against the pushed head, the lead line adds "Stale: this proof is from `<evidence head>`. Re-run verify at `<pushed head>`."
 - **No rows.** A header-only table, which B2b writes for a folder with no machine criterion, becomes the line "No machine-checkable criteria."
-- **The awaiting list** comes from the criteria file the pass names, one line per `human` Evidence line, and is left out when there are none.
+- **The awaiting list** comes from the criteria file the pass names, read through `humanEvidence`: one line per `human` Evidence line, giving the criterion ID and the Evidence text. A legacy `(human)` line names no capture artifact, so the line prints its text rather than an artifact path. The list is left out when there are no human lines.
+- **No `evidence.md`.** A folder verified before B3 has no record, so the section holds the awaiting list alone, with no lead line and no table. With no human lines either, the section is deleted.
 - **Placement.** It is the first section after the divider, ahead of `## Summary`. The person's touch is reading the PR, and the proof is what they judge first. The rule's "Why this order" paragraph says so in one sentence.
 
 ### The shipping flow (`.prism/references/shipping-flow.md`)
 
+- **Step 1** gains the evidence trigger of requirement 15: when the folder holds `evidence.md`, re-dispatch `prism-verify` whenever `git diff --name-only <evidence head> HEAD` lists a path outside the plan folder. The step's current trigger, a commit touching a file the checks cover, misses a fix to a file no check covers, and the body would then show proof from the older tree. `REVIEW.md`'s After a fix section stays as is: its step 1 re-verifies before a re-review whenever a fix changes a file a verify check covers, and B4 edits no line of `REVIEW.md`.
 - **Step 4** adds "or the push carries a change to `evidence.md`" to its trigger. Step 1 re-verifies before the push and commits `evidence.md`, so a new head's proof always reaches the body.
 - **Steps 4 and 6** say the `## Evidence` section is built from `evidence.md` and the criteria per the template, on the first body and every sync. A flat-plan branch, which never runs this flow, is unaffected.
 
@@ -82,7 +88,13 @@ Awaiting a person:
 
 ### Docs (`docs/workflow.md`)
 
-Stage 9 says the review grades machine criteria from verify's evidence record and lists the ones awaiting a person. Stage 10 and "Your two touches" item 2 say the draft PR opens with that record. `last_updated` moves to the edit date. The review-pause bullet is B5's.
+Each edit adds to the line it names and keeps the rest of the line, because the page's other claims still hold:
+
+- **Stage 8** today says verify "records the results in `plan.md`". It adds that verify also records each machine-checkable criterion's proof, with its result, in `evidence.md`. Without it, stage 9's "evidence record" has no source on the page.
+- **Stage 9** today says the review "grades the acceptance criteria". It says instead that the review grades each machine-checkable criterion from `evidence.md`: met only when the proof passed, and unmet when the record is missing or older than the reviewed code. A criterion only a person can check is listed for you, never graded. "It never edits source" and the round-2 sentences stay.
+- **Stage 10** today reads "Draft PR opens from the branch." It adds that the body opens with an Evidence section: the evidence table and the criteria awaiting you.
+- **"Your two touches" item 2** gains one sentence: the PR body opens with the proof for each criterion and lists what only you can check, such as a screenshot to look at. The sentence goes after "The run ends with a reviewed draft PR." and doesn't depend on the item's heading or merge text.
+- **`last_updated`** moves to the edit date. The review-pause bullet under "A few things add a touch" is B5's.
 
 ### Budgets
 
@@ -123,10 +135,12 @@ scripts/ai-skills/review-reconcile.test.ts
   - that a well-formed human criterion gets no row, and that `humanEvidence` includes human lines on machine criteria
   - the header-only table for a folder with no machine criterion
   - that `evidence.md`'s `head:` and `## Verification`'s `head:` are both the full trimmed value, so an exact string compare is the stale test
-- **Grading changes only in the pass file.** `prism-review` and `REVIEW.md` stay unchanged, because the pass subagent reads `intent-scope.md`. The epic's Merge order says B5 waits on B4 for `REVIEW.md`. B4 leaves it alone, so B5 still waits on B4 only for `docs/workflow.md`.
+- **Grading changes only in the pass file.** `prism-review` and `REVIEW.md` stay unchanged, because the pass subagent reads `intent-scope.md`. The epic's Merge order gives "B4 holds `REVIEW.md`" as one reason B5 waits on B4. That reason no longer holds, because B4 edits no line of `REVIEW.md`, but B5 still waits on B4 for `docs/workflow.md`, so the order stands and the epic spec isn't edited.
 - **The PR body copies `evidence.md`'s table as it stands.** A rewritten subset could disagree with the file. The cost is a wide table with full shas.
+- **Stale means the proof's tree differs from the reviewed tree outside the plan folder.** The test is `git diff --name-only <evidence head> <reviewed head>`, beside the two-`head:` compare, the unreadable table, and an evidence head that names no commit. B3 writes both `head:` lines from one report, so the compare alone never fires. A tree diff and not a commit walk, because a change made and then reverted leaves the proof true. The plan-folder exemption is the one `merge-bar.mjs` applies. A stale grade is fixed by running verify, and shipping-flow step 1 re-verifies on the same test, so the PR stage never pushes a body whose proof it knows is old. (Fit review round 1)
+- **A stack's earlier part grades later parts' criteria unmet, and that gap is its own ticket.** Part lines map tasks to parts, and nothing maps criteria to parts, so on a non-last part B4 can't tell a criterion a later part proves from a broken one, and verify records it `fail` or `missing`. Each non-last part's open unmet then keeps `merge-bar.mjs` failing, so a person merges that part. Re-running a later part's procedure fails today too, so B4 makes the gap deterministic rather than new. The follow-up's scope: on a non-last part, review grades only the criteria that part's tasks prove and lists the rest as later-part. Its design question is where the criterion-to-part mapping lives, on the Part lines or as a task field. (Fit review round 1, open question 2)
 - **A machine criterion with no row, or an unreadable `evidence.md`, grades unmet.** A record that can't show proof shows none. Grading it ungradeable would route a verify-side gap to the criterion's owner. Treating it as a harness failure would let the review fall back to reading code.
-- **`docs/workflow.md` is shared with I1's A3 and I2's B5.** The child that starts second waits for the other's merge, per the epic's Files shared with I1. A3 is in I1's group 3, so B4 is expected to go first.
+- **`docs/workflow.md` is shared with I1's A3 and I2's B5.** The child that starts second waits for the other's merge, per the epic's Files shared with I1. A3 is in I1's group 3, so B4 is expected to go first. PRISM-670, on its own branch, rewrites "Your two touches" item 2 too, so B4's item-2 edit is one added sentence that leaves the item's merge text alone, and whichever merges second keeps both changes.
 
 ## Fit review
 
