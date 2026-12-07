@@ -25,7 +25,7 @@ Write the both-marks throw test and a `preserves behavior: yes, partly` case (re
 - files: scripts/ai-skills/plan-folder-citations.ts, scripts/ai-skills/plan-folder-citations.test.ts
 - proof: pnpm exec tsx --test scripts/ai-skills/plan-folder-citations.test.ts
 - proof fails on main: yes
-- depends on: none
+- depends on: T1
 
 The failing test is a task carrying `preserves behavior: yes` plus two gotcha lines, which the lint fails today because it reads the field as a third prose line.
 
@@ -37,7 +37,7 @@ The failing test is a task carrying `preserves behavior: yes` plus two gotcha li
 - depends on: T1
 
 Delete `NODE_TEST_CONTEXT` from every child test env, since an inherited `child-v8` makes a nested `node --test` exit 0 on a failing file; run `git worktree prune` only after a failed `git worktree remove`, since prune is repo-wide; when cleanup still fails, print one stderr line naming the leftover dir and keep the JSON output and exit code. Carry the `@prism-hook-runtime` marker and realpath entry guard, keep `withBaseWorktree`'s `run(treeDir)` synchronous, and add nothing to `HOOK_RUNTIME_FILES` or `.ai-skills/config.json` (B3 owns both).
-Tests use scratch repos in the system temp dir with `.test.mjs` files under `node --test`, plus a case where a failing file reads non-zero; only the requirement 12 case adds a worktree to the real repo (removed in a `finally`), and its and AC-5's no-leftover checks read only entries under `<git common dir>/prism-catching/`. The requirement 13 case runs two child CLI processes (in-process calls run serially), and the hang fixture exits on its own a few seconds past its short timeout, because the `spawnSync` kill leaves the grandchild `node --test` running.
+Tests write every fixture, the hang fixture included, into scratch repos in the system temp dir at runtime (nothing under `scripts/ai-skills/__fixtures__/catching/`), as `.test.mjs` files under `node --test`, plus a case where a failing file reads non-zero; only the requirement 12 case adds a worktree to the real repo (removed in a `finally`), and its and AC-5's no-leftover checks read only entries under `<git common dir>/prism-catching/`. The requirement 13 case runs two child CLI processes (in-process calls run serially), and the hang fixture exits on its own a few seconds past its short timeout, because the `spawnSync` kill leaves the grandchild `node --test` running.
 
 ### T4: Document `catching.mjs` and the new task field
 
