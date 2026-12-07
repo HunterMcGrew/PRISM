@@ -43,3 +43,8 @@ scripts/ai-skills/hook-gate.test.ts
 .cursor/architect/_toolkit/hook-runtime.md
 templates/install/.prism/architect/_toolkit/hook-runtime.md
 ```
+
+## Fit review
+
+round 1: proceed with changes
+  - Design (checkStepCanReachCwd, directory-flag check); a value from readDirectoryValues that starts with `~` and that resolveDir returns null for (`~user`, `~user/...`) counts as reaching the cwd, and the hook-gate.test.ts case gains one added `cd B && git -C ~<user>/<path to A> checkout -- <file>` command; the shell expands `~user` to that user's home, which can be or contain the session checkout, and neither the patch (which resolves it as a relative name under base) nor resolveDir (null) reads it, so it passes the gate today, and the intent's rule that a false match costs only one extra doc read makes the conservative reading the right one
