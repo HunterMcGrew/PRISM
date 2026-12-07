@@ -53,6 +53,14 @@ Check every claim against the landed `catching.mjs` and `tasks.mjs`, per `.prism
 
 <!-- One line per challenge round: "round <n>: clean", "round <n>: resolved <count>", "round <n>: blocking <count>", or, from a confirm round only, "round <n>: carried <count>". -->
 
+round 1: blocking 1
+  - T3 (blocking): a `node --test` or `node --import tsx --test` run spawned from inside a test inherits `NODE_TEST_CONTEXT=child-v8` and exits 0 on a failing file (observed on node v24.22.3: failing file exit 0 inherited, exit 1 once the variable is stripped), so every outcome case in `scripts/ai-skills/verify-catching.test.ts` and the requirement 12 case reads `passes-on-base` or passes vacuously; nothing says whether `catching.mjs` strips the variable from the child env (a gap two builds would fill differently), so add one gotcha line that it does, plus a case where a failing file reads non-zero
+  - T3 (non-blocking): the cleanup's bare `git worktree prune` is repo-wide, and in a scratch repo it deleted the registration of an unrelated linked worktree whose directory was missing; run it only after a failed `git worktree remove`, and have the requirement 12 and AC-5 "no worktree registered" assertions look only at entries under `<git common dir>/prism-catching/`, since the real repo holds other sessions' worktrees (19 here)
+  - T3 (non-blocking): the `spawnSync` timeout kill leaves the shell's grandchild running (observed: `status null`, `ETIMEDOUT` at 2004 ms, and the `node --test` child still alive), so a fixture that never exits leaks a process on every test run; have the hang fixture exit by itself after a bounded time, or kill the process group
+  - T3 (non-blocking): the requirement 13 case needs two child CLI processes, because the synchronous `run(treeDir)` callback and `spawnSync` make two in-process `runCatching` calls serial, a test that cannot fail
+  - T1, T2 (non-blocking): both proofs exit 0 on the pre-change tree (`pass 123 fail 0` plus `prism:check-types` exit 0, and `pass 50 fail 0`) because the new cases don't exist yet; the behavior is absent (no `preserves behavior` setter in `scripts/ai-skills/hooks/plan/tasks.mjs`, no key in `TASK_FIELD_KEYS`), so the marker holds once the red cases land first; also `scripts/ai-skills/plan-bundles.test.ts` in T1 only follows the type, so a per-file catching check would read it `passes-on-base`
+  - plan (non-blocking): AC-11 and AC-12 (`pnpm prism:check`) run in no task proof, so they rest on the verify stage
+
 ## Decisions
 
 - **`scripts/ai-skills/plan-bundles.test.ts` joins the change (`prism-architect`, 2026-12-06).** Its `task()` factory builds full `Task` literals, so a required `preservesBehavior` fails its typecheck until the factory sets the field. It follows from epic requirement 17, so the spec's Affected systems lists it; making the field optional lost because the parser always sets it, and every reader in B3 and B5 would get `boolean | undefined`.
