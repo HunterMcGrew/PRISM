@@ -316,7 +316,7 @@ test("returns the escalate attempt when a merge ruling follows it", () => {
 	assert.equal(ruling?.line, "architect ruling at def67890: escalate");
 });
 
-test("a malformed escalate still voids a merge ruling after it", () => {
+test("a malformed escalate reads as an escalation that voids a merge ruling after it", () => {
 	const text = planWithReview([
 		"- review round 2 at abc12345: 1 critical, 0 major, 0 minor, 0 nit",
 		"- architect ruling at not-a-sha: Escalate",
@@ -325,9 +325,44 @@ test("a malformed escalate still voids a merge ruling after it", () => {
 	]);
 
 	const ruling = readMergeRuling(text);
-	assert.equal(ruling?.verdict, null);
+	assert.equal(ruling?.verdict, "escalate");
+	assert.equal(ruling?.sha, null);
 	assert.notEqual(ruling?.problem, null);
 	assert.equal(ruling?.line, "architect ruling at not-a-sha: Escalate");
+});
+
+test("an escalate with trailing text reads as an escalation that voids a merge ruling after it", () => {
+	const text = planWithReview([
+		"- review round 2 at abc12345: 1 critical, 0 major, 0 minor, 0 nit",
+		"- architect ruling at abcdef12: escalate — intent-level",
+		QUOTE,
+		"- architect ruling at 12345678: merge",
+		QUOTE,
+	]);
+
+	const ruling = readMergeRuling(text);
+	assert.equal(ruling?.verdict, "escalate");
+	assert.notEqual(ruling?.problem, null);
+	assert.equal(ruling?.line, "architect ruling at abcdef12: escalate — intent-level");
+});
+
+test("reads a ruling behind any bullet or markup as an attempt, not as prose", () => {
+	for (const attempt of [
+		"* architect ruling at def67890: merge",
+		"1. architect ruling at def67890: merge",
+		"**Architect ruling** at def67890: merge",
+	]) {
+		const ruling = readMergeRuling(
+			planWithReview([
+				"- review round 2 at abc12345: 1 critical, 0 major, 0 minor, 0 nit",
+				attempt,
+				QUOTE,
+			])
+		);
+		assert.notEqual(ruling, null, attempt);
+		assert.equal(ruling?.verdict, null, attempt);
+		assert.match(ruling?.problem ?? "", /architect ruling at <sha>/, attempt);
+	}
 });
 
 test("returns the last attempt when none escalates", () => {

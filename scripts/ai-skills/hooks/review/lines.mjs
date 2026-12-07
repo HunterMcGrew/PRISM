@@ -19,7 +19,8 @@ import { sectionBody } from "../plan/frontmatter.mjs";
 const RECORD_LINE =
 	/^\s*-\s*((?:self-|pr-)?review (?:round (\d+)|confirm) at ([^\s:]+)(?: \(part (\d+) of (\d+)\))?:\s*(.*?))\s*$/;
 
-const RULING_ATTEMPT = /^\s*(?:-\s*)?architect ruling/i;
+const RULING_ATTEMPT = /^\s*\P{L}*architect ruling/iu;
+const ESCALATE_WORD = /\bescalate\b/i;
 const RULING_LINE = /^\s*-\s*(architect ruling at ([0-9a-f]{7,40}): (merge|escalate))\s*$/;
 const RULING_QUOTE = /^\s+-\s*prism-architect:\s*"(.*)"\s*$/;
 
@@ -81,13 +82,15 @@ export function readReviewLines(text) {
  * Returns the architect's merge ruling after the last record line under
  * `## Review`, or null when there is none.
  *
- * A line there that opens with `architect ruling`, in any case and after an
- * optional leading dash, is a ruling attempt. The first attempt whose verdict
- * reads `escalate` wins, because an escalation hands the call to the person and
- * a later `merge` in the same position must not take it back; otherwise the
- * last attempt wins. `problem` is null for a valid ruling and otherwise names
- * the grammar failure or the missing quote, and `sha` and `verdict` are null
- * when the grammar failed. A ruling above the last record line is never
+ * A line there whose text, after any run of characters that are not letters,
+ * opens with `architect ruling` in any case is a ruling attempt. The first
+ * attempt naming `escalate` after its first colon wins with verdict
+ * `escalate`, even when its grammar fails, because an escalation hands the call
+ * to the person and a later `merge` in the same position must not take it
+ * back; otherwise the last attempt wins. `problem` is null for a valid ruling
+ * and otherwise names the grammar failure or the missing quote. `sha` is null
+ * when the grammar failed, and so is `verdict` unless the attempt escalates.
+ * A ruling above the last record line is never
  * returned, because a later round replaced the review it ruled on, and with no
  * record line there is no review to rule on.
  *
@@ -112,7 +115,7 @@ export function readMergeRuling(text) {
 		if (!RULING_ATTEMPT.test(raw)) continue;
 
 		const ruling = readRuling(raw, rows[index + 1]);
-		if (isEscalation(raw)) return ruling;
+		if (isEscalation(raw)) return { ...ruling, verdict: "escalate" };
 		chosen = ruling;
 	}
 
@@ -120,12 +123,16 @@ export function readMergeRuling(text) {
 }
 
 /**
+ * Reads any attempt naming `escalate` after its first colon as an escalation,
+ * whatever the case or the text around it, so a malformed escalation still
+ * hands the call to the person instead of letting a later `merge` win.
+ *
  * @param {string} raw
  * @returns {boolean}
  */
 function isEscalation(raw) {
-	const colon = raw.lastIndexOf(":");
-	return colon !== -1 && raw.slice(colon + 1).trim().toLowerCase() === "escalate";
+	const colon = raw.indexOf(":");
+	return colon !== -1 && ESCALATE_WORD.test(raw.slice(colon + 1));
 }
 
 /**
