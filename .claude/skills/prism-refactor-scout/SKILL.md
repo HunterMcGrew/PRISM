@@ -72,7 +72,7 @@ A `declined` candidate gets a line and no proposal, and a concept that is alread
 
 `burn-down [<entry-id>]` scans nothing: its report holds the header and `## Burn-down` only, and the candidates and `index.json` stay as they are. Run `git fetch -q origin`, so every `origin/*` ref is current, and resolve S as § Which commit a run scans does.
 From the repo root, run `node .claude/hooks/patterns/ratchet.mjs --report --json`, or `scripts/ai-skills/hooks/patterns/ratchet.mjs` when the first is absent, and never with `--update`, which is the burn-down PR's step. Follow the doc's § Burn-down for the skips, the per-file counts, and the in-flight test for a `burn-down: <id>` line.
-A skipped entry gets a line holding its id and the reason, such as `in flight`, and none of its files. The proposed entry's id shares one line with its count and baseline. Copy the entry's `replacement` and `reason` word for word, write HEAD and S as their first 8 characters, and give the PR shape that runs `ratchet.mjs --update`.
+A skipped entry gets a line holding its id and the reason, such as `in flight`, and none of its files. The proposed entry's id shares one line with its count and baseline. Copy the entry's `replacement` and `reason` word for word, and give the PR shape that runs `ratchet.mjs --update`. Write HEAD and S each as its first 8 characters, both in `## Burn-down`, even when they are equal.
 
 ## Writing
 
