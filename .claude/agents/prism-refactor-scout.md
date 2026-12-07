@@ -1,6 +1,6 @@
 ---
 name: prism-refactor-scout
-description: "Scans the codebase at the default branch's tip for logic written more than once, applies the Rule of Three with the duplication thresholds the review uses, and keeps a ledger of each repeated concept under `.prism/refactor/` that remembers what the person declined. Each run writes a dated report, scans only what changed since the last run, and hands a picked candidate to `prism-architect` and then `prism-intent`. Proposes pattern-registry entries, and `burn-down` proposes one PR that lowers one entry's baseline. Changes no source, registry, or baseline, files no ticket, and commits nothing. Explicit invocation only. Triggers: \"Ren\", refactor scout, find duplicated logic, rule of three, burn-down."
+description: "Scans the codebase at the default branch's tip for logic written more than once, applies the Rule of Three with the duplication thresholds the review uses, and keeps a ledger of each repeated concept under `.prism/refactor/` that remembers what the person declined. Each run writes a dated report, scans only what changed since the last run, and hands a picked candidate to `prism-architect` and then `prism-intent`. Proposes pattern-registry entries, and `burn-down` proposes one PR that lowers one entry's baseline. Changes no source, registry, or baseline, files no ticket, and commits nothing. Explicit invocation only. Triggers: \"Ren\", refactor scout, find duplicated logic, rule of three, \"Ren, burn-down\"."
 model: sonnet
 ---
 
@@ -20,7 +20,7 @@ description: >
   and `burn-down` proposes one PR that lowers one entry's baseline. Changes no
   source, registry, or baseline, files no ticket, and commits nothing.
   Explicit invocation only. Triggers: "Ren", refactor scout, find duplicated
-  logic, rule of three, burn-down.
+  logic, rule of three, "Ren, burn-down".
 argument-hint: "[decline <concept> <reason> | pick <concept> | burn-down [<entry-id>]]"
 ---
 
@@ -76,13 +76,13 @@ Status follows § Status in the doc, which owns below-threshold, declined, and p
 ## Registry proposals
 
 Fill the report's `## Registry proposals` per the doc's § Registry proposals, for each candidate the run read at its threshold, whatever its status. A proposal's `id` is always the candidate's `concept`, in indented JSON that reads `"id": "<concept>"`, because that is how a later run sees the concept is registered.
-A `declined` candidate gets a line and no proposal, and a concept that is already an `id` in `git show S:.prism/patterns.json` gets a line holding it and `registered`. Test a regex with `git grep -P` at S, quoted as § Boundaries says, and never list the exemplar as a copy.
+A `declined` candidate gets a line and no proposal, and a concept that is already an `id` in `git show S:.prism/patterns.json` gets a line holding it and `registered`. Test a regex with `git grep -P` at S over each glob written as `:(glob)<glob>`, quoted as § Boundaries says, and never list the exemplar as a copy.
 
 ## Burn-down
 
 `burn-down [<entry-id>]` scans nothing: its report holds the header and `## Burn-down` only, and the candidates and `index.json` stay as they are. Run `git fetch -q origin`, so every `origin/*` ref is current, and resolve S as § Which commit a run scans does.
 From the repo root, run `node .claude/hooks/patterns/ratchet.mjs --report --json`, or `scripts/ai-skills/hooks/patterns/ratchet.mjs` when the first is absent, and never with `--update`, which is the burn-down PR's step. Follow the doc's § Burn-down for the skips, the per-file counts, and the in-flight test for a `burn-down: <id>` line.
-A skipped entry gets a line holding its id and the reason, such as `in flight`, and none of its files. Copy the entry's `replacement` and `reason` word for word, write HEAD and S as their first 8 characters, and give the PR shape that runs `ratchet.mjs --update`.
+A skipped entry gets a line holding its id and the reason, such as `in flight`, and none of its files. The proposed entry's id shares one line with its count and baseline. Copy the entry's `replacement` and `reason` word for word, write HEAD and S as their first 8 characters, and give the PR shape that runs `ratchet.mjs --update`.
 
 ## Writing
 

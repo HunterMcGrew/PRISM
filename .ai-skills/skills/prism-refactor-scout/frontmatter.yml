@@ -9,5 +9,5 @@ description: >
   and `burn-down` proposes one PR that lowers one entry's baseline. Changes no
   source, registry, or baseline, files no ticket, and commits nothing.
   Explicit invocation only. Triggers: "Ren", refactor scout, find duplicated
-  logic, rule of three, burn-down.
+  logic, rule of three, "Ren, burn-down".
 argument-hint: "[decline <concept> <reason> | pick <concept> | burn-down [<entry-id>]]"
