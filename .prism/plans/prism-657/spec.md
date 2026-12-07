@@ -170,3 +170,15 @@ docs/ai-skills/parker.md
 templates/install/.prism/spec/adrs/_toolkit/README.md
 CONTEXT.md
 ```
+
+## Fit review
+
+round 1: proceed with changes
+  - Decisions (first burn-down rides A7): a Decision that follows from the approved outcome, not intent-level; the epic's small-ticket default was the spec's to confirm or replace, and the person kept the cleanup in 1.0. Keep the entry listed for veto
+  - Decisions (`CONTEXT.md`): agreed, rewrite both and leave the globs alone; line 180's rewrite matches the wording `audit-workflow.md` holds after A6 merges
+  - Decisions (stack): three-part cut approved in the proposed order, and the two-part fallback is dropped; part 3's separate lens is Requirement 15, and each coined-term rename stays inside one part. Add ADR-0067's `load-bearing-ambiguity` to the Design's coined terms (part 3)
+  - Requirement 7: an intent on an unmerged branch is not in the checkout, so the open-plan grep misses every burn-down in flight elsewhere; after the fetch, `git grep` each `origin/*` ref for an `intent.md` naming `burn-down: <id>` whose folder has no `plan.md` or a `plan.md` with no `> Closed:`
+  - Requirement 5 and Options (engine flag): `ratchet.mjs` counts the working tree, not S, so take the per-file counts with `git grep -c -P` on the working tree too, mapping the entry's flags, and name HEAD beside S under `## Burn-down`. Name the engine path (`.claude/hooks/patterns/ratchet.mjs`, else `scripts/ai-skills/hooks/patterns/ratchet.mjs`); the fixture copies it with the modules it imports
+  - Affected systems and Design (Ren's close): add Ren's burn-down route to his row in `closing-messages.md`, which is the one table of close routes, and the burn-down clause to his row in `skills-ecosystem.md` and his entry in `docs/personas.md`, after A6 and A3 merge; list the three paths and the install template in part 1
+  - Design (Where the detail lives) and Requirement 10: `refactor-workflow.md` is a leaf charged in full (92 of Ren's 142 lines), so every line it gains counts; set a ceiling the plan proves, 175 recommended, and widen the allowlist reason to name the registry and burn-down shapes
+  - Decisions (ADR-0055): agreed; the PRD's ASSUMPTION-3 line holds the phrase, so a quote around the one word stays accurate
