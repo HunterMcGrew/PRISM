@@ -182,7 +182,7 @@ It exits 0 when clean, 1 with one line per problem, and 2 on a usage error or an
 
 `scripts/ai-skills/hooks/verify/catching.mjs <plan.md> [--base <ref>]` says whether each new or changed test file fails on the base commit and passes at head, so a test a task says catches a bug is shown to catch it. It runs from PRISM's tree only. `HOOK_RUNTIME_FILES` doesn't list it, so it reaches an install once verify's wiring adds it.
 
-**What it lists.** The test files `testGlobs` matches, read through `resolveTestGlobs`, that were added, changed, or renamed between the merge base of `--base` and `HEAD`. A rename counts under its new path, and a deleted file is dropped. `--base` defaults to `origin/<defaultBranch>`, or `origin/main` when the config sets no `defaultBranch`. Only committed changes count, so a test file not yet committed is not listed.
+**What it lists.** The test files `testGlobs` matches, read through `resolveTestGlobs`, that were added, changed, or renamed between the merge base of `--base` and `HEAD`. A file is a test only when its name also matches `/\.(test|spec)\.[^./]+$/`, because the default globs match helpers and fixtures under `__tests__/`, `test/`, and `tests/` too, which would be enforced to fail or picked as a control that blocks every run. The narrowing is local to this script, and `resolveTestGlobs` is unchanged because the commit gate shares it. A test named another way, such as `test_*.py` or `*_test.go`, is never listed or picked as the control, so a branch whose only tests are named that way reads `n/a: no new or changed test files`. A rename counts under its new path, and a deleted file is dropped. `--base` defaults to `origin/<defaultBranch>`, or `origin/main` when the config sets no `defaultBranch`. Only committed changes count, so a test file not yet committed is not listed.
 
 **Which files are enforced.**
 
@@ -194,7 +194,11 @@ It exits 0 when clean, 1 with one line per problem, and 2 on a usage error or an
 
 **The command.** Each file runs through `testFileCommand` from `.ai-skills/config.json` in a shell, with the file's path quoted by `quoteForShell` and appended after one space. An empty string counts as unset, and a value that isn't a string is a config error. The exported `runCatching(planPath, { base, command, timeoutMs })` takes a command and a timeout that replace the config's and the fixed one, which is how the tests run it. Each run's output is dropped with `stdio: "ignore"`, so only the JSON reaches stdout and a chatty suite has no pipe to fill. `NODE_TEST_CONTEXT` is deleted from each run's environment, because an inherited `child-v8` value makes a nested `node --test` exit 0 on a failing file.
 
-**The base side.** A detached worktree at the merge base, in a directory unique to the run, made with `mkdtemp` under `<git common dir>/prism-catching/`. It sits under the git common dir and not the system temp directory so that package resolution from the worktree walks up to the main checkout's `node_modules`. The `git worktree add` runs with `-c core.hooksPath=<run dir>/no-hooks`, an empty directory the run owns, so no checkout hook fires. `/dev/null` lost because how git on Windows reads it as a hooks path is unverified. Each listed file's committed `HEAD` version, from `git show HEAD:<path>`, is written into the worktree at its own path, and nothing else from head is copied.
+**The base side.** A detached worktree at the merge base, in a directory unique to the run, made with `mkdtemp` under `<toplevel>/.prism-catching/`, where `<toplevel>` is the `git rev-parse --show-toplevel` of the plan's repo. It sits inside the checkout and not in the system temp directory, so package resolution from the worktree walks up through the checkout to the same `node_modules` its own tests resolve. It doesn't sit under the git common dir, because jest-haste-map ignores every path containing `/.git/`, so a Jest repo would find no test there and every enforced run would read `blocked`.
+
+Before the `mkdtemp`, the run appends `/.prism-catching/` to the file `git rev-parse --git-path info/exclude` names, creating it when absent, unless a line already holds it. That keeps the directory out of `git status` while the committed `.gitignore` stays untouched. Jest reads neither file, so a Jest run in the same checkout while a run is live, or beside a leftover run directory, collects the copies under `.prism-catching/` as tests too.
+
+The `git worktree add` runs with `-c core.hooksPath=<run dir>/no-hooks`, an empty directory the run owns, so no checkout hook fires. `/dev/null` lost because how git on Windows reads it as a hooks path is unverified. Each listed file's committed `HEAD` version, from `git show HEAD:<path>`, is written into the worktree at its own path, and nothing else from head is copied. Every file is written before any of them runs, so a listed file that imports another listed file finds it.
 
 **The control.** Before any listed file runs on base, one control file runs there: the first test file, in sorted path order, that the merge base holds and the diff doesn't touch. The old path of a rename counts as touched. Without it, a base checkout that can't run tests at all would read every file as `catches`. A slow or broken file that sorts first slows or blocks every run.
 
@@ -220,9 +224,9 @@ A run has no exit code when a signal ended it, it could not start, or it ran pas
 2. Delete the run directory, which also holds `no-hooks/`.
 3. `git worktree prune`, only when the remove failed. Prune clears every stale worktree registration in the repo, not only this run's, so it runs only when this run left one.
 
-A cleanup that still fails prints one stderr line naming the leftover directory and keeps the JSON and the exit code, because the report is still true. The shared `prism-catching/` directory stays, because a parallel run may be using it. Two runs at once each work in their own run directory and never remove the other's.
+A cleanup that still fails prints one stderr line naming the leftover run directory and the steps that clear it: `git worktree remove --force <run dir>/tree`, delete the run directory, and `git worktree prune` only if the remove failed. It keeps the JSON and the exit code, because the report is still true. The shared `.prism-catching/` directory stays, because a parallel run may be using it. Two runs at once each work in their own run directory and never remove the other's.
 
-**A run killed from outside**, such as a cancelled verify or a capped shell call, never reaches the `finally`. It leaves its run directory and a registered worktree. Clear each leftover `<git common dir>/prism-catching/run-*` in the same order: `git worktree remove --force <run dir>/tree`, delete the run directory, and `git worktree prune` only when the remove failed. Clear only runs that are no longer running, because a live run's directory looks the same as a leftover, and removing it breaks that run.
+**A run killed from outside**, such as a cancelled verify or a capped shell call, never reaches the `finally`. It leaves its run directory and a registered worktree. Clear each leftover `<toplevel>/.prism-catching/run-*` in the same order: `git worktree remove --force <run dir>/tree`, delete the run directory, and `git worktree prune` only when the remove failed. Clear only runs that are no longer running, because a live run's directory looks the same as a leftover, and removing it breaks that run.
 
 **The output.** One JSON object on stdout:
 
@@ -254,6 +258,7 @@ A cleanup that still fails prints one stderr line naming the leftover directory 
 - a config that doesn't parse, a rejected `testGlobs`, or a `testFileCommand` that isn't a string
 - a `parseTasks` throw, the both-marks task included
 - a `--base` with no merge base with `HEAD`
+- a `git` call that fails or times out while reading `HEAD`, the diff, or the merge base's files for the control
 - a file both modes reach
 
 ## The retro-line check
