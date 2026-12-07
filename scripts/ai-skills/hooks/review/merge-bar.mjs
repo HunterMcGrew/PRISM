@@ -9,13 +9,17 @@
  * The bar holds when that line reads a bare `clean`, the `Retro:` line under
  * `## PR Readiness` is filled (unless the line marks a stack part before the
  * last), its sha is the head or an ancestor of it, and every commit after the
- * sha is exempt: its subject begins `retro:`, every file it changes sits under
- * the plan's folder, or it changes no files. A merge commit after the sha is
- * never exempt, because a clean refresh and a conflict resolution that changed
- * code look the same from here.
+ * sha is exempt: it is already on `origin/<defaultBranch>`, its subject begins
+ * `retro:`, every file it changes sits under the plan's folder, or it changes
+ * no files. A merge commit after the sha is exempt only when it has two
+ * parents, the second is on `origin/<defaultBranch>`, and
+ * `git show --remerge-diff` prints nothing for it, which means git's automatic
+ * merge was committed with no hand edit. A conflict resolved by hand, an
+ * octopus merge, or a merge of any other branch, fails. `defaultBranch` comes from `.ai-skills/config.json` as committed at
+ * the reviewed sha, or is `main`.
  * Exits 0 when the bar holds, 1 printing one reason per failure, and 2 on a
- * usage error, an unreadable plan, an unknown `--head`, no repo, or a git call
- * that fails.
+ * usage error, an unreadable plan or config, an unknown `--head`, no repo, or
+ * a git call that fails.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
@@ -28,6 +32,10 @@ import { readReviewLines } from "./lines.mjs";
 const SHORT_SHA_LENGTH = 8;
 
 const RERUN = "run another review round";
+
+const DEFAULT_BRANCH_FALLBACK = "main";
+
+const CONFIG_PATH = ".ai-skills/config.json";
 
 const RETRO_LINE = /^>?\s*Retro:/;
 
@@ -101,12 +109,49 @@ export function checkMergeBar(planPath, head = "HEAD") {
 		throw new MergeBarError(`git log ${short(reviewedSha)}..${short(headSha)} failed.`);
 	}
 
-	for (const entry of log.split("\n").filter(Boolean)) {
+	const entries = log.split("\n").filter(Boolean);
+	if (entries.length === 0) return reasons;
+
+	const defaultRef = `origin/${readDefaultBranch(repoRoot, reviewedSha)}`;
+	const defaultSha = git("rev-parse", "--verify", "--quiet", `${defaultRef}^{commit}`);
+	const isOnDefault = (/** @type {string} */ sha) =>
+		defaultSha !== null && isAncestor(repoRoot, sha, defaultSha);
+
+	for (const entry of entries) {
 		const [sha = "", parents = "", subject = ""] = entry.split("\0");
 		const shortSha = short(sha);
 
-		if (parents.trim().split(/\s+/).length > 1) {
-			reasons.push(`merge commit ${shortSha} "${subject}" follows the reviewed sha; ${RERUN}.`);
+		// A commit already on the default branch reached it through its own PR.
+		if (isOnDefault(sha)) continue;
+
+		const mergedIn = parents.trim().split(/\s+/).slice(1);
+		if (mergedIn.length > 0) {
+			// git computes no remerge-diff for an octopus merge, so its result can't be checked.
+			if (mergedIn.length > 1) {
+				reasons.push(
+					`merge commit ${shortSha} "${subject}" merges ${mergedIn.length} branches; only a two-parent merge of ${defaultRef} is exempt; ${RERUN}.`
+				);
+				continue;
+			}
+
+			if (!mergedIn.every(isOnDefault)) {
+				reasons.push(
+					`merge commit ${shortSha} "${subject}" follows the reviewed sha and is not a merge of ${defaultRef}; ${RERUN}.`
+				);
+				continue;
+			}
+
+			const handEdits = git("show", "--remerge-diff", "--format=", sha);
+			if (handEdits === null) {
+				throw new MergeBarError(`git show --remerge-diff failed for commit ${shortSha} "${subject}".`);
+			}
+
+			if (handEdits !== "") {
+				reasons.push(
+					`merge commit ${shortSha} "${subject}" differs from git's automatic merge of ${defaultRef}; ${RERUN}.`
+				);
+			}
+
 			continue;
 		}
 
@@ -143,6 +188,38 @@ function retroValue(text) {
 		.at(-1);
 
 	return last === undefined ? "" : last.replace(RETRO_LINE, "").trim();
+}
+
+/**
+ * Returns `defaultBranch` from `.ai-skills/config.json` as it stood at the
+ * reviewed sha, or `main` when the file or the key is absent there. The branch
+ * controls its working tree, so a later commit could otherwise name its own
+ * branch and have every commit after the review skipped. A config that exists
+ * but does not parse throws, as review/record.mjs does, where the pre-push
+ * hook would read `main`.
+ *
+ * @param {string} repoRoot
+ * @param {string} reviewedSha
+ * @returns {string}
+ */
+function readDefaultBranch(repoRoot, reviewedSha) {
+	const spec = `${reviewedSha}:${CONFIG_PATH}`;
+	if (runGit(repoRoot, ["cat-file", "-e", spec]) === null) return DEFAULT_BRANCH_FALLBACK;
+
+	const text = runGit(repoRoot, ["show", spec]);
+	if (text === null) {
+		throw new MergeBarError(`git show ${short(reviewedSha)}:${CONFIG_PATH} failed.`);
+	}
+
+	try {
+		const branch = JSON.parse(text)?.defaultBranch;
+
+		return typeof branch === "string" && branch ? branch : DEFAULT_BRANCH_FALLBACK;
+	} catch (error) {
+		throw new MergeBarError(
+			`cannot read ${CONFIG_PATH} at ${short(reviewedSha)}: ${error instanceof Error ? error.message : String(error)}`
+		);
+	}
 }
 
 /**

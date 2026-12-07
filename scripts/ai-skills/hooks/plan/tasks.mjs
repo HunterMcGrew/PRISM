@@ -52,6 +52,7 @@ import { readRepoConfig } from "../lib/command.mjs";
  * @property {string[]} files
  * @property {string | null} proof
  * @property {boolean} proofFailsOnMain
+ * @property {boolean} preservesBehavior
  * @property {string[]} dependsOn
  * @property {string | null} behaviorChange
  * @property {{ path: string, why: string }[]} amended
@@ -71,6 +72,9 @@ const FIELD_SETTERS = {
 	},
 	"proof fails on main": (task, value) => {
 		task.proofFailsOnMain = value === "yes";
+	},
+	"preserves behavior": (task, value) => {
+		task.preservesBehavior = value === "yes";
 	},
 	"depends on": (task, value) => {
 		task.dependsOn = parseDependsOn(task.id, value);
@@ -101,7 +105,9 @@ const PART_ENTRY = /^T(\d+)(?:-T(\d+))?$/;
  * malformed `###` heading, a duplicate task ID, a malformed `depends on`,
  * `amended`, or `files` field, a `depends on` ID that names no task, a field
  * other than `amended` given twice in one task, a miscased field key anywhere
- * in a task, and an unknown field key in the field list that opens a task.
+ * in a task, an unknown field key in the field list that opens a task, and a
+ * task marked both `preserves behavior: yes` and `proof fails on main: yes`,
+ * because one test file can't both fail and pass on the base commit.
  * Prose below that list may use any bullets.
  *
  * @param {string} text
@@ -149,6 +155,7 @@ export function parseTasks(text) {
 				files: [],
 				proof: null,
 				proofFailsOnMain: false,
+				preservesBehavior: false,
 				dependsOn: [],
 				behaviorChange: null,
 				amended: [],
@@ -184,6 +191,12 @@ export function parseTasks(text) {
 	}
 
 	for (const task of tasks) {
+		if (task.preservesBehavior && task.proofFailsOnMain) {
+			throw new Error(
+				`${task.id}: preserves behavior and proof fails on main can't both be yes`
+			);
+		}
+
 		for (const id of task.dependsOn) {
 			if (!seen.has(id)) {
 				throw new Error(`${task.id}: depends on ${id}, which names no task`);

@@ -126,6 +126,7 @@
 	"scripts/ai-skills/worktree-classify.ts": "_toolkit/worktree-hygiene.md",
 	".ai-skills/skills/prism-audit/**": "_toolkit/worktree-hygiene.md",
 	".ai-skills/skills/prism-refactor-scout/**": "_toolkit/refactor-workflow.md",
+	".ai-skills/skills/prism-retro/**": "_toolkit/lesson-promotion.md",
 	".prism/architect/manifest.json": "_toolkit/hook-runtime.md",
 	".prism/.sync-manifest.json": "_toolkit/consumer-sync-flow.md",
 	"umbrellas": [

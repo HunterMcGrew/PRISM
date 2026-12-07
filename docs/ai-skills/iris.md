@@ -3,7 +3,7 @@ title: "Iris — the retrospective skill"
 description: "How the retro skill compares a plan's stated intent with the execution record and writes an evidence-cited report."
 category: "ai-skills"
 audience: "dev"
-last_updated: "2026-11-27"
+last_updated: "2026-12-07"
 ---
 
 ## What Iris does
@@ -12,7 +12,7 @@ last_updated: "2026-11-27"
 
 The six questions are: did we do what we said, were there issues or bottlenecks, what could we improve, did we follow the code standards, did we do anything wrong, and are the tests passing. A question that no reached source can answer is reported as unanswered, so a retro built on thin evidence says so.
 
-On a folder plan Iris runs after the final review without being asked, and the close step always runs: she writes the Decision verdicts, the `Retro:` line under `## PR Readiness`, the `> Closed:` line, and the lessons exits, then commits them. On a ticket she first runs `retro-trigger.mjs`, which prints a reason for each review line that is not a bare `clean`, each challenge round past the second, and each amended task. The report runs only when it prints one, and its `**Trigger:**` line names those reasons. With no reason she writes `Retro: none — no trigger` and no report. An epic's retro always writes the full report, because an epic folder has no review or challenge lines of its own to trigger on. She also proposes a fix for each open review-miss class, a kind of finding a human caught that the review missed, and logs it resolved only when a person approves. On a flat plan she runs when invoked and at plan close, and a person may decline. She has no place in the ticket-flow handoff chain.
+On a folder plan Iris runs after the final review without being asked, and the close step always runs: she writes the Decision verdicts, the `Retro:` line under `## PR Readiness`, the `> Closed:` line, and the lessons exits, then commits them. On a ticket she first runs `retro-trigger.mjs`, which prints a reason for each review line that is not a bare `clean`, each challenge round past the second, and each amended task. The report runs only when it prints one, and its `**Trigger:**` line names those reasons. With no reason she writes `Retro: none — no trigger` and no report. An epic's retro always writes the full report, because an epic folder has no review or challenge lines of its own to trigger on. She also proposes a fix for each open review-miss class, a kind of finding a human caught that the review missed, and logs the fix resolved once a person approves it. A [pattern registry](../pattern-ratchet.md) entry is the exception: its class is logged resolved by the follow-up that lands the entry, so it stays open until the entry is in the registry. On a flat plan she runs when invoked and at plan close, and a person may decline. She has no place in the ticket-flow handoff chain.
 
 ## Two grains
 
