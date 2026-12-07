@@ -16,7 +16,7 @@ Where the person is asked today:
 
 - **Fit review.** `workflow.md`'s resume table asks the person from round 3, and `auto-approve.mjs` passes a round above 3 only on `round <n>: proceed by person`. `prism-architect` and `prism-plan` repeat the rule.
 - **AC adjustments.** `acceptance-criteria.md`, `plan-authoring.md`, `writing-a-plan.md`, `skills-ecosystem.md` rule 4, and `prism-implement` say agents propose and humans accept or reject. `REVIEW.md` grades a proposed adjustment as a decision item that waits on the person.
-- **Merge.** `merge-bar.mjs` fails on any last review line other than a bare `clean`, and on a source commit after the reviewed sha, so `git-conventions.md` § Who merges hands the merge to a person. `record.mjs` writes `clean, <d> decisions` so that a decision item blocks the merge too.
+- **Merge.** `merge-bar.mjs` fails on any last review line other than a bare `clean`, and on a source commit after the reviewed sha, so `git-conventions.md`, Who merges section, hands the merge to a person. `record.mjs` writes `clean, <d> decisions` so that a decision item blocks the merge too.
 
 ## Proposed outcome
 
@@ -65,7 +65,7 @@ not needed — no UI change.
 - [ ] **AC-6** Given a plan whose last review round is not a bare `clean` and which records an architect ruling, When the retro trigger runs, Then it still reports that review line as a trigger
   - Evidence (machine): a test in the `retro-trigger.mjs` suite → output includes `review: <line>` · UNMET looks like: exit 1 with no review reason
 - [ ] **AC-7** The rule text names the architect as the one who rules, with the person asked only on escalation
-  - Evidence (machine): `grep -n -i "humans accept or reject\|humans decide\|people accept them\|human says yes" .prism/templates/acceptance-criteria.md .prism/architect/_toolkit/plan-authoring.md .prism/architect/_toolkit/skills-ecosystem.md .prism/architect/guides/writing-a-plan.md .ai-skills/skills/prism-implement/shared.md` → no match; positive control: the same grep on `origin/main` matches at least once in each file. `grep -n "proceed by architect" .prism/rules/workflow.md .ai-skills/skills/prism-architect/shared.md` → a match in each. `grep -n -i "architect" .prism/rules/git-conventions.md` → a match inside § Who merges · UNMET looks like: an old phrase still matches, or a new one is missing
+  - Evidence (machine): `grep -n -i "humans accept or reject\|humans decide\|people accept them\|human says yes" .prism/templates/acceptance-criteria.md .prism/architect/_toolkit/plan-authoring.md .prism/architect/_toolkit/skills-ecosystem.md .prism/architect/guides/writing-a-plan.md .ai-skills/skills/prism-implement/shared.md` → no match; positive control: the same grep on `origin/main` matches at least once in each file. `grep -n "proceed by architect" .prism/rules/workflow.md .ai-skills/skills/prism-architect/shared.md` → a match in each. `grep -n -i "architect" .prism/rules/git-conventions.md` → a match inside the Who merges section · UNMET looks like: an old phrase still matches, or a new one is missing
 - [ ] **AC-8** The PR body lists every architect ruling made under this change
   - Evidence (machine): `grep -n -i "ruling" .prism/templates/pr-description.md .prism/references/shipping-flow.md` → a line saying architect rulings are listed with the scope changes · UNMET looks like: no match in either file
 - [ ] **AC-9** Intent approval stays the person's
