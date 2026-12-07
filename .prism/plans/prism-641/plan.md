@@ -187,7 +187,22 @@ At close, add a verdict line under each entry: "→ promoted to <path>" or "→ 
 
 ## Verification
 
-<!-- What was run to prove the work, and what it showed. -->
+verdict: done
+base: 4fb9a824
+head: cd31c5f4
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/4e02aa7d-61a6-4b89-9dd8-eb685dcf88d9/scratchpad/v/typecheck.log |
+| test | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/4e02aa7d-61a6-4b89-9dd8-eb685dcf88d9/scratchpad/v/test.log |
+| lint | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/4e02aa7d-61a6-4b89-9dd8-eb685dcf88d9/scratchpad/v/lint.log |
+| format | n/a: not configured | none |
+| build | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/4e02aa7d-61a6-4b89-9dd8-eb685dcf88d9/scratchpad/v/build.log |
+| spec | pass | /tmp/claude-1000/-home-zibbix-Projects-PRISM/4e02aa7d-61a6-4b89-9dd8-eb685dcf88d9/scratchpad/v/spec.log |
+
+### Failures
+
+- none
 
 ## Review
 
