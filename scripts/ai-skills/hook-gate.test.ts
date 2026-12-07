@@ -2173,6 +2173,36 @@ test("runPreToolUseArm: a directory value after a later placed cd resolves again
 	});
 });
 
+test("runPreToolUseArm: a cd that is one side of a pipeline keeps the session checkout's reading", async () => {
+	await withTempRepo(async (temporaryRoot) => {
+		const { a, b } = await seedSiblingCheckouts(temporaryRoot);
+		const B = toShellPath(b);
+		await runPostToolUseArm(
+			"claude",
+			HARNESSES.claude,
+			shellPayload(a, `cat ${architectPrefix(b)}${GATE_DOC}`)
+		);
+		const commands = [
+			`cd ${B} && cd src/deep | true && cd lib && git -C ../../A checkout -- src/index.ts`,
+			`cd ${B} && cd src/deep |& true && cd lib && git -C ../../A checkout -- src/index.ts`,
+			`cd ${B} && cd nope/x | true && cd lib && git -C ../../A checkout -- src/index.ts`,
+			`cd ${B} && cd src/deep | true && cd lib && cd ../../A && tee src/x.ts`,
+		];
+		const missed = [];
+
+		for (const command of commands) {
+			const reason = denyReason(
+				await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(a, command))
+			);
+			if (!reason?.includes(architectPrefix(a))) {
+				missed.push(command);
+			}
+		}
+
+		assert.deepEqual(missed, []);
+	});
+});
+
 test("runPreToolUseArm: a directory value naming a later placed cd's own directory reads only under the leading cd", async () => {
 	await withTempRepo(async (temporaryRoot) => {
 		const { a, b } = await seedSiblingCheckouts(temporaryRoot);

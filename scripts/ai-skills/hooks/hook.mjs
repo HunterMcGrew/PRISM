@@ -1188,7 +1188,8 @@ function removeDataHeredocBodies(command) {
  * arguments, because one can precede the command word: `>src/x.ts printf x`.
  *
  * Only a `cd` at the top level moves the directory. One inside a
- * substitution or a nested shell string runs in a shell of its own.
+ * substitution or a nested shell string runs in a shell of its own, and one
+ * on either side of a pipeline (`checkSegmentInPipeline`) is not placed.
  *
  * This reading leans on `walkSegments` to place each argument, which the
  * whole-command scan does not. A mis-split moves an argument to the wrong
@@ -1232,10 +1233,11 @@ function readArgumentsAfterCd(command, cwd, dialect) {
 	let overflow = false;
 	/** @type {string[] | null} */
 	let current = null;
-	for (const { words: tokens, depth, substitutions, redirects } of walk.segments) {
+	for (const segment of walk.segments) {
+		const { words: tokens, depth, substitutions, redirects } = segment;
 		const move = readCdMove(tokens, substitutions, dialect);
 		if (move !== null) {
-			if (move.targets.length > 0 && depth === 0) {
+			if (move.targets.length > 0 && depth === 0 && !checkSegmentInPipeline(segment, walk.segments)) {
 				if (move.ambiguous) {
 					const added = addCdTargets(current ?? [cwd], move.targets);
 					overflow ||= added.overflow;
@@ -2109,8 +2111,8 @@ function resolveLeadingCdBase(command, cwd) {
 	}
 
 	const base = path.resolve(cwd, target);
-	// A placed `cd` inside a pipe runs in a subshell, so a later value can
-	// resolve against any directory placed so far, not only the last one.
+	// Values are tried against every placed directory, not only the last,
+	// because a false match costs one extra read and a miss lets a write by.
 	const bases = [base];
 	// `argv` is what the shell runs, so it catches moves `readCdMove` cannot
 	// place: `FOO=1 cd <dir>`, `command -p cd`, and a sourced script.
@@ -2120,7 +2122,11 @@ function resolveLeadingCdBase(command, cwd) {
 		const head = path.basename(segment.argv[0] ?? "");
 		const changesDirectory =
 			move !== null || ["cd", "pushd", "popd", ".", "source"].includes(head) || segment.words.includes("popd");
-		const placed = move !== null && segment.depth === 0 && move.targets.length === 1;
+		const placed =
+			move !== null &&
+			segment.depth === 0 &&
+			move.targets.length === 1 &&
+			!checkSegmentInPipeline(segment, walk.segments);
 		if ((changesDirectory && !placed) || checkStepCanReachCwd(segment, bases, cwd)) {
 			return { base, keepCwd: true };
 		}
@@ -2131,6 +2137,21 @@ function resolveLeadingCdBase(command, cwd) {
 	}
 
 	return { base, keepCwd: false };
+}
+
+/**
+ * True when `segment` is one side of a pipeline (`|` or `|&`).
+ *
+ * A `cd` there is a move the hook cannot place: bash runs every side of a
+ * pipeline in a subshell, while zsh runs the last side in the current shell,
+ * so whether the directory changed depends on the shell and the position.
+ *
+ * @param {{ pipedFrom: unknown }} segment
+ * @param {{ pipedFrom: unknown }[]} segments
+ * @returns {boolean}
+ */
+function checkSegmentInPipeline(segment, segments) {
+	return segment.pipedFrom !== null || segments.some((other) => other.pipedFrom === segment);
 }
 
 /**
