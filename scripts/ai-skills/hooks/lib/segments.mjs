@@ -142,10 +142,11 @@ const TIMEOUT_OPTS_WITH_ARG = new Set(["-s", "--signal", "-k", "--kill-after"]);
  *   a `for` list.
  * @property {string[]} words Every word as written, wrappers and redirect
  *   targets included, heredoc bodies excluded.
- * @property {string[]} commandWords Every word as written minus redirects: no
- *   redirect target and no fd digit before a redirect, with assignments,
- *   reserved words, and wrappers kept, so `cd src 2>/dev/null` reads as
- *   `cd src` while `FOO=1 cd src` keeps the assignment that runs before it.
+ * @property {string[]} wordsWithoutRedirects Every word as written minus
+ *   redirects: no redirect target and no fd digit before a redirect, with
+ *   assignments, reserved words, and wrappers kept, so `cd src 2>/dev/null`
+ *   reads as `cd src` while `FOO=1 cd src` keeps the assignment that runs
+ *   before it.
  * @property {string[]} assignments Every `NAME=value` in prefix position,
  *   including those passed to `env`.
  * @property {string[]} wrappers The wrappers stripped from `argv`, in order,
@@ -519,7 +520,7 @@ function runSegment(items, links, shell, ctx, parsed, out) {
 	const segment = {
 		argv: unwrapped.argv,
 		words,
-		commandWords: argvWords,
+		wordsWithoutRedirects: argvWords,
 		assignments: unwrapped.assignments,
 		wrappers: unwrapped.wrappers,
 		redirects,
