@@ -198,6 +198,7 @@ At close, add a verdict line under each entry: "→ promoted to <path>" or "→ 
 - **`docs/workflow.md` gains a Ren row** beside Zoe's, which follows from adding Ren to the roster docs.
   - → no promotion needed (the Ren row in docs/workflow.md is the change itself)
 - **One PR, no stack.** No part has value alone: the ignore default without Ren ignores a folder nothing writes.
+  - `prism-architect` approved one PR after the retro: every task's value depends on T5's skill, and the generated host and seed copies are held byte-for-byte by `build.ts --check`, so the set a person reviews is about 40 of the 88 files; the only split that compiles, plumbing then skill then fixture, would put a stub PR first and save the reviewer nothing.
   - → no promotion needed (a delivery call for this ticket; the PR body lists it)
 - **The human criteria's evidence is committed as `run-record.md` beside the fixture.** T10 records each recipe step's result in `scripts/ai-skills/__fixtures__/refactor-scout/run-record.md`, inside the spec's fixture glob, so the review grades AC-1 to AC-5 and AC-7 against a committed record and the task's commit marks it done. Reporting only in the PR body lost because a run with nothing to commit can never complete its task.
   - → no promotion needed (a fixture convention for this ticket, held by run-record.md and expected.md)
