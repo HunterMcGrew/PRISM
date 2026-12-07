@@ -36,7 +36,7 @@ Group 2: T5
 ### T1: Give runGit stdin input, a per-call timeout, and an encoding
 
 - files: scripts/ai-skills/hooks/commit-gate/tree.mjs, scripts/ai-skills/hooks/commit-gate/tree.d.mts, scripts/ai-skills/commit-gate-tree-run-git.test.ts
-- proof: pnpm exec tsx --test scripts/ai-skills/commit-gate-tree-run-git.test.ts scripts/ai-skills/commit-gate-tree.test.ts && pnpm run prism:check-types
+- proof: pnpm exec tsx --test scripts/ai-skills/commit-gate-tree-run-git.test.ts && pnpm exec tsx --test scripts/ai-skills/commit-gate-tree.test.ts && pnpm run prism:check-types
 - proof fails on main: yes
 - depends on: none
 
@@ -55,21 +55,22 @@ The loosening guard asks for a named task only when `ctx.tasks` holds at least o
 ### T3: Count each covered changed file at HEAD and in the would-be tree, under the budget
 
 - files: scripts/ai-skills/hooks/commit-gate/checks.mjs, scripts/ai-skills/hooks/commit-gate/checks.d.mts, scripts/ai-skills/commit-gate-ratchet-count.test.ts
-- proof: pnpm exec tsx --test scripts/ai-skills/commit-gate-ratchet-count.test.ts scripts/ai-skills/commit-gate-ratchet.test.ts && pnpm run prism:check-types
+- proof: pnpm exec tsx --test scripts/ai-skills/commit-gate-ratchet-count.test.ts && pnpm exec tsx --test scripts/ai-skills/commit-gate-ratchet.test.ts && pnpm run prism:check-types
 - proof fails on main: yes
 - depends on: T2
 
 Budget proofs, with `RATCHET_BUDGET_MS` and `RATCHET_MIN_SHARE_MS` exported from `checks.mjs` and `checks.d.mts`: an entry `^(a+)+$` over 40 `a` characters and a `!` passes with its `commit gate: ratchet` line in under the budget plus 2 seconds; and 13 healthy entries covering one modified file (at HEAD and in the would-be tree, so 26 calls and a first even share of 192 ms; an added file makes only 13 calls and never reaches the floor) with the rise in the last entry still deny, a case skipped on Windows, where a `node` child can take longer than 200 ms to start.
-The batch output is read as `latin1` and sliced by the header's byte size, each blob decoded with `Buffer.from(slice, "latin1").toString("utf8")`; a test blob holds a multibyte character and a trailing newline.
+The batch output is read as `latin1` and sliced by the header's byte size, each blob decoded with `Buffer.from(slice, "latin1").toString("utf8")`; a test blob holds a multibyte character and a trailing newline. Run the diff with `--no-abbrev`, because `--raw` otherwise prints 7-character SHAs, which can be ambiguous and would make AC-12's stdin check pass on nothing.
 
 ### T4: Run the ratchet check last in the commit gate
 
 - files: scripts/ai-skills/hooks/commit-gate.mjs, scripts/ai-skills/commit-gate-ratchet-cli.test.ts
-- proof: pnpm exec tsx --test scripts/ai-skills/commit-gate-ratchet-cli.test.ts scripts/ai-skills/commit-gate.test.ts scripts/ai-skills/commit-gate-checks.test.ts && pnpm run prism:check-types
+- proof: pnpm exec tsx --test scripts/ai-skills/commit-gate-ratchet-cli.test.ts && pnpm exec tsx --test scripts/ai-skills/commit-gate.test.ts scripts/ai-skills/commit-gate-checks.test.ts && pnpm run prism:check-types
 - proof fails on main: yes
 - depends on: T3
 
 The CLI cases run on a branch with no plan, because the ratchet runs on every branch: a registry repo denies a rise through the deny envelope, the same repo passes a rise committed while `MERGE_HEAD` exists, and a repo with no registry passes as before.
+The order case uses a malformed `.ai-skills/config.json` beside a rise, asserting the config reason wins, because the stops check can't deny on a plan-less branch.
 
 ### T5: Document the commands.patterns slot in the config schema
 
@@ -95,7 +96,7 @@ Name the registry and baseline by basename, as A1's `pattern-ratchet.md` does, b
 Child A2 of the pattern ratchet epic (#649), from its `## Children` row A2 and `spec.md`. Each criterion cites the spec requirement it grades as `(REQ-n)`. Test cases build temporary git repos and import the check or run the hook as the existing commit-gate tests do.
 
 - [ ] **AC-1** Given a repo with a registry, When a commit on a branch with no plan raises an entry's count in a file, Then the commit gate denies it with the ratchet's reason, and the ratchet runs after the config, size, weakened-tests, and stops checks. (REQ-1)
-  - Evidence (machine): `pnpm exec tsx --test scripts/ai-skills/commit-gate-ratchet-cli.test.ts` holds a CLI case on a plan-less branch asserting a deny envelope naming the entry, and a case whose commit both fails the stops check and raises a count, asserting the stops reason. · UNMET looks like: the rise passes, or the stops case returns the ratchet reason.
+  - Evidence (machine): `pnpm exec tsx --test scripts/ai-skills/commit-gate-ratchet-cli.test.ts` holds a CLI case on a plan-less branch asserting a deny envelope naming the entry, and a case whose commit both carries a malformed config and raises a count, asserting the config reason. · UNMET looks like: the rise passes, or the order case returns the ratchet reason.
 - [ ] **AC-2** Given an error inside the ratchet check, When the gate runs, Then the commit passes with one stderr line starting `commit gate: ratchet`, and the error never leaves the check. (REQ-1)
   - Evidence (machine): `scripts/ai-skills/commit-gate-ratchet.test.ts` runs `RATCHET_CHECK.run` on a context that makes a git read throw and asserts a null result and exactly one stderr line with that prefix. · UNMET looks like: a thrown error or no stderr line.
 - [ ] **AC-3** Given a repo with no registry at HEAD or in the would-be tree, When any commit runs through the gate, Then it passes after at most two git reads and starts no counting child. (REQ-2)
@@ -104,10 +105,10 @@ Child A2 of the pattern ratchet epic (#649), from its `## Children` row A2 and `
   - Evidence (machine): the ratchet test holds a malformed-registry case and a malformed-baseline case asserting the quoted entry and field, and a case with a malformed HEAD registry the commit doesn't touch asserting a pass. · UNMET looks like: a pass on a malformed would-be file, or a deny naming no field.
 - [ ] **AC-5** Given HEAD's registry, When a commit adds a new entry and copies of its pattern in one commit, Then the gate passes, because counting uses HEAD's registry; and a HEAD registry that doesn't parse lets any commit through with one stderr line. (REQ-4)
   - Evidence (machine): the ratchet test asserts the pass for the new-entry commit, and for the unparseable HEAD registry a pass on a commit that adds copies of a pattern, with one `commit gate: ratchet` line. · UNMET looks like: a deny on either commit.
-- [ ] **AC-6** Given a commit that removes an entry, changes its `regex`, `flags`, or `globs`, or deletes the registry, When it lands on a folder-plan branch with tasks and no named task lists `.prism/patterns.json`, or elsewhere with any path besides the registry and baseline, Then the gate denies, naming the entries. (REQ-5)
+- [ ] **AC-6** Given a commit that removes an entry, changes its `regex`, `flags`, or `globs`, or deletes the registry, When it lands on a folder-plan branch with tasks and no named task lists `.prism/patterns.json`, or elsewhere with any path besides the registry and baseline, Then the gate denies, naming the entries, with a remedy that offers only the path that branch allows (a named task on a task branch, a registry-and-baseline-only commit elsewhere). Entries compare by `regex`, by `flags` with an absent value read as `""`, and by `globs` as a set, so reordering globs is not a loosening. (REQ-5)
   - Evidence (machine): the ratchet test covers each loosening kind denied, a named task listing the registry passing, and a registry-and-baseline-only commit on a plan-less branch passing. · UNMET looks like: any loosening kind passing unguarded, or the allowed shapes denied.
 - [ ] **AC-7** Given a covered changed file, When the commit raises an entry's count in it, Then the gate denies; a pure rename of a file with copies passes, an added file starts at 0, and a deleted file or a would-be symlink counts 0. (REQ-6)
-  - Evidence (machine): `pnpm exec tsx --test scripts/ai-skills/commit-gate-ratchet-count.test.ts` holds one case per shape, the rename case using `git mv` with both paths named, and the symlink case staged with `git update-index --cacheinfo 120000,<sha>,<path>` so it runs on Windows without `core.symlinks`. · UNMET looks like: a rename with unchanged copies denied, or an added file with copies passing.
+  - Evidence (machine): `pnpm exec tsx --test scripts/ai-skills/commit-gate-ratchet-count.test.ts` holds one case per shape, the rename case using `git mv` with both paths named, and the symlink case staged with `git update-index --cacheinfo 120000,<sha>,<path>` into the test's own temp index under `GIT_INDEX_FILE`, passed to the check as `ctx.index`, since the gate never reads the shared index; that way it runs on Windows without `core.symlinks`. · UNMET looks like: a rename with unchanged copies denied, or an added file with copies passing.
 - [ ] **AC-8** Given a rise, When the gate denies, Then the reason lists `<path>: <id> <head> -> <would-be>` for each rise and the remedy names the entry's `replacement`, `exemplar`, and `reason` once, adding the pure-rename remedy when the file is new in the commit. (REQ-7)
   - Evidence (machine): the count test asserts the exact reason line and each remedy field, and the pure-rename text on a new-file case and its absence on an edited-file case. · UNMET looks like: a missing field, or the rename text on an edited file.
 - [ ] **AC-9** Given a commit that raises an existing entry's count in the baseline, When the same commit neither adds the entry nor changes its `regex`, `flags`, or `globs`, Then the gate denies, naming the id and both counts; a count absent at HEAD passes. (REQ-8)
@@ -115,7 +116,7 @@ Child A2 of the pattern ratchet epic (#649), from its `## Children` row A2 and `
 - [ ] **AC-10** Given a commit that lowers a count, When the gate runs, Then it passes with no stderr line and writes no file. (REQ-9)
   - Evidence (machine): the count test asserts a pass, empty captured stderr, and an unchanged `git status --porcelain` before and after. · UNMET looks like: any stderr output or a changed status.
 - [ ] **AC-11** Given an entry whose regex backtracks catastrophically, When the gate runs, Then it passes with a stderr line naming the entry within the 5-second budget plus 2 seconds; and given 13 healthy entries covering one modified file, the last one's rise is still counted and denied. (REQ-10)
-  - Evidence (machine): the count test measures elapsed time with `performance.now()` for the first case and asserts the deny for the second. A plain in-process `RegExp` on that input does not return, so a pass proves the budget. · UNMET looks like: the first case running past 7 seconds, or the second passing.
+  - Evidence (machine): the count test measures elapsed time with `performance.now()` for the first case and asserts the deny for the second; a third case puts a `git` shim that sleeps past the budget on PATH (skipped on Windows) and asserts a pass with one `commit gate: ratchet` line before any counting. A plain in-process `RegExp` on that input does not return, so a pass proves the budget. · UNMET looks like: the first case running past 7 seconds, or the second passing.
 - [ ] **AC-12** Given a commit changing several covered files, When the gate counts them, Then every blob comes from one `git cat-file --batch` call, and only changed paths some HEAD entry covers are read. (REQ-11)
   - Evidence (machine): the count test reuses the recording PATH shim (skipped on Windows), which also saves each call's stdin, on a commit of at least five covered files and one uncovered file, asserting exactly two `cat-file --batch` calls (registry read and blob read) and that the uncovered file's blob SHA appears in no recorded stdin. · UNMET looks like: a `git show` per file, or the uncovered blob read.
 - [ ] **AC-13** The config schema documents an optional string slot `commands.patterns`, and PRISM's config, PRISM's config with the slot set, and the config `buildHostRepo` writes each validate. (REQ-12)
@@ -157,6 +158,8 @@ One entry per scope change or open question. Lead each entry with a bold title, 
 A routine implementation choice goes in the commit message, not here.
 At close, add a verdict line under each entry: "→ promoted to <path>" or "→ no promotion needed (<reason>)".
 -->
+
+- **Ship as one PR, no stack.** The change passes the 10-file threshold, but 10 of its 21 files are build copies of `hook-runtime.md` and `pattern-ratchet.md`, and T1-T4 and T6 have no value until T4 wires the check into the commit gate, so it falls under the exception for parts with no value on their own. T5 (the `commands.patterns` slot) has no reader yet and stays in, since a separate two-file PR adds a review cycle and gains no parallelism. T2's dependency on A1 (#651, PR #678) is epic merge order, not a stack cut. prism-architect verdict, 2026-12-06: one PR; list this cut in the PR body so the person can veto it.
 
 ## Verification
 
