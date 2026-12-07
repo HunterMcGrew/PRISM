@@ -11,19 +11,25 @@
 	},
 	"defaultBranch": "main",
 	"hookRuntimeDir": "scripts/ai-skills/hooks",
-	"features": {
-		"mainSessionMayMerge": true
-	},
 	"hooks": {
 		"commitCleanupPass": true,
 		"pushVerification": true
 	},
+	"gitHooks": {
+		"prePush": {
+			"command": "pnpm run prism:crossref-lint",
+			"globs": ["**/*"]
+		}
+	},
+	"testFileCommand": "node --import tsx --test",
+	"riskPaths": ["scripts/ai-skills/hooks/**", "scripts/ai-skills/lib/**", ".githooks/**"],
 	"testGlobs": ["scripts/ai-skills/*.test.ts", "scripts/ai-skills/**/*.test.ts"],
 	"reviewIgnore": [
 		".prism/plans/**",
 		".prism/lessons.md",
 		".prism/retros/**",
 		".prism/audits/**",
+		".prism/refactor/reports/**",
 		".prism/metrics/**",
 		".claude/rules/**",
 		".claude/architect/**",
@@ -57,7 +63,8 @@
 		"test": "pnpm run prism:test",
 		"lint": "pnpm run prism:crossref-lint",
 		"format": "",
-		"build": "pnpm run prism:build"
+		"build": "pnpm run prism:build",
+		"patterns": "pnpm run prism:patterns"
 	},
 	"rules": {
 		"universal": "all"

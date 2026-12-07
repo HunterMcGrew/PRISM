@@ -10,3 +10,7 @@ status: draft
 ```text
 src/blocks/foo/**
 ```
+
+## Fit review
+
+round 1: proceed

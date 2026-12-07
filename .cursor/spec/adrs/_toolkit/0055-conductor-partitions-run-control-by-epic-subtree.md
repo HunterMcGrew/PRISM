@@ -8,7 +8,7 @@ Superseded-by: 0078
 
 ## Context
 
-Phase D scales Sol to large runs (~100 lanes) by partitioning the single `conductor-state.json` run-control file into a root index plus per-partition files, so a segment boundary no longer re-parses the whole run's state ([epic plan](../../plans/epic-sol-conductor-phase-d.md), Goal). The load-bearing question is the partition key — which dimension the file boundary follows. The PRD names this "the most load-bearing Phase D design decision," because the key determines which dependency edges land on the slow cross-partition path (`.prism/plans/epic-sol-conductor-phase-d.md`, Decision D-A3).
+Phase D scales Sol to large runs (~100 lanes) by partitioning the single `conductor-state.json` run-control file into a root index plus per-partition files, so a segment boundary no longer re-parses the whole run's state ([epic plan](../../plans/epic-sol-conductor-phase-d.md), Goal). The question the rest of the design depends on is the partition key — which dimension the file boundary follows. The PRD calls it the most "load-bearing" Phase D design decision, because the key determines which dependency edges land on the slow cross-partition path (`.prism/plans/epic-sol-conductor-phase-d.md`, Decision D-A3).
 
 Phase D inherits two structural dimensions it must honor without redefining either: Phase B's `parentId` tree (epic → issue → ticket) and Phase C's `team` field plus cross-team `dependsOn` edges. Three partition keys present themselves, and each puts a different class of dependency edge across the partition boundary:
 
@@ -43,7 +43,7 @@ Partition-by-epic-subtree is the run-control state-layout key only; it does not 
 ## References
 
 - `.prism/plans/epic-sol-conductor-phase-d.md` § Decisions D-A3 — the decision this ADR records, with the three partition keys, the sharding-by-right-key analysis, and the rejected alternatives grounded in runtime cost; D-A9 holds the companion denormalized-summary mechanics the cross-epic path relies on
-- `.prism/prds/sol-conductor-phase-d-scale.md` — the Phase D PRD (the partition-key decision named "the most load-bearing Phase D design decision")
+- `.prism/prds/sol-conductor-phase-d-scale.md` — the Phase D PRD (which calls the partition-key decision its most "load-bearing" Phase D design decision)
 - [ADR-0051](./0051-conductor-tree-dispatch-semantics.md) — the `parentId` tree and container/leaf semantics the partition key walks
 - [ADR-0049](./0049-conductor-teams-are-lane-groups.md) — the `team` field this ADR keeps as a reporting dimension rather than a partition boundary
 - [ADR-0056](./0056-conductor-governor-brakes-evaluated-run-wide.md) — the companion invariant that the governor brakes stay run-wide under this partitioned layout

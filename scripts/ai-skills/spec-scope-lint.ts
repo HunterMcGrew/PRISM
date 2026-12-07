@@ -9,8 +9,8 @@
  * is what already failed, so this check cannot key on size either. It keys on
  * two computable conditions instead: whether the changed path *is* spec
  * content, and whether that content is unrelated to the ticket. See
- * `.prism/rules/followup-scope.md` § Spec content never rides an unrelated
- * ticket and the plan's spec-content-trip-wire Decision.
+ * `.prism/architect/_toolkit/spec-editing.md` § Spec content never rides an
+ * unrelated ticket and the plan's spec-content-trip-wire Decision.
  *
  * Composes with `pnpm prism:check`, following the `crossref-lint.ts`
  * standalone-script-per-invariant pattern. Independently runnable:
@@ -262,8 +262,8 @@ const SKILLS_ROOT_PREFIX = ".ai-skills/skills/";
  * Condition B strips these sections before searching (see
  * `stripLedgerSections`) so an automated bookkeeping append can't satisfy the
  * same escape hatch a deliberate `## Decisions` entry earns. This list is the
- * one copy: `.prism/rules/followup-scope.md` § Spec content never rides an
- * unrelated ticket points here instead of naming the sections. Classify a new
+ * one copy: `.prism/architect/_toolkit/spec-editing.md` § Spec content never
+ * rides an unrelated ticket points here instead of naming the sections. Classify a new
  * bookkeeping section by the persona-appends-vs-author-declares test above.
  */
 const LEDGER_SECTION_HEADINGS = [
@@ -576,7 +576,7 @@ async function main(): Promise<void> {
 
 	for (const violation of result.violations) {
 		console.error(
-			`${violation.path}: spec content unrelated to this ticket (discriminator absent from ${violation.planPath}, outside its Ledger sections). Ship it as a follow-up PR per .prism/rules/followup-scope.md, or add a ## Decisions entry naming this path and the reason.`
+			`${violation.path}: spec content unrelated to this ticket (discriminator absent from ${violation.planPath}, outside its Ledger sections). Ship it through a vehicle in .prism/rules/followup-scope.md, or add a ## Decisions entry naming this path and the reason.`
 		);
 	}
 

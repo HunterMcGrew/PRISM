@@ -28,6 +28,7 @@ import {
 } from "./lib/onboarding-config";
 import type { OnboardingConfig } from "./lib/onboarding-types";
 import { validateConsumerConfigAgainstSchema } from "./lib/config-schema-validate";
+import type { ConfigDefaults, GitHooksConfig } from "./lib/config-defaults";
 import type { DetectedLanguage } from "./lib/stack-detect";
 
 const SAMPLE_CONFIG: OnboardingConfig = {
@@ -309,14 +310,14 @@ test("writeOnboardingConfig preserves unknown fields from the existing config on
 		const configPath = path.join(root, ".ai-skills", "config.json");
 		const initial = JSON.parse(await fs.readFile(configPath, "utf8")) as Record<string, unknown>;
 
-		initial["features"] = { mainSessionMayMerge: true };
+		initial["customField"] = { kept: true };
 		await fs.writeFile(configPath, JSON.stringify(initial, null, "\t") + "\n", "utf8");
 
 		await writeOnboardingConfig(root, SAMPLE_CONFIG);
 
 		const after = JSON.parse(await fs.readFile(configPath, "utf8")) as Record<string, unknown>;
-		const features = after["features"] as { mainSessionMayMerge?: boolean } | undefined;
-		assert.equal(features?.mainSessionMayMerge, true, "features.mainSessionMayMerge must survive a reconfigure");
+		const customField = after["customField"] as { kept?: boolean } | undefined;
+		assert.equal(customField?.kept, true, "an unknown field must survive a reconfigure");
 
 		assert.equal(after["project"], "PRISM", "known fields are still present after reconfigure");
 	});
@@ -327,7 +328,7 @@ test("writeOnboardingConfig does not emit unknown fields when prior config is ab
 		const result = await writeOnboardingConfig(root, SAMPLE_CONFIG);
 		const parsed = JSON.parse(await fs.readFile(result.path, "utf8")) as Record<string, unknown>;
 
-		assert.equal("features" in parsed, false, "no unknown fields appear on a fresh write");
+		assert.equal("customField" in parsed, false, "no unknown fields appear on a fresh write");
 	});
 });
 
@@ -607,4 +608,250 @@ test("toOnDiskConfig maps next to nextjs and sveltekit to svelte, deduplicated a
 		["next", "react", "sveltekit", "svelte", "express"],
 		"the flow-internal techStack keeps detector names for the framework-guidelines generator"
 	);
+});
+
+// --- hooks and gitHooks ---
+
+const DEFAULTS: ConfigDefaults = {
+	hooks: { commitCleanupPass: true, pushVerification: true },
+	gitHooks: {
+		preCommit: { command: "pnpm exec prettier --stdin-filepath {path}", globs: ["**/*.ts", "!.prism/**"] },
+		prePush: { command: "pnpm exec eslint {files}", globs: ["**/*.ts", "!.prism/**"] },
+	},
+};
+
+test("toOnDiskConfig carries hooks and gitHooks when present and emits neither when absent", () => {
+	const onDisk = toOnDiskConfig({
+		...SAMPLE_CONFIG,
+		hooks: { commitCleanupPass: false },
+		gitHooks: { preCommit: { command: "" } },
+	});
+	assert.deepEqual(onDisk.hooks, { commitCleanupPass: false });
+	assert.deepEqual(onDisk.gitHooks, { preCommit: { command: "" } });
+
+	const bare = toOnDiskConfig(SAMPLE_CONFIG);
+	assert.equal("hooks" in bare, false);
+	assert.equal("gitHooks" in bare, false);
+});
+
+test("writeOnboardingConfig writes hooks then gitHooks right after documentation, before unknown fields", async () => {
+	await withTempRepo(async (root) => {
+		await fs.mkdir(path.join(root, ".ai-skills"), { recursive: true });
+		await fs.writeFile(
+			path.join(root, ".ai-skills", "config.json"),
+			`${JSON.stringify({ aaa: "first", customField: { kept: true } }, null, "\t")}\n`,
+			"utf8"
+		);
+
+		await writeOnboardingConfig(root, {
+			...SAMPLE_CONFIG,
+			documentation: { location: "guides/", audience: "end-user", keepsDevDocs: false, format: "x" },
+			gitHooks: { prePush: { command: "pnpm run lint", globs: ["**/*.ts"] } },
+			hooks: { pushVerification: true },
+		});
+
+		const topLevel = Object.keys((await readConfig(root)).parsed);
+		assert.equal(topLevel.indexOf("hooks"), topLevel.indexOf("documentation") + 1);
+		assert.equal(topLevel.indexOf("gitHooks"), topLevel.indexOf("hooks") + 1);
+		assert.equal(topLevel.indexOf("aaa"), topLevel.indexOf("gitHooks") + 1);
+	});
+});
+
+test("writeOnboardingConfig keeps the on-disk hooks and gitHooks blocks when its input has neither", async () => {
+	await withTempRepo(async (root) => {
+		const hooks = { commitCleanupPass: false, pushVerificationTimeoutMs: 5000 };
+		const gitHooks: GitHooksConfig = { preCommit: { command: "" }, prePush: { command: "make lint", globs: ["src/**"] } };
+		await writeOnboardingConfig(root, { ...SAMPLE_CONFIG, hooks, gitHooks });
+		await writeOnboardingConfig(root, SAMPLE_CONFIG);
+
+		const { parsed } = await readConfig(root);
+		assert.deepEqual(parsed.hooks, hooks);
+		assert.deepEqual(parsed.gitHooks, gitHooks);
+	});
+});
+
+test("writeOnboardingConfig lays its input's gitHooks slots over the on-disk block, replacing only the slots it names", async () => {
+	await withTempRepo(async (root) => {
+		await writeOnboardingConfig(root, {
+			...SAMPLE_CONFIG,
+			gitHooks: {
+				preCommit: { command: "make fmt", globs: ["src/**"], fix: "make fmt-fix" },
+				prePush: { command: "make lint", globs: ["src/**"] },
+			},
+		});
+		await writeOnboardingConfig(root, { ...SAMPLE_CONFIG, gitHooks: { preCommit: { command: "" } } });
+
+		assert.deepEqual((await readConfig(root)).parsed.gitHooks, {
+			preCommit: { command: "" },
+			prePush: { command: "make lint", globs: ["src/**"] },
+		});
+	});
+});
+
+test("writeOnboardingConfig with defaults keeps an on-disk false and empty command that a partial input block omits", async () => {
+	await withTempRepo(async (root) => {
+		await writeOnboardingConfig(root, {
+			...SAMPLE_CONFIG,
+			hooks: { commitCleanupPass: false, pushVerificationTimeoutMs: 5000 },
+			gitHooks: { preCommit: { command: "" } },
+		});
+		await writeOnboardingConfig(
+			root,
+			{
+				...SAMPLE_CONFIG,
+				hooks: { pushVerification: true },
+				gitHooks: { prePush: { command: "make lint", globs: ["src/**"] } },
+			},
+			{ defaults: DEFAULTS }
+		);
+
+		const { parsed } = await readConfig(root);
+		assert.deepEqual(parsed.hooks, {
+			commitCleanupPass: false,
+			pushVerificationTimeoutMs: 5000,
+			pushVerification: true,
+		});
+		assert.deepEqual(parsed.gitHooks, {
+			preCommit: { command: "" },
+			prePush: { command: "make lint", globs: ["src/**"] },
+		});
+		assert.doesNotThrow(() => validateConsumerConfigAgainstSchema(root, process.cwd()));
+	});
+});
+
+test("writeOnboardingConfig carries a non-object on-disk block only when its input has none", async () => {
+	await withTempRepo(async (root) => {
+		await fs.mkdir(path.join(root, ".ai-skills"), { recursive: true });
+		await fs.writeFile(
+			path.join(root, ".ai-skills", "config.json"),
+			`${JSON.stringify({ hooks: true }, null, "\t")}\n`,
+			"utf8"
+		);
+		await writeOnboardingConfig(root, { ...SAMPLE_CONFIG, hooks: { pushVerification: false } });
+
+		assert.deepEqual((await readConfig(root)).parsed.hooks, { pushVerification: false });
+	});
+});
+
+test("writeOnboardingConfig never writes through a symlink at its temp path", async () => {
+	await withTempRepo(async (root) => {
+		const outside = path.join(root, "outside.txt");
+		await fs.writeFile(outside, "untouched\n", "utf8");
+		await fs.mkdir(path.join(root, ".ai-skills"), { recursive: true });
+		await fs.symlink(outside, path.join(root, ".ai-skills", "config.json.tmp"));
+
+		await writeOnboardingConfig(root, SAMPLE_CONFIG);
+
+		assert.equal(await fs.readFile(outside, "utf8"), "untouched\n");
+		assert.equal((await readConfig(root)).parsed.project, SAMPLE_CONFIG.project);
+		assert.equal((await fs.lstat(path.join(root, ".ai-skills", "config.json"))).isSymbolicLink(), false);
+	});
+});
+
+test("writeOnboardingConfig with defaults fills every absent key and writes a schema-valid file", async () => {
+	await withTempRepo(async (root) => {
+		await writeOnboardingConfig(root, SAMPLE_CONFIG, { defaults: DEFAULTS });
+
+		const { parsed } = await readConfig(root);
+		assert.deepEqual(parsed.hooks, { commitCleanupPass: true, pushVerification: true });
+		assert.deepEqual(parsed.gitHooks, DEFAULTS.gitHooks);
+		assert.deepEqual(parsed.commands, { patterns: "node .claude/hooks/patterns/ratchet.mjs" });
+		assert.doesNotThrow(() => validateConsumerConfigAgainstSchema(root, process.cwd()));
+	});
+});
+
+for (const [label, onDisk] of [
+	["an empty off switch", ""],
+	["a custom command", "make ratchet"],
+] as const) {
+	test(`writeOnboardingConfig with defaults keeps an on-disk commands.patterns of ${label} that its input's commands omit`, async () => {
+		await withTempRepo(async (root) => {
+			await writeOnboardingConfig(
+				root,
+				{ ...SAMPLE_CONFIG, commands: { test: "pnpm run test", patterns: onDisk } },
+				{ defaults: DEFAULTS }
+			);
+			const before = await readConfig(root);
+
+			await writeOnboardingConfig(
+				root,
+				{ ...SAMPLE_CONFIG, commands: { test: "pnpm run test" } },
+				{ defaults: DEFAULTS }
+			);
+
+			const after = await readConfig(root);
+			assert.equal((after.parsed.commands as Record<string, string>).patterns, onDisk);
+			assert.equal(after.raw, before.raw);
+		});
+	});
+}
+
+test("writeOnboardingConfig with defaults writes the commands.patterns its input sets over the on-disk one", async () => {
+	await withTempRepo(async (root) => {
+		await writeOnboardingConfig(root, { ...SAMPLE_CONFIG, commands: { patterns: "make ratchet" } });
+		await writeOnboardingConfig(
+			root,
+			{ ...SAMPLE_CONFIG, commands: { test: "pnpm run test", patterns: "" } },
+			{ defaults: DEFAULTS }
+		);
+
+		assert.deepEqual((await readConfig(root)).parsed.commands, { test: "pnpm run test", patterns: "" });
+	});
+});
+
+test("writeOnboardingConfig drops an on-disk commands slot other than patterns that its input's commands omit", async () => {
+	await withTempRepo(async (root) => {
+		await writeOnboardingConfig(root, { ...SAMPLE_CONFIG, commands: { lint: "make lint", patterns: "" } });
+		await writeOnboardingConfig(root, { ...SAMPLE_CONFIG, commands: { test: "pnpm run test" } });
+
+		assert.deepEqual((await readConfig(root)).parsed.commands, { test: "pnpm run test", patterns: "" });
+	});
+});
+
+test("writeOnboardingConfig with defaults keeps a present false and an empty command, from input or disk", async () => {
+	await withTempRepo(async (root) => {
+		await writeOnboardingConfig(root, {
+			...SAMPLE_CONFIG,
+			hooks: { pushVerification: false },
+			gitHooks: { preCommit: { command: "" } },
+		});
+		await writeOnboardingConfig(root, SAMPLE_CONFIG, { defaults: DEFAULTS });
+
+		const { parsed } = await readConfig(root);
+		assert.deepEqual(parsed.hooks, { pushVerification: false, commitCleanupPass: true });
+		assert.deepEqual(parsed.gitHooks, { preCommit: { command: "" }, prePush: DEFAULTS.gitHooks.prePush });
+		assert.doesNotThrow(() => validateConsumerConfigAgainstSchema(root, process.cwd()));
+	});
+});
+
+test("writeOnboardingConfig with defaults that detect nothing writes no gitHooks block", async () => {
+	await withTempRepo(async (root) => {
+		await writeOnboardingConfig(root, SAMPLE_CONFIG, { defaults: { hooks: DEFAULTS.hooks, gitHooks: {} } });
+
+		const { parsed } = await readConfig(root);
+		assert.deepEqual(parsed.hooks, { commitCleanupPass: true, pushVerification: true });
+		assert.equal("gitHooks" in parsed, false);
+	});
+});
+
+test("writeOnboardingConfig without defaults fills nothing", async () => {
+	await withTempRepo(async (root) => {
+		await writeOnboardingConfig(root, SAMPLE_CONFIG);
+
+		const { parsed } = await readConfig(root);
+		assert.equal("hooks" in parsed, false);
+		assert.equal("gitHooks" in parsed, false);
+	});
+});
+
+test("writeOnboardingConfig with defaults never changes the caller's input or the shared defaults", async () => {
+	await withTempRepo(async (root) => {
+		const input: OnboardingConfig = { ...SAMPLE_CONFIG, hooks: {}, gitHooks: {} };
+		const defaultsBefore = structuredClone(DEFAULTS);
+		await writeOnboardingConfig(root, input, { defaults: DEFAULTS });
+
+		assert.deepEqual(input.hooks, {});
+		assert.deepEqual(input.gitHooks, {});
+		assert.deepEqual(DEFAULTS, defaultsBefore);
+	});
 });

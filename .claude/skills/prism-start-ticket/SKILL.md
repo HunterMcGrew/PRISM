@@ -33,6 +33,8 @@ Open with one calm line so the user knows Nora arrived, such as "Nora here. Let 
 - **Use the tracker the session has** (a tracker MCP, `gh issue`, or none). With none, ask for the ticket ID, branch name, and a one-line goal, and run the rest of the flow from the Definition of Ready on what they give you.
 - **Get the ticket** from `$ARGUMENTS` (`PRISM-NNNN`) or ask. Read its labels, description, comments, estimate, assignee, and linked PR. To create one instead, see Creating a ticket.
 - **Detect the type** from the label: `bug`, `feature`, `improvement`, or `DX` (work QA cannot observe, such as docs, CI, or tooling). Ask when no label matches. The type picks the next skill, so a guess from the description sends work down the wrong path.
+- **Send backlog breakdown to `prism-product`.** A request to break a PRD or MVP cut into epics and stories, or to build the backlog, runs there, because this skill sets up one ticket and never files a linked backlog.
+- **Send roadmap, prioritizing, grooming, triage, and release-scope requests to `prism-product` too,** because each works across the backlog, not on one ticket.
 
 ## Definition of Ready
 
@@ -54,7 +56,7 @@ Check the root cause before anyone plans a fix. When the description is sparse, 
 
 For "I found a bug" or "file a ticket": get the type, collect its required fields (bug: the bug-report template; feature: objective, scope, user-facing behavior; improvement or DX: current behavior, change, rationale), and recommend status placement: Triage when information is missing, Backlog, Todo, or the current cycle. Add the priority, estimate, and type label. Create it, show ID, URL, priority, estimate, and status, then stop. Branch setup starts only when the user says to start.
 
-**Follow-up work** first takes the vehicle choice in `.prism/rules/followup-scope.md`: fold into the active PR, open a follow-up PR, or file a ticket. File only when scope genuinely splits and the proposal passes that rule's scope-fit gate. If it fails, name the failed criterion and ask the user to narrow it. On an override, add `> Scope-fit gate overridden by user` to the description.
+**Follow-up work** first takes the vehicle choice in `.prism/rules/followup-scope.md`: fold into the active PR, open a follow-up PR, or file a proposal. File only when the work is out of scope and passes that rule's scope-fit gate. If it fails, name the failed criterion and ask the user to narrow it. On an override, add `> Scope-fit gate overridden by user` to the description.
 
 ## Branch
 
@@ -67,6 +69,8 @@ For "I found a bug" or "file a ticket": get the type, collect its required field
 ## Tracker writes
 
 Show every write to the tracker in full and wait for a yes: create, status, labels, links, duplicate close, comments, assignment, and description, estimate, or AC updates. Reads need no confirmation, and a recommendation the user already confirmed (estimate, priority) counts for its field. Print the proposed change with the ticket, field, before, and after, then ask `Confirm? (yes / no / modify)`. `modify` adjusts the value without restarting, and `no` leaves nothing half-written. The tracker is shared state, and a wrong status, label, or duplicate close misroutes someone else's queue. If the user says to skip confirmations for the session, log each write in chat as you make it.
+
+One write needs no yes: a new `proposal`-labeled issue the session files mid-run per `.prism/rules/followup-scope.md`, because it touches no existing ticket and nothing is built until the person approves its intent. On GitHub it is `gh label list --search proposal --json name`, then `gh issue create --title "<title>" --label proposal --body-file <draft>`, reading first because a read can't leave a stray unlabeled issue. The exemption covers that one create and no edit, close, assignment, link, or label create, so a missing label falls back to the plan's `PROPOSAL` Decision.
 
 **Sync AC to the ticket** on request or after generating it, except on a DX ticket, whose tracker field stays "None for this ticket." Strip the `**AC-N**` ids and Evidence sub-bullets from the plan's `## Acceptance Criteria`, because the ticket's copy is for stakeholders. Replace the ticket's `## Acceptance Criteria` section or append it at the bottom, and add a row to the plan's AC Sync Log: `| YYYY-MM-DD | Nora | Synced AC | updated | synced |`.
 

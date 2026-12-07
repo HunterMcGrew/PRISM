@@ -29,7 +29,12 @@ const LOADED_LINE_CAP = 120;
 // A reasoned overage's `thinnedBy` starts with `reasoned overage:` and gives the
 // one-line reason, so a skill that needs the lines to be correct says why
 // instead of losing text to fit the number.
-const OVER_CAP_ALLOWLIST: Record<string, { thinnedBy: string; max: number }> = {};
+const OVER_CAP_ALLOWLIST: Record<string, { thinnedBy: string; max: number }> = {
+	"prism-refactor-scout": {
+		thinnedBy: "reasoned overage: the ledger, registry-proposal, and burn-down shapes live in the cited refactor-workflow.md rather than being cut back into the skill",
+		max: 174,
+	},
+};
 
 async function listSkillIds(): Promise<string[]> {
 	const entries = await fs.readdir(path.join(repoRoot, ".ai-skills", "skills"), {

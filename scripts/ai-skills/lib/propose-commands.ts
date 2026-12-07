@@ -16,6 +16,8 @@ export type CommandSlot = "typecheck" | "test" | "lint" | "format" | "build";
 
 export type ProposedCommands = Partial<Record<CommandSlot, string>>;
 
+export type PackageManager = "pnpm" | "yarn" | "bun" | "npm";
+
 /** Script names per slot, first match wins. A plain `format` script is left out because it usually writes files. */
 const SLOT_SCRIPT_NAMES: ReadonlyArray<[CommandSlot, readonly string[]]> = [
 	["typecheck", ["typecheck", "type-check", "check-types"]],
@@ -26,7 +28,7 @@ const SLOT_SCRIPT_NAMES: ReadonlyArray<[CommandSlot, readonly string[]]> = [
 ];
 
 /** Lockfile to package manager, checked in order, so a repo holding several lockfiles gets the first. */
-const LOCKFILE_MANAGERS: ReadonlyArray<[string, string]> = [
+const LOCKFILE_MANAGERS: ReadonlyArray<[string, PackageManager]> = [
 	["pnpm-lock.yaml", "pnpm"],
 	["yarn.lock", "yarn"],
 	["bun.lockb", "bun"],
@@ -76,7 +78,14 @@ async function readScripts(repoRoot: string): Promise<Record<string, unknown> | 
 	return isPlainObject(scripts) ? scripts : null;
 }
 
-async function detectPackageManager(repoRoot: string): Promise<string> {
+/**
+ * The package manager a repo's lockfile names, checked in `LOCKFILE_MANAGERS`
+ * order, and `npm` when none is present.
+ *
+ * `detect-git-hooks.ts` picks its package runner from this too, so the
+ * lockfile order lives in one place.
+ */
+export async function detectPackageManager(repoRoot: string): Promise<PackageManager> {
 	for (const [lockfile, manager] of LOCKFILE_MANAGERS) {
 		try {
 			await fs.access(path.join(repoRoot, lockfile));

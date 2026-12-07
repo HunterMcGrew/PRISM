@@ -171,6 +171,29 @@ A decision awaiting input is recorded so work continues on a default path while 
 
 When it resolves, replace the entry with a normal Decision.
 
+### Proposal Decision variant
+
+Out-of-scope work filed as a proposal per `followup-scope.md` is recorded here, because the PR body's list is built from it and a resumed session has no other record of what it filed. The session writes it. On an epic, the child's `plan.md` holds it, and the epic's `spec.md` only for a proposal found before any child plan exists. The entry blocks no task and never opens with `OPEN`, so Zoe gives it an ordinary verdict, not `open-stale`.
+
+````markdown
+- **PROPOSAL — <title>.** <issue link>. <One line on what was found and why it is out of scope>.
+- **PROPOSAL — <title>, not filed.** <No reachable tracker, or no `proposal` label>.
+
+  ```markdown
+  ---
+  title: <title>
+  stage: intent
+  status: draft
+  ---
+
+  ## Problem
+
+  <the rest of the draft intent, per `.prism/templates/intent.md`>
+  ```
+````
+
+Indent every line of the not-filed draft intent under its bullet, headings included. The plan scripts see only a fence at column 0, so an indented fence alone still lets a column-0 `## Problem` end the `## Decisions` section.
+
 ## Sessions
 
 Flat plans only. Append-only, one line per skill session, per `session-orientation.md`:

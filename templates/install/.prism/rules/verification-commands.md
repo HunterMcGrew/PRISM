@@ -14,7 +14,7 @@ paths:
 
 The commands that build, test, format, and lint this repo live in `.ai-skills/config.json#commands`, one per slot. Every agent that verifies code reads them from there, so a command changes in one place and no skill file embeds its own copy.
 
-`prism init` proposes the slots from the repo's `package.json` scripts and prints each one it writes, and Atlas asks the team to confirm or correct each slot during onboarding. A repo with no `package.json`, or no matching script, gets no proposal for that slot. Set or correct a slot by editing `commands` in `.ai-skills/config.json`. `prism doctor` warns while no slot is set, because the verify stage then checks nothing. This file describes the slots. `prism update` replaces it, so keep the team's commands in the config rather than here.
+`prism init` proposes the slots from the repo's `package.json` scripts and prints each one it writes, and Atlas asks the team to confirm or correct each slot during onboarding. A repo with no `package.json`, or no matching script, gets no proposal for that slot. The `patterns` slot is the exception: the config fill that `prism init`, onboarding, `prism adopt`, and `prism update` run writes it whenever the key is absent. Set or correct a slot by editing `commands` in `.ai-skills/config.json`. `prism doctor` warns while no slot other than `patterns` is set, because the filled `patterns` slot checks nothing until the team writes a registry, so the verify stage would still check nothing. This file describes the slots. `prism update` replaces it, so keep the team's commands in the config rather than here.
 
 ---
 
@@ -27,6 +27,7 @@ The commands that build, test, format, and lint this repo live in `.ai-skills/co
 | `lint` | The linter, without fixing anything. | a `lint` script that passes no fix or write flag |
 | `format` | The formatter in check mode, which reports and changes nothing. | a `format:check`, `format-check`, or `prettier:check` script that passes no fix or write flag |
 | `build` | The full build. | a `build` script |
+| `patterns` | The pattern ratchet's full scan, which checks each entry in the team's pattern registry against its recorded baseline and passes when the repo has no registry. | nothing: the config fill writes `node .claude/hooks/patterns/ratchet.mjs` when the key is absent, and `""` keeps it off |
 
 Each value is the full shell command, run from the repo root. A team may add its own slots, such as `e2e`. The package manager comes from the lockfile: `pnpm-lock.yaml` gives `pnpm run <script>`, `yarn.lock` gives `yarn run`, `bun.lockb` or `bun.lock` gives `bun run`, and anything else gives `npm run`.
 
@@ -66,7 +67,7 @@ The verify stage (`prism-verify`) runs every check `.ai-skills/config.json#comma
 
 ## Git gates (`.ai-skills/config.json#hooks`)
 
-Two opt-in gates ride the hook runtime. `hooks.commitCleanupPass` holds the first `git commit` on each HEAD until `.prism/references/cleanup-pass.md` has been read; `hooks.pushVerification` runs `commands.lint` and `commands.format` before every `git push` and denies on a non-zero exit. `format` is the check-mode command for exactly this reason — the gate must never rewrite files. Both are off until set. `PRISM_HOOK_DISABLE=1` turns off every agent hook for a session except the secrets gate and the approval guard, which ignore it. The git pre-commit and pre-push hooks are not agent hooks, and they read neither switch.
+Two gates ride the hook runtime. `hooks.commitCleanupPass` holds the first `git commit` on each HEAD until `.prism/references/cleanup-pass.md` has been read; `hooks.pushVerification` runs `commands.lint` and `commands.format` before every `git push` and denies on a non-zero exit. `format` is the check-mode command for exactly this reason — the gate must never rewrite files. `prism init` writes both as `true`, and onboarding, `prism adopt`, and `prism update` add either one that is absent, so both are on in a new install and in an existing one after its next update. Set one to `false` to turn that gate off. No PRISM command overwrites a key that is present, and a deleted key comes back at the next update. The runtime itself reads an absent key as off. `PRISM_HOOK_DISABLE=1` turns off every agent hook for a session except the secrets gate and the approval guard, which ignore it. The git pre-commit and pre-push hooks are not agent hooks, and they read neither switch.
 
 ---
 

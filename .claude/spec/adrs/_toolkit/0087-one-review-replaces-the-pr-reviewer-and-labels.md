@@ -6,6 +6,8 @@ Date: 2026-11-27
 ---
 
 > Amends [ADR-0011](./0011-eric-never-approves-prs.md) and [ADR-0078](./0078-main-session-holds-merge-authority-and-the-conductor-is-retired.md).
+>
+> Amended by [ADR-0091](./0091-the-main-session-merges-on-the-bar-with-no-flag.md): the `features.mainSessionMayMerge` flag is removed.
 
 ## Context
 
@@ -23,7 +25,7 @@ The third amendment to the Kitchen Line epic (#499), approved by Hunter on 2026-
 - The exit rule is zero Critical and zero Major findings, apart from decision items, in at most two rounds. A Minor is fixed inside the rounds when it can be and never earns a round of its own. What is left after round 2 is listed in the PR body, and a Critical or Major left open is also posted inline. The run goes on.
 - The review reads `intent.md`, `spec.md`, and `plan.md` as its yardstick and raises no finding on their prose. Paths `reviewIgnore` names are never reviewed.
 - `review/record.mjs` writes the plan's one record line per round, and `review/post.mjs` posts the session's inline comments. Neither the reviewer nor the session writes those by hand.
-- The main session may merge when `features.mainSessionMayMerge` is true, the plan's last review line reads `clean`, and CI is green on the head.
+- The main session may merge when `features.mainSessionMayMerge` is true, the plan's last review line reads `clean`, and CI is green on the head. (The flag is removed by ADR-0091.)
 - `prism-pr-review` moves to `.ai-skills/deprecated/prism-pr-review/`, a folder the build does not read, and its reconcile stop gate is removed. "Eric", "review pr", and a PR URL route to `prism-review`.
 
 Alternatives considered:

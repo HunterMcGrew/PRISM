@@ -38,7 +38,7 @@ Different posture, different output, different cognitive surface from every exis
 - **Vs Winston.** Winston evaluates technical approaches against an in-flight ticket. Parker writes the initiative document that ticket flows from. Parker is upstream of Winston.
 - **Vs Theo/Ren.** Theo and Ren walk codebases; Parker writes product documents. Brownfield mode is the closest overlap, but Parker's brownfield reconstructs intent from code (a product-shaped output) while Theo/Ren produce architecture-shaped outputs.
 
-The two modes are load-bearing. Greenfield is the dominant case (most PRDs cover new initiatives). Brownfield catches a real gap: teams accumulate features that never got a PRD and that historical absence makes onboarding, scope debates, and rewrites harder. One persona with two modes, not two personas, because the output shape (PRD frontmatter + 10 sections) is identical.
+The two modes are both needed. Greenfield is the dominant case (most PRDs cover new initiatives). Brownfield catches a real gap: teams accumulate features that never got a PRD and that historical absence makes onboarding, scope debates, and rewrites harder. One persona with two modes, not two personas, because the output shape (PRD frontmatter + 10 sections) is identical.
 
 The stakes-calibration mechanism from Phase 1.5e (`hobby` / `internal` / `launch`) keeps Parker's rigor proportional. Launch-stakes PRDs get full rubric + escalation; hobby-stakes PRDs skip the rubric entirely.
 
@@ -55,7 +55,7 @@ The stakes-calibration mechanism from Phase 1.5e (`hobby` / `internal` / `launch
 ## Consequences
 
 - Parker's state lives in the PRD's YAML frontmatter (`stepsCompleted`, `status`, `stakes`, `mode`, `linearInitiativeId`), not a separate state file. No `.prism/parker-state.json` — the artifact IS the state.
-- `[ASSUMPTION]` (greenfield) vs `[INFERRED]` (brownfield) is a load-bearing distinction. Greenfield defers unknowns; brownfield infers from code. Open questions enumerate both.
+- `[ASSUMPTION]` (greenfield) vs `[INFERRED]` (brownfield) is a distinction that changes how unknowns are handled. Greenfield defers unknowns; brownfield infers from code. Open questions enumerate both.
 - The reviewer rubric in step-06 dispatches three parallel subagents on Claude (Task tool) and runs sequentially on Codex/Cursor. Auto-skip for hobby stakes; escalation prompt for launch.
 - Linear handoff (step-08) is opt-in and stakes-calibrated. Hobby skips offer; internal offers; launch recommends.
 - Phase 3 is the second persona pair (after Phase 2.5 Theo + Phase 2.6 Ren) that uses the micro-file step machine pattern — three implementations now exist, providing a stable reference for future personas.

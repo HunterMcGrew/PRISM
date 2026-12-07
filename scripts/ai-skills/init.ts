@@ -21,6 +21,8 @@ import {
 	writeOnboardingConfig,
 	type WriteOnboardingConfigResult,
 } from "./lib/onboarding-config";
+import type { ConfigDefaults } from "./lib/config-defaults";
+import { buildConfigDefaults } from "./lib/detect-git-hooks";
 import type { OnboardingConfig } from "./lib/onboarding-types";
 import { proposeCommands, type ProposedCommands } from "./lib/propose-commands";
 import { resolveConsumerRoot, parseConsumerFlag } from "./lib/consumer-root";
@@ -44,8 +46,15 @@ export interface InitAnswers {
 	slackChannel?: string;
 }
 
-/** What `runInit` wrote: the config path and the commands it proposed, empty when none was. */
-export type InitResult = WriteOnboardingConfigResult & { commands: ProposedCommands };
+/**
+ * What `runInit` wrote: the config path, the commands it proposed (empty when
+ * none was), and the `hooks` and `gitHooks` defaults it wrote. `init` refuses
+ * an existing config, so every default is written.
+ */
+export type InitResult = WriteOnboardingConfigResult & {
+	commands: ProposedCommands;
+	defaults: ConfigDefaults;
+};
 
 /**
  * Bootstraps `.ai-skills/config.json` for a cold consumer repo. Refuses when
@@ -78,9 +87,10 @@ export async function runInit(options: {
 		);
 	}
 
-	const [detectedStack, commands] = await Promise.all([
+	const [detectedStack, commands, defaults] = await Promise.all([
 		detectStack(consumerRepoRoot),
 		proposeCommands(consumerRepoRoot),
+		buildConfigDefaults(consumerRepoRoot),
 	]);
 
 	const config: OnboardingConfig = {
@@ -105,9 +115,10 @@ export async function runInit(options: {
 		defaultBranch: answers.defaultBranch,
 		linearWorkspace: answers.linearWorkspace,
 		slackChannel: answers.slackChannel,
+		defaults,
 	});
 
-	return { ...written, commands };
+	return { ...written, commands, defaults };
 }
 
 /**
@@ -305,15 +316,40 @@ export async function runInitCli(): Promise<void> {
 		const result = await runInit({ consumerRepoRoot, answers });
 		console.log(`prism init: wrote ${result.path}`);
 
-		const written = Object.entries(result.commands);
-		if (written.length === 0) {
+		const proposed = Object.entries(result.commands);
+		if (proposed.length === 0) {
 			console.log(
 				"prism init: no commands proposed from package.json — set them under commands in .ai-skills/config.json."
 			);
 		}
 
-		for (const [slot, command] of written) {
+		for (const [slot, command] of proposed) {
 			console.log(`prism init: commands.${slot} = ${command}`);
+		}
+
+		// The config fill adds `commands.patterns`, not `proposeCommands`, so the
+		// line reads the file as written rather than `result.commands`.
+		const writtenConfig = JSON.parse(await fs.readFile(result.path, "utf8")) as {
+			commands?: { patterns?: unknown };
+		};
+		const patternsCommand = writtenConfig.commands?.patterns;
+		if (typeof patternsCommand === "string") {
+			console.log(`prism init: commands.patterns = ${patternsCommand}`);
+		}
+
+		for (const [key, value] of Object.entries(result.defaults.hooks)) {
+			console.log(`prism init: hooks.${key} = ${value}`);
+		}
+
+		const gitHookEntries = Object.entries(result.defaults.gitHooks);
+		if (gitHookEntries.length === 0) {
+			console.log(
+				"prism init: no formatter or linter detected — set gitHooks in .ai-skills/config.json to run one at commit or push."
+			);
+		}
+
+		for (const [slot, entry] of gitHookEntries) {
+			console.log(`prism init: gitHooks.${slot} = ${entry.command}`);
 		}
 	} finally {
 		rl?.close();

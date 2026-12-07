@@ -12,7 +12,7 @@ import { isDirectCliEntry } from "./lib/cli-entry";
 import { parseConsumerFlag, resolveConsumerRoot } from "./lib/consumer-root";
 import { resolveSelfPrismSource } from "./update";
 
-const USAGE = "Usage: prism hooks install [--consumer <path>]";
+export const USAGE = "Usage: prism hooks install [--consumer <path>]";
 
 /**
  * @param argv the arguments after `hooks`, e.g. `["install", "--consumer", "."]`

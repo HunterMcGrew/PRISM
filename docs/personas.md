@@ -3,7 +3,7 @@ title: "PRISM Personas"
 description: "What each persona does, when to call them, and what they hand off."
 category: "personas"
 audience: "developer-user"
-last_updated: "2026-12-01"
+last_updated: "2026-12-07"
 ---
 
 # PRISM Personas
@@ -19,7 +19,7 @@ Each persona owns a domain. They read the branch plan to pick up context, do the
 
 ### Winston — architect (`prism-architect`)
 
-**What he does:** Answers approach questions in chat with a verdict, judging fit against codebase patterns, data flow, coupling, and risk. Also gives a running stage a fit verdict when it asks about a scope idea or a challenge finding. Never writes code or a plan file.
+**What he does:** Answers approach questions in chat with a verdict, judging fit against codebase patterns, data flow, coupling, and risk. Also gives a running stage a fit verdict when it asks about a scope idea or a challenge finding. On a standard ticket or an epic child he runs the fit review of `spec.md` before the plan stage: he checks that the options the intent names were weighed with evidence, that no existing code already does the job, and that claims about how the product is used are backed, and returns a `round <n>: <verdict>` line for the session to record. Never writes code or a plan file.
 
 **When to call:** Before building anything non-trivial, whenever you want to know if an approach fits. "Winston, is this the right approach?" or describe an architecture question.
 
@@ -79,6 +79,18 @@ Each persona owns a domain. They read the branch plan to pick up context, do the
 
 ---
 
+### Nora — product backlog (`prism-product`)
+
+**What she does:** Nora's second skill makes her PRISM's product manager. She breaks a PRD or its MVP cut into one epic and a story per now slice, cut into groups that can start together with each dependency named, and files them in your tracker only after you say yes. She keeps the roadmap at `.prism/roadmap.md` in Now, Next, and Later horizons, orders the backlog by Vera's priorities and then reach, severity, and frequency, grooms and triages tickets in batches, and scopes a release against a milestone. A strategy conflict goes to Vera and a PRD gap to Parker, and release notes and QA checklists stay with Sage and Reese.
+
+**When to call:** "Break this into epics and stories." "Show me the roadmap." "Groom the backlog." "Triage new tickets." "Scope the release for 1.0." A bare "Nora" still means ticket setup.
+
+**Hands off to:** Mira for the first group's stories, once the backlog is filed.
+
+**Skill:** [`.ai-skills/skills/prism-product/`](../.ai-skills/skills/prism-product/)
+
+---
+
 ### Mira — intent (`prism-intent`)
 
 **What she does:** Grills you one question at a time, each with a recommended answer, then writes `intent.md` into the ticket's plan folder for you to approve. Its proposed outcome and acceptance criteria take the place of user stories.
@@ -97,7 +109,7 @@ Each persona owns a domain. They read the branch plan to pick up context, do the
 
 **When to call:** "Parker, write a PRD for this." or describe the feature/product area.
 
-**Hands off to:** Mira to decompose it into intents, or Nora for ticket setup.
+**Hands off to:** `prism-mvp-cut` first after a greenfield PRD, then Mira for each now slice (or to decompose the whole PRD when no cut is made), or Nora's `prism-product` to file the epic and its stories.
 
 **Skill:** [`.ai-skills/skills/prism-prd/`](../.ai-skills/skills/prism-prd/)
 
@@ -131,7 +143,7 @@ These stages carry no persona and no voice. A person approves the intent and the
 
 ### `prism-spec` — spec stage
 
-**What it does:** Runs as a subagent. Reads the approved `intent.md`, `design.md` when present, the routed architect docs, and the code, then writes `spec.md` with requirements, design, and the Affected systems the plan is checked against. For an epic it writes the epic spec with children and merge order.
+**What it does:** Runs as a subagent. Reads the approved `intent.md`, `design.md` when present, the routed architect docs, and the code, then writes `spec.md` with requirements, the options it weighed, design, and the Affected systems the plan is checked against. For an epic it writes the epic spec with children and merge order.
 
 **When it runs:** After the intent is approved. The workflow dispatches it, and no phrase routes to it.
 
@@ -143,7 +155,7 @@ These stages carry no persona and no voice. A person approves the intent and the
 
 **What it does:** Writes `plan.md` for an approved intent and spec, as ordered tasks with files, proofs, and dependencies. Runs the challenge rounds, then approves the plan itself or asks you. With no plan folder it writes the plan in chat only.
 
-**When to call:** "Plan this out." or "Write the plan." In a plan folder it runs on its own after the spec.
+**When to call:** "Plan this out." or "Write the plan." In a plan folder it runs on its own once the spec's fit review passes.
 
 **Hands off to:** Implementation, one commit per bundle.
 
@@ -217,7 +229,7 @@ These stages carry no persona and no voice. A person approves the intent and the
 
 ### Zoe — cadence audit (`prism-audit`)
 
-**What she does:** Audits plans, plan folders, lessons, and open decisions, and checks that each `promoted to` claim in a plan names a file that holds the text. Surfaces stale open decisions, plans that haven't been closed, and lessons that have fired enough to graduate to rules. Also carries an explicit-only worktree hygiene lane that classifies every `git worktree` entry GREEN/RED/YELLOW and clears the GREEN set on one batch confirmation.
+**What she does:** Audits plans, plan folders, lessons, and open decisions, and checks that each `promoted to` claim in a plan names a file that holds the text. Surfaces stale open decisions, plans that haven't been closed, and lessons that have fired enough to graduate to rules. Reports where each entry in the [pattern registry](./pattern-ratchet.md) stands: its count beside its baseline, an exemplar that is missing or matches its own pattern, an entry that timed out, and each zero-count entry as a keep-or-retire call for you. She never edits the registry or its baseline. Also carries an explicit-only worktree hygiene lane that classifies every `git worktree` entry GREEN/RED/YELLOW and clears the GREEN set on one batch confirmation.
 
 **When to call:** "Zoe, run a cadence audit." — typically at the end of a sprint or release cycle. "Zoe, clean up worktrees." for the explicit worktree hygiene lane.
 
@@ -225,9 +237,21 @@ These stages carry no persona and no voice. A person approves the intent and the
 
 ---
 
+### Ren — refactor scout (`prism-refactor-scout`)
+
+**What he does:** Scans the codebase for logic repeated across files and applies the Rule of Three, using the Duplication thresholds in the review's architecture pass (`.prism/review/architecture.md`). He keeps a ledger in `.prism/refactor/`: one candidate file per concept, keyed by what the code decides, so copies written differently still group; an `index.json` that records the last default-branch commit he scanned, so the next run reads only what changed since; and a dated report per run. A candidate you decline stays declined, and he raises it again only when its copy count grows past what you declined. Each scan also proposes a pattern-registry entry for a candidate a regex can catch, and a `burn-down` run proposes one PR that rewrites one registry entry's copies and lowers its baseline. He changes no source, files no ticket, and commits nothing.
+
+**When to call:** "Ren, run a refactor scout." or "Find duplicated logic." — on a cadence, such as after a busy sprint. "Ren, run the refactor scout: burn-down" when a scan's close offers it. He runs only when invoked by name or trigger phrase.
+
+**Hands off to:** Winston (`prism-architect`) for a fit verdict on a candidate or entry proposal you pick, then Mira (`prism-intent`) to write its intent, passing the candidate's path. Once an intent cites that path, his next run marks the candidate `promoted`. A `burn-down` proposal goes straight to Mira.
+
+**Skill:** [`.ai-skills/skills/prism-refactor-scout/`](../.ai-skills/skills/prism-refactor-scout/)
+
+---
+
 ### Iris — retrospective facilitator (`prism-retro`)
 
-**What she does:** Compares a plan's stated intent with the execution record (merged diffs, PR threads, CI) against a six-question charter, at a light per-ticket grain or a full epic grain. Every finding cites its evidence. Writes the report to `.prism/retros/` and offers action items to Nora. On a folder plan she runs after the final review without being asked, and her close step always runs: she writes the Decision verdicts, the `Retro:` and `> Closed:` lines, and the lessons exits, commits them, and proposes a fix for each open review-miss class. A ticket's report runs only when `retro-trigger.mjs` finds a reason, such as a review round that asked for changes, and an epic's report always runs. On a flat plan she stays optional and read-only.
+**What she does:** Compares a plan's stated intent with the execution record (merged diffs, PR threads, CI) against a six-question charter, at a light per-ticket grain or a full epic grain. Every finding cites its evidence. Writes the report to `.prism/retros/` and offers action items to Nora. On a folder plan she runs after the final review without being asked, and her close step always runs: she writes the Decision verdicts, the `Retro:` and `> Closed:` lines, and the lessons exits, commits them, and proposes a fix for each open review-miss class. When the misses span two or more PRs and one regex can catch the mistake, her first proposal is a [pattern registry](./pattern-ratchet.md) entry, which lands only through a follow-up you approve. A ticket's report runs only when `retro-trigger.mjs` finds a reason, such as a review round that asked for changes, and an epic's report always runs. On a flat plan she stays optional and read-only.
 
 **When to call:** "Iris, retro this epic." or "What went well on PRISM-1234?"
 
@@ -247,7 +271,7 @@ The business layer wraps the engineering pipeline at two seams: business persona
 
 **When to call:** "Vera, set our strategy." or describe an OKR, positioning, or mission question.
 
-**Hands off to:** Parker, pointing him at the relevant `strategy.md` section as upstream PRD context.
+**Hands off to:** Parker, pointing him at the relevant `strategy.md` section as upstream PRD context. For a priority that bets on a new product, `prism-mvp-cut` first, which still reaches engineering through Parker.
 
 **Skill:** [`.ai-skills/skills/prism-strategy/`](../.ai-skills/skills/prism-strategy/)
 
@@ -354,6 +378,7 @@ These skills run in the current persona's voice — no dedicated persona. Invoca
 | `prism-handoff` | Compacts the session into a handoff document a fresh agent can continue from |
 | `prism-forge-skill` | Scaffolds a new PRISM skill from scratch or migrates an existing platform skill into canonical source |
 | `tdd` | Utility *reference* — holds the red-green loop, the test-first rules, and the three anti-patterns (with their tells); read for its content, not invoked as a session |
+| `prism-mvp-cut` | Cuts the MVP for an initiative into now / later / never buckets and parallel slices, for you to rule on. Parker offers it after a greenfield PRD, and Vera for a priority that bets on a new product |
 
 ---
 

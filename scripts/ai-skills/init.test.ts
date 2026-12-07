@@ -199,22 +199,27 @@ const FIVE_SCRIPT_COMMANDS = {
 	build: "pnpm run build",
 };
 
+const PATTERNS_LINE = "prism init: commands.patterns = node .claude/hooks/patterns/ratchet.mjs";
+
 test("runInit writes the proposed commands from package.json scripts and returns them", async () => {
 	await withConsumerFiles(FIVE_SCRIPT_REPO, async (root) => {
 		const result = await runInit({ consumerRepoRoot: root, answers: GITHUB_ISSUES_ANSWERS });
 
 		const parsed = JSON.parse(await fs.readFile(result.path, "utf8")) as PrismOnDiskConfig;
-		assert.deepEqual(parsed.commands, FIVE_SCRIPT_COMMANDS);
+		assert.deepEqual(parsed.commands, {
+			...FIVE_SCRIPT_COMMANDS,
+			patterns: "node .claude/hooks/patterns/ratchet.mjs",
+		});
 		assert.deepEqual(result.commands, FIVE_SCRIPT_COMMANDS);
 	});
 });
 
-test("runInit writes no commands key when nothing is proposed", async () => {
+test("runInit writes a commands block holding only patterns when nothing is proposed", async () => {
 	await withTempConsumerRepo(async (root) => {
 		const result = await runInit({ consumerRepoRoot: root, answers: GITHUB_ISSUES_ANSWERS });
 
 		const parsed = JSON.parse(await fs.readFile(result.path, "utf8")) as Record<string, unknown>;
-		assert.equal("commands" in parsed, false);
+		assert.deepEqual(parsed.commands, { patterns: "node .claude/hooks/patterns/ratchet.mjs" });
 		assert.deepEqual(result.commands, {});
 	});
 });
@@ -236,6 +241,68 @@ test("runInit succeeds on a Next.js repo and writes nextjs and react in techStac
 			assert.equal(parsed.techStack?.includes("next"), false);
 		}
 	);
+});
+
+// --- hooks and gitHooks defaults ---
+
+/** A pnpm repo declaring the given dev dependencies, so detection reads them under `pnpm exec`. */
+function repoDeclaring(devDependencies: Record<string, string>): Record<string, string> {
+	return {
+		"package.json": JSON.stringify({ name: "acme", devDependencies }),
+		"pnpm-lock.yaml": "",
+	};
+}
+
+interface WrittenHooks {
+	hooks?: Record<string, unknown>;
+	gitHooks?: {
+		preCommit?: { command: string; fix?: string; globs: string[] };
+		prePush?: { command: string; globs: string[] };
+	};
+}
+
+async function readWrittenHooks(configPath: string): Promise<WrittenHooks> {
+	return JSON.parse(await fs.readFile(configPath, "utf8")) as WrittenHooks;
+}
+
+test("runInit writes both hooks booleans and a gitHooks entry per slot for a repo declaring Prettier and ESLint", async () => {
+	await withConsumerFiles(repoDeclaring({ prettier: "^3.0.0", eslint: "^9.0.0" }), async (root) => {
+		const result = await runInit({ consumerRepoRoot: root, answers: GITHUB_ISSUES_ANSWERS });
+
+		const written = await readWrittenHooks(result.path);
+		assert.deepEqual(written.hooks, { commitCleanupPass: true, pushVerification: true });
+		assert.equal(written.gitHooks?.preCommit?.command, "pnpm exec prettier --stdin-filepath {path}");
+		assert.equal(written.gitHooks?.preCommit?.fix, "pnpm exec prettier --write {files}");
+		assert.ok(written.gitHooks?.preCommit?.globs.includes("**/*.ts"));
+		assert.equal(written.gitHooks?.prePush?.command, "pnpm exec eslint {files}");
+		assert.ok(written.gitHooks?.prePush?.globs.includes("**/*.ts"));
+		assert.deepEqual(result.defaults.gitHooks, written.gitHooks);
+	});
+});
+
+test("runInit writes both hooks booleans and no gitHooks block for a repo declaring no formatter or linter", async () => {
+	await withTempConsumerRepo(async (root) => {
+		const result = await runInit({ consumerRepoRoot: root, answers: GITHUB_ISSUES_ANSWERS });
+
+		const written = await readWrittenHooks(result.path);
+		assert.deepEqual(written.hooks, { commitCleanupPass: true, pushVerification: true });
+		assert.equal("gitHooks" in written, false);
+		assert.deepEqual(result.defaults.gitHooks, {});
+	});
+});
+
+test("runInit writes only the matching gitHooks entry when the repo declares one of the two tools", async () => {
+	await withConsumerFiles(repoDeclaring({ prettier: "^3.0.0" }), async (root) => {
+		const written = await readWrittenHooks((await runInit({ consumerRepoRoot: root, answers: GITHUB_ISSUES_ANSWERS })).path);
+
+		assert.deepEqual(Object.keys(written.gitHooks ?? {}), ["preCommit"]);
+	});
+
+	await withConsumerFiles(repoDeclaring({ eslint: "^9.0.0" }), async (root) => {
+		const written = await readWrittenHooks((await runInit({ consumerRepoRoot: root, answers: GITHUB_ISSUES_ANSWERS })).path);
+
+		assert.deepEqual(Object.keys(written.gitHooks ?? {}), ["prePush"]);
+	});
 });
 
 /** Runs `runInitCli` non-interactively against `root` and returns what it printed. */
@@ -292,6 +359,57 @@ test("runInitCli prints each written command, or where to set them when none was
 		const noneLines = printed.filter((line) => /no commands/i.test(line));
 		assert.equal(noneLines.length, 1, printed.join(" | "));
 		assert.match(noneLines[0], /\.ai-skills\/config\.json/);
-		assert.equal(printed.some((line) => /commands\.\w+ /.test(line)), false);
+		assert.deepEqual(
+			printed.filter((line) => /commands\.\w+ /.test(line)),
+			[PATTERNS_LINE]
+		);
+	});
+});
+
+test("runInitCli prints the commands.patterns line once, right after the proposed slots or the none-proposed line", async () => {
+	await withConsumerFiles(FIVE_SCRIPT_REPO, async (root) => {
+		const printed = await runInitCliCapturing(root);
+
+		assert.equal(printed.filter((line) => line === PATTERNS_LINE).length, 1, printed.join(" | "));
+		const slotLine = /^prism init: commands\.(typecheck|test|lint|format|build) /;
+		const patternsIndex = printed.indexOf(PATTERNS_LINE);
+		assert.match(printed[patternsIndex - 1] ?? "", slotLine, printed.join(" | "));
+		assert.equal(printed.slice(patternsIndex).some((line) => slotLine.test(line)), false, printed.join(" | "));
+	});
+
+	await withTempConsumerRepo(async (root) => {
+		const printed = await runInitCliCapturing(root);
+
+		assert.equal(printed.filter((line) => line === PATTERNS_LINE).length, 1, printed.join(" | "));
+		const noneIndex = printed.findIndex((line) => /no commands proposed from package\.json/.test(line));
+		assert.notEqual(noneIndex, -1, printed.join(" | "));
+		assert.equal(printed.indexOf(PATTERNS_LINE), noneIndex + 1, printed.join(" | "));
+	});
+});
+
+test("runInitCli prints each hooks key and gitHooks entry it wrote, or where to set gitHooks when none was detected", async () => {
+	await withConsumerFiles(repoDeclaring({ prettier: "^3.0.0", eslint: "^9.0.0" }), async (root) => {
+		const printed = await runInitCliCapturing(root);
+
+		for (const expected of [
+			"prism init: hooks.commitCleanupPass = true",
+			"prism init: hooks.pushVerification = true",
+			"prism init: gitHooks.preCommit = pnpm exec prettier --stdin-filepath {path}",
+			"prism init: gitHooks.prePush = pnpm exec eslint {files}",
+		]) {
+			assert.equal(printed.filter((line) => line === expected).length, 1, `${expected}: ${printed.join(" | ")}`);
+		}
+		assert.equal(printed.some((line) => /no formatter or linter/i.test(line)), false);
+	});
+
+	await withTempConsumerRepo(async (root) => {
+		const printed = await runInitCliCapturing(root);
+
+		const noneLines = printed.filter((line) => /no formatter or linter/i.test(line));
+		assert.equal(noneLines.length, 1, printed.join(" | "));
+		assert.match(noneLines[0], /gitHooks/);
+		assert.match(noneLines[0], /\.ai-skills\/config\.json/);
+		assert.equal(printed.some((line) => line.includes("gitHooks.pre")), false);
+		assert.equal(printed.filter((line) => line.startsWith("prism init: hooks.")).length, 2);
 	});
 });

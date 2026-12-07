@@ -276,6 +276,35 @@ describe("classifyDiff", () => {
 		assert.equal(result.stdout, "small\n");
 	});
 
+	test("reads a build's .ai-skill-generated marker as no product file, at any depth", () => {
+		const result = classifyDiff(
+			[
+				{ path: ".ai-skill-generated", status: "A", added: 1 },
+				{ path: ".claude/skills/acme-x/.ai-skill-generated", status: "A", added: 1 },
+				{ path: ".cursor/skills/acme-x/.ai-skill-generated", status: "A", added: 1 },
+				{ path: "src/x.ts", status: "A", added: 1 },
+			],
+			options()
+		);
+
+		assert.deepEqual(result, { size: "small", reasons: [] });
+	});
+
+	test("counts a name that only ends with the marker, or a file inside a directory so named, as product", () => {
+		const result = classifyDiff(
+			[
+				{ path: "src/x.ai-skill-generated", status: "A", added: 1 },
+				{ path: "lib/.ai-skill-generated/run.ts", status: "A", added: 1 },
+			],
+			options()
+		);
+
+		assert.deepEqual(result.reasons, [
+			"new files: 2 new product files, limit 1",
+			"areas: product files in 2 areas (lib/.ai-skill-generated, src)",
+		]);
+	});
+
 	test("with no docs root, still reads a .md file as a doc and a docs/ text file as product", () => {
 		assert.deepEqual(
 			classifyDiff([{ path: "docs/a.md", status: "A", added: 500 }], options()),

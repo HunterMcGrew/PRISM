@@ -392,6 +392,12 @@ test("counting prose lines under a task", async (t) => {
 		assert.deepEqual(taskProseLines(planWithTask(["One.", "Two."], fields)), []);
 	});
 
+	await t.test("a preserves behavior field stays in the field list", () => {
+		const fields = [...FIELDS, "- preserves behavior: yes"];
+
+		assert.deepEqual(taskProseLines(planWithTask(["One.", "Two."], fields)), []);
+	});
+
 	await t.test("a bullet after the field list counts as prose", () => {
 		assert.deepEqual(taskProseLines(planWithTask(["One.", "- files: again", "Three."])), [5]);
 	});

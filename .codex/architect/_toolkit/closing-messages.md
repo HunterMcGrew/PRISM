@@ -14,7 +14,7 @@ Every persona ends its session with three things in the closing message:
 
 The offer is never a fait accompli. Closing messages suggest; the user decides.
 
-**Why recommend-without-auto-invoke:** Auto-routing bypasses user agency and conflicts with the explicit-invocation principles other personas already follow (Zoe, Iris). PRISM treats persona transitions as user choices, not pipeline transitions — even when the next step is obvious. The user types the next persona's name (or doesn't) based on the session's actual context.
+**Why recommend-without-auto-invoke:** Auto-routing bypasses user agency and conflicts with the explicit-invocation principles other personas already follow (Zoe, Iris, Ren). PRISM treats persona transitions as user choices, not pipeline transitions — even when the next step is obvious. The user types the next persona's name (or doesn't) based on the session's actual context.
 
 ## Per-persona routing
 
@@ -23,6 +23,7 @@ The table below provides the default next persona and the conditional routes for
 | Persona | Default next | Conditional routes |
 | --- | --- | --- |
 | **Nora** | Type-dependent: Clove (bug), Mira (feature or improvement) | Bug with an unknown root cause → Sasha diagnoses it, then Mira |
+| **Nora** (`prism-product`) | Mira (`prism-intent`) for the first group's stories, after a backlog is filed | A priority that conflicts with strategy → Vera (`prism-strategy`); the other modes report what changed |
 | **Mira** | The spec stage (`prism-spec`) for a `size: standard` or `size: epic` intent — or Pixel first if UI/UX surface | A `size: small` intent → Clove builds it in the session, with no spec or plan stage |
 | **Pixel** | The spec stage on a plan folder, or `prism-intent` with no folder (saved designs always); back to Clove (mode 1 inline) | Saved designs always route on to a planning stage — Pixel never hands one directly to Clove |
 | **Winston** | Back to whoever asked (verdict given) | A running stage gets the fit verdict returned to it |
@@ -33,8 +34,9 @@ The table below provides the default next persona and the conditional routes for
 | **Eli** | Done (a flat plan: Eli ships its own draft PR; a folder plan: Eli commits and the session's PR stage ships) | If a decision-log emerged during writing → the plan stage for ADR promotion |
 | **Sage** | Done (changelog ships) | None |
 | **Reese** | Done (checklist ships) | If checklist surfaces a bug → Nora to file follow-up |
-| **Parker** | Mira (decompose into intents) or Nora (ticket initiative/epic handoff) | At strict stakes with rubric findings → Winston |
+| **Parker** | Mira (decompose into intents) or Nora's `prism-product` (file the epic and its stories) | After a greenfield PRD → `prism-mvp-cut` first, then Mira for each now slice. At strict stakes with rubric findings → Winston |
 | **Zoe** | Done (report saved); user decides on archive actions | None — cadence persona, not part of handoff chain |
+| **Ren** | For a picked candidate or entry proposal, `prism-architect` for a fit verdict, then `prism-intent` with the candidate's path; for a picked `burn-down` proposal, `prism-intent` with the proposal | No pick → done (report saved). A scan's close offers `burn-down` when a registry entry counts above 0 with no burn-down in flight |
 | **Iris** | Nora (for action-item filing) | Done — user declines the handoff if they don't want tickets filed; no other routing |
 | **Lilac** | Done (standup posted) | None |
 | **Atlas** | Done (config written) | "Try `Winston, evaluate ...` or `Nora, start <ticket>`" |
@@ -68,6 +70,6 @@ A persona's closing message names the next persona's name verbatim; the user cop
 ## Who cites this pattern
 
 - **All ticket-flow skills** — name their next skill in their own closing or handoff text, and this doc holds the routing table they follow.
-- **Cadence personas (Atlas, Zoe, Iris)** — typically end with "Done" or "no next persona needed" rather than a routing handoff. The closing message still follows the pattern here.
+- **Cadence personas (Atlas, Zoe, Iris, Ren)** — typically end with "Done" or "no next persona needed" rather than a routing handoff. Ren hands a candidate the person picks on through `prism-architect` to `prism-intent`, and a `burn-down` proposal straight to `prism-intent`. The closing message still follows the pattern here.
 
 A skill's closing or handoff text carries its own next-skill line, and the table above is the one place that lists the routes together. Keeping the table here means a route change is one edit to this doc and the skills that disagree with it, instead of a re-derivation in every `shared.md`.

@@ -21,11 +21,13 @@ import { fileURLToPath } from "node:url";
 
 import {
 	buildRoleMap,
+	GENERATED_MARKDOWN_HEADER_LINE,
 	generatePlatformSkills,
 	type GeneratePlatformSkillsOptions,
 } from "./generate-skills";
 import { deriveTokenMap, type PrismConfig } from "./lib/tokens";
 import { runLeftoverTokenGuard } from "./literal-guard";
+import { GENERATED_HEADER_LINE } from "./utils";
 import { loadPathDefinitions, MANAGED_MARKER, pathExists } from "./utils";
 
 const FOREIGN_CONFIG: PrismConfig = {
@@ -416,5 +418,166 @@ test("a platform opted out of a render pass keeps the output a previous pass wro
 			true,
 			"the marker-bearing Codex skill dir from the earlier pass survives an opted-out render"
 		);
+	});
+});
+
+/**
+ * Seeds the shape a host's own skill generator leaves in the target roots: a
+ * marker-bearing skill dir per platform, a header-bearing Codex `.toml`
+ * adapter, and a header-bearing Claude `.md` agent, all under a non-PRISM ID.
+ */
+async function seedHostGeneratedOutput(
+	targetRoots: GeneratePlatformSkillsOptions["targetRoots"]
+): Promise<string[]> {
+	const hostPaths: string[] = [];
+	for (const skillsRoot of [targetRoots.claude, targetRoots.codex, targetRoots.cursor]) {
+		const skillDir = path.join(skillsRoot, "host-reviewer");
+		await fs.mkdir(skillDir, { recursive: true });
+		await fs.writeFile(path.join(skillDir, "SKILL.md"), "# Host skill\n", "utf8");
+		await fs.writeFile(path.join(skillDir, MANAGED_MARKER), "Managed by the host\n", "utf8");
+		hostPaths.push(path.join(skillDir, "SKILL.md"));
+	}
+
+	const tomlPath = path.join(targetRoots.codexAgents, "host-reviewer.toml");
+	await fs.mkdir(targetRoots.codexAgents, { recursive: true });
+	await fs.writeFile(tomlPath, `${GENERATED_HEADER_LINE}\nname = "host-reviewer"\n`, "utf8");
+	hostPaths.push(tomlPath);
+
+	const agentPath = path.join(targetRoots.claudeAgents, "host-reviewer.md");
+	await fs.mkdir(targetRoots.claudeAgents, { recursive: true });
+	await fs.writeFile(
+		agentPath,
+		`---\nname: host-reviewer\n---\n\n${GENERATED_MARKDOWN_HEADER_LINE}\n\nHost agent.\n`,
+		"utf8"
+	);
+	hostPaths.push(agentPath);
+
+	return hostPaths;
+}
+
+test("a consumer run keeps a host's marker-bearing non-PRISM skills and agents and still prunes a dropped prism-* persona", async () => {
+	await withTempRoots(async (roots) => {
+		await writeSkillSource(roots.sourceSkillsRoot, "prism-keep", "Keep ${PROJECT}.\n");
+		await writeSkillSource(roots.sourceSkillsRoot, "prism-drop", "Drop ${PROJECT}.\n");
+		await generatePlatformSkills(
+			optionsFor(
+				roots,
+				[
+					{ id: "prism-keep", persona: "Keep" },
+					{ id: "prism-drop", persona: "Drop" },
+				],
+				false,
+				[]
+			)
+		);
+		const hostPaths = await seedHostGeneratedOutput(roots.targetRoots);
+		await fs.rm(path.join(roots.sourceSkillsRoot, "prism-drop"), {
+			force: true,
+			recursive: true,
+		});
+
+		const changedPaths: string[] = [];
+		await generatePlatformSkills({
+			...optionsFor(roots, [{ id: "prism-keep", persona: "Keep" }], false, changedPaths),
+			consumerRun: true,
+		});
+
+		for (const hostPath of hostPaths) {
+			assert.ok(await pathExists(hostPath), `host output survives a consumer run: ${hostPath}`);
+		}
+		assert.equal(
+			changedPaths.some((changed) => changed.includes("host-reviewer")),
+			false,
+			"no host path is reported as changed"
+		);
+		assert.equal(
+			await pathExists(path.join(roots.targetRoots.claude, "prism-drop")),
+			false,
+			"a dropped marker-bearing prism-* skill dir is still pruned"
+		);
+		assert.equal(
+			await pathExists(path.join(roots.targetRoots.codexAgents, "prism-drop.toml")),
+			false,
+			"a dropped prism-* codex adapter is still pruned"
+		);
+		assert.equal(
+			await pathExists(path.join(roots.targetRoots.claudeAgents, "prism-drop.md")),
+			false,
+			"a dropped prism-* claude agent is still pruned"
+		);
+	});
+});
+
+test("PRISM's own build prunes every marker-bearing orphan, whatever its ID", async () => {
+	await withTempRoots(async (roots) => {
+		await writeSkillSource(roots.sourceSkillsRoot, "prism-keep", "Keep ${PROJECT}.\n");
+		const hostPaths = await seedHostGeneratedOutput(roots.targetRoots);
+
+		await generatePlatformSkills(
+			optionsFor(roots, [{ id: "prism-keep", persona: "Keep" }], false, [])
+		);
+
+		for (const hostPath of hostPaths) {
+			assert.equal(
+				await pathExists(hostPath),
+				false,
+				`a marker-bearing orphan is pruned without the consumer-run option: ${hostPath}`
+			);
+		}
+	});
+});
+
+/**
+ * Reads every header-bearing file one render writes: the three skill bodies,
+ * the Claude agent, the Codex agent, and the Codex config.
+ */
+async function readRenderedHeaderFiles(roots: {
+	targetRoots: GeneratePlatformSkillsOptions["targetRoots"];
+	codexConfigPath: string;
+}): Promise<Map<string, string>> {
+	const files = [
+		path.join(roots.targetRoots.claude, "prism-sample", "SKILL.md"),
+		path.join(roots.targetRoots.codex, "prism-sample", "SKILL.md"),
+		path.join(roots.targetRoots.cursor, "prism-sample", "SKILL.md"),
+		path.join(roots.targetRoots.claudeAgents, "prism-sample.md"),
+		path.join(roots.targetRoots.codexAgents, "prism-sample.toml"),
+		roots.codexConfigPath,
+	];
+	const contents = new Map<string, string>();
+	for (const file of files) {
+		contents.set(file, await fs.readFile(file, "utf8"));
+	}
+
+	return contents;
+}
+
+test("a consumer run names `prism update` as the regenerate command in every header", async () => {
+	await withTempRoots(async (roots) => {
+		await writeSkillSource(roots.sourceSkillsRoot, "prism-sample", "Sample ${PROJECT}.\n");
+
+		await generatePlatformSkills({
+			...optionsFor(roots, [{ id: "prism-sample", persona: "Sample" }], false, []),
+			consumerRun: true,
+		});
+
+		for (const [file, content] of await readRenderedHeaderFiles(roots)) {
+			assert.match(content, /Regenerate with: prism update/, `consumer header in ${file}`);
+			assert.doesNotMatch(content, /pnpm prism:build/, `no maintainer command in ${file}`);
+		}
+	});
+});
+
+test("PRISM's own build names `pnpm prism:build` as the regenerate command in every header", async () => {
+	await withTempRoots(async (roots) => {
+		await writeSkillSource(roots.sourceSkillsRoot, "prism-sample", "Sample ${PROJECT}.\n");
+
+		await generatePlatformSkills(
+			optionsFor(roots, [{ id: "prism-sample", persona: "Sample" }], false, [])
+		);
+
+		for (const [file, content] of await readRenderedHeaderFiles(roots)) {
+			assert.match(content, /Regenerate with: pnpm prism:build/, `build header in ${file}`);
+			assert.doesNotMatch(content, /prism update/, `no consumer command in ${file}`);
+		}
 	});
 });

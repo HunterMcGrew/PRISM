@@ -58,6 +58,7 @@ const TEMPLATES: Record<string, { keys: string[]; headings: string[] }> = {
 		keys: ["title", "ticket", "stage", "status", "epic", "child"],
 		headings: [
 			"Requirements",
+			"Options considered",
 			"Design",
 			"Affected systems",
 			"Children",
@@ -188,6 +189,18 @@ test("the small plan copies into a plan folder with no citation and no tracker w
 	}
 });
 
+test("the small plan documents both enforcement markers inside its comment and sets neither", async () => {
+	const text = await readTemplate("plan-small.md");
+	const comments = [...text.matchAll(/<!--[\s\S]*?-->/g)].map((match) => match[0]).join("\n");
+	const live = text.replace(/<!--[\s\S]*?-->/g, "");
+
+	for (const marker of ["proof fails on main: yes", "preserves behavior: yes"]) {
+		assert.ok(comments.includes(marker), `the comment names ${marker}`);
+	}
+
+	assert.doesNotMatch(live, /^(- )?(proof fails on main|preserves behavior):/m);
+});
+
 test("the small plan's template parses to no tasks", async () => {
 	assert.deepEqual(parseTasks(await readTemplate("plan-small.md")), []);
 });
@@ -216,6 +229,18 @@ test("every script that writes or reads a small plan runs on the copied template
 		git("commit", "-q", "-m", "plan: add the small plan");
 		const head = git("rev-parse", "HEAD");
 
+		const catching = path.join(root, "catching.json");
+		await fs.writeFile(
+			catching,
+			JSON.stringify({
+				base: head,
+				head,
+				result: "n/a: no new or changed test files",
+				why: null,
+				control: null,
+				files: [],
+			})
+		);
 		const verifyReport = path.join(root, "verify.json");
 		await fs.writeFile(
 			verifyReport,
@@ -226,6 +251,8 @@ test("every script that writes or reads a small plan runs on the copied template
 				blocked: [],
 				rows: [{ check: "test", result: "pass", evidence: "test.log" }],
 				failures: [],
+				records: [],
+				catching,
 			})
 		);
 		const verified = run("verify/record.mjs", planPath, verifyReport);

@@ -24,26 +24,6 @@ This file is for the **PRISM toolkit's own evolution** — patterns about how th
 
 PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The original `lessons.md` carried 200+ lines of Thrive-specific corrections that don't apply outside Thrive. Phase 1 prune cleared them out. New lessons accumulate from PRISM development going forward.
 
-## AC evidence commands are code — dry-run them at authoring time
-
-**Why:** 2026-07-22 (followup-port-2196-worktree-lifecycle, per-PR retro) — two of the plan's twelve machine-evidence AC clauses could never return their asserted result as authored: AC-9 asserted a grep count of `0` that the plan's own task 2 made `1` by design, and AC-8's pattern `"rev-list --count"` can never match code that passes `"rev-list"` and `"--count"` as separate `execFile` argv elements. Each survived a full review pass before self-review caught it, and AC-8's original clause would have passed-by-vacuous-miss if run uncritically.
-
-**How to apply:** When an AC's evidence is a command with an asserted result, execute it — against the tree, or reasoned against the plan's own tasks — before the plan ships. A grep meant to match code must account for argv-array invocation style: a shell command written as prose never appears as a joined string in `execFile` calls.
-
-## Under `shell: true`, a missing command is never `ENOENT` — the shell reports it as its own exit status
-
-**Why:** 2026-09-07 (issue #488) — the push gate's fail-open path was specified on `result.error` carrying `ENOENT`, and the test row for a nonexistent lint command expected an allow. Under `spawnSync(cmd, { shell: true })` the shell starts fine and the miss is the shell's own exit: `127` on every POSIX shell, `1` plus `is not recognized as an internal or external command` on `cmd.exe` — not `9009`, which is only what `%ERRORLEVEL%` shows interactively. The first smoke run denied instead of allowing.
-
-**How to apply:** when a spec says "spawn error" for a `shell: true` command, read it as "the shell's not-found report" and detect that on `status` and `stderr`; keep the `result.error` branch for `ETIMEDOUT`, which `spawnSync` does report.
-
----
-
-## A `spawnSync` child killed on timeout can hold its cwd open on Windows past the call's return
-
-**Why:** 2026-09-07 (issue #488) — the git-gates test fixture removed its temp repo right after the timeout case and hit `EBUSY: resource busy or locked, rmdir` about one run in three on Windows; the killed `node -e "setTimeout(…)"` child had not released the directory yet.
-
-**How to apply:** a fixture that spawns a process with `timeout` and then removes the directory it ran in passes `maxRetries`/`retryDelay` to `fs.rm`; a bare `fs.rm` is a flake waiting for the CI Windows leg.
-
 ## `git merge -X ours origin/main` on a stacked branch can silently revert the lower PR's late review fixes
 
 **Why:** 2026-10-17 — PR 3 of the PRISM-499 stack had absorbed PR 2 at an earlier head. PR 2 then took three more review fixes and squash-merged. Absorbing that squash with `-X ours` kept PR 3's older copies of four PR 2 files, which reverted the fixes. `prism:check` stayed green, because the old code and the old tests agreed. Self-review caught it by diffing the squash's files against `main`.
@@ -76,9 +56,9 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 
 ## Compare paths only when both sides come from the same source
 
-**Why:** 2026-11-18 (PRISM-516) — `otherWorktreeHasShim` compared Node's `realpathSync(repoRoot)` with the paths in `git worktree list --porcelain`. Windows spells the same directory differently in Node and in git, so the current worktree counted as a sibling and `removeGitHooksPath` kept the value. Linux CI passed, and Windows CI failed on the unset test.
+**Why:** 2026-11-18 (PRISM-516) — `otherWorktreeHasShim` compared Node's `realpathSync(repoRoot)` with the paths in `git worktree list --porcelain`. Windows spells the same directory differently in Node and in git, so the current worktree counted as a sibling and `removeGitHooksPath` kept the value. Linux CI passed, and Windows CI failed on the unset test. Again 2026-12-06 (PRISM-658): `catching.mjs`'s test prefix-checked a temp-dir path through `realpathSync`, which keeps the 8.3 name `RUNNER~1` the Windows runner uses, against git's long `runneradmin` form. Again 2026-12-07 (PRISM-661, after review round 2): `record.mjs`'s carry took the plan-folder prefix from `realpathSync` while git printed the changed paths, so 7 Windows tests read every path as outside the folder; the retro proposes moving this rule into `hook-runtime.md`.
 
-**How to apply:** Compare paths only when both sides come from one source, both from git or both from Node, and normalize both the same way. For "is this the current worktree", take self from `git rev-parse --show-toplevel`, as the list entries are, the way `classifyHooksPath` uses `resolveCommonDir`.
+**How to apply:** Compare paths only when both sides come from one source, both from git or both from Node, and normalize both the same way. For "is this the current worktree", take self from `git rev-parse --show-toplevel`, as the list entries are, the way `classifyHooksPath` uses `resolveCommonDir`. Where Node supplies a path that will be compared with git's, resolve it with `realpathSync.native`, which expands 8.3 names that `realpathSync` keeps.
 
 ## A safety gate that reads config through a helper returning null on a parse failure fails open
 
@@ -93,6 +73,8 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 **How to apply:** After writing plan text, run `pnpm run prism:plan-citations` (or the full `pnpm run prism:check`) before landing it. A section sign in a plan folder fails CI.
 
 **Also:** 2026-11-29 (PRISM-598 retro): `prism-intent` let three section-sign citations into an intent the person then approved, so `prism:check` could never pass, and fixing them meant a fresh approval and two blocking challenge rounds. Run the check on an intent before asking for `approve`, because an approved intent can't be edited without approving it again.
+
+**Also:** 2026-12-06 (PRISM-630 retro): a section sign reached both `intent.md` and `spec.md` of an approved plan again, and the fix cost a chat re-approval of the intent. Third incident, so run `pnpm run prism:plan-citations` on the intent before asking for `approve`.
 
 ## A reworded architect-doc sentence that fixes one half can narrow the other
 
@@ -134,7 +116,11 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 
 **Why:** 2026-11-20 (PRISM-544): the commit-naming exception in `git-conventions.md` said git refuses named paths during a merge, cherry-pick, or revert. A fixture run showed git accepts named paths while a revert is in progress, so the reason was false for one of the three.
 
+**Why (again):** 2026-12-06 (PRISM-658, review round 3) — `review-runtime.md` said the 10-minute `spawnSync` kill ends the shell and so its children, reasoned from how a shell works and never run. The kill reaches only the process `spawnSync` started, which is the command itself when bash replaces itself with it, and review round 3 rated the claim Major.
+
 **How to apply:** Before a rule gives a reason for each case in a list (merge, cherry-pick, revert), run the tool once per case in a scratch repo, and split the sentence where the reasons differ.
+
+**How to apply (process signals):** a claim about which process a signal reaches, or what survives a kill, gets one probe in a scratch repo before it goes into an architect doc, because process trees differ by shell and by whether the shell forks.
 
 ## When a review finds one config-sensitive git read, audit every git read in the module at once
 
@@ -237,3 +223,33 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 **Why:** 2026-12-01 (PRISM-490 part 2 retro): the onboarding skill now writes the config before it generates rules, so the review-stack check can read `commands`. `ONBOARDING_STEPS` in `scripts/ai-skills/lib/onboarding-state.ts` still lists `rule-generation` and `anchor-substitution` ahead of `config-write`, and the skill prints the same old order. A review fix added a Mode clause that runs the write first on a resume, which patches one case and leaves two sources disagreeing.
 
 **How to apply:** When a change reorders steps in a skill, find the list the resume state walks, reorder it in the same change, and test a resume that lands on each moved step. A prose search for the old order cannot find it, because the list is data and not a sentence.
+
+## When a fix scopes a removal path, scope the matching write path
+
+**Why:** 2026-12-06 (PRISM-630 retro): part 1 limited what the consumer prune may remove to `prism-*` IDs, but `generatePlatformSkills` still wrote to every roster ID with no marker check, no `.bak`, and no record entry, so a host file at `prism-review` or `tdd` was overwritten and later deleted by eject. Two review rounds of parts 1 and 2 did not raise it, and it surfaced when part 3's docs were checked against the code. `consumer-sync-flow.md` had said a consumer's own skills are never written, and no test sent a host file at a roster ID through the adopt or update render, so the claim read as verified.
+
+**How to apply:** When a change narrows what a sweep may delete, or makes a write keep a host's file, grep for every pass that writes, deletes, scans, or checks the same paths (render, orphan prune, dropped-host sweep, eject, output guards, doctor) and give each the same ownership test, or record the gap as a Decision. Give the fixture a host file at a shipped ID, because a fixture with no collision passes every criterion while the unsafe case exists. When an architect doc says PRISM never writes or deletes something, name the test that proves it, or write one.
+
+## Size a ticket from `size.mjs` output after the build, not from the file types you plan to edit
+
+**Why:** 2026-12-06 (PRISM-634): the intent sized a new utility skill `small` because every hand-edited file was markdown or JSON, but `pnpm prism:build` also wrote an extensionless `.ai-skill-generated` marker beside each new `SKILL.md`, and `size.mjs` counted those as two new product files in two areas. #638 taught `size.mjs` to skip the marker by exact name.
+
+**How to apply:** When an intent proposes `small` for work that runs the build, run the build and `size.mjs origin/main` on a scratch copy first, because generated files the author never edits still count.
+
+## A nested `node --test` inherits `NODE_TEST_CONTEXT` and exits 0 on a failing file
+
+**Why:** 2026-12-06 (PRISM-658, challenge round 1) — a `node --test` or `node --import tsx --test` run spawned from inside a test inherits `NODE_TEST_CONTEXT=child-v8` from the outer runner, and on node v24.22.3 a failing file exited 0 until the variable was removed, so a check reading the exit code saw every failing file pass.
+
+**How to apply:** delete `NODE_TEST_CONTEXT` from the env of any child that runs a test runner from inside a test, and add one case where a failing file reads non-zero so a vacuous pass can't hide.
+
+## `review/record.mjs` has no path for a round past 2 that a person authorizes
+
+**Why:** 2026-12-06 (PRISM-658) — Hunter chose to fix a review decision on the PR and have a third round read the fix. `record.mjs` accepts only round 1 or 2, so the round 3 line was written by hand under `## Review`, where `lines.mjs`, `retro-trigger.mjs`, and `merge-bar.mjs` read it like any recorded line and nothing validates its shape.
+
+**How to apply:** when a person authorizes a round past 2, hand-write the line in the exact `record.mjs` form, say in a plan Decision that it is hand-recorded, and let the retro list a `record.mjs` path for a person-authorized round as an action item until one exists.
+
+## A whole-file read gate on a doc longer than the Read tool's cap clears only through `cat`
+
+**Why:** 2026-12-06 (PRISM-660 retro): the write gate named `hook-runtime.md` (about 32k tokens) as a doc to read in full, and `Read` with `allow_large: true` still returned a truncated page that earned no credit; a lone `cat <doc>` in its own command did.
+
+**How to apply:** When a gate names a doc over the Read tool's per-call cap, run `cat <doc>` as its own Bash command and expect a persisted-output preview, because the credit keys on the command shape and not on what comes back.

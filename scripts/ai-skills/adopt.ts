@@ -29,19 +29,37 @@ import {
 	parseDryRunFlag,
 	parseSeedAgentsMdFlag,
 } from "./lib/consumer-root";
+import { readGitHooksState } from "./hooks/git-hooks/install.mjs";
+import {
+	buildInstallRecordScope,
+	type InstallRecord,
+	type InstallRecordScope,
+	writeInstallRecord,
+} from "./install-record";
 import { isDirectCliEntry } from "./lib/cli-entry";
+import { formatConfigFillLines } from "./lib/config-defaults";
 import { validateConsumerConfigAgainstSchema } from "./lib/config-schema-validate";
 import { invertRenames, loadSeedCurationRenames } from "./lib/seed-curation";
 import { loadSyncManifest } from "./sync-manifest";
 import {
 	formatVersionDeltaLine,
+	listInstallScopePaths,
 	resolvePrismContentRoot,
 	resolvePrismSource,
 	resolveSelfPrismSource,
 	runUpdate,
+	type RunUpdateSummary,
 	type UpdateSummary,
 } from "./update";
-import { ensureConsumerPathDefinitions, ensureDirectory, pathExists } from "./utils";
+import {
+	ensureConsumerPathDefinitions,
+	ensureDirectory,
+	hashFile,
+	pathExists,
+	type PathDefinitionsMergeResult,
+	readFileIfExists,
+	resolveRunPathDefinitions,
+} from "./utils";
 
 export interface SeedSummary {
 	written: string[];
@@ -49,9 +67,9 @@ export interface SeedSummary {
 }
 
 export interface AdoptSummary {
-	pathsProvisioned: "written" | "ok";
+	pathDefinitions: PathDefinitionsMergeResult;
 	seed: SeedSummary;
-	update: UpdateSummary;
+	update: RunUpdateSummary;
 	rootFileNotices: string[];
 	agentsMdSeeded: boolean;
 }
@@ -240,7 +258,17 @@ export async function runAdopt(options: {
 
 	await assertConsumerIsEstablished(consumerContentRoot);
 
-	const pathsProvisioned = await ensureConsumerPathDefinitions(
+	// The prior state the install record keeps is read before anything writes.
+	// The scope comes from the merged paths.json the run will use, computed in
+	// memory because the file itself is not merged yet.
+	const recordScope = dryRun
+		? null
+		: buildInstallRecordScope(await resolveRunPathDefinitions(prismSourceRoot, consumerRepoRoot, true));
+	const scopeBefore = recordScope === null ? null : await listInstallScopePaths(consumerRepoRoot, recordScope);
+	const priorHooksPath = readGitHooksState(consumerRepoRoot).scopes;
+	const priorPathsJson = await readFileIfExists(path.join(consumerRepoRoot, PATHS_JSON_RELATIVE_PATH));
+
+	const pathDefinitions = await ensureConsumerPathDefinitions(
 		prismSourceRoot,
 		consumerRepoRoot,
 		dryRun
@@ -271,9 +299,151 @@ export async function runAdopt(options: {
 		dryRun,
 	});
 
+	if (dryRun && installSeedRoot === prismContentRoot) {
+		predictSeededFilesAsCurrent(update, seed);
+	}
+
+	if (recordScope !== null && scopeBefore !== null) {
+		await writeInstallRecord(
+			consumerRepoRoot,
+			await buildAdoptInstallRecord(consumerRepoRoot, recordScope, scopeBefore, {
+				update,
+				pathDefinitions,
+				priorPathsJson,
+				gitHooksPath: { local: priorHooksPath.local, worktree: priorHooksPath.worktree },
+			})
+		);
+	}
+
 	const rootFileNotices = agentsMdSeeded ? [] : await collectRootFileNotices(consumerRepoRoot);
 
-	return { pathsProvisioned, seed, update, rootFileNotices, agentsMdSeeded };
+	return { pathDefinitions, seed, update, rootFileNotices, agentsMdSeeded };
+}
+
+const PATHS_JSON_RELATIVE_PATH = ".ai-skills/definitions/paths.json";
+
+/**
+ * Builds the install record from a listing of the scope before and after the
+ * run, the sync's own report, and the prior state read up front.
+ *
+ * A shared file is recorded once: as an edit when a writer changed it, with
+ * the edit's `created` flag when the writer brought it into being, and not
+ * also as a created file. `AGENTS.md` is the exception, because a seeded file
+ * is PRISM's whole and eject removes it rather than reversing its block.
+ */
+async function buildAdoptInstallRecord(
+	repoRoot: string,
+	scope: InstallRecordScope,
+	before: { files: Set<string>; dirs: Set<string> },
+	state: {
+		update: RunUpdateSummary;
+		pathDefinitions: PathDefinitionsMergeResult;
+		priorPathsJson: string | null;
+		gitHooksPath: InstallRecord["gitHooksPath"];
+	}
+): Promise<InstallRecord> {
+	const after = await listInstallScopePaths(repoRoot, scope);
+	const hashRelative = (relativePath: string): Promise<string> =>
+		hashFile(path.join(repoRoot, ...relativePath.split("/")));
+	const edits = { ...state.update.edits };
+	const replaced: InstallRecord["replaced"] = {};
+
+	for (const replacement of state.update.replacements) {
+		replaced[replacement.path] = { backup: replacement.backupPath, hash: await hashRelative(replacement.path) };
+	}
+
+	const { pathDefinitions, priorPathsJson } = state;
+	if (pathDefinitions.backupPath !== null) {
+		replaced[PATHS_JSON_RELATIVE_PATH] = {
+			backup: path.relative(repoRoot, pathDefinitions.backupPath).split(path.sep).join("/"),
+			hash: await hashRelative(PATHS_JSON_RELATIVE_PATH),
+		};
+	} else if (priorPathsJson !== null && Object.keys(pathDefinitions.added).length > 0) {
+		edits[PATHS_JSON_RELATIVE_PATH] = { kind: "json-keys", added: pathDefinitions.added, prior: priorPathsJson };
+	}
+
+	const created: InstallRecord["created"] = {};
+	for (const file of [...after.files].sort()) {
+		const isEditedSharedFile = edits[file] !== undefined && file !== "AGENTS.md";
+		if (before.files.has(file) || isEditedSharedFile || replaced[file] !== undefined) {
+			continue;
+		}
+		created[file] = await hashRelative(file);
+	}
+
+	if (created["AGENTS.md"] !== undefined) {
+		delete edits["AGENTS.md"];
+	}
+
+	return {
+		schemaVersion: 1,
+		created,
+		createdDirs: [...after.dirs].filter((dir) => !before.dirs.has(dir)).sort(),
+		replaced,
+		edits,
+		gitHooksPath: state.gitHooksPath,
+	};
+}
+
+/**
+ * Reclassifies, on a dry run, each file the seed would have written from
+ * `written` to `no-op`.
+ *
+ * A dry run skips the seed, so the file pass finds those paths absent. A real
+ * run seeds first from the same directory the file pass reads, so each one is
+ * byte-equal to its incoming copy and counts as a no-op. The caller checks
+ * that the two roots are the same directory, which is what makes this true.
+ */
+function predictSeededFilesAsCurrent(update: UpdateSummary, seed: SeedSummary): void {
+	const seeded = new Set(seed.written);
+	update.outcomes = update.outcomes.map((outcome) =>
+		outcome.action === "written" && seeded.has(outcome.relativePath)
+			? { ...outcome, action: "no-op" }
+			: outcome
+	);
+}
+
+/**
+ * The lines adopt prints about `.ai-skills/definitions/paths.json`: whether it
+ * was provisioned or merged, any unparseable file it backed up, and one line
+ * per required key the host holds with another value: a string PRISM keeps and
+ * uses, or a value PRISM cannot read and replaced, naming the backup.
+ */
+export function formatPathDefinitionsLines(
+	result: PathDefinitionsMergeResult,
+	dryRun: boolean
+): string[] {
+	const prefix = dryRun ? "prism:adopt (dry run)" : "prism:adopt";
+	const file = ".ai-skills/definitions/paths.json";
+	const lines: string[] = [];
+	const backup =
+		result.backupPath === null ? null : `${file}${path.basename(result.backupPath).slice("paths.json".length)}`;
+	const replacedConflicts = result.conflicts.filter((conflict) => !conflict.kept);
+
+	if (backup !== null && replacedConflicts.length === 0) {
+		lines.push(
+			`${prefix} ${dryRun ? "would back up" : "backed up"} ${file}, which did not parse as a JSON object, as ${backup} and ${dryRun ? "would provision" : "provisioned"} PRISM's copy.`
+		);
+	} else if (result.created) {
+		lines.push(`${prefix} ${dryRun ? "would provision" : "provisioned"} ${file}.`);
+	}
+
+	const addedKeys = Object.keys(result.added);
+	if (addedKeys.length > 0) {
+		lines.push(
+			`${prefix} ${dryRun ? "would add" : "added"} ${addedKeys.length} key(s) PRISM needs to ${file}: ${addedKeys.join(", ")}.`
+		);
+	}
+
+	for (const conflict of result.conflicts) {
+		lines.push(
+			conflict.kept
+				? `${prefix} ${file} keeps your ${conflict.key} ("${conflict.hostValue}"), so PRISM uses ${conflict.hostValue} instead of its default ${conflict.prismValue}.`
+				: `${prefix} ${dryRun ? "would replace" : "replaced"} your ${conflict.key} (${conflict.hostValue}), which is not a value PRISM can read, with its default ${conflict.prismValue}. Your file ${dryRun ? "would be" : "is"} backed up as ${backup}.`
+		);
+	}
+
+	return lines;
 }
 
 export async function runAdoptCli(): Promise<void> {
@@ -309,15 +479,11 @@ export async function runAdoptCli(): Promise<void> {
 }
 
 function reportSummary(summary: AdoptSummary, dryRun = false): void {
-	const { pathsProvisioned, seed, update, rootFileNotices, agentsMdSeeded } = summary;
+	const { pathDefinitions, seed, update, rootFileNotices, agentsMdSeeded } = summary;
 	const prefix = dryRun ? "prism:adopt (dry run)" : "prism:adopt";
 
-	if (pathsProvisioned === "written") {
-		console.log(
-			dryRun
-				? `${prefix} would provision .ai-skills/definitions/paths.json (absent or incomplete).`
-				: `${prefix} provisioned .ai-skills/definitions/paths.json (was absent or incomplete).`
-		);
+	for (const line of formatPathDefinitionsLines(pathDefinitions, dryRun)) {
+		console.log(line);
 	}
 
 	if (seed.written.length > 0) {
@@ -366,6 +532,10 @@ function reportSummary(summary: AdoptSummary, dryRun = false): void {
 		for (const backup of update.backups) {
 			console.log(`  ${backup}`);
 		}
+	}
+
+	for (const line of formatConfigFillLines(update.configFill.added, "prism:adopt", dryRun)) {
+		console.log(line);
 	}
 
 	for (const notice of rootFileNotices) {

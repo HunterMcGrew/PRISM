@@ -20,7 +20,7 @@ Scans the rendered skill outputs for any unresolved token literal — an upperca
 This guard runs in both contexts:
 
 - **PRISM's own build** — after rendering the dogfood skill outputs.
-- **Consumer `prism:update` and `prism:adopt`** — after rendering the consumer's roster, over the consumer's skill output roots.
+- **Consumer `prism:update` and `prism:adopt`** — after rendering the consumer's roster, over the files that render wrote. A host's own skill or agent in the same roots is not PRISM's output, so a shell variable written in it never fails the update.
 
 An unresolved token is always a build bug. If a skill body carries a token name the consumer's config doesn't define, the substitution layer throws before the guard even runs (it's fail-fast by design — ADR-0030). If somehow an unresolved token slips past, the guard provides a second line of defense and fails the update.
 
@@ -32,7 +32,7 @@ Scans the rendered skill outputs for Thrive-flavored literals: `Thrive`, `tractr
 
 ## Why two guards instead of one
 
-The asymmetry is load-bearing: the problem each guard catches is only a problem in the context where it runs.
+One guard for both contexts would be wrong in one of them: the problem each guard catches is only a problem in the context where it runs.
 
 - An unresolved token literal is a bug on any output surface — PRISM or consumer — so the leftover-token guard runs everywhere.
 - A `Thrive` literal in platform output is a bug only in PRISM's output (it signals a de-thriving gap); in consumer output it is the correct substituted value for a Thrive-named project, so it is expected and the guard would fire incorrectly.

@@ -3,8 +3,9 @@
 // A copy carrying this line is PRISM's own and is replaced in place; one without it
 // is the consumer's own file and is backed up to `.bak` before being replaced.
 /**
- * Two `PreToolUse` gates on the shell tool, opted in per consumer through
- * `.ai-skills/config.json#hooks` (ADR-0076).
+ * Two `PreToolUse` gates on the shell tool, switched by
+ * `.ai-skills/config.json#hooks` (ADR-0076). PRISM's config fill writes both
+ * flags as `true`, and only a `true` value turns a gate on.
  *
  * - **Commit cleanup pass** (`hooks.commitCleanupPass`): the first `git
  *   commit` on each HEAD is denied with a pointer to
@@ -16,9 +17,11 @@
  *   the push with the output tail. A command that times out or cannot start
  *   allows the push and says so — a silent allow would make a broken lint
  *   command indistinguishable from a passing one. `lint` is skipped when git
- *   runs PRISM's own `pre-push` shim and `gitHooks.prePush.command` is set,
- *   and `format` when git runs PRISM's `pre-commit` shim and
- *   `gitHooks.preCommit.command` is set, because the git hook already ran it.
+ *   runs PRISM's own `pre-push` shim and `gitHooks.prePush.command`, trimmed,
+ *   equals `commands.lint`, trimmed, and `format` the same way against
+ *   PRISM's `pre-commit` shim and `gitHooks.preCommit.command`, because the
+ *   git hook already ran that command. A different command still runs, since
+ *   the git hook covers only its own globs and a broad lint would go unrun.
  *
  * The contract every path keeps: exit 0, at most one deny per invocation, and
  * nothing written when the config has no `hooks` block. A `git commit && git
@@ -570,10 +573,10 @@ function runPushGate(spec, configRoot, config, hooks) {
 		if (
 			activeGitHooks[gitHook] &&
 			typeof gitHookCommand === "string" &&
-			gitHookCommand.trim().length > 0
+			gitHookCommand.trim() === command.trim()
 		) {
 			process.stderr.write(
-				`git-gates: skipped commands.${slot}; the installed ${gitHook} git hook runs it\n`
+				`git-gates: skipped commands.${slot}; the installed ${gitHook} git hook runs the same command\n`
 			);
 			continue;
 		}

@@ -125,7 +125,7 @@ export function decomposeSkillMarkdown(
 	// buildSkillMarkdown (build.ts:148–158). The block always leads the body
 	// (after any leading blank lines have been removed above).
 	const generatedBlockPattern =
-		/^<!-- AUTO-GENERATED FILE\. DO NOT EDIT DIRECTLY\. -->\n<!-- Source: \.ai-skills\/skills\/[^\n]+ -->\n<!-- Target: [^\n]+ \| Regenerate with: pnpm prism:build -->\n?/;
+		/^<!-- AUTO-GENERATED FILE\. DO NOT EDIT DIRECTLY\. -->\n<!-- Source: \.ai-skills\/skills\/[^\n]+ -->\n<!-- Target: [^\n]+ \| Regenerate with: (?:pnpm prism:build|prism update) -->\n?/;
 	body = body.replace(generatedBlockPattern, "");
 
 	// Trim any blank lines left behind after header removal.

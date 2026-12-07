@@ -3,14 +3,14 @@ title: "Parker — the PRD persona"
 description: "How Parker drafts initiative-grain Product Requirements Documents — two modes, stakes-calibrated, with a parallel reviewer rubric."
 category: "ai-skills"
 audience: "dev"
-last_updated: "2026-11-20"
+last_updated: "2026-12-06"
 ---
 
 ## What Parker does
 
 Parker writes Product Requirements Documents at initiative grain — above Mira on the product-thinking ladder. Two modes:
 
-- **Greenfield** — new initiative, no code exists yet. Parker runs a brain-dump → stakes calibration → fast or coaching path → draft → reviewer rubric → finalize. Optional Linear initiative handoff at the end.
+- **Greenfield** — new initiative, no code exists yet. Parker runs a brain-dump → stakes calibration → fast or coaching path → draft → reviewer rubric → finalize. Optional backlog handoff at the end, where Nora's `prism-product` files the epic and its stories.
 - **Brownfield** — feature exists; PRD doesn't. Parker walks the named code area, confirms the module sketch and test scope with you, and synthesizes a PRD using `[INFERRED]` markers for any claim that can't be observed directly from the code.
 
 The output is `.prism/prds/<slug>.md` (always) plus `.prism/prds/<slug>.decision-log.md` (greenfield + reviewed/strict stakes).
@@ -25,13 +25,13 @@ The output is `.prism/prds/<slug>.md` (always) plus `.prism/prds/<slug>.decision
 
 Resumable. State lives in the PRD's YAML frontmatter — no separate state file. A `status: draft` PRD offers to resume, and a `status: finalized` one needs your explicit OK before any edit.
 
-**Greenfield flow:** init → stakes calibration → fast/coaching mode → draft → decision log (if stakes ≥ reviewed) → review → finalize → optional Linear handoff.
+**Greenfield flow:** init → stakes calibration → fast/coaching mode → draft → decision log (if stakes ≥ reviewed) → review → finalize → MVP cut offer (`prism-mvp-cut`) → optional backlog handoff (`prism-product`).
 
-**Brownfield flow:** init → explore → sketch confirmation → test scope → draft → review → finalize → optional Linear handoff.
+**Brownfield flow:** init → explore → sketch confirmation → test scope → draft → review → finalize → optional backlog handoff (`prism-product`).
 
 ## Stakes calibration
 
-| Level | What it changes | Review rubric | Open questions | Decision log | Linear handoff |
+| Level | What it changes | Review rubric | Open questions | Decision log | Backlog handoff |
 | --- | --- | --- | --- | --- | --- |
 | **quick** | No reviewer rubric, no decision log, no ticket handoff — open questions may stay open. | Skip | None required | Skip | Skip |
 | **reviewed** | Reviewer rubric runs; decision log optional; open questions expected to resolve before merge. | Run | Encouraged | Optional | Offered |
@@ -51,7 +51,7 @@ Findings synthesize into a triage table; user picks `fix` / `accept` / `override
 
 ## `[ASSUMPTION]` vs `[INFERRED]`
 
-Load-bearing distinction:
+Mixing these two up hides which guesses still need validation:
 
 - **`[ASSUMPTION]`** — greenfield only. Parker deferred an unknown because the brain dump didn't cover it. The user knows; the PRD didn't capture it.
 - **`[INFERRED]`** — brownfield only. Parker inferred from existing code. The truth lives in the user's head and the code; the inferred guess needs validation.
@@ -63,11 +63,12 @@ Both get numbered inline AND enumerated in `## Open questions` so nothing slips 
 | Persona | Grain | Direction | Output |
 | --- | --- | --- | --- |
 | **Parker** | Initiative | Product → engineering | PRD + optional decision log |
-| **Nora** | Ticket | Requirement → ticket | A ticket in the session's tracker, checked against the Definition of Ready, plus its branch |
+| **Nora** (`prism-product`) | Initiative | PRD or MVP cut → backlog | One epic and its stories in the tracker, in groups that can start together, filed after a yes |
+| **Nora** (`prism-start-ticket`) | Ticket | Requirement → ticket | A ticket in the session's tracker, checked against the Definition of Ready, plus its branch |
 | **Mira** | Ticket | Initiative → intents | `intent.md` with acceptance criteria |
 | **`prism-plan`** | Implementation | Intent → plan | `plan.md` tasks |
 
-Parker → Nora → Mira → the spec and plan stages is the typical product-to-engineering descent. Each persona owns one rung; cross-grain work is a handoff, not a mode-switch.
+Parker → `prism-mvp-cut` → Nora's `prism-product` → Mira → the spec and plan stages is the typical product-to-engineering descent. Each persona owns one rung; cross-grain work is a handoff, not a mode-switch.
 
 ## See also
 

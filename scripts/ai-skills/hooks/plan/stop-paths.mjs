@@ -8,6 +8,10 @@
  * Auto-approval and any later gate that checks stop paths read the same two
  * lists through `resolveStopPaths`, so they never disagree on what a stop path
  * is. Paths are repo-relative with forward slashes.
+ *
+ * The module also holds the risk set, the paths whose changes verify checks
+ * harder, read through `resolveRiskPaths` and `matchRiskPath`. No approval,
+ * size, or commit decision reads it.
  */
 import path from "node:path";
 
@@ -56,6 +60,23 @@ export const DEFAULT_DEPENDENCY_FILES = [
 	"**/Gemfile.lock",
 ];
 
+// Directories named for hooks or for code other code calls, in most stacks.
+// Each root form is listed on its own for the same reason as above.
+export const DEFAULT_RISK_PATHS = [
+	"hooks/**",
+	"**/hooks/**",
+	".githooks/**",
+	".husky/**",
+	"shared/**",
+	"**/shared/**",
+	"common/**",
+	"**/common/**",
+	"utils/**",
+	"**/utils/**",
+	"util/**",
+	"**/util/**",
+];
+
 const KINDS = ["dependency", "contract"];
 
 /**
@@ -82,8 +103,8 @@ export function resolveStopPaths(config) {
 		}
 	}
 
-	const dependency = checkList("dependency", stopPaths?.dependency);
-	const contract = checkList("contract", stopPaths?.contract);
+	const dependency = checkList("stopPaths.dependency", stopPaths?.dependency);
+	const contract = checkList("stopPaths.contract", stopPaths?.contract);
 
 	return {
 		dependency: dependency ?? DEFAULT_DEPENDENCY_FILES,
@@ -92,40 +113,55 @@ export function resolveStopPaths(config) {
 }
 
 /**
- * The list a config set for `kind`, or undefined when the config left it
+ * The risk set a repo's config names: `riskPaths`, or `DEFAULT_RISK_PATHS`
+ * when the key is absent, followed by the `stopPaths.contract` list. A set
+ * `riskPaths` replaces the default, so `[]` turns it off.
+ *
+ * Throws what `resolveStopPaths` throws, and on a `riskPaths` that is set but
+ * is not an array, holds something other than a string, or uses a `{` brace
+ * pattern, because each would otherwise turn the risk checks off without a word.
+ *
+ * @param {{ riskPaths?: unknown, stopPaths?: { dependency?: unknown, contract?: unknown } } | null | undefined} config
+ * @returns {string[]}
+ */
+export function resolveRiskPaths(config) {
+	const { contract } = resolveStopPaths(config);
+	const riskPaths = checkList("riskPaths", config?.riskPaths);
+
+	return [...(riskPaths ?? DEFAULT_RISK_PATHS), ...contract];
+}
+
+/**
+ * The list a config set under `key`, or undefined when the config left it
  * unset. A set value that is not an array would otherwise fall back to its
  * default, and an empty default for `contract` approves past the paths the
  * config meant to stop on.
  *
- * @param {string} kind
+ * @param {string} key
  * @param {unknown} list
  * @returns {string[] | undefined}
  */
-function checkList(kind, list) {
+function checkList(key, list) {
 	if (list === undefined) return undefined;
 	if (!Array.isArray(list)) {
-		throw new Error(
-			`stopPaths.${kind} is ${JSON.stringify(list)}, which is not an array of patterns.`
-		);
+		throw new Error(`${key} is ${JSON.stringify(list)}, which is not an array of patterns.`);
 	}
-	list.forEach((entry) => checkPattern(kind, entry));
+	list.forEach((entry) => checkPattern(key, entry));
 
 	return list;
 }
 
 /**
- * @param {string} kind
+ * @param {string} key
  * @param {unknown} entry
  */
-function checkPattern(kind, entry) {
+function checkPattern(key, entry) {
 	if (typeof entry !== "string") {
-		throw new Error(
-			`stopPaths.${kind} holds ${JSON.stringify(entry)}, which is not a string pattern.`
-		);
+		throw new Error(`${key} holds ${JSON.stringify(entry)}, which is not a string pattern.`);
 	}
 	if (entry.includes("{")) {
 		throw new Error(
-			`stopPaths.${kind} pattern "${entry}" uses "{", and braces are not supported. List each alternative as its own pattern.`
+			`${key} pattern "${entry}" uses "{", and braces are not supported. List each alternative as its own pattern.`
 		);
 	}
 }
@@ -144,11 +180,7 @@ function checkPattern(kind, entry) {
  * @returns {{ kind: "dependency" | "contract", glob: string } | null}
  */
 export function matchStopPath(file, stopPaths) {
-	const normalized = path.posix
-		.normalize(file)
-		.replace(/^\.\//, "")
-		.replace(/\/+$/, "")
-		.toLowerCase();
+	const normalized = normalizeFile(file);
 
 	/** @type {["dependency" | "contract", string[]][]} */
 	const kinds = [
@@ -158,17 +190,53 @@ export function matchStopPath(file, stopPaths) {
 	for (const [kind, globs] of kinds) {
 		for (const glob of globs) {
 			const pattern = glob.toLowerCase();
-			if (
-				expandMiddleGlobstars(pattern).some((variant) =>
-					compileMatcher(variant)(normalized)
-				) ||
-				holdsGlob(normalized, pattern)
-			)
+			if (matchesPattern(normalized, pattern) || holdsGlob(normalized, pattern))
 				return { kind, glob };
 		}
 	}
 
 	return null;
+}
+
+/**
+ * Returns the first risk-set pattern the file matches, as the config spelled
+ * it, or null when none match. Case is ignored, as in `matchStopPath`.
+ *
+ * Unlike `matchStopPath`, a directory above a pattern does not match, because
+ * a task's `files` can't name a directory and a diff lists only files.
+ *
+ * @param {string} file
+ * @param {string[]} riskSet
+ * @returns {string | null}
+ */
+export function matchRiskPath(file, riskSet) {
+	const normalized = normalizeFile(file);
+
+	return riskSet.find((glob) => matchesPattern(normalized, glob.toLowerCase())) ?? null;
+}
+
+/**
+ * @param {string} file
+ * @returns {string}
+ */
+function normalizeFile(file) {
+	return path.posix
+		.normalize(file)
+		.replace(/^\.\//, "")
+		.replace(/\/+$/, "")
+		.toLowerCase();
+}
+
+/**
+ * True when the lower-cased `pattern`, with each middle globstar expanded,
+ * matches the normalized file.
+ *
+ * @param {string} normalized
+ * @param {string} pattern
+ * @returns {boolean}
+ */
+function matchesPattern(normalized, pattern) {
+	return expandMiddleGlobstars(pattern).some((variant) => compileMatcher(variant)(normalized));
 }
 
 /**

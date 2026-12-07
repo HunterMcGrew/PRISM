@@ -17,6 +17,7 @@
  * refuses to run when the source resolves to the consumer itself — that is
  * `prism:build`, not `prism:update`.
  */
+import { spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -25,17 +26,22 @@ import { fileURLToPath } from "node:url";
 import {
 	collectTier1RuleBodies,
 	hasTier1BlockMarkers,
+	readTier1BlockInner,
 	renderTier1Block,
 	replaceTier1Block,
 } from "./agents-md-block";
 import {
+	type ConsumerContentRun,
+	type ReplacedContentFile,
 	resolvePrismVersion,
 	resolveSourceCommit,
 	removeManagedContentAreas,
 	syncAllPlatformContentCopies,
 } from "./build";
-import { syncCodexProjectDocLimit } from "./codex-project-doc";
+import { CODEX_CONFIG_RELATIVE_PATH, syncCodexProjectDocLimit } from "./codex-project-doc";
 import {
+	buildOwnedAgentIdCheck,
+	buildOwnedSkillIdCheck,
 	buildRoleMap,
 	generatePlatformSkills,
 	GENERATED_MARKDOWN_HEADER_LINE,
@@ -43,6 +49,15 @@ import {
 	type RolesDefinitions,
 } from "./generate-skills";
 import { installGitHooks, removeGitHooksPath } from "./hooks/git-hooks/install.mjs";
+import {
+	buildInstallRecordScope,
+	INSTALL_RECORD_FILENAME,
+	type InstallRecord,
+	type InstallRecordEdit,
+	type InstallRecordScope,
+	readInstallRecord,
+	writeInstallRecord,
+} from "./install-record";
 import { buildContentByAnchor } from "./lib/onboarding-run";
 import {
 	assertInsideGitRepo,
@@ -51,7 +66,9 @@ import {
 	parseDryRunFlag,
 } from "./lib/consumer-root";
 import { isDirectCliEntry } from "./lib/cli-entry";
+import { fillConfigDefaults, formatConfigFillLines } from "./lib/config-defaults";
 import { validateConsumerConfigAgainstSchema } from "./lib/config-schema-validate";
+import { buildConfigDefaults } from "./lib/detect-git-hooks";
 import { deriveOptedIn, resolveHosts, type HostName } from "./lib/hosts";
 import { invertRenames, loadSeedCurationRenames } from "./lib/seed-curation";
 import { deriveTokenMap, loadConfig, type PrismConfig } from "./lib/tokens";
@@ -65,9 +82,13 @@ import {
 	type SyncManifest,
 } from "./sync-manifest";
 import {
+	BACKUP_BASENAME_PATTERN,
 	buildPlatformDirs,
 	GENERATED_HEADER_LINE,
+	hashContent,
 	hashFile,
+	listDirectories,
+	MANAGED_MARKER,
 	type PathDefinitions,
 	pathExists,
 	readFileIfExists,
@@ -143,6 +164,34 @@ export interface UpdateSummary {
 export interface RunUpdateSummary extends UpdateSummary {
 	agentsMdRefresh: AgentsMdRefreshOutcome;
 	ruleLoadWarnings: string[];
+	/** Files this run wrote that exist after it, repo-relative POSIX. Empty on a dry run. */
+	writtenPaths: string[];
+	/** Files under the install-record scope that exist after this run and did not before. Empty on a dry run. */
+	createdPaths: string[];
+	/** Directories under the install-record scope this run brought into being. Empty on a dry run. */
+	createdDirs: string[];
+	/** Pre-existing files this run backed up before replacing them, repo-relative POSIX. */
+	replacements: { path: string; backupPath: string }[];
+	/** Each shared file this run edited, keyed by repo-relative path, in the install record's shape. */
+	edits: SharedFileEdits;
+	/**
+	 * The default keys this run added to `.ai-skills/config.json`, or would add
+	 * on a dry run. Not a `FileOutcome`, because the config is consumer-owned
+	 * and sits outside the content root.
+	 */
+	configFill: { added: string[] };
+}
+
+/** Shared-file edits keyed by repo-relative POSIX path, in the install record's shape. */
+export type SharedFileEdits = Record<string, InstallRecordEdit>;
+
+/** Lines a writer appended to a line-based file, in the install record's shape. */
+export type LinesEdit = Extract<InstallRecordEdit, { kind: "lines" }>;
+
+/** What the hook-runtime refresh reports back for the install record. */
+export interface HookRuntimeCollector {
+	edits: SharedFileEdits;
+	replaced: ReplacedContentFile[];
 }
 
 export interface RunUpdateOptions {
@@ -530,6 +579,18 @@ export async function runUpdate(
 
 	await assertSourceIsPlausible(prismContentRoot, pendingDeletionCount, seedToConsumerRenames);
 
+	const configFill = await fillConfigDefaults(
+		consumerRepoRoot,
+		await buildConfigDefaults(consumerRepoRoot),
+		{ dryRun }
+	);
+
+	const installRecord = await readInstallRecord(consumerRepoRoot);
+	const recordScope = buildInstallRecordScope(consumerPathDefinitions);
+	const scopeBefore = dryRun ? null : await listInstallScopePaths(consumerRepoRoot, recordScope);
+	const edits: SharedFileEdits = {};
+	const changedPaths: string[] = [];
+
 	const versionMetadata: VersionMetadata = {
 		prismVersion: await resolvePrismVersion(prismRepoRoot),
 		sourceCommit: await resolveSourceCommit(prismRepoRoot),
@@ -544,23 +605,46 @@ export async function runUpdate(
 		seedToConsumerRenames
 	);
 
+	// Built from the manifest read before `applyFilePass` rewrote it, because the
+	// rewritten one records every current source and would mark a host file at
+	// a new source's target name as PRISM's. A replaced path counts as recorded
+	// because it holds PRISM's copy, with the host's bytes already in its backup.
+	const consumerContentRun: ConsumerContentRun = {
+		recordedSources: consumerManifest ? new Set(Object.keys(consumerManifest.files)) : null,
+		recordedTargets: installRecord
+			? new Set(
+					[...Object.keys(installRecord.created), ...Object.keys(installRecord.replaced)].map(
+						(recordedPath) => path.join(consumerRepoRoot, ...recordedPath.split("/"))
+					)
+				)
+			: null,
+		replaced: [],
+		backupFile: backupConsumerFile,
+	};
+
 	await refreshPlatformDirs(
 		consumerContentRoot,
 		overlayContentRoot,
 		platformDirs,
 		droppedPlatformDirs,
 		tokenMap,
-		dryRun
+		dryRun,
+		consumerContentRun,
+		changedPaths
 	);
 
 	const hookOutcomes = await refreshHookRuntime(
 		prismRepoRoot,
 		consumerRepoRoot,
 		dryRun,
-		hosts
+		hosts,
+		{ edits, replaced: consumerContentRun.replaced }
 	);
 
-	await appendReviewMissesAttribute(consumerRepoRoot, dryRun);
+	const attributesEdit = await appendReviewMissesAttribute(consumerRepoRoot, dryRun);
+	if (attributesEdit !== null) {
+		edits[".gitattributes"] = attributesEdit;
+	}
 
 	const reviewMd = await syncReviewMd(consumerRepoRoot, prismRepoRoot, dryRun);
 
@@ -605,14 +689,31 @@ export async function runUpdate(
 		consumerConfig,
 		tokenMap,
 		dryRun,
-		hosts
+		hosts,
+		consumerContentRun.replaced,
+		{ changedPaths, installRecord, edits, hasManifest: consumerManifest !== null }
 	);
 
-	const { refreshed } = await refreshConsumerAgentsMdBlock(
+	for (const { path: replacedPath, backupPath, removed } of consumerContentRun.replaced) {
+		console.log(
+			`prism:update: ${dryRun ? "would back up" : "backed up"} ${path.relative(consumerRepoRoot, replacedPath)} as ${path.relative(consumerRepoRoot, backupPath)} before ${removed ? "removing" : "replacing"} it`
+		);
+	}
+
+	const { refreshed, prior: agentsMdPrior } = await refreshConsumerAgentsMdBlock(
 		consumerRepoRoot,
 		ruleLoadScan.rules,
 		dryRun
 	);
+	if (agentsMdPrior !== null) {
+		edits["AGENTS.md"] = { kind: "agents-md-block", prior: agentsMdPrior };
+	}
+
+	// Reported so a seeded AGENTS.md the record lists as created is rehashed to
+	// this write, or eject would read PRISM's own block refresh as a user edit.
+	if (refreshed && !dryRun) {
+		changedPaths.push(path.join(consumerRepoRoot, "AGENTS.md"));
+	}
 
 	const agentsMdRefresh: AgentsMdRefreshOutcome = { refreshed };
 
@@ -626,6 +727,14 @@ export async function runUpdate(
 		console.warn(`prism:update: ${codexDocLimit.warning}`);
 	}
 
+	if (codexDocLimit?.edit !== undefined) {
+		edits[CODEX_CONFIG_RELATIVE_PATH] = {
+			kind: "toml-key",
+			key: "project_doc_max_bytes",
+			...codexDocLimit.edit,
+		};
+	}
+
 	// The hook runtime, the root REVIEW.md, and the Codex limit land outside the content root the file
 	// pass walks, so their outcomes are folded in here rather than returned by
 	// `applyFilePass`. Without this the seam would write into a consumer's tree
@@ -635,6 +744,39 @@ export async function runUpdate(
 		...(reviewMd.outcome === null ? [] : [reviewMd.outcome]),
 		...(codexDocLimit === null ? [] : [codexDocLimit.outcome]),
 	];
+
+	const toRepoRelative = (absolutePath: string): string =>
+		path.relative(consumerRepoRoot, absolutePath).split(path.sep).join("/");
+	const replacements = [
+		...summary.outcomes
+			.filter((outcome) => outcome.action === "backed-up" && outcome.backupPath !== undefined)
+			.map((outcome) => ({
+				path: toRepoRelative(path.join(consumerContentRoot, outcome.relativePath)),
+				backupPath: toRepoRelative(outcome.backupPath as string),
+			})),
+		...consumerContentRun.replaced
+			.filter((entry) => entry.removed !== true)
+			.map((entry) => ({ path: toRepoRelative(entry.path), backupPath: toRepoRelative(entry.backupPath) })),
+	];
+	const pathChanges =
+		scopeBefore === null
+			? { writtenPaths: [], createdPaths: [], createdDirs: [] }
+			: await collectPathChanges(consumerRepoRoot, recordScope, scopeBefore, [
+					...summary.outcomes
+						.filter((outcome) => WRITE_ACTIONS.includes(outcome.action))
+						.map((outcome) => toRepoRelative(path.join(consumerContentRoot, outcome.relativePath))),
+					...externalOutcomes
+						.filter((outcome) => WRITE_ACTIONS.includes(outcome.action))
+						.map((outcome) => outcome.relativePath),
+					...changedPaths.map(toRepoRelative),
+				]);
+
+	if (installRecord !== null && !dryRun) {
+		await writeInstallRecord(
+			consumerRepoRoot,
+			await updateInstallRecord(consumerRepoRoot, installRecord, { ...pathChanges, replacements, edits })
+		);
+	}
 
 	return {
 		...summary,
@@ -647,7 +789,205 @@ export async function runUpdate(
 		],
 		agentsMdRefresh,
 		ruleLoadWarnings: ruleLoadScan.warnings,
+		...pathChanges,
+		replacements,
+		edits,
+		configFill,
 	};
+}
+
+const WRITE_ACTIONS: readonly FileAction[] = ["written", "overwritten", "backed-up"];
+
+/**
+ * Names that sit under the install-record scope but are never created files:
+ * the sync manifest and the record itself, which eject removes by name,
+ * temporary files a concurrent hook writes, and backups, which hold the
+ * host's bytes and must outlive an eject.
+ */
+function checkIsUntrackedScopePath(relativePath: string): boolean {
+	return (
+		relativePath === `.prism/${SYNC_MANIFEST_FILENAME}` ||
+		relativePath === `.prism/${INSTALL_RECORD_FILENAME}` ||
+		relativePath.endsWith(".tmp") ||
+		BACKUP_BASENAME_PATTERN.test(path.posix.basename(relativePath))
+	);
+}
+
+/**
+ * Lists every file and directory under the install-record scope, dot entries
+ * included, because a managed marker such as `.ai-skill-generated` is a file
+ * eject has to remove. Symlinks are listed but never followed, and neither
+ * `.git/` nor a directory the scope excludes, such as a host tool's nested
+ * `worktrees/`, is ever entered.
+ *
+ * Exported for `adopt.ts`, which lists the same scope around its whole run.
+ */
+export async function listInstallScopePaths(
+	repoRoot: string,
+	scope: InstallRecordScope
+): Promise<{ files: Set<string>; dirs: Set<string> }> {
+	const files = new Set<string>();
+	const dirs = new Set<string>();
+
+	const walk = async (relativeDir: string): Promise<void> => {
+		const entries = await fs
+			.readdir(path.join(repoRoot, ...relativeDir.split("/")), { withFileTypes: true })
+			.catch(() => []);
+		for (const entry of entries) {
+			const relativePath = `${relativeDir}/${entry.name}`;
+			if (scope.excluded.includes(relativePath)) {
+				continue;
+			}
+			if (entry.isDirectory()) {
+				dirs.add(relativePath);
+				await walk(relativePath);
+			} else if (!checkIsUntrackedScopePath(relativePath)) {
+				files.add(relativePath);
+			}
+		}
+	};
+
+	for (const root of scope.roots) {
+		const rootStat = await fs.lstat(path.join(repoRoot, ...root.split("/"))).catch(() => null);
+		if (rootStat?.isDirectory()) {
+			dirs.add(root);
+			await walk(root);
+		}
+	}
+
+	for (const file of scope.files) {
+		const fileStat = await fs.lstat(path.join(repoRoot, ...file.split("/"))).catch(() => null);
+		if (fileStat !== null && !fileStat.isDirectory()) {
+			files.add(file);
+		}
+	}
+
+	return { files, dirs };
+}
+
+/**
+ * Compares the scope after a run with the listing taken before it. A path the
+ * writers reported is written when it still exists, so a removal they report
+ * does not read as a write.
+ */
+async function collectPathChanges(
+	repoRoot: string,
+	scope: InstallRecordScope,
+	before: { files: Set<string>; dirs: Set<string> },
+	reportedPaths: string[]
+): Promise<{ writtenPaths: string[]; createdPaths: string[]; createdDirs: string[] }> {
+	const after = await listInstallScopePaths(repoRoot, scope);
+	const createdPaths = [...after.files].filter((file) => !before.files.has(file)).sort();
+	const createdDirs = [...after.dirs].filter((dir) => !before.dirs.has(dir)).sort();
+	const writtenPaths = [...new Set([...reportedPaths, ...createdPaths])]
+		.filter((reported) => after.files.has(reported))
+		.sort();
+
+	return { writtenPaths, createdPaths, createdDirs };
+}
+
+/**
+ * Folds one update's changes into the install record. A created file gains an
+ * entry, a recorded file this run wrote gets its new hash, and a created
+ * file, replaced file, or directory that no longer exists is dropped. Only
+ * files this run wrote are rehashed, so an edit the user made to a file this
+ * run left alone stays visible to eject as a divergence. A file the run
+ * rewrites only in part, such as a seeded `AGENTS.md` whose block it
+ * refreshes, is hashed whole, user edits included, so eject judges it by
+ * PRISM's marker rather than the hash. An edit to a shared file keeps the prior
+ * state the record already holds, since eject restores the state before
+ * adopt, not before this update.
+ *
+ * Each path is recorded once, as adopt records it. A shared file this run
+ * created is recorded only as its edit, whose `created` flag or null prior
+ * marks it, because a created entry would make eject delete it with any hook
+ * or line the user added since. A file the record already lists as created,
+ * such as a seeded `AGENTS.md`, gains no edit, because eject removes it whole.
+ */
+async function updateInstallRecord(
+	repoRoot: string,
+	record: InstallRecord,
+	changes: {
+		writtenPaths: string[];
+		createdPaths: string[];
+		createdDirs: string[];
+		replacements: { path: string; backupPath: string }[];
+		edits: SharedFileEdits;
+	}
+): Promise<InstallRecord> {
+	const next: InstallRecord = structuredClone(record);
+	const hashRecorded = async (relativePath: string): Promise<string> =>
+		hashFile(path.join(repoRoot, ...relativePath.split("/")));
+
+	for (const replacement of changes.replacements) {
+		if (next.created[replacement.path] !== undefined) {
+			continue;
+		}
+		next.replaced[replacement.path] = {
+			backup: next.replaced[replacement.path]?.backup ?? replacement.backupPath,
+			hash: await hashRecorded(replacement.path),
+		};
+	}
+
+	const editedPaths = new Set([...Object.keys(next.edits), ...Object.keys(changes.edits)]);
+	for (const written of changes.writtenPaths) {
+		if (next.replaced[written] !== undefined) {
+			next.replaced[written].hash = await hashRecorded(written);
+		} else if (
+			next.created[written] !== undefined ||
+			(changes.createdPaths.includes(written) && !editedPaths.has(written))
+		) {
+			next.created[written] = await hashRecorded(written);
+		}
+	}
+
+	for (const entries of [next.created, next.replaced]) {
+		for (const recorded of Object.keys(entries)) {
+			if (!(await pathExists(path.join(repoRoot, ...recorded.split("/"))))) {
+				delete entries[recorded];
+			}
+		}
+	}
+
+	const createdDirs = new Set([...next.createdDirs, ...changes.createdDirs]);
+	for (const dir of createdDirs) {
+		if (!(await pathExists(path.join(repoRoot, ...dir.split("/"))))) {
+			createdDirs.delete(dir);
+		}
+	}
+	next.createdDirs = [...createdDirs].sort();
+
+	for (const [editedPath, edit] of Object.entries(changes.edits)) {
+		if (next.created[editedPath] === undefined) {
+			next.edits[editedPath] = mergeRecordedEdit(next.edits[editedPath], edit);
+		}
+	}
+
+	return next;
+}
+
+/**
+ * Merges a new edit into the one already recorded for the same file: lines
+ * accumulate, a TOML key takes its new value, and every recorded prior state
+ * stays.
+ */
+function mergeRecordedEdit(
+	recorded: InstallRecordEdit | undefined,
+	incoming: InstallRecordEdit
+): InstallRecordEdit {
+	if (recorded === undefined || recorded.kind !== incoming.kind) {
+		return incoming;
+	}
+
+	if (recorded.kind === "lines" && incoming.kind === "lines") {
+		return { ...recorded, added: [...new Set([...recorded.added, ...incoming.added])] };
+	}
+
+	if (recorded.kind === "toml-key" && incoming.kind === "toml-key") {
+		return { ...recorded, value: incoming.value };
+	}
+
+	return recorded;
 }
 
 /** Rules and per-file `load:` warnings collected by `scanConsumerRuleLoad`. */
@@ -732,25 +1072,25 @@ async function refreshConsumerAgentsMdBlock(
 	consumerRepoRoot: string,
 	rules: { name: string; body: string }[],
 	dryRun: boolean
-): Promise<{ refreshed: boolean }> {
+): Promise<{ refreshed: boolean; prior: string | null }> {
 	const agentsPath = path.join(consumerRepoRoot, "AGENTS.md");
 	const current = await readFileIfExists(agentsPath);
 	if (current === null || !hasTier1BlockMarkers(current)) {
-		return { refreshed: false };
+		return { refreshed: false, prior: null };
 	}
 
 	const block = renderTier1Block(rules);
 	const next = replaceTier1Block(current, block);
 
 	if (next === current) {
-		return { refreshed: false };
+		return { refreshed: false, prior: null };
 	}
 
 	if (!dryRun) {
 		await fs.writeFile(agentsPath, next, "utf8");
 	}
 
-	return { refreshed: true };
+	return { refreshed: true, prior: readTier1BlockInner(current) };
 }
 
 /**
@@ -931,7 +1271,14 @@ async function refreshPlatformSkills(
 	consumerConfig: PrismConfig,
 	tokenMap: Map<string, string>,
 	dryRun: boolean,
-	hosts: HostName[]
+	hosts: HostName[],
+	replaced: ReplacedContentFile[],
+	recordRun: {
+		changedPaths: string[];
+		installRecord: InstallRecord | null;
+		edits: SharedFileEdits;
+		hasManifest: boolean;
+	}
 ): Promise<void> {
 	const anchorContent = buildContentByAnchor({
 		productDomain: consumerConfig.productDomain ?? "",
@@ -970,8 +1317,37 @@ async function refreshPlatformSkills(
 	);
 
 	const optedIn = deriveOptedIn(hosts);
-	const changedPaths: string[] = [];
-	await generatePlatformSkills({
+	const changedPaths = recordRun.changedPaths;
+	const codexConfigRelative = path
+		.relative(consumerRepoRoot, codexConfigPath)
+		.split(path.sep)
+		.join("/");
+	const recordedCodexConfigHash =
+		recordRun.installRecord?.created[codexConfigRelative] ??
+		recordRun.installRecord?.replaced[codexConfigRelative]?.hash ??
+		null;
+	const priorCodexConfig =
+		optedIn.codexConfig && (await pathExists(codexConfigPath))
+			? await fs.readFile(codexConfigPath)
+			: null;
+	const toRepoRelative = (absolutePath: string): string =>
+		path.relative(consumerRepoRoot, absolutePath).split(path.sep).join("/");
+	const recordedPaths =
+		recordRun.installRecord === null
+			? null
+			: new Set([...Object.keys(recordRun.installRecord.created), ...Object.keys(recordRun.installRecord.replaced)]);
+	// With no sync manifest, as on adopt, nothing on disk is PRISM's yet. With an
+	// install record, only what it lists is, because a host's own generator can
+	// write the same marker and header line. An install from before the record
+	// leaves the decision to that marker and header line.
+	const checkMayBePrisms = (signalPath: string): boolean =>
+		recordRun.hasManifest && (recordedPaths === null || recordedPaths.has(toRepoRelative(signalPath)));
+	const hostOwnedTargets = await findHostOwnedTargets(
+		await listDirectories(sourceSkillsRoot),
+		targetRoots,
+		checkMayBePrisms
+	);
+	const { skippedTargets } = await generatePlatformSkills({
 		anchorContent,
 		sourceSkillsRoot,
 		targetRoots,
@@ -981,19 +1357,49 @@ async function refreshPlatformSkills(
 		optedIn,
 		checkMode: dryRun,
 		changedPaths,
+		consumerRun: true,
+		hostOwnedTargets: new Set(hostOwnedTargets.keys()),
+		checkMayBePrisms,
 	});
 
-	// An empty known-id set turns each cleanup helper into a full sweep of its
-	// own root: every marker-bearing directory is now an id PRISM no longer
-	// ships for a host the consumer dropped. Runs even on a dry run so the
-	// preview reports what would be removed — `checkMode: dryRun` on each call
-	// stops it from actually deleting anything.
+	for (const skippedTarget of skippedTargets) {
+		const owner = hostOwnedTargets.get(skippedTarget);
+		console.warn(
+			`prism:update: ${dryRun ? "would keep" : "kept"} your ${toRepoRelative(skippedTarget)}. PRISM's ${owner?.skillId} is not installed for ${owner?.host}; rename yours to get it.`
+		);
+	}
+
+	// The render rewrote a Codex config that held other bytes. Unless the
+	// install record holds those exact bytes as PRISM's, a host's generator may
+	// have written them with PRISM's header line, so they are kept under a free
+	// `.bak` name.
+	if (
+		priorCodexConfig !== null &&
+		changedPaths.includes(codexConfigPath) &&
+		hashContent(priorCodexConfig) !== recordedCodexConfigHash
+	) {
+		const backupPath = await resolveBackupPath(codexConfigPath, hashContent(priorCodexConfig));
+		if (!dryRun && !(await pathExists(backupPath))) {
+			await fs.writeFile(backupPath, priorCodexConfig);
+		}
+		if (!dryRun) {
+			await ignoreBackupLikeOriginal(consumerRepoRoot, codexConfigPath, backupPath, recordRun.edits);
+		}
+		replaced.push({ path: codexConfigPath, backupPath });
+	}
+
+	// An empty known-id set turns each cleanup helper into a sweep of its own
+	// root, limited to PRISM's IDs and the install's history because a host's
+	// generator can write the same marker and header. Runs even on a dry run so
+	// the preview reports what would be removed — `checkMode: dryRun` on each
+	// call stops it from actually deleting anything.
 	if (!optedIn.claude) {
 		await removeDeletedManagedSkills(
 			targetRoots.claude,
 			new Set(),
 			dryRun,
-			changedPaths
+			changedPaths,
+			buildOwnedSkillIdCheck(targetRoots.claude, checkMayBePrisms)
 		);
 	}
 	if (!optedIn.cursor) {
@@ -1001,7 +1407,8 @@ async function refreshPlatformSkills(
 			targetRoots.cursor,
 			new Set(),
 			dryRun,
-			changedPaths
+			changedPaths,
+			buildOwnedSkillIdCheck(targetRoots.cursor, checkMayBePrisms)
 		);
 	}
 	if (!optedIn.codex) {
@@ -1009,7 +1416,8 @@ async function refreshPlatformSkills(
 			targetRoots.codex,
 			new Set(),
 			dryRun,
-			changedPaths
+			changedPaths,
+			buildOwnedSkillIdCheck(targetRoots.codex, checkMayBePrisms)
 		);
 	}
 	if (!optedIn.claudeAgents) {
@@ -1019,7 +1427,8 @@ async function refreshPlatformSkills(
 			".md",
 			GENERATED_MARKDOWN_HEADER_LINE,
 			dryRun,
-			changedPaths
+			changedPaths,
+			buildOwnedAgentIdCheck(targetRoots.claudeAgents, ".md", checkMayBePrisms)
 		);
 	}
 	if (!optedIn.codexAgents) {
@@ -1029,19 +1438,31 @@ async function refreshPlatformSkills(
 			".toml",
 			GENERATED_HEADER_LINE,
 			dryRun,
-			changedPaths
+			changedPaths,
+			buildOwnedAgentIdCheck(targetRoots.codexAgents, ".toml", checkMayBePrisms)
 		);
 	}
-	if (!optedIn.codexConfig) {
+	const recordedAsCreated = recordRun.installRecord?.created[codexConfigRelative] !== undefined;
+	if (!optedIn.codexConfig && recordedAsCreated && (await pathExists(codexConfigPath))) {
+		// The record proves PRISM wrote this file. Bytes that changed since are
+		// the user's, so they are backed up before the file goes.
+		if ((await hashFile(codexConfigPath)) !== recordedCodexConfigHash) {
+			const backupPath = await backupConsumerFile(codexConfigPath, dryRun);
+			replaced.push({ path: codexConfigPath, backupPath, removed: true });
+		}
+		changedPaths.push(codexConfigPath);
+		if (!dryRun) {
+			await fs.rm(codexConfigPath, { force: true });
+		}
+	} else if (!optedIn.codexConfig) {
 		const codexConfigContent = await readFileIfExists(codexConfigPath);
 		if (
 			codexConfigContent !== null &&
 			codexConfigContent.startsWith(GENERATED_HEADER_LINE)
 		) {
-			changedPaths.push(codexConfigPath);
-			if (!dryRun) {
-				await fs.rm(codexConfigPath, { force: true });
-			}
+			console.warn(
+				`prism:update: kept ${path.relative(consumerRepoRoot, codexConfigPath)} after Codex left hosts. It carries the generated header, which another generator can write too, so delete it by hand if PRISM wrote it.`
+			);
 		}
 	}
 
@@ -1061,9 +1482,15 @@ async function refreshPlatformSkills(
 		optedIn.cursor ? targetRoots.cursor : null,
 	].filter((root): root is string => root !== null);
 
-	const leftoverTokenViolations = await runLeftoverTokenGuard(
-		consumerRepoRoot,
-		leftoverTokenRoots
+	// Only what this render wrote is PRISM's output. A host's own skill or agent
+	// in the same roots, under its own prefix or at a roster ID the render
+	// skipped, can hold a `${HOME}` that is not a token PRISM failed to substitute.
+	const writtenRelative = changedPaths.map(toRepoRelative);
+	const leftoverTokenViolations = (await runLeftoverTokenGuard(consumerRepoRoot, leftoverTokenRoots)).filter(
+		(violation) =>
+			writtenRelative.some(
+				(written) => violation.relativePath === written || violation.relativePath.startsWith(`${written}/`)
+			)
 	);
 	if (leftoverTokenViolations.length > 0) {
 		const detail = leftoverTokenViolations
@@ -1073,6 +1500,50 @@ async function refreshPlatformSkills(
 			`prism:update: ${leftoverTokenViolations.length} unresolved \${TOKEN} literal(s) in rendered persona skills:\n${detail}`
 		);
 	}
+}
+
+/**
+ * Maps each roster skill directory and agent file that exists and is not
+ * PRISM's to the skill ID and host it belongs to, so the render leaves it
+ * alone. A target is PRISM's when the install's history lets its marker or
+ * agent file be PRISM's (`checkMayBePrisms`) and it still carries that marker
+ * or PRISM's header line.
+ */
+async function findHostOwnedTargets(
+	skillIds: string[],
+	targetRoots: ReturnType<typeof resolveConsumerSkillTargetRoots>["targetRoots"],
+	checkMayBePrisms: (signalPath: string) => boolean
+): Promise<Map<string, { skillId: string; host: HostName }>> {
+	const checkIsPrisms = async (signalPath: string, carriesSignal: () => Promise<boolean>): Promise<boolean> =>
+		checkMayBePrisms(signalPath) && carriesSignal();
+	const hostOwned = new Map<string, { skillId: string; host: HostName }>();
+
+	for (const skillId of skillIds) {
+		const skillDirs: [string, HostName][] = [
+			[path.join(targetRoots.claude, skillId), "claude"],
+			[path.join(targetRoots.codex, skillId), "codex"],
+			[path.join(targetRoots.cursor, skillId), "cursor"],
+		];
+		for (const [skillDir, host] of skillDirs) {
+			const marker = path.join(skillDir, MANAGED_MARKER);
+			if ((await pathExists(skillDir)) && !(await checkIsPrisms(marker, () => pathExists(marker)))) {
+				hostOwned.set(skillDir, { skillId, host });
+			}
+		}
+
+		const agentFiles: [string, string, HostName][] = [
+			[path.join(targetRoots.claudeAgents, `${skillId}.md`), GENERATED_MARKDOWN_HEADER_LINE, "claude"],
+			[path.join(targetRoots.codexAgents, `${skillId}.toml`), GENERATED_HEADER_LINE, "codex"],
+		];
+		for (const [agentFile, headerLine, host] of agentFiles) {
+			const carriesHeader = async () => ((await readFileIfExists(agentFile)) ?? "").includes(headerLine);
+			if ((await pathExists(agentFile)) && !(await checkIsPrisms(agentFile, carriesHeader))) {
+				hostOwned.set(agentFile, { skillId, host });
+			}
+		}
+	}
+
+	return hostOwned;
 }
 
 /**
@@ -1102,6 +1573,12 @@ export const OVERLAY_SUBPATH = "custom";
  * `dryRun` passes straight through as `syncAllPlatformContentCopies`'s own
  * `checkModeArg` — that function already supports a read-only preview mode
  * for `prism:build`'s drift check, so no new write-guarding is needed here.
+ *
+ * `consumerRun` scopes the base pass's cleanup and the dropped-host sweep to
+ * copies the previous sync manifest recorded, so a host's own files in those
+ * dirs survive. A copy of a consumer-owned source, which the manifest never
+ * records, is backed up before removal, and with no manifest neither step
+ * removes one. The overlay pass stays marker-based.
  */
 async function refreshPlatformDirs(
 	consumerContentRoot: string,
@@ -1109,14 +1586,18 @@ async function refreshPlatformDirs(
 	platformDirs: ReturnType<typeof buildPlatformDirs>,
 	droppedDirs: ReturnType<typeof buildPlatformDirs>,
 	tokenMap: Map<string, string>,
-	dryRun: boolean
+	dryRun: boolean,
+	consumerRun: ConsumerContentRun,
+	changedPaths: string[]
 ): Promise<void> {
 	await syncAllPlatformContentCopies(
 		consumerContentRoot,
 		platformDirs,
 		dryRun,
-		[],
-		tokenMap
+		changedPaths,
+		tokenMap,
+		"",
+		consumerRun
 	);
 
 	if (await pathExists(overlayContentRoot)) {
@@ -1124,14 +1605,14 @@ async function refreshPlatformDirs(
 			overlayContentRoot,
 			platformDirs,
 			dryRun,
-			[],
+			changedPaths,
 			tokenMap,
 			OVERLAY_SUBPATH
 		);
 	}
 
 	for (const entry of droppedDirs) {
-		await removeManagedContentAreas(entry.dir, dryRun, []);
+		await removeManagedContentAreas(entry.dir, dryRun, changedPaths, entry.dialect, consumerRun);
 	}
 }
 
@@ -1147,7 +1628,7 @@ async function refreshPlatformDirs(
  * `pruneStaleHookRuntimeFiles` able to tell a file PRISM still ships from one a
  * past rename left behind.
  */
-const HOOK_RUNTIME_FILES = [
+export const HOOK_RUNTIME_FILES = [
 	"hook.mjs",
 	"git-gates.mjs",
 	"approve-guard.mjs",
@@ -1183,6 +1664,7 @@ const HOOK_RUNTIME_FILES = [
 	"plan/watch-ci.mjs",
 	"plan/size.mjs",
 	"plan/retro-trigger.mjs",
+	"patterns/ratchet.mjs",
 	"review/reconcile.mjs",
 	"review/ignore.mjs",
 	"review/record.mjs",
@@ -1191,6 +1673,8 @@ const HOOK_RUNTIME_FILES = [
 	"review/merge-bar.mjs",
 	"verify/check-report.mjs",
 	"verify/record.mjs",
+	"verify/catching.mjs",
+	"verify/evidence.mjs",
 ];
 
 /** Entry-point files under the copied hook runtime that need the executable bit. */
@@ -1222,13 +1706,6 @@ const HOOK_RUNTIME_ENTRY_POINTS = [
  * in-place edit to a marked file does not survive the next update.
  */
 export const HOOK_RUNTIME_MARKER = "@prism-hook-runtime";
-
-/**
- * Matches the basenames `backupConsumerFile` produces — `<file>.bak`,
- * `<file>.bak.1`, `<file>.bak.2`, … — so `pruneStaleHookRuntimeFiles` can
- * recognize its own recovery copies without reading them.
- */
-const BACKUP_BASENAME_PATTERN = /\.bak(\.\d+)?$/;
 
 /**
  * Delivers one runtime file. Absent is a write, byte-identical is a no-op, a
@@ -1340,7 +1817,7 @@ async function pruneStaleHookRuntimeFiles(
 }
 
 /** The git hook shims PRISM delivers into a consumer's `.githooks/`, named relative to it. */
-const GIT_HOOK_SHIM_NAMES = ["pre-commit", "pre-push"];
+export const GIT_HOOK_SHIM_NAMES = ["pre-commit", "pre-push"];
 
 /**
  * Delivers PRISM's git hook shims into the consumer's `.githooks/`.
@@ -1405,7 +1882,7 @@ async function deliverGitHookShims(
  * `.git/hooks`. It stays set while another worktree of the clone still has a
  * PRISM shim, since every worktree shares the value.
  */
-async function removeDeliveredGitHookShims(
+export async function removeDeliveredGitHookShims(
 	consumerRepoRoot: string,
 	dryRun: boolean
 ): Promise<FileOutcome[]> {
@@ -1451,8 +1928,64 @@ async function removeDeliveredGitHookShims(
 	return outcomes;
 }
 
+/**
+ * Keeps a backup out of `git status` when git ignores the file it copies.
+ *
+ * `codex-config.toml` is per-user and usually ignored by an exact-path rule
+ * that a `.bak` name does not match, so its backup would show up as a file to
+ * commit. The backup's path goes into `.git/info/exclude`, which is local to
+ * this clone, rather than the shared `.gitignore`. Outside a git repo, or when
+ * git is unavailable, nothing is written.
+ */
+async function ignoreBackupLikeOriginal(
+	repoRoot: string,
+	originalPath: string,
+	backupPath: string,
+	edits: SharedFileEdits
+): Promise<void> {
+	const checkIgnored = (absolutePath: string): boolean =>
+		spawnSync("git", ["check-ignore", "-q", "--", path.relative(repoRoot, absolutePath)], {
+			cwd: repoRoot,
+			stdio: "ignore",
+		}).status === 0;
+	if (!checkIgnored(originalPath) || checkIgnored(backupPath)) {
+		return;
+	}
+
+	const excludeResult = spawnSync("git", ["rev-parse", "--git-path", "info/exclude"], {
+		cwd: repoRoot,
+		encoding: "utf8",
+	});
+	if (excludeResult.status !== 0) {
+		return;
+	}
+
+	const excludePath = path.resolve(repoRoot, excludeResult.stdout.trim());
+	const line = `/${path.relative(repoRoot, backupPath).split(path.sep).join("/")}`;
+	const current = (await readFileIfExists(excludePath)) ?? "";
+	if (current.split(/\r?\n/).includes(line)) {
+		return;
+	}
+
+	await fs.mkdir(path.dirname(excludePath), { recursive: true });
+	const separator = current === "" || current.endsWith("\n") ? "" : "\n";
+	await fs.writeFile(excludePath, `${current}${separator}${line}\n`, "utf8");
+
+	// A linked worktree's exclude file sits in the main checkout's git dir,
+	// outside this repo root, so only the repo's own one is recorded.
+	const excludeRelative = path.relative(repoRoot, excludePath).split(path.sep).join("/");
+	if (excludeRelative === ".git/info/exclude") {
+		edits[excludeRelative] = mergeRecordedEdit(edits[excludeRelative], {
+			kind: "lines",
+			added: [line],
+			addedSeparator: separator !== "",
+			created: current === "",
+		});
+	}
+}
+
 /** Lines `refreshHookRuntime` appends to the consumer's `.gitignore` — the hook state-file globs, so adopting a consumer never has to git-ignore them by hand. */
-const HOOK_STATE_GITIGNORE_LINES = [
+export const HOOK_STATE_GITIGNORE_LINES = [
 	".prism/architect-route-state.*.json",
 	".prism/architect-route-state.*.json.tmp",
 	".prism/git-gates-state.*.json",
@@ -1474,7 +2007,7 @@ export const REVIEW_MD_UNMARKED_WARNING =
 	"REVIEW.md exists without PRISM's marker line, so it was left alone. The review stages read it as the rulebook.";
 
 /** The `.gitattributes` line `appendReviewMissesAttribute` adds, so two branches that each append rows to the append-only misses log merge by keeping both sides' rows. */
-const REVIEW_MISSES_GITATTRIBUTES_LINE = ".prism/metrics/review-misses.jsonl merge=union";
+export const REVIEW_MISSES_GITATTRIBUTES_LINE = ".prism/metrics/review-misses.jsonl merge=union";
 
 /**
  * Copies the zero-dependency hook runtime into the consumer's `.claude/hooks/`
@@ -1496,7 +2029,8 @@ export async function refreshHookRuntime(
 	prismRepoRoot: string,
 	consumerRepoRoot: string,
 	dryRun: boolean,
-	hosts: HostName[]
+	hosts: HostName[],
+	collector: HookRuntimeCollector = { edits: {}, replaced: [] }
 ): Promise<FileOutcome[]> {
 	const sourceDir = path.join(prismRepoRoot, "scripts", "ai-skills", "hooks");
 	if (!(await pathExists(sourceDir))) {
@@ -1513,14 +2047,12 @@ export async function refreshHookRuntime(
 			continue;
 		}
 
-		outcomes.push(
-			await deliverHookRuntimeFile(
-				sourcePath,
-				path.join(targetDir, ...segments),
-				`.claude/hooks/${relative}`,
-				dryRun
-			)
-		);
+		const targetPath = path.join(targetDir, ...segments);
+		const outcome = await deliverHookRuntimeFile(sourcePath, targetPath, `.claude/hooks/${relative}`, dryRun);
+		if (outcome.action === "backed-up" && outcome.backupPath !== undefined) {
+			collector.replaced.push({ path: targetPath, backupPath: outcome.backupPath });
+		}
+		outcomes.push(outcome);
 	}
 
 	outcomes.push(...(await pruneStaleHookRuntimeFiles(targetDir, dryRun)));
@@ -1543,22 +2075,31 @@ export async function refreshHookRuntime(
 			: await removeDeliveredGitHookShims(consumerRepoRoot, dryRun))
 	);
 
-	await mergeHookSettingsRegistration(
+	const settingsEdit = await mergeHookSettingsRegistration(
 		prismRepoRoot,
 		consumerRepoRoot,
 		dryRun,
 		hosts.includes("claude")
 	);
-	await mergeHookCodexRegistration(
+	if (settingsEdit !== null) {
+		collector.edits[".claude/settings.json"] = { kind: "hook-registration", ...settingsEdit };
+	}
+	const codexHooksEdit = await mergeHookCodexRegistration(
 		prismRepoRoot,
 		consumerRepoRoot,
 		dryRun,
 		hosts.includes("codex")
 	);
+	if (codexHooksEdit !== null) {
+		collector.edits[".codex/hooks.json"] = { kind: "hook-registration", ...codexHooksEdit };
+	}
 
 	// Only a registered entry point writes a state file.
 	if (runsAHookHost) {
-		await appendHookStateGitignoreLines(consumerRepoRoot, dryRun);
+		const gitignoreEdit = await appendHookStateGitignoreLines(consumerRepoRoot, dryRun);
+		if (gitignoreEdit !== null) {
+			collector.edits[".gitignore"] = gitignoreEdit;
+		}
 	}
 
 	return outcomes;
@@ -1696,17 +2237,17 @@ export async function mergeHookRegistration(
 	pattern: RegExp,
 	dryRun: boolean,
 	deliver = true
-): Promise<void> {
+): Promise<{ prior: string | null } | null> {
 	const sourceRaw = await readFileIfExists(sourcePath);
 	if (sourceRaw === null) {
-		return;
+		return null;
 	}
 
 	const sourceSettings = JSON.parse(sourceRaw) as {
 		hooks?: Record<string, unknown[]>;
 	};
 	if (!sourceSettings.hooks) {
-		return;
+		return null;
 	}
 
 	const targetRaw = await readFileIfExists(targetPath);
@@ -1737,17 +2278,19 @@ export async function mergeHookRegistration(
 	const merged = { ...targetSettings, hooks: mergedHooks };
 
 	if (targetRaw !== null && JSON.stringify(JSON.parse(targetRaw)) === JSON.stringify(merged)) {
-		return;
+		return null;
 	}
 
 	if (targetRaw === null && Object.keys(mergedHooks).length === 0) {
-		return;
+		return null;
 	}
 
 	if (!dryRun) {
 		await fs.mkdir(path.dirname(targetPath), { recursive: true });
 		await fs.writeFile(targetPath, `${JSON.stringify(merged, null, "\t")}\n`, "utf8");
 	}
+
+	return { prior: targetRaw };
 }
 
 /**
@@ -1762,7 +2305,7 @@ export async function mergeHookSettingsRegistration(
 	consumerRepoRoot: string,
 	dryRun: boolean,
 	deliver = true
-): Promise<void> {
+): Promise<{ prior: string | null } | null> {
 	const sourcePath = path.join(
 		prismRepoRoot,
 		"templates",
@@ -1772,7 +2315,7 @@ export async function mergeHookSettingsRegistration(
 	);
 	const targetPath = path.join(consumerRepoRoot, ".claude", "settings.json");
 
-	await mergeHookRegistration(
+	return mergeHookRegistration(
 		sourcePath,
 		targetPath,
 		PRISM_HOOK_COMMAND_PATTERN,
@@ -1792,7 +2335,7 @@ export async function mergeHookCodexRegistration(
 	consumerRepoRoot: string,
 	dryRun: boolean,
 	deliver = true
-): Promise<void> {
+): Promise<{ prior: string | null } | null> {
 	const sourcePath = path.join(
 		prismRepoRoot,
 		"templates",
@@ -1802,7 +2345,7 @@ export async function mergeHookCodexRegistration(
 	);
 	const targetPath = path.join(consumerRepoRoot, ".codex", "hooks.json");
 
-	await mergeHookRegistration(
+	return mergeHookRegistration(
 		sourcePath,
 		targetPath,
 		PRISM_CODEX_HOOK_COMMAND_PATTERN,
@@ -1824,16 +2367,17 @@ export async function mergeHookCodexRegistration(
 export async function appendHookStateGitignoreLines(
 	consumerRepoRoot: string,
 	dryRun: boolean
-): Promise<void> {
+): Promise<LinesEdit | null> {
 	const gitignorePath = path.join(consumerRepoRoot, ".gitignore");
-	const current = (await readFileIfExists(gitignorePath)) ?? "";
+	const existing = await readFileIfExists(gitignorePath);
+	const current = existing ?? "";
 	const existingLines = new Set(current.split("\n").map((line) => line.trim()));
 
 	const missing = HOOK_STATE_GITIGNORE_LINES.filter(
 		(line) => !existingLines.has(line)
 	);
 	if (missing.length === 0) {
-		return;
+		return null;
 	}
 
 	const separator = current.length > 0 && !current.endsWith("\n") ? "\n" : "";
@@ -1842,6 +2386,8 @@ export async function appendHookStateGitignoreLines(
 	if (!dryRun) {
 		await fs.writeFile(gitignorePath, next, "utf8");
 	}
+
+	return { kind: "lines", added: missing, addedSeparator: separator !== "", created: existing === null };
 }
 
 /**
@@ -1899,13 +2445,14 @@ export async function syncReviewMd(
 export async function appendReviewMissesAttribute(
 	consumerRepoRoot: string,
 	dryRun: boolean
-): Promise<void> {
+): Promise<LinesEdit | null> {
 	const attributesPath = path.join(consumerRepoRoot, ".gitattributes");
-	const current = (await readFileIfExists(attributesPath)) ?? "";
+	const existing = await readFileIfExists(attributesPath);
+	const current = existing ?? "";
 	const existingLines = new Set(current.split("\n").map((line) => line.trim()));
 
 	if (existingLines.has(REVIEW_MISSES_GITATTRIBUTES_LINE)) {
-		return;
+		return null;
 	}
 
 	const separator = current.length > 0 && !current.endsWith("\n") ? "\n" : "";
@@ -1914,6 +2461,13 @@ export async function appendReviewMissesAttribute(
 	if (!dryRun) {
 		await fs.writeFile(attributesPath, next, "utf8");
 	}
+
+	return {
+		kind: "lines",
+		added: [REVIEW_MISSES_GITATTRIBUTES_LINE],
+		addedSeparator: separator !== "",
+		created: existing === null,
+	};
 }
 
 /**
@@ -2103,7 +2657,7 @@ export function formatVersionDeltaLine(delta: VersionDelta): string | null {
 	return `PRISM ${delta.previous} -> ${delta.current} — see CHANGELOG.md for what changed.`;
 }
 
-function reportSummary(summary: UpdateSummary, dryRun = false): void {
+function reportSummary(summary: RunUpdateSummary, dryRun = false): void {
 	const counts = summary.outcomes.reduce<Record<string, number>>(
 		(acc, outcome) => {
 			acc[outcome.action] = (acc[outcome.action] ?? 0) + 1;
@@ -2136,6 +2690,10 @@ function reportSummary(summary: UpdateSummary, dryRun = false): void {
 		for (const backup of summary.backups) {
 			console.log(`  ${backup}`);
 		}
+	}
+
+	for (const line of formatConfigFillLines(summary.configFill.added, "prism:update", dryRun)) {
+		console.log(line);
 	}
 }
 

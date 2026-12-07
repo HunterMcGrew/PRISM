@@ -34,6 +34,7 @@ import {
 	parseFrontmatter,
 	pathExists,
 } from "./utils";
+import { mentionsPersonaName } from "./generate-skills";
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDirectory, "../..");
@@ -267,6 +268,117 @@ test("buildRoleMap rejects two roles that share a persona name, ignoring case", 
 		() => buildRoleMap(definitions),
 		/Persona 'twin' is claimed by both 'first-skill' and 'second-skill'/
 	);
+	assert.throws(
+		() => buildRoleMap(definitions),
+		/"sharesPersonaWith": "first-skill"/
+	);
+});
+
+test("buildRoleMap accepts a role that shares its persona with the owner, in either order", () => {
+	const owner = { id: "prism-start-ticket", persona: "Nora", routing: "auto" } as const;
+	const sharer = {
+		id: "prism-product",
+		persona: "nora",
+		routing: "auto",
+		sharesPersonaWith: "prism-start-ticket",
+	} as const;
+	for (const skills of [
+		[owner, sharer],
+		[sharer, owner],
+	]) {
+		const roleMap = buildRoleMap({ skills: [...skills] });
+		assert.equal(
+			roleMap.get("prism-product")?.sharesPersonaWith,
+			"prism-start-ticket"
+		);
+		assert.equal(roleMap.get("prism-start-ticket")?.persona, "Nora");
+	}
+});
+
+test("buildRoleMap rejects each invalid sharesPersonaWith target", () => {
+	const owner = { id: "owner-skill", persona: "Twin", routing: "auto" } as const;
+	const cases: Array<{ skills: RolesDefinitions["skills"]; reason: RegExp }> = [
+		{
+			skills: [
+				owner,
+				{ id: "sharer", persona: "Twin", routing: "auto", sharesPersonaWith: "missing-skill" },
+			],
+			reason: /Role 'sharer' shares its persona with 'missing-skill', which names no role/,
+		},
+		{
+			skills: [
+				owner,
+				{ id: "sharer", persona: "Twin", routing: "auto", sharesPersonaWith: "sharer" },
+			],
+			reason: /Role 'sharer' shares its persona with 'sharer', which is the role itself/,
+		},
+		{
+			skills: [
+				owner,
+				{ id: "other", persona: "Other", routing: "auto" },
+				{ id: "sharer", persona: "Twin", routing: "auto", sharesPersonaWith: "other" },
+			],
+			reason: /Role 'sharer' shares its persona with 'other', which carries a different persona/,
+		},
+		{
+			skills: [
+				owner,
+				{ id: "first", persona: "Twin", routing: "auto", sharesPersonaWith: "owner-skill" },
+				{ id: "sharer", persona: "Twin", routing: "auto", sharesPersonaWith: "first" },
+			],
+			reason: /Role 'sharer' shares its persona with 'first', which shares its persona in turn/,
+		},
+		{
+			skills: [
+				owner,
+				{
+					id: "sharer",
+					type: "utility",
+					routing: "named-only",
+					sharesPersonaWith: "owner-skill",
+				},
+			],
+			reason: /Role 'sharer' shares its persona with 'owner-skill', but has no persona of its own/,
+		},
+	];
+	for (const { skills, reason } of cases) {
+		assert.throws(() => buildRoleMap({ skills }), reason);
+	}
+});
+
+test("mentionsPersonaName finds the persona name as a word anywhere, ignoring case", () => {
+	assert.equal(
+		mentionsPersonaName("Nora", 'Breaks a PRD into a backlog. Triggers: "Nora", "build the backlog".'),
+		true
+	);
+	assert.equal(mentionsPersonaName("Nora", "Ask nora to file it."), true);
+	assert.equal(mentionsPersonaName("Nora", "Builds the backlog from a PRD."), false);
+	assert.equal(mentionsPersonaName("Nora", "Normalizes the Noranda backlog."), false);
+});
+
+test("a role that shares a persona never names that persona in its description", async () => {
+	const roles = await loadRoleDefinitions();
+	for (const role of roles.skills) {
+		if (!role.sharesPersonaWith || !role.persona) {
+			continue;
+		}
+		const frontmatterPath = path.join(
+			repoRoot,
+			".ai-skills",
+			"skills",
+			role.id,
+			"frontmatter.yml"
+		);
+		const description = parseFrontmatter(
+			await normalizeFrontmatter(frontmatterPath)
+		).get("description");
+		assert.equal(typeof description, "string", `No description for '${role.id}'`);
+		assert.equal(
+			mentionsPersonaName(role.persona, description as string),
+			false,
+			`Description for '${role.id}' names '${role.persona}', so a bare persona name would route to it instead of '${role.sharesPersonaWith}'`
+		);
+	}
 });
 
 test("buildCodexAgentToml opens with the persona line for persona entries", () => {

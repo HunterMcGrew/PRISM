@@ -36,7 +36,7 @@ The document then carries only what the plan cannot: in-flight reasoning, the us
 - **A target prefix** (a skill ID or persona name and a colon, such as `prism-implement:`) produces a next-action brief for that skill instead of a same-session resume. If the target is not in the routing rule, resume in the same session and note that under `## Focus`.
 - **No arguments** resumes the session's dominant work item.
 
-For every load-bearing gap, pick a defensible default and state it under `## Focus`. If a gap blocks the document, put the blocker and the default you took in the closing message.
+For every gap that would change what the next session does, pick a defensible default and state it under `## Focus`. If a gap blocks the document, put the blocker and the default you took in the closing message.
 
 ## Write the document
 

@@ -191,6 +191,14 @@ export const CROSSREF_FILE_ALLOWLIST: ReadonlySet<string> = new Set<string>([
 	"templates/install/.prism/templates/business-strategy.md::.prism/business/strategy.md",
 	".prism/architect/_toolkit/skills-ecosystem.md::.prism/business/strategy.md",
 	"templates/install/.prism/architect/_toolkit/skills-ecosystem.md::.prism/business/strategy.md",
+	// .prism/roadmap.md is a lazy artifact too — `prism-product` creates it on
+	// its first confirmed write, so the monorepo tree never holds one.
+	".prism/templates/business-strategy.md::.prism/roadmap.md",
+	"templates/install/.prism/templates/business-strategy.md::.prism/roadmap.md",
+	".prism/templates/roadmap.md::.prism/roadmap.md",
+	"templates/install/.prism/templates/roadmap.md::.prism/roadmap.md",
+	".prism/architect/_toolkit/skills-ecosystem.md::.prism/roadmap.md",
+	"templates/install/.prism/architect/_toolkit/skills-ecosystem.md::.prism/roadmap.md",
 ]);
 
 // ---------------------------------------------------------------------------
@@ -308,12 +316,25 @@ export function isLazyOrHistoricalTarget(cleaned: string): boolean {
 		return true;
 	}
 
+	// The refactor scout writes its ledger, index, and reports here on its first
+	// run, so docs cite the folder before it exists in any tree.
+	if (cleaned.startsWith(".prism/refactor/")) {
+		return true;
+	}
+
 	// The misses log appears with its first appended row, and a stack check
 	// with a consumer's onboarding, so neither exists in this repo's tree.
 	if (
 		cleaned === ".prism/metrics/review-misses.jsonl" ||
 		cleaned.startsWith(".prism/review/stack/")
 	) {
+		return true;
+	}
+
+	// A repo opts into the pattern ratchet by writing the registry, and
+	// `ratchet.mjs --update` creates the baseline, so neither exists in this
+	// repo's tree.
+	if (cleaned === ".prism/patterns.json" || cleaned === ".prism/patterns-baseline.json") {
 		return true;
 	}
 

@@ -16,7 +16,8 @@
  * path. Only added lines count: a deleted line adds no code to review. A file
  * is product code unless it is a test (`testGlobs`), a doc (under
  * `documentation.location`, or any `.md` or `.mdc`), a lockfile, a config
- * file, or any path under `.prism/`, which holds plans and records. A stop
+ * file, a `.ai-skill-generated` build marker, or any path under `.prism/`,
+ * which holds plans and records. A stop
  * path counts before those classes, so a manifest edit is never small. A product file
  * that adds no line, such as a deleted file, counts toward no limit, and a
  * binary product file is over the line limit because its size is unknown.
@@ -41,6 +42,9 @@ const LINE_LIMIT = 100;
 const NEW_FILE_LIMIT = 1;
 const CONFIG_FILE = /\.(json|ya?ml|toml)$/i;
 const LOCKFILE = /(\.lockb?|^go\.sum)$/i;
+// The build's marker in each generated directory, spelled out because the runtime
+// ships no TypeScript and can't import `MANAGED_MARKER` from `utils.ts`.
+const GENERATED_MARKER = ".ai-skill-generated";
 const USAGE = "Usage: size.mjs <base> [--tree <treeish>]";
 
 /**
@@ -93,6 +97,7 @@ export function classifyDiff(files, { testGlobs, stopPaths, docsRoot }) {
 			testMatchers.some((matches) => matches(file.path)) ||
 			isDoc(file.path, docsRoot) ||
 			LOCKFILE.test(path.posix.basename(file.path)) ||
+			path.posix.basename(file.path) === GENERATED_MARKER ||
 			CONFIG_FILE.test(file.path);
 		if (notProduct || file.added === 0) continue;
 

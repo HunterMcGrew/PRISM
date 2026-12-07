@@ -28,7 +28,7 @@ The norms that govern every session live as Tier 1 rules in `.prism/rules/` — 
 | 3 | Self-improvement loop — capture corrections in `.prism/lessons.md`; review lessons at session start | [`.prism/rules/self-improvement-loop.md`](.prism/rules/self-improvement-loop.md) |
 | 4 | Verification before done — prove it works against the staff-engineer bar before calling it complete | [`.prism/rules/verification-before-done.md`](.prism/rules/verification-before-done.md) |
 | 5 | Demand elegance — pause when the change has a design with tradeoffs; mechanical edits skip it | [`.prism/rules/demand-elegance.md`](.prism/rules/demand-elegance.md) |
-| 6 | Autonomous bug fixing — own the bug; stop only when the blast radius is wide | [`.prism/rules/autonomous-bug-fixing.md`](.prism/rules/autonomous-bug-fixing.md) |
+| 6 | Autonomous bug fixing — own the bug end to end; diagnose and fix without hand-holding | [`.prism/rules/autonomous-bug-fixing.md`](.prism/rules/autonomous-bug-fixing.md) |
 | — | Core principles — simplicity first, no laziness | [`.prism/rules/core-principles.md`](.prism/rules/core-principles.md) |
 | 10 | Bash output minimization — quiet routine commands, keep signal-bearing output visible | [`.prism/rules/bash-output-minimization.md`](.prism/rules/bash-output-minimization.md) |
 | 11 | Cross-agent handoff accountability — verify upstream work before acting on it | [`.prism/rules/cross-agent-handoff-accountability.md`](.prism/rules/cross-agent-handoff-accountability.md) |
@@ -44,21 +44,21 @@ load: always
 
 # Workflow
 
-A plan folder, `.prism/plans/<ticket>/`, runs one of three sizes: small, standard (the default), or epic. The agent proposes the size in `intent.md`, and the person approves it with the intent.
+A plan folder, `.prism/plans/<ticket>/`, runs one of three sizes: small, standard (the default), or epic. The agent proposes the size in `intent.md`, which the person approves.
 
 - **Small:** code-only work within `size.mjs`'s limits: intent → implement in the session → verify → review → PR → retro. Its `plan.md` holds no tasks, and a `standard` report from `size.mjs` makes it standard.
-- **Standard:** intent → design when needed → spec → plan → challenge twice → implement → verify → review → PR → retro. A standard ticket may ship as one PR or as a stack of dependent PRs.
+- **Standard:** intent → design when needed → spec → fit review → plan → challenge twice → implement → verify → review → PR → retro. It may ship as one PR or a stack of dependent PRs.
 - **Epic:** several parts under one tracker parent. `epic-<ticket>/` holds `intent.md` and `spec.md`. A child's folder holds `spec.md` and `plan.md`, its spec's `epic:` line names the epic folder, and from its spec on it runs the standard stages.
 
 Logic a plan's `## Decisions` explains is read before it is removed, and stays unless its constraint changed.
 
 **Limits.** At most 20 subagents run at once, and at most 3 of them write, each on files no other writer touches. Review runs at most 2 rounds, per `REVIEW.md`, and every other stage at most 3, apart from the challenge's confirm rounds. A brief to a gated subagent names what it reads, the worktree path, and the report shape, in 15 lines or fewer.
 
-**Approval.** `intent.md` always needs the person's approval, and an epic's covers its children. `design.md` needs it when the intent says so, and `plan.md` when an `auto-approve.mjs` failure needs the person. An approved `plan.md` keeps its approval through edits outside `## Tasks`, and a task change goes back through `auto-approve.mjs --check`. Any other edit to an approved file is approved again, unless it only records the person's own ruling in their words. The person says `approve` in chat, the approve-guard hook records it, and the agent runs exactly `node scripts/ai-skills/hooks/plan/approve.mjs <artifact>` as its own command and never writes the approval fields. A chain script that exits 2 is a usage or config error: report it and stop, never ask for an approval.
+**Approval.** `intent.md` always needs the person's approval, and an epic's covers its children. `design.md` needs it when the intent says so, and `plan.md` when an `auto-approve.mjs` failure needs the person. An approved `plan.md` keeps its approval through edits outside `## Tasks`, and a task change goes back through `auto-approve.mjs --check`. Any other edit to an approved file is approved again, unless it only records the person's own ruling in their words. The person says `approve` in chat, the approve-guard hook records it, and the agent runs exactly `node scripts/ai-skills/hooks/plan/approve.mjs <artifact>` as its own command and never writes the approval fields. A chain script that exits 2 is a usage or config error: report it and stop, never asking for approval.
 
-**Advancing.** An approved intent sets the goal: every stage done, the draft PR reviewed and retro'd, and CI green. Each finished stage starts the next from the resume table without asking. After every push, run `node scripts/ai-skills/hooks/plan/watch-ci.mjs <pr>` in the background; on exit 1, fix and push again at most 3 times, then list it on the PR, as with exit 8 (timeout) and exit 3 (unreadable PR). The run stops only at an approval, an environment `blocked` that outlasts its re-dispatches, a second `needs-replan` on one task, a question `prism-architect` finds intent-level that blocks the build or changes a later part or PR, or its `don't proceed` on work a task depends on, asked on its own and never inside an approval. Review findings never stop it; what review can't fix goes in the PR body, and a Critical or Major still open after round 2 is also posted inline through `review/post.mjs`. `merge-bar.mjs` then fails, as it does on a source commit after the last recorded round, so a person merges. Merging follows `Who merges` in `git-conventions.md`.
+**Advancing.** An approved intent sets the goal: every stage done, the draft PR reviewed and retro'd, and CI green. Each finished stage starts the next from the resume table without asking. After every push, run `node scripts/ai-skills/hooks/plan/watch-ci.mjs <pr>` in the background; on exit 1, fix and push again at most 3 times, then list it on the PR, as with exit 8 (timeout) and exit 3 (unreadable PR). The run stops only at an approval, an environment `blocked` that outlasts its re-dispatches, a second `needs-replan` on one task, a question `prism-architect` finds intent-level that blocks the build or changes a later part or PR, its `don't proceed` on work a task depends on, or its escalated ruling, asked alone, never inside an approval. Review findings never stop it: what review can't fix goes in the PR body, and merging follows `Who merges` in `git-conventions.md`.
 
-**Scope changes.** A change that follows from the approved outcome goes ahead as a `## Decisions` entry. Anything else gets a `prism-architect` fit verdict first, and `prism-implement` holds the detail. Every scope change since the intent is listed at each stop and in the PR body, so the person can still veto one.
+**Scope changes.** A change that follows from the approved outcome goes ahead as a `## Decisions` entry, and out-of-scope found work becomes a proposal per `followup-scope.md`, which never stops the run. Anything else gets a `prism-architect` fit verdict first, and `prism-implement` holds the detail. Every scope change since the intent is listed at each stop and in the PR body, so the person can still veto one.
 
 **Build report.** A standard ticket's implement and docs stages end with this report.
 
@@ -73,7 +73,7 @@ checks: <each check run and its result>
 
 - `done`: rerun `node scripts/ai-skills/hooks/plan/bundles.mjs <plan.md> --base <base>` and dispatch the next bundles. `<base>` is the commit that first added `plan.md` (`git log --diff-filter=A --format=%H -- <plan.md>`, last line), never the default branch.
 - `blocked`: fix the environment and re-dispatch, at most 2 times. A chain script's exit 2, or a `commit.mjs` failure other than an unchanged path, is `blocked`. A `blocked` that names an architect question goes through Scope changes instead, and the session re-dispatches with the verdict outside the 2, because each verdict answers a new question.
-- `needs-replan`: the plan stage's re-plan, where a second one on the same task asks the person. An unlisted file, or an acceptance criterion the tasks cannot meet, is `needs-replan`.
+- `needs-replan`: the plan stage's re-plan, where a second on one task asks the person. An unlisted file, or an acceptance criterion the tasks cannot meet, is `needs-replan`.
 
 **Resume.** A fresh session runs the first row its folder state matches.
 
@@ -84,6 +84,7 @@ On a plan with Part lines, the rows read the current part, which `bundles.mjs` n
 | intent draft | grill or approve |
 | Design line `needed` or `supplement`, and `design.md` missing or draft with approval required | design |
 | standard or epic, no `spec.md` | spec |
+| standard or epic child, `plan.md` missing or unapproved, highest `## Fit review` line absent or failing | fit review: from round 4, ask the person, recording a go-ahead as `round <n>: proceed by person`. Below it, while `spec.md`'s last commit is `plan: record fit review`, an `intent-level` sub-bullet asks the person and any other line sends `prism-spec` to revise. Otherwise `prism-architect` runs the next round, ruling at round 4 (`proceed by architect`), its line committed to `spec.md` alone as `plan: record fit review` |
 | standard, no `plan.md` | plan |
 | standard, `## Challenge` missing round 1 or 2 | plan (finish the challenge rounds) |
 | standard, `plan.md` not approved, challenge rounds 1 and 2 done | plan approval (`auto-approve.mjs`; exit 2 stops) |
@@ -94,7 +95,7 @@ On a plan with Part lines, the rows read the current part, which `bundles.mjs` n
 | small or standard, no PR | PR: follow `.prism/references/shipping-flow.md` |
 | small or standard, `Retro:` line empty under `## PR Readiness` | retro: `prism-retro` writes the line and commits `retro: <summary>`, reporting only when `retro-trigger.mjs` exits 0; then push |
 | epic, a child in `## Children` not merged | the next unmerged child per `## Merge order`, starting with `prism-spec` |
-| epic, every child in `## Children` merged, no `## Retro` in `spec.md` | retro: run `prism-retro`, which appends `## Retro` to `spec.md` |
+| epic, every child in `## Children` merged, no `## Retro` in `spec.md` | retro: `prism-retro` appends `## Retro` to `spec.md` |
 
 ---
 
@@ -110,7 +111,7 @@ With no skill active, pick one from what the user said and invoke it on a match,
 
 ## Routing table
 
-A persona's own name always routes to it.
+A persona's own name routes to its first row. A name followed by a phrase from that persona's other row, such as "Nora, build the backlog", routes by the phrase.
 
 | Persona | Skill | Signal phrases |
 | --- | --- | --- |
@@ -119,6 +120,7 @@ A persona's own name always routes to it.
 | **Sasha** | `prism-debug` | "this is broken", "why is this happening", "I'm getting an error", "it's not working", describes unexpected behavior |
 | **Eric** | `prism-review` | "review pr", "review #123", "review this PR", "PR review", shares a PR URL or number |
 | **Nora** | `prism-start-ticket` | "start PRISM-NNNN", "pick up this ticket", "I want to work on", shares a ticket ID |
+| **Nora** | `prism-product` | "break this into epics and stories", "build the backlog", "roadmap", "prioritize the backlog", "groom the backlog", "triage", "scope the release" |
 | **Mira** | `prism-intent` | "write the intent", "define the scope", "grill me", "what are the requirements", "write user stories", "flesh out the requirements", "Mira" |
 | **Briar** | `prism-review` | "review my changes", "is this ready for PR", "self-review", "check my work" |
 | **Pixel** | `prism-design` | "what should this look like", "I don't have a mock", "how should I lay this out", "propose a UI", "what should the empty state look like" |
@@ -143,6 +145,7 @@ These route only on their name or a trigger phrase, because each is cadence- or 
 
 - **Zoe** (`prism-audit`) audits the `.prism/` surface on cadence. Triggers: "weekly audit", "what's stale", "what can we archive".
 - **Iris** (`prism-retro`) runs the retro charter at plan close. Triggers: "retrospective", "post-mortem", "retro this epic".
+- **Ren** (`prism-refactor-scout`): "refactor scout".
 
 ## Onboarding intent routing
 
@@ -156,6 +159,7 @@ Utility skills have no persona and run in the invoking voice.
 - `prism-forge-skill` scaffolds or migrates a skill, on "create skill" or "migrate skill".
 - `prism-plan` writes the plan for an approved intent, on "write the plan".
 - `tdd` is a reference, read on "tdd" or "test-first".
+- `prism-mvp-cut` cuts the MVP for an initiative, on "cut the MVP" or "what's the MVP". Parker and Vera offer it.
 - `prism-challenge` red-teams a finished artifact without editing it, on "devil's advocate" or "red team this".
 - `prism-spec` and `prism-verify` are dispatched stages, never routed off a phrase.
 
@@ -263,7 +267,7 @@ Given a bug report, logs, errors, or failing tests, diagnose and fix them withou
 
 **Why:** a bug report asks for the fix, and making the user drive each debugging step takes back the time delegating was meant to save.
 
-**How to apply:** own the investigation end to end. One exception: when the fix touches a public API, a shared type, or a shared utility, stop and explain first, because a wide blast radius deserves a heads-up.
+**How to apply:** own the investigation end to end.
 
 ---
 
@@ -282,7 +286,7 @@ Make the smallest change that fixes the root cause.
 **How to apply:**
 
 - A larger change carries its own review and regression cost, so earn it. A fix that only masks a symptom is a deferred bug; find the cause.
-- Stop and explain before changing a public API, a shared type, or a shared utility, or adding a dependency, because the blast radius reaches past this change.
+- Stop and explain before adding a dependency, because the blast radius reaches past this change.
 - Propose a large architectural change instead of executing it.
 - A removal or rename sweeps every reference across docs, rules, and templates as well as code, by searching the tree for the old name, because the compiler and the diff miss files the change never opened.
 
@@ -364,32 +368,32 @@ load: always
 
 # Follow-up Scope
 
-Work found after a ticket is underway rarely earns its own ticket. Pick the vehicle first, and when a new ticket is warranted, give it a scope sharp enough to act on.
+Found work close to scope goes ahead, and the rest becomes a proposal the person approves.
 
-**Why:** a ticket per small correction inflates counts and adds a branch, a backlog entry, and a review cycle the work doesn't earn, while a vague follow-up ("clean up X someday") is dead weight nobody can finish.
+**Why:** a ticket per small correction adds a branch and a review cycle the work doesn't earn, while folding in work the outcome doesn't need widens the run step by step.
 
-## Choosing the vehicle: fold-in, follow-up PR, or new ticket
+## Choosing the vehicle
 
 | Situation | Action |
 | --- | --- |
-| **Pre-merge**, same scope as the active ticket | Fold into the active PR |
-| **Post-merge**, small and same scope | A follow-up PR off `main`, no new ticket |
-| **Scope splits**: other personas, other systems, or too big for the original | New ticket |
+| **Pre-merge**, close to scope | Fold into the active PR |
+| **Post-merge**, close to scope | A follow-up PR off `main`, no new ticket |
+| **Out of scope** | A proposal |
 
-Same scope or split turns on file overlap, the same thread of thought, a size one focused PR can carry, and the same owning persona. Default to fold-in or a follow-up PR, and recommend a new ticket only when at least two of those point to a split.
+Work is close to scope when it serves the approved outcome and at most one of these points to a split: file overlap, thread of thought, a size one PR carries, and owning persona. Take either vehicle without asking, and list each in the PR body. Work that only improves nearby code is out of scope however small, and becomes a proposal or a `## Cleanup Items` entry.
 
 ## Follow-up PR conventions
 
 - **Branch:** `<username>/prism-NNNN-followup-<short-slug>`, per [`git-conventions.md`](./git-conventions.md) § Branch Naming.
 - **PR body opener:** "Follow-up to PRISM-NNNN. No new ticket per `.prism/rules/followup-scope.md`."
 
+## Proposals
+
+A proposal is one new tracker issue (`ticketSystem`) labeled `proposal`, its body the draft intent. Filing it needs no yes, touches no other issue, and never stops the run. Record it as a `PROPOSAL` Decision, shaped per [`branch-plan.md`](./branch-plan.md), for the PR body's list. With no reachable tracker or label, nothing is filed: the `PROPOSAL` Decision holds the draft intent, and the PR body says how to add the label. `prism-intent` removes the label on approval.
+
 ## Scope-fit gate
 
-A new follow-up ticket addresses one fix or feature, cites the decision or review comment that produced it, has a done condition a cold reader can check, and names the kind of work it is (implementation, debugging, design, docs). Nora asks the user to narrow a scope that fails any of these before filing it.
-
-## Spec content never rides an unrelated ticket
-
-A canonical rule, a skill body under `.ai-skills/skills/**`, `REVIEW.md`, or a `.prism/review/*.md` pass file never changes on a ticket whose plan never names it, outside its bookkeeping sections, unless a `## Decisions` entry names the path and the reason. `pnpm prism:spec-scope-lint` enforces it in `pnpm prism:check`, and its source holds the bookkeeping list.
+A new ticket or proposal addresses one fix or feature, cites the finding that produced it, has a done condition a cold reader can check, and names its kind of work (implementation, debugging, design, docs). Narrow one that fails any before filing it.
 
 ---
 
@@ -453,9 +457,9 @@ Format: `<username>/prism-NNNN-<slug>`, all lowercase, with the slug from the ti
 
 ## Who merges
 
-Merging and approving PRs is a human step by default, because the person clicking merge is the last gate where a wrong change can be stopped. A cue like "let's get it in" means push, sync the PR body, and report the PR ready.
+Approving a PR is a human step, because an approval is a person's judgment that no agent can stand in for. A cue like "let's get it in" means push, sync the PR body, and report the PR ready.
 
-The main session may flip a PR ready and squash-merge it when `features.mainSessionMayMerge: true` is set in `.ai-skills/config.json`, the review bar holds at the PR head, and CI is green on that head. On a folder plan the bar is `node scripts/ai-skills/hooks/review/merge-bar.mjs <plan.md> --head <PR head sha>` exiting 0: the last review line is a bare `clean` whose sha is that head or an ancestor, with only `retro:` commits, plan-folder commits, and commits that change no files after it, and the `Retro:` line under `## PR Readiness` is filled, so the retro's close step runs before the merge. A review line marking a stack part before the last skips the `Retro:` check, because the retro runs only on the last part. A Critical or Major still open after review round 2 is listed in the PR body and posted inline through `review/post.mjs`, and the bar then fails, as it does on a source commit after the last recorded round, so a person merges. On a flat plan it is the last `## Review Issues` entry reading `No issues found — <date>`. Without the flag the human merges, and a reviewer or subagent never does.
+The main session may flip a PR ready and squash-merge it when the review bar holds and CI is green at the PR head, because those checks, not a person's read, carry the risk. On a folder plan the bar is `node scripts/ai-skills/hooks/review/merge-bar.mjs <plan.md> --head <PR head sha>` exiting 0: the last review line is a bare `clean` whose sha is that head or an ancestor, after which each commit is a `retro:` or plan-folder commit, one changing no files, one already on `origin/<defaultBranch>`, or a two-parent merge of it with an empty `git show --remerge-diff`, meaning no hand edits, and the `Retro:` line under `## PR Readiness` is filled, so the retro's close step runs first. An earlier stack part's review line skips the `Retro:` check, because the retro runs only on the last part. Anything else, such as a decision item, a Critical or Major open after review round 2, or a later source commit, fails the bar until the session pushes a `prism-architect` ruling to merge, per `REVIEW.md`. On his escalation, a person merges. On a flat plan it is the last `## Review Issues` entry reading `No issues found — <date>`. A reviewer or subagent never merges.
 
 ## Keeping a Branch Current
 

@@ -1,13 +1,18 @@
 /**
  * Suite for the plan stop paths: the default dependency list, how a repo's
  * config replaces a list, and the case-insensitive, directory-holding match.
+ * It also covers the risk set: the default `riskPaths`, how a config replaces
+ * it and adds `stopPaths.contract`, and the case-insensitive file match.
  */
 import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
 	DEFAULT_DEPENDENCY_FILES,
+	DEFAULT_RISK_PATHS,
+	matchRiskPath,
 	matchStopPath,
+	resolveRiskPaths,
 	resolveStopPaths,
 	type StopPaths,
 } from "./hooks/plan/stop-paths.mjs";
@@ -171,4 +176,120 @@ test("a list that is set but is not an array is a config error", () => {
 		() => resolveStopPaths({ stopPaths: { contract: null } }),
 		/stopPaths\.contract is null, which is not an array of patterns/
 	);
+});
+
+test("the default risk set is the hook and shared-code directories, each also at the root", () => {
+	assert.deepEqual(DEFAULT_RISK_PATHS, [
+		"hooks/**",
+		"**/hooks/**",
+		".githooks/**",
+		".husky/**",
+		"shared/**",
+		"**/shared/**",
+		"common/**",
+		"**/common/**",
+		"utils/**",
+		"**/utils/**",
+		"util/**",
+		"**/util/**",
+	]);
+	assert.deepEqual(resolveRiskPaths(null), DEFAULT_RISK_PATHS);
+	assert.deepEqual(resolveRiskPaths({}), DEFAULT_RISK_PATHS);
+});
+
+test("an absent riskPaths keeps the default and adds stopPaths.contract", () => {
+	assert.deepEqual(resolveRiskPaths({ stopPaths: { contract: ["api/schema/**"] } }), [
+		...DEFAULT_RISK_PATHS,
+		"api/schema/**",
+	]);
+});
+
+test("a set riskPaths replaces the default and still adds stopPaths.contract", () => {
+	const riskSet = resolveRiskPaths({
+		riskPaths: ["scripts/lib/**"],
+		stopPaths: { contract: ["api/schema/**"] },
+	});
+	assert.deepEqual(riskSet, ["scripts/lib/**", "api/schema/**"]);
+	assert.equal(matchRiskPath("utils/x.ts", riskSet), null);
+	assert.equal(matchRiskPath("scripts/lib/a.mjs", riskSet), "scripts/lib/**");
+	assert.equal(matchRiskPath("api/schema/types.graphql", riskSet), "api/schema/**");
+});
+
+test("an empty riskPaths turns the default off", () => {
+	const riskSet = resolveRiskPaths({ riskPaths: [] });
+	assert.deepEqual(riskSet, []);
+	assert.equal(matchRiskPath("utils/x.ts", riskSet), null);
+	assert.equal(matchRiskPath("hooks/x.mjs", riskSet), null);
+});
+
+test("a riskPaths that is not an array, holds a non-string, or uses a brace is a config error", () => {
+	for (const riskPaths of ["hooks/**", 3, null, { hooks: true }]) {
+		assert.throws(
+			() => resolveRiskPaths({ riskPaths }),
+			/riskPaths is .*, which is not an array of patterns/,
+			JSON.stringify(riskPaths)
+		);
+	}
+	assert.throws(
+		() => resolveRiskPaths({ riskPaths: ["hooks/**", 3] }),
+		/riskPaths holds 3, which is not a string pattern/
+	);
+	assert.throws(
+		() => resolveRiskPaths({ riskPaths: ["src/**/*.{ts,tsx}"] }),
+		/riskPaths pattern "src\/\*\*\/\*\.\{ts,tsx\}" uses "\{"/
+	);
+});
+
+test("a stopPaths value resolveStopPaths rejects is a config error for the risk set too", () => {
+	assert.throws(
+		() => resolveRiskPaths({ stopPaths: { contract: "src/contracts/**" } }),
+		/stopPaths\.contract is "src\/contracts\/\*\*"/
+	);
+});
+
+for (const [file, glob] of [
+	["hooks/x.mjs", "hooks/**"],
+	["src/hooks/useCart.ts", "**/hooks/**"],
+	[".githooks/pre-commit", ".githooks/**"],
+	["shared/types.ts", "shared/**"],
+	["lib/shared/x.mjs", "**/shared/**"],
+	["utils/format.ts", "utils/**"],
+	["src/utils/x.ts", "**/utils/**"],
+	["packages/a/src/util/deep/x.ts", "**/util/**"],
+	["./src/utils/x.ts", "**/utils/**"],
+	["Src/Utils/X.ts", "**/utils/**"],
+	["HOOKS/x.mjs", "hooks/**"],
+] as const) {
+	test(`${file} is a risk-path file under the default, matching ${glob}`, () => {
+		assert.equal(matchRiskPath(file, resolveRiskPaths(null)), glob);
+	});
+}
+
+for (const file of [
+	"src/app.ts",
+	"src/utilsx/a.ts",
+	"hooksx/a.mjs",
+	"src/hook.ts",
+	"src",
+	"src/utils",
+]) {
+	test(`${file} is not a risk-path file under the default`, () => {
+		assert.equal(matchRiskPath(file, resolveRiskPaths(null)), null);
+	});
+}
+
+test("a risk pattern is matched without regard to case and returned as the config spelled it", () => {
+	assert.equal(matchRiskPath("scripts/lib/a.mjs", ["Scripts/Lib/**"]), "Scripts/Lib/**");
+});
+
+test("a risk pattern's middle globstar also matches zero directories", () => {
+	const riskSet = ["api/**/schema.graphql"];
+	assert.equal(matchRiskPath("api/schema.graphql", riskSet), "api/**/schema.graphql");
+	assert.equal(matchRiskPath("api/v1/schema.graphql", riskSet), "api/**/schema.graphql");
+	assert.equal(matchRiskPath("apix/schema.graphql", riskSet), null);
+});
+
+test("a directory above a risk pattern is not a risk-path file", () => {
+	assert.equal(matchRiskPath("src", ["src/contracts/**"]), null);
+	assert.equal(matchRiskPath("src/contracts", ["src/contracts/x.ts"]), null);
 });

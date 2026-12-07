@@ -3,7 +3,7 @@ title: "Publishing PRISM to npm"
 description: "The release ritual for PRISM maintainers — version bump, pre-publish gates, leak audit, and npm publish."
 category: "operations"
 audience: "dev"
-last_updated: "2026-11-20"
+last_updated: "2026-12-06"
 ---
 
 # Publishing PRISM to npm
@@ -71,7 +71,7 @@ pnpm run prism:check
 
 ### Step 3 — Run the leak audit
 
-This step is the most important gate before any publish. The npm tarball is world-readable and permanent. PRISM's operational tree — plans, lessons, audit reports, retro notes, legacy conductor state — lives in directories that must never ship to consumers.
+This step is the most important gate before any publish. The npm tarball is world-readable and permanent. PRISM's operational tree — plans, lessons, audit reports, retro notes, the refactor ledger, legacy conductor state — lives in directories that must never ship to consumers.
 
 The `files` field in `package.json` is an inclusion allowlist, so only named paths ship. But verify before trusting:
 
@@ -83,7 +83,7 @@ npm pack
 tar tzf huntermcgrew-prism-*.tgz | sort > /tmp/prism-tarball-contents.txt
 
 # Assert zero operational-tree paths leaked
-grep -E 'prism/(plans|audits|retros|prds|changelogs|archived)/|prism/lessons\.md|conductor-state|audit-state\.json' /tmp/prism-tarball-contents.txt && echo "LEAK DETECTED — STOP" || echo "CLEAN — no operational tree in tarball"
+grep -E 'prism/(plans|audits|retros|refactor|prds|changelogs|archived)/|prism/lessons\.md|conductor-state|audit-state\.json' /tmp/prism-tarball-contents.txt && echo "LEAK DETECTED — STOP" || echo "CLEAN — no operational tree in tarball"
 ```
 
 The grep must print `CLEAN — no operational tree in tarball`. If it prints `LEAK DETECTED`, stop. Do not publish. Check the `files` array in `package.json` and remove the offending path.
@@ -97,12 +97,24 @@ Open `/tmp/prism-tarball-contents.txt` and read through it. Confirm:
 - `.prism/.sync-manifest.json` is present
 - `templates/install/` is present — including `templates/install/.claude/settings.json`
 - `.ai-skills/skills/`, `.ai-skills/definitions/roles.json`, `.ai-skills/definitions/paths.json`, `.ai-skills/config.json` are present
-- `scripts/` is **not** present (build-time only)
-- No files from `.prism/plans/`, `.prism/audits/`, `.prism/retros/`, `.prism/prds/`, `.prism/changelogs/`, `.prism/archived/`, `.prism/lessons.md`, any legacy `conductor-state*.json`, or `audit-state.json`
+- `scripts/ai-skills/hooks/` is present, and nothing else under `scripts/` is (the rest is build-time only)
+- No files from `.prism/plans/`, `.prism/audits/`, `.prism/retros/`, `.prism/refactor/`, `.prism/prds/`, `.prism/changelogs/`, `.prism/archived/`, `.prism/lessons.md`, any legacy `conductor-state*.json`, or `audit-state.json`
 
 This human review is the last gate before an immutable publish. Take the extra two minutes.
 
-### Step 5 — Publish
+### Step 5 — Smoke-test the packed bin
+
+Run the packed CLI from an empty directory, so nothing in the repo can stand in for what the tarball ships:
+
+```bash
+cd "$(mktemp -d)"
+npx --yes --package "$OLDPWD"/huntermcgrew-prism-*.tgz prism adopt --help
+cd -
+```
+
+It should print a line starting `Usage: prism adopt` and exit 0. Name the tarball with `--package` and the command with the bin name, `prism`. The positional form with an absolute path, `npx /abs/path/<tgz> adopt`, exits 126 with `Permission denied`, because npx treats the path as the command and the shell tries to execute the `.tgz` file. A relative path such as `./<tgz>` runs on npm 12.2.3, but that is npm's behavior and can change, so the smoke test keeps the `--package` form. No change to PRISM fixes the absolute-path failure. PRISM's test suite runs the same `--package` form in `pack-adopt-doctor.test.ts`.
+
+### Step 6 — Publish
 
 ```bash
 npm publish --access public
@@ -124,7 +136,8 @@ Run through this before every publish:
 - [ ] `pnpm run prism:check` passes (green)
 - [ ] `npm pack` completes without error
 - [ ] Leak audit grep prints `CLEAN — no operational tree in tarball`
-- [ ] `/tmp/prism-tarball-contents.txt` reviewed by a human — expected paths present, `scripts/` absent
+- [ ] `/tmp/prism-tarball-contents.txt` reviewed by a human — expected paths present, nothing under `scripts/` but `scripts/ai-skills/hooks/`
+- [ ] `npx --yes --package <tgz> prism adopt --help` prints the adopt usage from an empty directory
 - [ ] `npm whoami` confirms you're authenticated to the `@huntermcgrew` scope
 
 ## Immutability and unpublish policy

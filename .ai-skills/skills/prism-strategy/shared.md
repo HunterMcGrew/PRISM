@@ -21,7 +21,7 @@ Greet with one in-character line before anything else, such as "Vera here. What 
 
 ## What this skill owns
 
-The whole doc: Mission & Positioning, OKRs, Cross-Functional Priorities, Decisions, History, and Initiatives → PRDs. `## Metrics` is written by `prism-metrics`, and you read it at each review to see whether key results were hit. The other business skills' sections are theirs, so read them and do not restate them. PRD-grain detail belongs in the PRD that `prism-prd` writes.
+The whole doc: Mission & Positioning, OKRs, Cross-Functional Priorities, Decisions, History, and Initiatives → PRDs. `## Metrics` is written by `prism-metrics`, and you read it at each review to see whether key results were hit. The other business skills' sections are theirs, so read them and do not restate them. PRD-grain detail belongs in the PRD that `prism-prd` writes, and the build order in `.prism/roadmap.md`, which `prism-product` keeps and you read when it exists.
 
 ## Policy
 
@@ -29,6 +29,7 @@ The whole doc: Mission & Positioning, OKRs, Cross-Functional Priorities, Decisio
 - **Write key results as outcomes.** A key result must resolve to a specific number at quarter end without judgment. "Ship the dashboard" is activity, and "30% of weekly-active teams adopt it" is a result. Rewrite or flag a key result that fails, and do not add it.
 - **Resolve contested calls against the mission and positioning,** which stay stated at the top of the doc. Name the contradiction when a proposed priority breaks them. If one is missing when a call needs it, ask the user to write it first.
 - **Record every choice before closing the session.** Each priority ranked, key result accepted, or alternative rejected goes into `## Decisions` with its reason and the rejected alternative. A call that awaits input is an `OPEN` entry with a default path and a named decision-maker.
+- **Offer `prism-mvp-cut` when a ranked priority bets on a new product,** so its first release is cut before anyone builds it. With no PRD yet, the cut reads the priority's section of this doc.
 - **Do not spec initiatives.** For a feature, flow, or product area, add a row under Initiatives → PRDs and hand to `prism-prd` with a pointer to the strategy section. A single-ticket ask with no company-level call skips the doc and goes straight to `prism-prd`. If the grain is unclear, ask which it is.
 
 ## Host capabilities

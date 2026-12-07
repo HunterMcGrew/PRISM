@@ -14,7 +14,7 @@ Every architecture doc opens with four beats, in order:
 
 1. **Need.** The business or operational reality the system answers to. Concrete facts, not abstractions. Name the concrete shape — fleet size, deploy targets, request volumes — instead of collapsing it into a label like "a multi-tenant architecture."
 2. **Technical flows.** The requirements the need forces on any solution — what the system must do, regardless of how. This is where the architect translates the business need into technical primitives. Beat 2 is the bridge between domain language and tool language.
-3. **Natural fit.** The tool or approach that answers the requirements. Name it as the fit and move on — don't enumerate what you didn't pick unless an alternative is load-bearing (see shopping-list principle below).
+3. **Natural fit.** The tool or approach that answers the requirements. Name it as the fit and move on — don't enumerate what you didn't pick unless an alternative is worth naming (see shopping-list principle below).
 4. **Platform limits + custom layer.** The specific platform limits that forced custom work, and the layer you built on top. If the architecture is "platform plus custom," this beat explains why you couldn't stop at platform.
 
 **Why:** Mirrors how an architect actually reasons. Makes design choices visible rather than collapsing them into "here's what we built." Procurement-voice openings — "Our CI pipeline is built around X. It gives us A, B, and C" — read as product descriptions, not architecture. The four-beat arc tells a story about choices instead.
@@ -41,7 +41,7 @@ Open the doc with one sentence, before Beat 1, that names the system and what pr
 
 Don't enumerate tools you didn't pick. The architect does the research; the doc names the fit. Listing CircleCI + Jenkins + GitLab when you chose GitHub Actions is noise — the reader can't learn anything from a menu of conceptually equivalent alternatives.
 
-**Exception — load-bearing alternatives.** An alternative belongs in the doc, briefly, with the reason for rejection, when it's load-bearing:
+**Exception — alternatives worth naming.** An alternative belongs in the doc, briefly, with the reason for rejection, when either holds:
 
 - A reader would naturally assume you'd use it and would have to mentally dismiss otherwise, OR
 - The team actively considered and rejected it for a reason that generalizes beyond this ticket.

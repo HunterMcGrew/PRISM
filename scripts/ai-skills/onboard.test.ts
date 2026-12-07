@@ -4,6 +4,7 @@
  * reading and marking onboarding state, all in a repo with no
  * `scripts/ai-skills/` directory, as a consumer has.
  */
+import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -18,6 +19,7 @@ import {
 	runOnboardStateMark,
 	runOnboardWriteConfig,
 } from "./onboard";
+import { assertInsideGitRepo } from "./lib/consumer-root";
 import { validateOnDiskConfig, type PrismOnDiskConfig } from "./lib/onboarding-config";
 import { RULE_GENERATORS } from "./lib/onboarding-run";
 import { REASONS } from "./lib/rule-generators/types";
@@ -48,6 +50,7 @@ async function withConsumer<T>(
 	const root = path.join(tempRoot, "consumer");
 	const answersPath = path.join(tempRoot, "answers.json");
 	await fs.mkdir(root);
+	execFileSync("git", ["init", "-q"], { cwd: root, stdio: "ignore" });
 	await fs.writeFile(answersPath, JSON.stringify(answers), "utf8");
 	try {
 		return await fn(root, answersPath);
@@ -99,7 +102,7 @@ test("onboard write-config writes a config the validator accepts, under the cons
 		assert.equal(result.path, path.join(root, ".ai-skills", "config.json"));
 		const written = JSON.parse(await fs.readFile(result.path, "utf8")) as PrismOnDiskConfig;
 		assert.doesNotThrow(() => validateOnDiskConfig(written));
-		assert.deepEqual(written.commands, { test: "pnpm run test" });
+		assert.deepEqual(written.commands, { test: "pnpm run test", patterns: "node .claude/hooks/patterns/ratchet.mjs" });
 		assert.deepEqual(written.techStack, ["nextjs", "typescript"]);
 		assert.equal(written.org, "Acme Corp");
 		assert.equal(written.defaultBranch, "trunk");
@@ -156,6 +159,123 @@ test("readOnboardAnswers names the first bad field", async () => {
 	await withConsumer(ANSWERS, async (_root, answersPath) => {
 		await fs.writeFile(answersPath, "{ not json", "utf8");
 		await assert.rejects(readOnboardAnswers(answersPath), /answers\.json/);
+	});
+});
+
+// --- hooks and gitHooks ---
+
+const GIT_HOOKS_ANSWER = {
+	preCommit: { command: "" },
+	prePush: { command: "make lint FILES='{files}'", globs: ["**/*.go"] },
+};
+
+async function readWrittenConfig(configPath: string): Promise<Record<string, unknown>> {
+	return JSON.parse(await fs.readFile(configPath, "utf8")) as Record<string, unknown>;
+}
+
+test("onboard write-config writes the hooks and gitHooks blocks from the answers unchanged", async () => {
+	const hooks = { commitCleanupPass: false, pushVerification: true, pushVerificationTimeoutMs: 60000 };
+
+	await withConsumer({ ...ANSWERS, hooks, gitHooks: GIT_HOOKS_ANSWER }, async (root, answersPath) => {
+		const result = await runOnboardWriteConfig(root, await readOnboardAnswers(answersPath));
+
+		const written = await readWrittenConfig(result.path);
+		assert.deepEqual(written.hooks, hooks);
+		assert.deepEqual(written.gitHooks, GIT_HOOKS_ANSWER);
+	});
+});
+
+test("onboard write-config keeps the hooks and gitHooks blocks on disk when the answers omit them", async () => {
+	const hooks = { commitCleanupPass: false, pushVerification: false };
+
+	await withConsumer({ ...ANSWERS, hooks, gitHooks: GIT_HOOKS_ANSWER }, async (root, answersPath) => {
+		await runOnboardWriteConfig(root, await readOnboardAnswers(answersPath));
+		await fs.writeFile(answersPath, JSON.stringify(ANSWERS), "utf8");
+
+		const result = await runOnboardWriteConfig(root, await readOnboardAnswers(answersPath));
+
+		const written = await readWrittenConfig(result.path);
+		assert.deepEqual(written.hooks, hooks);
+		assert.deepEqual(written.gitHooks, GIT_HOOKS_ANSWER);
+	});
+});
+
+test("onboard write-config fills both hooks booleans and the detected gitHooks for a new config with no hooks answer", async () => {
+	await withConsumer(ANSWERS, async (root, answersPath) => {
+		const result = await runOnboardWriteConfig(root, await readOnboardAnswers(answersPath));
+
+		const written = await readWrittenConfig(result.path);
+		assert.deepEqual(written.hooks, { commitCleanupPass: true, pushVerification: true });
+		assert.equal("gitHooks" in written, false, "a repo with no formatter or linter gets no gitHooks block");
+	});
+
+	await withConsumer(ANSWERS, async (root, answersPath) => {
+		await fs.writeFile(
+			path.join(root, "package.json"),
+			JSON.stringify({ name: "acme", devDependencies: { prettier: "^3.0.0" } }),
+			"utf8"
+		);
+		await fs.writeFile(path.join(root, "pnpm-lock.yaml"), "", "utf8");
+
+		const result = await runOnboardWriteConfig(root, await readOnboardAnswers(answersPath));
+
+		const written = (await readWrittenConfig(result.path)) as { gitHooks?: { preCommit?: { command: string } } };
+		assert.equal(written.gitHooks?.preCommit?.command, "pnpm exec prettier --stdin-filepath {path}");
+	});
+});
+
+test("readOnboardAnswers names the first bad hooks or gitHooks field and accepts an empty command with no globs", async () => {
+	const cases: Array<[Record<string, unknown>, RegExp]> = [
+		[{ ...ANSWERS, hooks: null }, /hooks/],
+		[{ ...ANSWERS, hooks: { commitCleanupPass: "yes" } }, /hooks\.commitCleanupPass/],
+		[{ ...ANSWERS, hooks: { pushVerificationTimeoutMs: "fast" } }, /hooks\.pushVerificationTimeoutMs/],
+		[{ ...ANSWERS, gitHooks: ["prettier"] }, /gitHooks/],
+		[{ ...ANSWERS, gitHooks: { preCommit: { command: 1 } } }, /gitHooks\.preCommit\.command/],
+		[{ ...ANSWERS, gitHooks: { prePush: { command: "eslint {files}" } } }, /gitHooks\.prePush\.globs/],
+		[{ ...ANSWERS, gitHooks: { preCommit: { command: "x", globs: ["**/*.ts"], fix: 3 } } }, /gitHooks\.preCommit\.fix/],
+	];
+
+	for (const [answers, field] of cases) {
+		await withConsumer(answers, async (_root, answersPath) => {
+			await assert.rejects(readOnboardAnswers(answersPath), field);
+		});
+	}
+
+	await withConsumer({ ...ANSWERS, gitHooks: { preCommit: { command: "" } } }, async (_root, answersPath) => {
+		const answers = await readOnboardAnswers(answersPath);
+
+		assert.deepEqual(answers.config.gitHooks, { preCommit: { command: "" } });
+	});
+});
+
+test("readOnboardAnswers rejects unknown hooks and gitHooks keys, empty globs, and a timeout under 1000 or not whole", async () => {
+	const cases: Array<[Record<string, unknown>, RegExp]> = [
+		[{ ...ANSWERS, hooks: { commitCleanUpPass: false } }, /hooks\.commitCleanUpPass must be absent/],
+		[{ ...ANSWERS, hooks: { pushVerificationTimeoutMs: 999 } }, /hooks\.pushVerificationTimeoutMs must be an integer of at least 1000/],
+		[{ ...ANSWERS, hooks: { pushVerificationTimeoutMs: 1500.5 } }, /hooks\.pushVerificationTimeoutMs/],
+		[{ ...ANSWERS, gitHooks: { prepush: { command: "" } } }, /gitHooks\.prepush must be absent/],
+		[{ ...ANSWERS, gitHooks: { preCommit: { command: "x", glob: ["**/*.ts"] } } }, /gitHooks\.preCommit\.glob must be absent/],
+		[{ ...ANSWERS, gitHooks: { prePush: { command: "x", globs: ["**/*.ts"], fix: "y" } } }, /gitHooks\.prePush\.fix must be absent/],
+		[{ ...ANSWERS, gitHooks: { prePush: { command: "eslint {files}", globs: [] } } }, /gitHooks\.prePush\.globs/],
+		[{ ...ANSWERS, gitHooks: { preCommit: { command: "", globs: [] } } }, /gitHooks\.preCommit\.globs/],
+	];
+
+	for (const [answers, field] of cases) {
+		await withConsumer(answers, async (_root, answersPath) => {
+			await assert.rejects(readOnboardAnswers(answersPath), field);
+		});
+	}
+
+	const accepted = {
+		...ANSWERS,
+		hooks: { pushVerificationTimeoutMs: 1000 },
+		gitHooks: { preCommit: { command: "", globs: ["**/*.ts"] } },
+	};
+	await withConsumer(accepted, async (_root, answersPath) => {
+		const answers = await readOnboardAnswers(answersPath);
+
+		assert.deepEqual(answers.config.hooks, accepted.hooks);
+		assert.deepEqual(answers.config.gitHooks, accepted.gitHooks);
 	});
 });
 
@@ -342,6 +462,35 @@ test("prism onboard exits 1 with a message on a usage error or a failed action",
 			const run = await runCliCapturing(argv);
 			assert.equal(run.code, 1, argv.join(" "));
 			assert.notEqual(run.err, "", argv.join(" "));
+		}
+	});
+});
+
+test("prism onboard refuses a directory outside git with adopt's message and writes nothing", async () => {
+	await withConsumer(ANSWERS, async (_root, answersPath) => {
+		const outside = await fs.mkdtemp(path.join(os.tmpdir(), "prism-onboard-nogit-"));
+		try {
+			let expected = "";
+			try {
+				assertInsideGitRepo(outside);
+			} catch (error) {
+				expected = (error as Error).message;
+			}
+			assert.match(expected, /is not inside a git repository/);
+
+			for (const argv of [
+				["write-config", "--answers", answersPath],
+				["generate-rules", "--answers", answersPath],
+				["state"],
+				["state", "mark", "project-name", "--mode", "first-contact"],
+			]) {
+				const run = await runCliCapturing([...argv, "--consumer", outside]);
+				assert.equal(run.code, 1, argv.join(" "));
+				assert.equal(run.err, expected, argv.join(" "));
+			}
+			assert.deepEqual(await fs.readdir(outside), []);
+		} finally {
+			await fs.rm(outside, { recursive: true, force: true });
 		}
 	});
 });

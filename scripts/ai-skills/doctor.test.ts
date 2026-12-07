@@ -32,6 +32,7 @@ import {
 import { installGitHooks } from "./hooks/git-hooks/install.mjs";
 import { hashContent } from "./utils";
 import { SYNC_MANIFEST_FILENAME, type SyncManifest } from "./sync-manifest";
+import { type InstallRecord, writeInstallRecord } from "./install-record";
 
 /** Initializes a git repo at `dir` with deterministic, side-effect-free config. */
 function gitInit(dir: string): void {
@@ -1440,6 +1441,63 @@ test("runDoctor warns when every commands slot is empty or blank", async () => {
 		});
 
 		assert.equal(commandsWarnings(report.findings).length, 1);
+	});
+});
+
+test("runDoctor still warns when the filled commands.patterns is the only slot set", async () => {
+	await withTempRoots(async ({ prismSourceRoot, consumerRepoRoot }) => {
+		await writeFile(
+			consumerRepoRoot,
+			".ai-skills/config.json",
+			`${JSON.stringify(
+				{
+					...CONSUMER_CONFIG_JSON,
+					hooks: { pushVerification: false },
+					commands: { patterns: "node .claude/hooks/patterns/ratchet.mjs" },
+				},
+				null,
+				"\t"
+			)}\n`
+		);
+
+		const report = await runDoctor({
+			consumerRepoRoot,
+			prismSourceRoot,
+			npmVersionFetcher: NEVER_FETCH,
+		});
+
+		assert.deepEqual(
+			commandsWarnings(report.findings).map((f) => f.message),
+			[
+				"no commands slot is set in .ai-skills/config.json — the verify stage will check nothing. Set commands.typecheck, test, lint, format, or build.",
+			]
+		);
+	});
+});
+
+test("runDoctor raises no commands warning when commands.test is set beside commands.patterns", async () => {
+	await withTempRoots(async ({ prismSourceRoot, consumerRepoRoot }) => {
+		await writeFile(
+			consumerRepoRoot,
+			".ai-skills/config.json",
+			`${JSON.stringify(
+				{
+					...CONSUMER_CONFIG_JSON,
+					hooks: { pushVerification: false },
+					commands: { test: "pnpm run test", patterns: "node .claude/hooks/patterns/ratchet.mjs" },
+				},
+				null,
+				"\t"
+			)}\n`
+		);
+
+		const report = await runDoctor({
+			consumerRepoRoot,
+			prismSourceRoot,
+			npmVersionFetcher: NEVER_FETCH,
+		});
+
+		assert.deepEqual(commandsWarnings(report.findings), []);
 	});
 });
 
@@ -3167,5 +3225,192 @@ test("runDoctor stays quiet on a route to a doc with one line of prose", async (
 		});
 
 		assert.deepEqual(architectMessages(report.findings), []);
+	});
+});
+
+// --- projected-roster check ---
+
+/** A PRISM source with one persona skill and one utility skill, and a consumer adopted for Claude with both projected. */
+async function seedProjectedRoster(roots: { prismSourceRoot: string; consumerRepoRoot: string }): Promise<void> {
+	const { prismSourceRoot, consumerRepoRoot } = roots;
+	await writeFile(prismSourceRoot, ".ai-skills/skills/prism-alpha/shared.md", "Alpha.\n");
+	await writeFile(prismSourceRoot, ".ai-skills/skills/prism-util/shared.md", "Util.\n");
+	await writeFile(
+		prismSourceRoot,
+		".ai-skills/definitions/roles.json",
+		`${JSON.stringify(
+			{ skills: [{ id: "prism-alpha", persona: "Alpha" }, { id: "prism-util", type: "utility" }] },
+			null,
+			"\t"
+		)}\n`
+	);
+	await writeFile(
+		consumerRepoRoot,
+		".ai-skills/config.json",
+		`${JSON.stringify({ ...CONSUMER_CONFIG_JSON, hosts: ["claude"] }, null, "\t")}\n`
+	);
+	await writeFile(
+		consumerRepoRoot,
+		".ai-skills/definitions/paths.json",
+		`${JSON.stringify(CONSUMER_PATHS_JSON, null, "\t")}\n`
+	);
+	await writeConsumerManifest(path.join(consumerRepoRoot, ".prism"), {});
+	await setSyncedVersion(consumerRepoRoot, "9.9.9");
+	await writeFile(consumerRepoRoot, ".claude/skills/prism-alpha/SKILL.md", "# Alpha\n");
+	await writeFile(consumerRepoRoot, ".claude/skills/prism-util/SKILL.md", "# Util\n");
+	await writeFile(consumerRepoRoot, ".claude/agents/prism-alpha.md", "# Alpha agent\n");
+}
+
+function rosterFindings(findings: Array<{ check: string; severity: string; message: string }>) {
+	return findings.filter((finding) => finding.check === "projected-roster");
+}
+
+/** Sets the PRISM version the consumer's sync manifest says it last synced. */
+async function setSyncedVersion(consumerRepoRoot: string, prismVersion: string): Promise<void> {
+	const manifestPath = path.join(consumerRepoRoot, ".prism", SYNC_MANIFEST_FILENAME);
+	const manifest = JSON.parse(await fs.readFile(manifestPath, "utf8")) as SyncManifest;
+	await fs.writeFile(manifestPath, `${JSON.stringify({ ...manifest, prismVersion }, null, "\t")}\n`);
+}
+
+/** The running package ships `prism-beta`, which the consumer's install never projected. */
+async function addSkillTheInstallNeverShipped(prismSourceRoot: string): Promise<void> {
+	await writeFile(prismSourceRoot, ".ai-skills/skills/prism-beta/shared.md", "Beta.\n");
+}
+
+test("runDoctor checks an install with a record against the paths its record lists, so a newer package's skill is not missing", async () => {
+	await withTempRoots(async (roots) => {
+		await seedProjectedRoster(roots);
+		await addSkillTheInstallNeverShipped(roots.prismSourceRoot);
+		const record: InstallRecord = {
+			schemaVersion: 1,
+			created: {
+				".claude/skills/prism-alpha/SKILL.md": "sha256:a",
+				".claude/skills/prism-util/SKILL.md": "sha256:b",
+				".claude/agents/prism-alpha.md": "sha256:c",
+			},
+			createdDirs: [],
+			replaced: {},
+			edits: {},
+			gitHooksPath: { local: null, worktree: null },
+		};
+		await writeInstallRecord(roots.consumerRepoRoot, record);
+
+		assert.deepEqual(rosterFindings((await runDoctor({ ...roots, npmVersionFetcher: NEVER_FETCH })).findings), []);
+
+		await fs.rm(path.join(roots.consumerRepoRoot, ".claude", "skills", "prism-alpha"), { recursive: true });
+		const findings = rosterFindings((await runDoctor({ ...roots, npmVersionFetcher: NEVER_FETCH })).findings);
+		assert.equal(findings.length, 1);
+		assert.equal(findings[0]?.severity, "error");
+		assert.match(findings[0]?.message ?? "", /prism-alpha\/SKILL\.md/);
+		assert.doesNotMatch(findings[0]?.message ?? "", /prism-beta/);
+	});
+});
+
+test("runDoctor reports no missing projection for a roster ID whose host-owned skill and agent adopt left alone", async () => {
+	await withTempRoots(async (roots) => {
+		await seedProjectedRoster(roots);
+		await fs.rm(path.join(roots.consumerRepoRoot, ".claude", "skills", "prism-alpha"), { recursive: true });
+		await fs.rm(path.join(roots.consumerRepoRoot, ".claude", "agents", "prism-alpha.md"));
+		await writeFile(roots.consumerRepoRoot, ".claude/skills/prism-alpha/notes.md", "# The host's own notes\n");
+		await writeInstallRecord(roots.consumerRepoRoot, {
+			schemaVersion: 1,
+			created: { ".claude/skills/prism-util/SKILL.md": "sha256:b" },
+			createdDirs: [],
+			replaced: {},
+			edits: {},
+			gitHooksPath: { local: null, worktree: null },
+		});
+
+		const report = await runDoctor({ ...roots, npmVersionFetcher: NEVER_FETCH });
+
+		assert.deepEqual(rosterFindings(report.findings), []);
+	});
+});
+
+test("runDoctor reports no missing projection on a record-less install for a roster ID whose unmarked host dir update leaves alone", async () => {
+	await withTempRoots(async (roots) => {
+		await seedProjectedRoster(roots);
+		await fs.rm(path.join(roots.consumerRepoRoot, ".claude", "skills", "prism-alpha"), { recursive: true });
+		await writeFile(roots.consumerRepoRoot, ".claude/skills/prism-alpha/notes.md", "# The host's own notes\n");
+
+		const report = await runDoctor({ ...roots, npmVersionFetcher: NEVER_FETCH });
+
+		assert.deepEqual(rosterFindings(report.findings), []);
+	});
+});
+
+test("runDoctor only warns about missing projections when a record-less install was synced by another PRISM version", async () => {
+	await withTempRoots(async (roots) => {
+		await seedProjectedRoster(roots);
+		await addSkillTheInstallNeverShipped(roots.prismSourceRoot);
+		await setSyncedVersion(roots.consumerRepoRoot, "1.0.0");
+
+		const findings = rosterFindings((await runDoctor({ ...roots, npmVersionFetcher: NEVER_FETCH })).findings);
+
+		assert.equal(findings.length, 1);
+		assert.equal(findings[0]?.severity, "warning");
+		assert.match(findings[0]?.message ?? "", /1\.0\.0/);
+		assert.match(findings[0]?.message ?? "", /9\.9\.9/);
+	});
+});
+
+test("runDoctor reports nothing for a complete projection, and no agent file for a utility skill", async () => {
+	await withTempRoots(async (roots) => {
+		await seedProjectedRoster(roots);
+
+		const report = await runDoctor({ ...roots, npmVersionFetcher: NEVER_FETCH });
+
+		assert.deepEqual(rosterFindings(report.findings), []);
+	});
+});
+
+test("runDoctor fails when an active host is missing a projected PRISM skill, naming the path", async () => {
+	await withTempRoots(async (roots) => {
+		await seedProjectedRoster(roots);
+		await fs.rm(path.join(roots.consumerRepoRoot, ".claude", "skills", "prism-alpha"), { recursive: true });
+
+		const report = await runDoctor({ ...roots, npmVersionFetcher: NEVER_FETCH });
+
+		const findings = rosterFindings(report.findings);
+		assert.equal(findings.length, 1);
+		assert.equal(findings[0]?.severity, "error");
+		assert.match(findings[0]?.message ?? "", /\.claude\/skills\/prism-alpha\/SKILL\.md/);
+		assert.match(findings[0]?.message ?? "", /prism update/);
+		assert.equal(report.healthy, false);
+	});
+});
+
+test("runDoctor names a missing agent file for a persona skill", async () => {
+	await withTempRoots(async (roots) => {
+		await seedProjectedRoster(roots);
+		await fs.rm(path.join(roots.consumerRepoRoot, ".claude", "agents", "prism-alpha.md"));
+
+		const report = await runDoctor({ ...roots, npmVersionFetcher: NEVER_FETCH });
+
+		assert.match(rosterFindings(report.findings)[0]?.message ?? "", /\.claude\/agents\/prism-alpha\.md/);
+	});
+});
+
+test("runDoctor skips the projected-roster check on a never-adopted repo", async () => {
+	await withTempRoots(async (roots) => {
+		await seedProjectedRoster(roots);
+		await fs.rm(path.join(roots.consumerRepoRoot, ".prism", SYNC_MANIFEST_FILENAME));
+		await fs.rm(path.join(roots.consumerRepoRoot, ".claude", "skills"), { recursive: true });
+
+		const report = await runDoctor({ ...roots, npmVersionFetcher: NEVER_FETCH });
+
+		assert.deepEqual(rosterFindings(report.findings), []);
+	});
+});
+
+test("runDoctor reports no projected-roster finding when the source has no skills dir or roles.json", async () => {
+	await withTempRoots(async (roots) => {
+		await seedProjectedRoster(roots);
+		await fs.rm(path.join(roots.prismSourceRoot, ".ai-skills", "skills"), { recursive: true });
+		await fs.rm(path.join(roots.prismSourceRoot, ".ai-skills", "definitions", "roles.json"));
+
+		const report = await runDoctor({ ...roots, npmVersionFetcher: NEVER_FETCH });
+
+		assert.deepEqual(rosterFindings(report.findings), []);
 	});
 });

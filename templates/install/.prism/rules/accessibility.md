@@ -73,10 +73,10 @@ An active link (current page) and a focused link are different states. Don't sha
 Touch devices break a11y assumptions that hold on desktop:
 
 - **`hover:` styles fire on tap** in many CSS frameworks unless you opt into a hover-media-query gate. A `hover:bg-primary` style sticks until the next tap.
-- **`:focus-visible` heuristics differ across browsers**, especially on touch. Don't tie load-bearing visuals to it on anchors.
+- **`:focus-visible` heuristics differ across browsers**, especially on touch. Don't tie a visual users depend on to it on anchors.
 - **Component library touch behaviors** (e.g. Headless UI gates some `Dialog` behaviors via `matchMedia("(pointer: coarse)")`) may not match desktop. Read the source if behavior matters.
 
-**How to apply:** when building UI reachable on touch, audit `hover:`, `focus-visible:`, and library-specific touch gates. Test on a real touch device before shipping load-bearing interactions.
+**How to apply:** when building UI reachable on touch, audit `hover:`, `focus-visible:`, and library-specific touch gates. Test on a real touch device before shipping an interaction users depend on.
 
 ---
 

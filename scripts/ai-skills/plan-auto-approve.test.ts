@@ -28,7 +28,8 @@ const FIXTURES = fileURLToPath(
 );
 const TODAY = "2026-11-01";
 const CONTRACT_STOP_PATHS = { dependency: [], contract: ["src/contracts/**"] };
-const ALL_FILES_SPEC = "## Affected systems\n\n```text\n**\n```\n";
+const PASSING_FIT_REVIEW = "\n## Fit review\n\nround 1: proceed\n";
+const ALL_FILES_SPEC = `## Affected systems\n\n\`\`\`text\n**\n\`\`\`\n${PASSING_FIT_REVIEW}`;
 const tempRoots: string[] = [];
 
 after(() => {
@@ -286,7 +287,7 @@ describe("an exact Affected systems line clears a stop path", () => {
 	function writeFence(folder: string, lines: string[]): void {
 		writeFileSync(
 			path.join(folder, "spec.md"),
-			`## Affected systems\n\n\`\`\`text\n${lines.join("\n")}\n\`\`\`\n`
+			`## Affected systems\n\n\`\`\`text\n${lines.join("\n")}\n\`\`\`\n${PASSING_FIT_REVIEW}`
 		);
 	}
 
@@ -496,7 +497,7 @@ describe("failing conditions print one line, exit 1, and write nothing", () => {
 		const folder = copyFixture("contract-path");
 		writeFileSync(
 			path.join(folder, "spec.md"),
-			"## Affected systems\n\n```text\nsrc/blocks/foo/**\n```\n"
+			`## Affected systems\n\n\`\`\`text\nsrc/blocks/foo/**\n\`\`\`\n${PASSING_FIT_REVIEW}`
 		);
 
 		const result = autoApprove({
@@ -540,24 +541,24 @@ describe("failing conditions print one line, exit 1, and write nothing", () => {
 		);
 	});
 
-	test("a missing spec.md fails the Affected systems condition", () => {
+	test("a missing spec.md fails the fit review and Affected systems conditions", () => {
 		const folder = copyFixture("clean");
 		rmSync(path.join(folder, "spec.md"));
 
 		const result = autoApprove({ folder, today: TODAY });
 
 		assert.equal(result.code, 1);
-		assert.equal(
-			result.message,
-			"auto-approve: affected systems failed: spec.md has no fenced glob block under ## Affected systems"
-		);
+		assert.deepEqual(result.message.split("\n"), [
+			"auto-approve: fit review failed: spec.md has no round line under ## Fit review",
+			"auto-approve: affected systems failed: spec.md has no fenced glob block under ## Affected systems",
+		]);
 	});
 
 	test("an Affected systems glob with brackets matches the catch-all route literally", () => {
 		const folder = copyFixture("clean");
 		writeFileSync(
 			path.join(folder, "spec.md"),
-			"## Affected systems\n\n```text\nsrc/app/[...slug]/**\n```\n"
+			`## Affected systems\n\n\`\`\`text\nsrc/app/[...slug]/**\n\`\`\`\n${PASSING_FIT_REVIEW}`
 		);
 		editPlan(folder, (text) =>
 			text
@@ -579,7 +580,7 @@ describe("failing conditions print one line, exit 1, and write nothing", () => {
 		const folder = copyFixture("clean");
 		writeFileSync(
 			path.join(folder, "spec.md"),
-			"## Affected systems\n\n```text\n\n```\n"
+			`## Affected systems\n\n\`\`\`text\n\n\`\`\`\n${PASSING_FIT_REVIEW}`
 		);
 
 		assert.equal(
@@ -937,6 +938,247 @@ describe("task files and challenge rounds that can't slip past the checks", () =
 
 		assert.equal(autoApprove({ folder, check: true, today: TODAY }).code, 0);
 	});
+});
+
+describe("the spec's fit review", () => {
+	/**
+	 * Replaces the `## Fit review` section at the end of `spec.md` with `lines`,
+	 * or removes it when `lines` is null.
+	 */
+	function writeFitReview(folder: string, lines: string | null): void {
+		const specPath = path.join(folder, "spec.md");
+		const spec = readFileSync(specPath, "utf8");
+		const start = spec.indexOf("\n## Fit review");
+		const rest = start === -1 ? spec : `${spec.slice(0, start)}\n`;
+		writeFileSync(
+			specPath,
+			lines === null ? rest : `${rest}\n## Fit review\n\n${lines}\n`
+		);
+	}
+
+	test("a spec with no fit review line fails on that condition alone and writes nothing", () => {
+		const folder = copyFixture("clean");
+		writeFitReview(folder, null);
+		const before = readPlan(folder);
+
+		const child = run(folder);
+
+		assert.equal(child.status, 1);
+		assert.equal(
+			child.stderr,
+			"auto-approve: fit review failed: spec.md has no round line under ## Fit review\n"
+		);
+		assert.equal(readPlan(folder), before);
+	});
+
+	test("the same spec with a passing fit review line approves", () => {
+		const folder = copyFixture("clean");
+		writeFitReview(folder, null);
+		assert.equal(autoApprove({ folder, check: true, today: TODAY }).code, 1);
+		writeFitReview(folder, "round 1: proceed");
+
+		const result = autoApprove({ folder, today: TODAY });
+
+		assert.equal(result.code, 0, result.message);
+		assert.equal(approvalLines(readPlan(folder)).approved_by, "auto");
+	});
+
+	for (const verdict of ["proceed with changes", "don't proceed"]) {
+		test(`a passing round 1 under a round 2 reading "${verdict}" fails`, () => {
+			const folder = copyFixture("clean");
+			writeFitReview(folder, `round 1: proceed\nround 2: ${verdict}`);
+			const before = readPlan(folder);
+
+			const result = autoApprove({ folder, today: TODAY });
+
+			assert.equal(result.code, 1);
+			assert.equal(
+				result.message,
+				`auto-approve: fit review failed: the last round line reads "round 2: ${verdict}"`
+			);
+			assert.equal(readPlan(folder), before);
+		});
+	}
+
+	test("an epic child is judged by its own spec's fit review, not the epic's", () => {
+		const folder = copyFixture("clean");
+		makeChild(
+			folder,
+			"epic-folder",
+			APPROVED_EPIC,
+			`${EPIC_SPEC}\n## Fit review\n\nround 1: proceed\n`
+		);
+		writeFitReview(folder, null);
+
+		assert.equal(
+			autoApprove({ folder, check: true, today: TODAY }).message,
+			"auto-approve: fit review failed: spec.md has no round line under ## Fit review"
+		);
+
+		writeFitReview(folder, "round 1: proceed");
+
+		assert.equal(autoApprove({ folder, today: TODAY }).code, 0);
+		assert.equal(approvalLines(readPlan(folder)).approved_by, "auto");
+	});
+
+	test("a spec edited only in its Affected systems block keeps its passing line", () => {
+		const folder = copyFixture("dependency-file");
+		const specPath = path.join(folder, "spec.md");
+		writeFileSync(
+			specPath,
+			readFileSync(specPath, "utf8").replace(
+				"src/blocks/foo/**\n",
+				"src/blocks/foo/**\npackage.json\n"
+			)
+		);
+
+		const result = autoApprove({ folder, today: TODAY });
+
+		assert.equal(result.code, 0, result.message);
+		assert.equal(approvalLines(readPlan(folder)).status, "approved");
+	});
+
+	const PASSING_HISTORIES: [string, string][] = [
+		["a dashed round line", "- round 1: proceed"],
+		[
+			"a round 3 proceed after two rounds of changes",
+			"round 1: proceed with changes\n  - Q3: weigh the existing helper\nround 2: don't proceed\nround 3: proceed",
+		],
+		[
+			"proceed by person at round 4",
+			"round 1: proceed with changes\nround 2: proceed with changes\nround 3: don't proceed\nround 4: proceed by person\n  - Hunter: \"go ahead with it\"",
+		],
+		[
+			"proceed by architect at round 4, over three failing rounds",
+			"round 1: proceed with changes\nround 2: proceed with changes\nround 3: don't proceed\nround 4: proceed by architect\n  - prism-architect: \"the revised spec settles round 3's findings\"",
+		],
+		[
+			"proceed by person below round 3, over an intent-level verdict",
+			"round 1: don't proceed\n  - intent-level\nround 2: proceed by person\n  - Hunter: \"the spec's approach stands\"",
+		],
+		[
+			"lines judged by the highest number, not file order",
+			"round 2: proceed\nround 1: proceed with changes",
+		],
+		[
+			"an indented round line, read as a sub-bullet",
+			"round 1: proceed\n  round 2: don't proceed",
+		],
+		[
+			"a failing line inside an HTML comment",
+			"round 1: proceed\n<!--\nround 2: don't proceed\n-->",
+		],
+		[
+			"prose that opens with round and no number",
+			"round 1: proceed\nRound trip notes: nothing to add.",
+		],
+	];
+
+	for (const [label, lines] of PASSING_HISTORIES) {
+		test(`${label} passes`, () => {
+			const folder = copyFixture("clean");
+			writeFitReview(folder, lines);
+
+			const result = autoApprove({ folder, check: true, today: TODAY });
+
+			assert.equal(result.code, 0, result.message);
+		});
+	}
+
+	const FAILING_HISTORIES: [string, string, string][] = [
+		[
+			"a repeated round number",
+			"round 1: proceed with changes\nround 1: proceed",
+			"## Fit review repeats a round number",
+		],
+		[
+			"a round line with an unknown verdict",
+			"round 1: proceed\nround 2: procede",
+			'"round 2: procede" under ## Fit review doesn\'t read as round <n>: <verdict>',
+		],
+		[
+			"a round line with text after the verdict",
+			"round 1: proceed — looks fine",
+			'"round 1: proceed — looks fine" under ## Fit review doesn\'t read as round <n>: <verdict>',
+		],
+		[
+			"a round line with a curly apostrophe",
+			"round 1: proceed\n- round 2: don’t proceed",
+			'"round 2: don’t proceed" under ## Fit review doesn\'t read as round <n>: <verdict>',
+		],
+		[
+			"a capitalized round line",
+			"round 1: proceed\nRound 2: don't proceed",
+			'"Round 2: don\'t proceed" under ## Fit review doesn\'t read as round <n>: <verdict>',
+		],
+		[
+			"a round line with no space before its number",
+			"round 1: proceed\nround2: don't proceed",
+			'"round2: don\'t proceed" under ## Fit review doesn\'t read as round <n>: <verdict>',
+		],
+		[
+			"a round line with a tab before its number",
+			"round 1: proceed\nround\t2: don't proceed",
+			'"round\t2: don\'t proceed" under ## Fit review doesn\'t read as round <n>: <verdict>',
+		],
+		[
+			"a round line behind a star bullet",
+			"round 1: proceed\n* round 2: don't proceed",
+			'"* round 2: don\'t proceed" under ## Fit review doesn\'t read as round <n>: <verdict>',
+		],
+		[
+			"a round line behind a numbered bullet",
+			"round 1: proceed\n1. round 2: don't proceed",
+			'"1. round 2: don\'t proceed" under ## Fit review doesn\'t read as round <n>: <verdict>',
+		],
+		[
+			"a bold round line",
+			"round 1: proceed\n**round 2**: don't proceed",
+			'"**round 2**: don\'t proceed" under ## Fit review doesn\'t read as round <n>: <verdict>',
+		],
+		[
+			"a bold round line behind a dash",
+			"round 1: proceed\n- **round 2**: don't proceed",
+			'"**round 2**: don\'t proceed" under ## Fit review doesn\'t read as round <n>: <verdict>',
+		],
+		[
+			"a round line behind a plus bullet",
+			"round 1: proceed\n+ round 2: don't proceed",
+			'"+ round 2: don\'t proceed" under ## Fit review doesn\'t read as round <n>: <verdict>',
+		],
+		[
+			"a round line in a blockquote",
+			"round 1: proceed\n> round 2: don't proceed",
+			'"> round 2: don\'t proceed" under ## Fit review doesn\'t read as round <n>: <verdict>',
+		],
+		[
+			"a round line with two spaces after its dash",
+			"round 1: proceed\n-  round 2: don't proceed",
+			'" round 2: don\'t proceed" under ## Fit review doesn\'t read as round <n>: <verdict>',
+		],
+		[
+			"a bare proceed at round 4",
+			"round 1: proceed with changes\nround 2: proceed with changes\nround 3: don't proceed\nround 4: proceed",
+			'the last round line reads "round 4: proceed", and after round 3 only "proceed by architect" or "proceed by person" passes',
+		],
+		[
+			"prose with no round line",
+			"Winston found nothing to change.",
+			"spec.md has no round line under ## Fit review",
+		],
+	];
+
+	for (const [label, lines, detail] of FAILING_HISTORIES) {
+		test(`${label} fails the fit review`, () => {
+			const folder = copyFixture("clean");
+			writeFitReview(folder, lines);
+
+			const result = autoApprove({ folder, check: true, today: TODAY });
+
+			assert.equal(result.code, 1);
+			assert.equal(result.message, `auto-approve: fit review failed: ${detail}`);
+		});
+	}
 });
 
 describe("usage errors exit 2", () => {

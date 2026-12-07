@@ -32,7 +32,7 @@ An empty repo is a valid input — someone might run Atlas before adding any cod
 
 ## PRISM-first dogfood
 
-Atlas's first dogfood target was PRISM itself, not a consumer team. The dogfood pattern is already load-bearing across many of PRISM's design decisions (the install runs against itself, the rules apply to PRISM's own development, the personas are tested in PRISM's own ticket flow) — PRISM-first Atlas dogfood is the natural extension. Real-consumer dogfood remains valuable as a follow-up validation after the PRISM-first dogfood lands clean.
+Atlas's first dogfood target was PRISM itself, not a consumer team. Many of PRISM's design decisions already depend on the dogfood pattern (the install runs against itself, the rules apply to PRISM's own development, the personas are tested in PRISM's own ticket flow) — PRISM-first Atlas dogfood is the natural extension. Real-consumer dogfood remains valuable as a follow-up validation after the PRISM-first dogfood lands clean.
 
 The smoke-test harness at `scripts/ai-skills/atlas-dogfood.test.ts` carries the regression catch for both PRISM-self and future consumer-team onboardings.
 
@@ -41,10 +41,10 @@ The smoke-test harness at `scripts/ai-skills/atlas-dogfood.test.ts` carries the 
 Atlas runs each step in fixed order so reconfigure and resume behave predictably. Detection, the config write, rule generation, and resume state go through the `prism` CLI (`prism detect` and `prism onboard`), so a toolkit checkout and an npm consumer run the same commands for them, and only the invocation prefix differs. Config validation, output regeneration, and seed-and-sync name a different command in each install context, per the install-context table in the skill:
 
 1. Read existing config (`.ai-skills/config.json`) if present, and `prism onboard state` — drives resume and reconfigure vs. first-install mode selection.
-2. Detect stack (`prism detect`) before any user prompts. Its JSON also carries the `commands` that `prism init` would propose from `package.json` scripts.
-3. Ask the user the questions detection can't answer (project name, ticket prefix, GitHub org/repo, ticket-system workspace, product domain), and have them confirm or correct each `commands` slot.
+2. Detect stack (`prism detect`) before any user prompts. Its JSON also carries the `commands` that `prism init` would propose from `package.json` scripts, and the `gitHooks` entries `init` would write from the formatter and linter the repo declares.
+3. Ask the user the questions detection can't answer (project name, ticket prefix, GitHub org/repo, ticket-system workspace, product domain), and have them confirm or correct each `commands` slot and each `gitHooks` entry.
 4. Confirm the assembled config and each rule's `load:` value with the user. Nothing is written before an explicit yes.
-5. Write config (`prism onboard write-config --answers <file>`, which calls `writeOnboardingConfig`), then hand-merge `retroEvidence` and `gitHooks`, which the answers file doesn't carry. The write comes first because `review-stack` reads `commands` from the config on disk.
+5. Write config (`prism onboard write-config --answers <file>`, which calls `writeOnboardingConfig`), then hand-merge `retroEvidence`, which the answers file doesn't carry. `hooks` and `gitHooks` travel in the answers file, and the write lays the answers' keys over the config on disk, then fills a key neither holds from the same defaults `init` writes, so a key the answers leave out keeps its value on disk, so a declined hook is written as `{ "command": "" }` rather than left out. The write comes first because `review-stack` reads `commands` from the config on disk.
 6. Run rule generators (`prism onboard generate-rules --answers <file>`) in declaration order (`code-standards` → `security` → `framework-guidelines` → `review-stack`). The last one writes the review stack checks into `.prism/review/stack/`.
 7. Anchor content renders at output regeneration time, not as a step Atlas runs — see ADR-0075. Atlas performs no anchor-substitution step of its own.
 8. After regeneration, draft architect docs for the detected source trees on a yes, one per tree, and add each route to the live `manifest.json` only once its doc holds content. A declined or empty doc writes neither file, and `prism doctor` warns on a route to a doc with no content.

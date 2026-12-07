@@ -11,7 +11,7 @@ Date: 2026-09-02
 
 The stakes-calibration levels (`hobby` / `internal` / `launch`) named who the work was for, not what the answer changed. Asking "hobby, internal, or launch?" told the user nothing about what their answer set in motion — no reviewer rubric, no decision log, no ticket handoff at one end; a rubric that escalates and a mandatory decision log at the other. A dogfood session had to explain "internal" in prose at the moment of asking, which is exactly the friction the names themselves should have removed (GitHub issue #476).
 
-The friction compounds because Sol reused the same three words for `autonomyPolicy` — the human-set ceiling on which gates a persona may clear for itself (ADR-0048). The names were load-bearing on two axes at once, and neither axis's label described its own behavior.
+The friction compounds because Sol reused the same three words for `autonomyPolicy` — the human-set ceiling on which gates a persona may clear for itself (ADR-0048). The names carried meaning on two axes at once, and neither axis's label described its own behavior.
 
 ## Decision
 
