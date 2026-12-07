@@ -82,7 +82,22 @@ round 3: resolved 1
 
 ## Verification
 
-<!-- What was run to prove the work, and what it showed. -->
+verdict: done
+base: 1b968cf0
+head: b8b81835
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.h9fh09IDmE/prism:check-types.log |
+| test | pass | /tmp/tmp.h9fh09IDmE/prism:test.log |
+| lint | pass | /tmp/tmp.h9fh09IDmE/prism:crossref-lint.log |
+| format | n/a: not configured | none |
+| build | pass | /tmp/tmp.h9fh09IDmE/prism:build.log |
+| spec | pass | /tmp/tmp.h9fh09IDmE/prism:check.log |
+
+### Failures
+
+- none
 
 ## Review
 
