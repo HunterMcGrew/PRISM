@@ -1,0 +1,25 @@
+{
+	"schemaVersion": 1,
+	"entries": [
+		{
+			"id": "load-bearing-metaphor",
+			"regex": "(?<![\"`])\\bload-bearing\\b",
+			"flags": "i",
+			"globs": [
+				".prism/rules/**",
+				".prism/architect/**",
+				".prism/spec/adrs/**",
+				".prism/references/**",
+				".prism/templates/**",
+				".prism/review/**",
+				".prism/SPEC.md",
+				".ai-skills/skills/**",
+				"REVIEW.md",
+				"docs/**"
+			],
+			"replacement": "Say what breaks, or what depends on the thing, in plain words, as the Plain language over jargon section of .prism/rules/writing-voice.md shows. To name the word itself, put a backtick or a straight double quote right before it, as in `load-bearing` or \"load-bearing\". A curly quote, a fenced code block, or a code span that starts with another word still counts.",
+			"exemplar": ".prism/rules/writing-voice.md",
+			"reason": "Metaphor costs the reader and gives nothing back (.prism/rules/writing-voice.md), and agents copy it from the docs they read."
+		}
+	]
+}
