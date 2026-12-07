@@ -582,13 +582,15 @@ describe("the base worktree", () => {
 	test("the worktree sits under the top level's .prism-catching/, which info/exclude alone keeps out of git status", () => {
 		const repo = createRepo(CONTROL, { "tests/pass.test.mjs": PASS });
 		rmSync(path.join(repo, ".git", "info"), { recursive: true, force: true });
-		const toplevel = git(repo, "rev-parse", "--show-toplevel").trim();
+		// The native realpath expands a Windows 8.3 name such as RUNNER~1, which the
+		// temp-dir repo path carries and git's toplevel does not.
+		const toplevel = realpathSync.native(git(repo, "rev-parse", "--show-toplevel").trim());
 		const statuses: string[] = [];
 
 		for (let run = 0; run < 2; run++) {
 			withBaseWorktree(repo, "HEAD", (treeDir) => {
 				assert.ok(
-					realpathSync(treeDir).startsWith(path.join(toplevel, ".prism-catching", "run-")),
+					realpathSync.native(treeDir).startsWith(path.join(toplevel, ".prism-catching", "run-")),
 					treeDir
 				);
 				assert.ok(existsSync(path.join(treeDir, "tests", "pass.test.mjs")));
