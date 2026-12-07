@@ -193,3 +193,7 @@ CHANGELOG.md
 - **The always-on rules come out word-neutral against PRISM-681's text.** They total 4,990 of 5,000 words. The rule edits replace the sentences they make false instead of adding beside them, and the rules task's proof is each edited rule's `countRuleWords` count before and after, with a net change of zero or fewer.
 </content>
 </invoke>
+
+## Fit review
+
+- round 1: proceed with changes
