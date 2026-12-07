@@ -242,6 +242,25 @@ round 3: resolved 2
 
 ## Verification
 
+verdict: done
+base: ea5d9103
+head: 26105e8a29da89d2b41e2f86e10382cbc924200a
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.U0gsJFh46D/typecheck.log |
+| lint | pass | /tmp/tmp.U0gsJFh46D/lint.log |
+| test | pass | /tmp/tmp.U0gsJFh46D/test.log |
+| build | pass | /tmp/tmp.U0gsJFh46D/build.log |
+| format | n/a: not configured | none |
+| patterns | pass | /tmp/tmp.U0gsJFh46D/patterns.log |
+| spec | pass | /tmp/tmp.U0gsJFh46D/spec.log |
+| catching | n/a: no new or changed test files | /tmp/tmp.U0gsJFh46D/catching.json |
+
+### Failures
+
+- none
+
 ## Review
 
 - review round 1 at b91f5780 (part 1 of 3): 0 critical, 1 major, 3 minor, 3 nit
