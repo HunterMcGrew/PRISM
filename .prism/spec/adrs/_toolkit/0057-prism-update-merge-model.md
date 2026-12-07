@@ -31,7 +31,7 @@ The last-known PRISM base is recorded per file in `.prism/.sync-manifest.json` (
 
 - **Positive:** No silent loss — every diverged consumer edit is preserved as a `.bak` the run summary names. No merge driver, no conflict UI, no stored full base copy; a content hash per file is enough. The no-op-before-`.bak` ordering means a clean or pre-manifest install does not flood the consumer with spurious `.bak` files.
 - **Negative:** A consumer who diverged from a file PRISM later rewrote must manually reconcile their `.bak` against the new version — the tool preserves the edit but does not merge it. Repeated divergence accumulates `<file>.bak.N` snapshots the consumer must prune.
-- **Neutral:** This supersedes Epic B's three-way merge for the `prism:update` path. The branch ordering inside `applyIncomingFile` is load-bearing (no-op check first) and is documented in the function's JSDoc.
+- **Neutral:** This supersedes Epic B's three-way merge for the `prism:update` path. The branch ordering inside `applyIncomingFile` changes results if reordered (no-op check first) and is documented in the function's JSDoc.
 
 ## References
 

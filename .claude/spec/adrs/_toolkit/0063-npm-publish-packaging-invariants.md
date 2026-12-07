@@ -15,7 +15,7 @@ Packaging a tool whose runtime reads its own content tree from disk surfaced thr
 - **The runtime resolves `.prism/` relative to its own module location.** `resolveSelfPrismSource` walked a hardcoded `../..` from `scripts/ai-skills/update.ts` to find the package root. That depth is an accident of the source layout — it passes every local `tsx`-based test and breaks only for consumers, where the code runs from a different location. Any change to where the entry point sits re-arms this trap.
 - **Public npm is world-readable and effectively permanent.** Versions are immutable; unpublish is restricted to 72 hours and discouraged. The `.prism/` operational tree carries internal client names and dev history (`plans/`, `lessons.md`, `audits/`, `retros/`, `prds/`, `changelogs/`, `archived/`, `conductor-state*.json`, `audit-state.json`). Shipping any of it once is shipping it forever.
 
-A spike proved the content tree resolves from `node_modules` for both npm and pnpm — `import.meta.url` yields the realpath at the package root, and an installed tarball projected the full persona roster end-to-end. The pnpm symlink risk did not materialize; the `.pnpm`-store realpath lands at the same depth. The build was mechanical from there, but the three decisions below are the load-bearing ones.
+A spike proved the content tree resolves from `node_modules` for both npm and pnpm — `import.meta.url` yields the realpath at the package root, and an installed tarball projected the full persona roster end-to-end. The pnpm symlink risk did not materialize; the `.pnpm`-store realpath lands at the same depth. The build was mechanical from there, but the three decisions below are the ones the package depends on.
 
 ## Decision
 

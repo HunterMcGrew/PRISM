@@ -18,13 +18,13 @@ Skill content loads at three **levels** (the disclosure model's term — deliber
 2. **Skill body** (the generated `SKILL.md` = `shared.md` + the platform file) — loaded every time the skill triggers, and stays in context for the rest of the conversation.
 3. **References** — separate files the body points to. Free until the body instructs the agent to read them.
 
-The failure mode is attention dilution, not token cost alone. A 200-line skill with five sharp rules treats them as load-bearing because they're the whole document. A 700-line skill with the same five rules plus thirty nice-to-haves flattens the importance hierarchy — critical rules compete with nice-to-haves for attention and get followed less reliably, and not predictably less. Opus 4.7's instruction-hierarchy sensitivity amplifies this: more competing signals to weight, less reliable weighting.
+The failure mode is attention dilution, not token cost alone. A 200-line skill with five sharp rules treats them as binding because they're the whole document. A 700-line skill with the same five rules plus thirty nice-to-haves flattens the importance hierarchy — critical rules compete with nice-to-haves for attention and get followed less reliably, and not predictably less. Opus 4.7's instruction-hierarchy sensitivity amplifies this: more competing signals to weight, less reliable weighting.
 
 The phase-machine personas (`prism-refactor-scout`/Ren, `prism-doc-walker`/Theo, `prism-retro`/Iris, `prism-prd`/Parker) already externalize their per-phase procedure into step files and stay lean (83–161 lines). The large judgment-and-procedure skills did not — they inlined modes, command bodies, and reference catalogs the model already holds from training.
 
 Two alternatives were considered and rejected:
 
-- **(a) A uniform line cap enforced in CI (`wc -l`).** Rejected: it optimizes the measurable thing (lines) at the expense of the real thing (instruction adherence). The phase-machine-vs-cross-cutting evidence shows lines and adherence don't move together — a uniform cap would pressure authors to externalize load-bearing lenses to hit a number, which is the exact harm this ADR prevents.
+- **(a) A uniform line cap enforced in CI (`wc -l`).** Rejected: it optimizes the measurable thing (lines) at the expense of the real thing (instruction adherence). The phase-machine-vs-cross-cutting evidence shows lines and adherence don't move together — a uniform cap would pressure authors to externalize lenses the skill depends on to hit a number, which is the exact harm this ADR prevents.
 - **(b) Do nothing.** Rejected: adherence degrades as skills grow, and the cross-skill duplication (session-close boilerplate in all 18; review frameworks in both review skills) keeps drifting.
 
 ## Decision
@@ -48,7 +48,7 @@ The operational, author-facing form of this decision was [`.prism/rules/skill-au
 
 ## Consequences
 
-- **Positive:** Leaner bodies reduce attention dilution, so load-bearing rules get followed more reliably. References cost nothing until consulted. Consolidating duplicated content (session-close boilerplate, shared review frameworks) into single sources kills the drift that duplication invites.
+- **Positive:** Leaner bodies reduce attention dilution, so the rules that matter get followed more reliably. References cost nothing until consulted. Consolidating duplicated content (session-close boilerplate, shared review frameworks) into single sources kills the drift that duplication invites.
 - **Positive (counterintuitive):** Line counts are deliberately *non-uniform*. Judgment-heavy skills (the reviewers, the debugger, the architect) stay larger because their lenses PIN. A skill landing at 400 lines of mostly-lens is correct; a skill padded to 250 by externalizing a lens is wrong. The gate, not the line count, is the standard.
 - **Negative:** Indirection has a cost — a reference that fails to load means the agent wings it from training. The imperative-trigger requirement is the mitigation; a section that can't earn a deterministic trigger doesn't externalize.
 - **Negative:** Discipline is required at authoring time. Every new section is a PIN-vs-externalize decision, and every new pin re-adds dilution. The standard is saying no to the next pin, not maximizing pins.
