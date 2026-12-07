@@ -21,6 +21,7 @@
 			"globs": ["**/*"]
 		}
 	},
+	"testFileCommand": "node --import tsx --test",
 	"testGlobs": ["scripts/ai-skills/*.test.ts", "scripts/ai-skills/**/*.test.ts"],
 	"reviewIgnore": [
 		".prism/plans/**",
