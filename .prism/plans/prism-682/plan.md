@@ -61,6 +61,8 @@ round 2: resolved 1
   - → promoted to .prism/architect/_toolkit/hook-runtime.md
 - **Hunter's standing ruling covers the confirming rounds past the two-round cap: "Record and merge, and do the same for any later PR in this exact situation".** Round 2's Major was fixed after the last allowed round, and it took three fix commits. A confirming review of 2b09c18b found a piped `cd` still slipped through. A second, of 90acdc22, found that fix let a zsh write through that `origin/main` denies. The architect then ruled the read-both-outcomes change and limited any further round to a pipeline-`cd` shape where a real bash or zsh run writes to a directory the reading does not hold, or a regression against `origin/main`. The third confirming review ran 170 shapes against this head and `origin/main`, each for real in bash and zsh, and found nothing in that scope. `review/record.mjs` refuses a round past 2, so the round 3 line is written by hand, as on PR 680.
   - → no promotion needed (a ruling on this PR; PRISM-683 adds the general rule for what review leaves open)
+- **The merge of `origin/main` after PR 679 squash-merged carries the tree of a conflict-free merge, under Hunter's ruling "Record and merge, and cover later hand-resolved main merges too (Recommended)".** Main's squash of PR 679 and this branch's copy of that PR's original commits hold the same change but conflict under a three-way merge. Main's tree equals the tree of PR 679's final head 081215c9, and merging that head into this branch has no conflict, so merge 96024829 was committed with that result's tree and no line was chosen by hand. The merge bar still reads it as differing from git's automatic merge, so a fresh review reproduced the tree with `git merge-tree`, ran `pnpm prism:check`, and found nothing; its round 4 line is written by hand.
+  - → no promotion needed (a ruling on this PR; rebasing was rejected because it would orphan the reviewed shas the review lines name)
 - **PROPOSAL: literal `cd` forms the walk does not read as a move.** The third confirming review found that `cd -- <dir>`, a `cd` with a redirect such as `cd <dir> 2>/dev/null`, and zsh's `{ cd <dir> }` with no `;` are not read as moves in `readCdMove` and `resolveCdTarget`, so a write after one can land with the target's docs unread. `origin/main` behaves the same, and this ticket's diff does not touch that code, so it is outside this ticket. It goes to the person as a `proposal` issue together with two older gaps the reviews noted: a `git -C` value that is a symlink into the session checkout, and a `git -C` value naming a subdirectory of it.
   - → no promotion needed (out of this ticket's scope; the `proposal` issue carries it)
 
@@ -88,6 +90,7 @@ head: 76eb95e2
 - review round 1 at ec834993: 0 critical, 4 major, 1 minor, 1 nit
 - review round 2 at 2beac941: 0 critical, 1 major, 2 minor, 1 nit
 - review round 3 at 86813b92: clean
+- review round 4 at 96024829: clean
 
 ## PR Readiness
 
