@@ -822,11 +822,12 @@ function readPayloadCwd(rawStdin) {
 /**
  * Only runs `main()` — which blocks on stdin — when this file is the process
  * entry point, so a test importing `runGitGatesArm` does not hang on a stdin
- * that never ends.
+ * that never ends. `argv[1]` is resolved through symlinks, as Node resolves the
+ * module's own URL, so a gate started through a symlinked directory still runs.
  */
 const isEntryPoint =
 	process.argv[1] !== undefined &&
-	fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
+	fileURLToPath(import.meta.url) === realpathSync(process.argv[1]);
 
 if (isEntryPoint) {
 	main().catch(() => {

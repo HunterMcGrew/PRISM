@@ -18,6 +18,7 @@ import {
 	readFileSync,
 	realpathSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { cpSync } from "node:fs";
@@ -713,3 +714,15 @@ test("secrets-gate.mjs: the env-keys command main's deny names passes both copie
 	const control = runGate(main, entry, worktree, shell(`${remedy} .env`));
 	assert.equal(gateDeny(control.stdout), "WT-DENY", "no worktree copy judged the remedy, so the case proves nothing");
 });
+
+for (const entry of ENTRY_POINTS) {
+	test(`${entry.file}: a gate started through a symlinked directory still judges the call`, () => {
+		const checkout = initRepo();
+		seedRuntime(checkout);
+		const linked = path.join(tempDir("union-link-"), "checkout");
+		symlinkSync(realpathSync.native(checkout), linked, "dir");
+
+		const run = runGate(linked, entry, linked, entry.denied(linked));
+		assert.notEqual(gateDeny(run.stdout), null, `${run.stdout}${run.stderr}`);
+	});
+}
