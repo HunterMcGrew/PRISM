@@ -33,6 +33,7 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+import { isDirectCliEntry } from "./lib/cli-entry";
 import { pathExists } from "./utils";
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
@@ -1262,10 +1263,7 @@ async function main(): Promise<void> {
 	}
 }
 
-const invokedDirectly =
-	process.argv[1] &&
-	fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
-if (invokedDirectly) {
+if (isDirectCliEntry("crossref-lint")) {
 	main().catch((error) => {
 		console.error(error instanceof Error ? error.message : String(error));
 		process.exit(1);

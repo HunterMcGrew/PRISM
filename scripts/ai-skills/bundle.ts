@@ -20,6 +20,8 @@ import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { isDirectCliEntry } from "./lib/cli-entry";
+
 const repoRoot = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),
 	"../.."
@@ -54,9 +56,7 @@ export async function buildBundle(outfile: string): Promise<void> {
 	chmodSync(outfile, 0o755);
 }
 
-const isMain =
-	process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
-if (isMain) {
+if (isDirectCliEntry("bundle")) {
 	await buildBundle(path.join(repoRoot, "dist/cli.js"));
 	console.log("dist/cli.js built.");
 }

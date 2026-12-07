@@ -17,6 +17,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
+import { isDirectCliEntry } from "./lib/cli-entry";
 import { loadConfig } from "./lib/tokens";
 import {
 	ensureDirectory,
@@ -635,14 +636,9 @@ export async function main(): Promise<void> {
 	);
 }
 
-// Only run when invoked directly — allows test files to import helpers without
-// triggering side effects, mirroring the isMain guard pattern used by build.ts
-// and update.ts.
-const isMain =
-	process.argv[1] &&
-	(await import("node:url")).fileURLToPath(import.meta.url) ===
-		path.resolve(process.argv[1]);
-if (isMain) {
+// Only run when invoked directly, so test files can import helpers without
+// triggering side effects.
+if (isDirectCliEntry("migrate-skill")) {
 	main().catch((error) => {
 		console.error(error instanceof Error ? error.message : String(error));
 		process.exit(1);

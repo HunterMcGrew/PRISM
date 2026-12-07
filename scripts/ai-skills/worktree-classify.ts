@@ -13,8 +13,8 @@
  */
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { fileURLToPath } from "node:url";
-import path from "node:path";
+
+import { isDirectCliEntry } from "./lib/cli-entry";
 
 const execFileAsync = promisify(execFile);
 
@@ -232,10 +232,6 @@ async function main(): Promise<void> {
 	}
 }
 
-const invokedDirectly =
-	process.argv[1] &&
-	fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
-
-if (invokedDirectly) {
+if (isDirectCliEntry("worktree-classify")) {
 	main();
 }
