@@ -46,6 +46,7 @@
 	],
 	".ai-skills/skills/prism-audit/**": "_toolkit/worktree-hygiene.md",
 	".ai-skills/skills/prism-refactor-scout/**": "_toolkit/refactor-workflow.md",
+	".ai-skills/skills/prism-retro/**": "_toolkit/lesson-promotion.md",
 	"scripts/ai-skills/**": [
 		"_toolkit/spec-editing.md",
 		"_toolkit/skills-ecosystem.md"

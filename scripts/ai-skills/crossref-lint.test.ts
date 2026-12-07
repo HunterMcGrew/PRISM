@@ -501,6 +501,12 @@ test("isLazyOrHistoricalTarget: the refactor scout's ledger folder matches, a si
 	assert.equal(isLazyOrHistoricalTarget(".prism/refactorings/x.md"), false);
 });
 
+test("isLazyOrHistoricalTarget: the pattern registry and its baseline match, a sibling json does not", () => {
+	assert.equal(isLazyOrHistoricalTarget(".prism/patterns.json"), true);
+	assert.equal(isLazyOrHistoricalTarget(".prism/patterns-baseline.json"), true);
+	assert.equal(isLazyOrHistoricalTarget(".prism/patterns-other.json"), false);
+});
+
 test("isLazyOrHistoricalTarget: prism/plans/ matches", () => {
 	assert.equal(
 		isLazyOrHistoricalTarget(".prism/plans/old-plan.md"),

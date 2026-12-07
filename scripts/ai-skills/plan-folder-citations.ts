@@ -80,6 +80,7 @@ export const TASK_FIELD_KEYS = [
 	"files",
 	"proof",
 	"proof fails on main",
+	"preserves behavior",
 	"depends on",
 	"behavior change",
 	"amended",
