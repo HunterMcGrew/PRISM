@@ -2,7 +2,9 @@
 title: PRISM's own pattern registry, baseline, and CI scan
 ticket: https://github.com/HunterMcGrew/PRISM/issues/653
 stage: plan
-status: draft
+status: approved
+approved_by: auto
+approved_at: 2026-12-06
 ---
 
 ## Tasks
