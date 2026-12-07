@@ -4,11 +4,14 @@
 // is the consumer's own file and is backed up to `.bak` before being replaced.
 //
 // The commit gate. An agent commit that sweeps a sibling's staged files, weakens
-// a test, changes a stop path no task lists, outgrows a small ticket, or
-// bypasses a hook costs a review round to find. The gate never judges a
-// commit's subject: any message passes. This hook reads the first commit out of
-// a shell command and runs four checks against the tree that commit would
-// produce: config, size, weakened tests, and stops, in that order. A commit is
+// a test, changes a stop path no task lists, outgrows a small ticket, raises a
+// pattern count the ratchet holds, or bypasses a hook costs a review round to
+// find. The gate never judges a commit's subject: any message passes. This hook
+// reads the first commit out of a shell command and runs five checks against
+// the tree that commit would produce: config, size, weakened tests, stops, and
+// ratchet, in that order. The ratchet runs last because it is the slowest, and
+// catches its own errors, so a fault in it never skips the worktree copy's
+// gate. A commit is
 // a `git commit` or a
 // `node <runtime>/plan/commit.mjs "<subject>" <paths>` call, which every
 // folder-plan stage commits through. One script serves Claude Code and Codex,
@@ -40,7 +43,7 @@
 // no paths. Otherwise it denies a named path that takes the whole repo, such as
 // `.` at the root or `'*'`, with the `-a` reason. A glob that matches
 // everything another way, such as `?*`, is a known miss. It then builds the
-// would-be index in a temp file, runs the four checks, and denies on the first
+// would-be index in a temp file, runs the five checks, and denies on the first
 // failure. A `commit.mjs` call builds the index with `--literal-pathspecs`, as
 // the script commits. It never stages anything in the shared index. When `git
 // add` exits non-zero on a named path in the temp index, it replays the
@@ -69,6 +72,7 @@ import { fileURLToPath } from "node:url";
 import {
 	CONFIG_CHECK,
 	loadContext,
+	RATCHET_CHECK,
 	SIZE_CHECK,
 	STOPS_CHECK,
 } from "./commit-gate/checks.mjs";
@@ -94,7 +98,7 @@ const HOOK_NAME = "commit-gate";
 const MANIFEST = ".prism/architect/manifest.json";
 /** @type {Decision} */
 const PASS = Object.freeze({ decision: "pass" });
-const GATE_CHECKS = [CONFIG_CHECK, SIZE_CHECK, TEST_GUARD_CHECK, STOPS_CHECK];
+const GATE_CHECKS = [CONFIG_CHECK, SIZE_CHECK, TEST_GUARD_CHECK, STOPS_CHECK, RATCHET_CHECK];
 const INDEX_CHECK = { name: "index" };
 const IN_PROGRESS_HEADS = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"];
 // `$(git rev-parse --show-toplevel)` or its backtick form, with any spacing
