@@ -61,6 +61,11 @@ round 1: blocking 1
   - T1, T2 (non-blocking): both proofs exit 0 on the pre-change tree (`pass 123 fail 0` plus `prism:check-types` exit 0, and `pass 50 fail 0`) because the new cases don't exist yet; the behavior is absent (no `preserves behavior` setter in `scripts/ai-skills/hooks/plan/tasks.mjs`, no key in `TASK_FIELD_KEYS`), so the marker holds once the red cases land first; also `scripts/ai-skills/plan-bundles.test.ts` in T1 only follows the type, so a per-file catching check would read it `passes-on-base`
   - plan (non-blocking): AC-11 and AC-12 (`pnpm prism:check`) run in no task proof, so they rest on the verify stage
 
+round 2: resolved 1
+  - T3 (non-blocking): the spec's Affected systems lists `scripts/ai-skills/__fixtures__/catching/**` but T3's files omit it, so a hang fixture built as a file there is an unlisted path and a `needs-replan`; say in the T3 gotcha that the hang fixture is written into the scratch repo by the test, or list the directory
+  - T2 (non-blocking): `depends on: none`, yet the existing `TASK_FIELD_KEYS` case in `scripts/ai-skills/plan-folder-citations.test.ts` fails until T1's parser accepts the key; the import edge from that test to `scripts/ai-skills/hooks/plan/tasks.mjs` serializes the two in `bundles.mjs`, so it is safe, but `depends on: T1` would say so
+  - T1, T2 (non-blocking, carried from round 1): proofs still exit 0 on the pre-change tree (`pass 123 fail 0` with `prism:check-types` exit 0, and `pass 50 fail 0`), so each marker holds only once the red cases land first; T3 exits 1 (`Could not find 'scripts/ai-skills/verify-catching.test.ts'`) and T4's first grep exits 1
+
 ## Decisions
 
 - **`scripts/ai-skills/plan-bundles.test.ts` joins the change (`prism-architect`, 2026-12-06).** Its `task()` factory builds full `Task` literals, so a required `preservesBehavior` fails its typecheck until the factory sets the field. It follows from epic requirement 17, so the spec's Affected systems lists it; making the field optional lost because the parser always sets it, and every reader in B3 and B5 would get `boolean | undefined`.
