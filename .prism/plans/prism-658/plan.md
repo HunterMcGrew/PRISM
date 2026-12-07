@@ -85,6 +85,7 @@ round 2: resolved 1
 - **`catching.mjs` copies every changed `testGlobs` match to base, and the `.test`/`.spec` filter limits only listing, running, and enforcing (Hunter, 2026-12-06, from review round 2's open decision).** Without this, a changed helper or fixture in a test folder stays at its base version, so a new test that imports it can fail on base for the wrong reason or not run at all. Hunter chose "Fix decision first": the change lands on this PR before merge, and a third review round reads it.
   - → promoted to `.prism/architect/_toolkit/review-runtime.md`, under verify/catching.mjs (its base-side paragraph: every changed `testGlobs` match is checked out at its committed `HEAD` version, the `.test`/`.spec` filter limits only listing, running, and enforcing, and the costs list covers a helper outside `testGlobs`); the epic spec's Design step 3 now says the same
   - Round 3 is recorded by hand, because `review/record.mjs` accepts only rounds 1 and 2; the line is what it would have written. Its Major (the timeout kill reaches the process `spawnSync` started, not always the shell) and its Minor (the `git show` copy lost file modes, symlinks, submodule entries, and checkout filters) are fixed in e38dae8f and e5cc541c, after the reviewed sha.
+  - Round 4 is also recorded by hand in `record.mjs`'s shape, at 51cb572b, under the same ruling (`prism-architect` chose a numbered round over the `confirm` form, which `REVIEW.md` does not define). It was needed because `merge-bar.mjs` fails on any merge commit after the reviewed sha, and the origin/main merge d1549c8e came after round 3. It read the fix commits, the merge's conflict resolution, and the full PR range, and came back `clean`; a result that was not clean would have gone to the PR body with no round 5.
 
 ## Acceptance Criteria
 
@@ -143,6 +144,7 @@ head: 2f01f9d2
 - review round 1 at 6176629d: clean, 2 decisions
 - review round 2 at bb2d992b: clean, 1 decision
 - review round 3 at 0feb1390: 0 critical, 1 major, 2 minor, 2 nit
+- review round 4 at 51cb572b: clean
 
 ## PR Readiness
 
