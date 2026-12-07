@@ -28,17 +28,17 @@ The new cases cover AC-1 (rounds 1 to 3 failing, then `round 4: proceed by archi
 
 ### T2: Read the merge ruling under `## Review` without counting it as a review round
 
-- files: scripts/ai-skills/hooks/review/lines.mjs, scripts/ai-skills/hooks/review/lines.d.mts, scripts/ai-skills/review-lines.test.ts, scripts/ai-skills/plan-retro-trigger.test.ts
-- proof: pnpm exec tsx --test scripts/ai-skills/review-lines.test.ts scripts/ai-skills/plan-retro-trigger.test.ts && grep -qF 'readMergeRuling' scripts/ai-skills/hooks/review/lines.d.mts && pnpm prism:check-types
+- files: scripts/ai-skills/hooks/review/lines.mjs, scripts/ai-skills/hooks/review/lines.d.mts, scripts/ai-skills/review-lines.test.ts
+- proof: pnpm exec tsx --test scripts/ai-skills/review-lines.test.ts && grep -qF 'readMergeRuling' scripts/ai-skills/hooks/review/lines.d.mts && pnpm prism:check-types
 - proof fails on main: yes
 - depends on: none
 
-`readReviewLines` keeps its output unchanged, and the retro-trigger case (AC-6) puts a `merge` ruling and its quote after a non-clean record line and still expects `review: <line>`.
+`readReviewLines` keeps its output unchanged, so a ruling line and its quote never reach `retro-trigger.mjs` or the bar's last-record read.
 
 ### T3: Pass the merge bar on a counted architect ruling
 
 - files: scripts/ai-skills/hooks/review/merge-bar.mjs, scripts/ai-skills/review-merge-bar.test.ts, scripts/ai-skills/hooks/review/record.mjs
-- proof: pnpm exec tsx --test scripts/ai-skills/review-merge-bar.test.ts scripts/ai-skills/review-record.test.ts && pnpm prism:check-types
+- proof: pnpm exec tsx --test scripts/ai-skills/review-merge-bar.test.ts scripts/ai-skills/review-record.test.ts && grep -qF 'readMergeRuling' scripts/ai-skills/hooks/review/merge-bar.mjs && pnpm prism:check-types
 - proof fails on main: yes
 - depends on: T2
 
@@ -48,11 +48,11 @@ The test cases are the seven in the spec's Tests section, and `record.mjs` chang
 ### T4: Rule text: the architect rules once on a fit review and on what review leaves open
 
 - files: .prism/rules/workflow.md, .claude/rules/workflow.md, .codex/rules/workflow.md, .cursor/rules/workflow.mdc, templates/install/.prism/rules/workflow.md, .prism/rules/git-conventions.md, .claude/rules/git-conventions.md, .codex/rules/git-conventions.md, .cursor/rules/git-conventions.mdc, templates/install/.prism/rules/git-conventions.md, AGENTS.md
-- proof: grep -qF 'proceed by architect' .prism/rules/workflow.md && ! grep -qF 'past round 3' .prism/rules/workflow.md && grep -qF "\`intent.md\` always needs the person's approval" .prism/rules/workflow.md && grep '^| standard or epic child' .prism/rules/workflow.md | grep -F 'intent-level' | grep -F 'prism-spec' | grep -F 'plan: record fit review' | grep -F 'proceed by person' | grep -qF 'round 4' && grep '^\*\*Advancing' .prism/rules/workflow.md | grep -F 'environment `blocked`' | grep -F 'second `needs-replan`' | grep -qF "\`don't proceed\` on work a task depends on" && awk '/^## Who merges/{f=1;next} /^## /{f=0} f' .prism/rules/git-conventions.md | grep -qi 'prism-architect' && git diff --quiet origin/main -- scripts/ai-skills/hooks/plan/approve.mjs && pnpm exec tsx -e 'import {measureAlwaysOnRules} from "./scripts/ai-skills/rule-budget.ts"; measureAlwaysOnRules(".prism/rules").then((b) => { const n = b.rules.filter((r) => r.name === "workflow.md" || r.name === "git-conventions.md").reduce((s, r) => s + r.words, 0); console.log(n, b.total); process.exit(n <= 1786 && b.total <= 5000 ? 0 : 1); })' && pnpm exec tsx --test scripts/ai-skills/rule-budget.test.ts && pnpm exec tsx scripts/ai-skills/build.ts --check
+- proof: grep -qF 'proceed by architect' .prism/rules/workflow.md && ! grep -qF 'past round 3' .prism/rules/workflow.md && grep -qF "\`intent.md\` always needs the person's approval" .prism/rules/workflow.md && grep '^| standard or epic child' .prism/rules/workflow.md | grep -F 'intent-level' | grep -F 'prism-spec' | grep -F 'plan: record fit review' | grep -F 'proceed by person' | grep -qF 'round 4' && grep '^\*\*Advancing' .prism/rules/workflow.md | grep -F 'only at an approval' | grep -F 'environment `blocked`' | grep -F 'second `needs-replan`' | grep -F 'finds intent-level' | grep -qF "\`don't proceed\` on work a task depends on" && w="$(awk '/^## Who merges/{f=1;next} /^## /{f=0} f' .prism/rules/git-conventions.md)" && printf '%s\n' "$w" | grep -qi 'prism-architect' && printf '%s\n' "$w" | grep -qF 'A reviewer or subagent never merges' && printf '%s\n' "$w" | grep -qF 'On a flat plan' && git diff --quiet origin/main -- scripts/ai-skills/hooks/plan/approve.mjs && pnpm exec tsx -e 'import {execFileSync} from "node:child_process"; import {readFileSync} from "node:fs"; import {countRuleWords, measureAlwaysOnRules} from "./scripts/ai-skills/rule-budget.ts"; const names = ["workflow.md", "git-conventions.md"]; const base = names.reduce((s, n) => s + countRuleWords(execFileSync("git", ["show", "origin/main:.prism/rules/" + n], {encoding: "utf8"})), 0); const head = names.reduce((s, n) => s + countRuleWords(readFileSync(".prism/rules/" + n, "utf8")), 0); measureAlwaysOnRules(".prism/rules").then((b) => { console.log(base, head, b.total); process.exit(head <= base && b.total <= 5000 ? 0 : 1); })' && pnpm exec tsx --test scripts/ai-skills/rule-budget.test.ts && pnpm exec tsx scripts/ai-skills/build.ts --check
 - proof fails on main: yes
 - depends on: none
 
-1786 is `workflow.md` (1,105) plus `git-conventions.md` (681) as `countRuleWords` counts them before this task; re-measure both on the merged base before editing, and if PRISM-681 moved them, use that sum, because the bound is "no net words added".
+The word bound is the two rules' `countRuleWords` sum on `origin/main`, so run the proof after the branch merges `origin/main` with PRISM-681 in, because before that merge the base sum is not 681's text.
 If Who merges can't hold the ruling order (record, commit, push, then run the bar with `--head` on the new PR head) word-neutrally, it keeps a short pointer and T5 carries the order in `REVIEW.md`'s Record bullet.
 
 ### T5: `REVIEW.md`: the architect settles decision items, and the ruling line's grammar
@@ -94,7 +94,7 @@ Walk every changed claim against the source T1 to T3 wrote, per `.prism/rules/ar
 ### T9: `shipping-flow.md`: list architect rulings in the PR body, and the order a merge ruling takes
 
 - files: .prism/references/shipping-flow.md, .claude/references/shipping-flow.md, .codex/references/shipping-flow.md, .cursor/references/shipping-flow.md, templates/install/.prism/references/shipping-flow.md
-- proof: grep -qi 'architect ruling' .prism/references/shipping-flow.md && grep -qF 'merge-bar.mjs' .prism/references/shipping-flow.md && grep -qF 'every scope change' .prism/references/shipping-flow.md && pnpm exec tsx scripts/ai-skills/build.ts --check
+- proof: grep -i 'architect ruling' .prism/references/shipping-flow.md | grep -qi 'scope change' && grep -qF 'merge-bar.mjs' .prism/references/shipping-flow.md && pnpm exec tsx scripts/ai-skills/build.ts --check
 - proof fails on main: yes
 - depends on: T4
 
@@ -120,18 +120,35 @@ Set each page's `last_updated` to the day of the edit.
 
 - files: CHANGELOG.md
 - proof: awk '/^## \[Unreleased\]/{f=1;next} /^## \[/{f=0} f' CHANGELOG.md | grep -qi 'prism-architect' && pnpm prism:check
-- depends on: T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11
+- depends on: T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T13
 
 The entry says a consumer's session merges on a recorded architect ruling after `prism update`, and that a fit review past round 3 closes on his ruling.
+
+### T13: The retro trigger still reports a non-clean round that a ruling follows
+
+- files: scripts/ai-skills/plan-retro-trigger.test.ts
+- proof: pnpm exec tsx --test scripts/ai-skills/plan-retro-trigger.test.ts && grep -qF 'architect ruling at' scripts/ai-skills/plan-retro-trigger.test.ts
+- depends on: T2
+
+The case (AC-6) puts a `merge` ruling and its quote after a non-clean record line and expects `review: <line>`; it guards behavior and passes on the base by design.
 
 ## Challenge
 
 <!-- One line per challenge round: "round <n>: clean", "round <n>: resolved <count>", "round <n>: blocking <count>", or, from a confirm round only, "round <n>: carried <count>". -->
 
+round 1: blocking 1
+  - T3 (blocking): the proof passes on the pre-change tree although the task carries `proof fails on main: yes`; it ran exit 0 with `ℹ pass 46` / `ℹ fail 0`, because the new merge-bar cases don't exist yet and nothing else in the proof can fail. Add a check that fails before the change, such as `grep -qF 'readMergeRuling' scripts/ai-skills/hooks/review/merge-bar.mjs`
+  - T4 (non-blocking): the hardcoded bound 1786 is stale against PRISM-681's head (PR #690 at b58d5f3d), which leaves `git-conventions.md` at 682 words, so the sum is 1787 and the proof would demand a net cut of one word. The builder can't change the proof without a task amendment, so compute the bound from the `origin/main` copies when the proof runs
+  - T2 (non-blocking): the `plan-retro-trigger.test.ts` AC-6 case passes on base by design, but it sits in a `proof fails on main: yes` task, so `verify/catching.mjs` (on main since PRISM-658) enforces `catches` on it and will read `passes-on-base` once verify runs that check. Move the file to its own task marked `preserves behavior: yes`
+  - T4 (non-blocking): the proof pins only three of the five unchanged Advancing stop items, and misses "an approval" and the architect's intent-level question. In Who merges it pins nothing but `prism-architect`, so dropping "A reviewer or subagent never merges" or the flat-plan clause passes
+  - T9 (non-blocking): the proof greps `architect ruling` and `every scope change` independently, but AC-8 asks for one line that lists rulings with the scope changes
+  - plan (non-blocking): the branch is 5 commits behind `origin/main`, and PRISM-662 already changed `REVIEW.md`, `shipping-flow.md`, `docs/workflow.md`, and the PR template there. PR #690 (PRISM-681) shows CONFLICTING. The first bundle waits on both merges, per the plan's first Decision
+
 ## Decisions
 
 - **The build waits for PRISM-681 to merge, then merges `origin/main` before the first bundle.** T3 sits on 681's rewritten commit walk and T4 rewrites the Who merges paragraph 681 changes, per the spec's first Decision; starting on main now means redoing both by hand.
 - **Ships as one PR, not a stack.** The change passes the 10-file split threshold, but `prism-architect` rejected a T1 / T2-T12 stack because the rule, ADR, and skill edits cover both rulings and must come out word-neutral together, so a first part would ship half-rewritten rule text; list this in the PR body so the person can veto it.
+- **The AC-6 retro-trigger test is its own task with no `proof fails on main` line.** It passes on the base by design, so inside T2 the catching check would read it `passes-on-base`; `preserves behavior: yes` lost because this branch's task parser predates that field and would reject the plan until the build merges `origin/main`.
 
 ## Verification
 
