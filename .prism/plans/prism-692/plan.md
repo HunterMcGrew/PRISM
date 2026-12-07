@@ -103,6 +103,8 @@ head: 23b5b976feab01825fa768efa372bdf1f9dddaa9
 
 ## Review
 
+- review round 1 at 0d4038ad: 1 critical, 4 major, 0 minor, 4 nit
+
 ## PR Readiness
 
 Retro:
