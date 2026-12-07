@@ -133,13 +133,12 @@ Fixes are new code, so every fix commit is verified and reviewed before the run 
 
 ## When a review pauses
 
-A review pauses to ask the person only when the diff, or the fix a finding needs, does one of three things:
+A review pauses to ask the person only when the diff, or the fix a finding needs, does one of two things:
 
 - adds a dependency
-- changes a shared type or a public API
 - needs destructive git, as `.prism/rules/worktree-git.md` defines it
 
-A dependency, a shared type, and a public API need a heads-up before they change, per `.prism/rules/code-standards.md` § General. Destructive git can discard work nobody can get back. A dispatched review with no route to the person returns the question in its report, and the session asks.
+A new dependency needs a heads-up before it lands, per `.prism/rules/code-standards.md` § General. Destructive git can discard work nobody can get back. A dispatched review with no route to the person returns the question in its report, and the session asks.
 
 **A file outside the plan is not a pause.** It is a scope change, routed through Scope changes in the workflow rule, where `prism-architect` decides whether the person needs to hear about it. A dispatched review names the file in its report, and the session routes it.
 
