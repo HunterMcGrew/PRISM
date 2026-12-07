@@ -103,14 +103,14 @@ export function parseRegistry(text) {
 	for (const key of Object.keys(data)) {
 		if (!REGISTRY_KEYS.includes(key)) {
 			problems.push(
-				problem(null, key, `the registry has an unknown key "${key}"; its keys are "schemaVersion" and "entries".`)
+				makeProblem(null, key, `the registry has an unknown key "${key}"; its keys are "schemaVersion" and "entries".`)
 			);
 		}
 	}
 
 	if (data["schemaVersion"] !== 1) {
 		problems.push(
-			problem(null, "schemaVersion", `schemaVersion is ${formatValue(data["schemaVersion"])}; it must be 1.`)
+			makeProblem(null, "schemaVersion", `schemaVersion is ${formatValue(data["schemaVersion"])}; it must be 1.`)
 		);
 	}
 
@@ -120,7 +120,7 @@ export function parseRegistry(text) {
 		const seen = new Set();
 		entries.forEach((entry, index) => checkEntry(entry, index, seen, problems));
 	} else {
-		problems.push(problem(null, "entries", `entries is ${formatValue(entries)}; it must be a list of entries.`));
+		problems.push(makeProblem(null, "entries", `entries is ${formatValue(entries)}; it must be a list of entries.`));
 	}
 
 	return problems.length > 0
@@ -145,14 +145,14 @@ export function parseBaseline(text) {
 	for (const key of Object.keys(data)) {
 		if (!BASELINE_KEYS.includes(key)) {
 			problems.push(
-				problem(null, key, `the baseline has an unknown key "${key}"; its keys are "schemaVersion" and "counts".`)
+				makeProblem(null, key, `the baseline has an unknown key "${key}"; its keys are "schemaVersion" and "counts".`)
 			);
 		}
 	}
 
 	if (data["schemaVersion"] !== 1) {
 		problems.push(
-			problem(null, "schemaVersion", `schemaVersion is ${formatValue(data["schemaVersion"])}; it must be 1.`)
+			makeProblem(null, "schemaVersion", `schemaVersion is ${formatValue(data["schemaVersion"])}; it must be 1.`)
 		);
 	}
 
@@ -161,12 +161,12 @@ export function parseBaseline(text) {
 		for (const [id, count] of Object.entries(counts)) {
 			if (!Number.isInteger(count) || /** @type {number} */ (count) < 0) {
 				problems.push(
-					problem(id, "counts", `counts["${id}"] is ${formatValue(count)}; a count is a non-negative integer.`)
+					makeProblem(id, "counts", `counts["${id}"] is ${formatValue(count)}; a count is a non-negative integer.`)
 				);
 			}
 		}
 	} else {
-		problems.push(problem(null, "counts", `counts is ${formatValue(counts)}; it must be an object of id to count.`));
+		problems.push(makeProblem(null, "counts", `counts is ${formatValue(counts)}; it must be an object of id to count.`));
 	}
 
 	return problems.length > 0
@@ -237,7 +237,7 @@ export function countFiles(entries, files, { root, timeoutMs }) {
  * @param {string} message
  * @returns {Problem}
  */
-function problem(entry, field, message) {
+function makeProblem(entry, field, message) {
 	return { entry, field, message };
 }
 
@@ -269,13 +269,13 @@ function parseObject(text, name, problems) {
 		data = JSON.parse(text);
 	} catch (error) {
 		const reason = error instanceof Error ? error.message : String(error);
-		problems.push(problem(null, null, `the ${name} is not valid JSON: ${reason}`));
+		problems.push(makeProblem(null, null, `the ${name} is not valid JSON: ${reason}`));
 
 		return null;
 	}
 
 	if (!isPlainObject(data)) {
-		problems.push(problem(null, null, `the ${name} is ${formatValue(data)}, not a JSON object.`));
+		problems.push(makeProblem(null, null, `the ${name} is ${formatValue(data)}, not a JSON object.`));
 
 		return null;
 	}
@@ -295,7 +295,7 @@ function parseObject(text, name, problems) {
 function checkEntry(entry, index, seen, problems) {
 	const position = `entries[${index}]`;
 	if (!isPlainObject(entry)) {
-		problems.push(problem(position, null, `${position} is ${formatValue(entry)}, not an object.`));
+		problems.push(makeProblem(position, null, `${position} is ${formatValue(entry)}, not an object.`));
 
 		return;
 	}
@@ -304,10 +304,10 @@ function checkEntry(entry, index, seen, problems) {
 	const id = entry["id"];
 	if (typeof id !== "string" || !KEBAB_CASE.test(id)) {
 		problems.push(
-			problem(position, "id", `${position}: id is ${formatValue(id)}; an id is kebab-case, such as "no-legacy-fetch".`)
+			makeProblem(position, "id", `${position}: id is ${formatValue(id)}; an id is kebab-case, such as "no-legacy-fetch".`)
 		);
 	} else if (seen.has(id)) {
-		problems.push(problem(position, "id", `${position}: id "${id}" repeats an earlier entry's; each id is unique.`));
+		problems.push(makeProblem(position, "id", `${position}: id "${id}" repeats an earlier entry's; each id is unique.`));
 	} else {
 		seen.add(id);
 		label = id;
@@ -317,7 +317,7 @@ function checkEntry(entry, index, seen, problems) {
 	 * @param {string} field
 	 * @param {string} message
 	 */
-	const fault = (field, message) => problems.push(problem(label, field, `${label}: ${message}`));
+	const fault = (field, message) => problems.push(makeProblem(label, field, `${label}: ${message}`));
 
 	for (const key of Object.keys(entry)) {
 		if (!ENTRY_KEYS.includes(key)) {
@@ -443,14 +443,15 @@ function assertBudget(timeoutMs) {
 /**
  * Counts one entry in a child process, with the exemplar's self-match check
  * under the same budget. Returns null when the child runs past the budget.
- * Starts no child when there is nothing to read.
+ * Starts no child when there is nothing to read. `exemplarCount` is null when
+ * the exemplar was given but could not be read as text, such as a binary file.
  *
  * @param {PatternEntry} entry
  * @param {CountFile[]} files
  * @param {string} root
  * @param {number} timeoutMs
  * @param {string | null} exemplar
- * @returns {{ counts: Record<string, number>, exemplarCount: number } | null}
+ * @returns {{ counts: Record<string, number>, exemplarCount: number | null } | null}
  */
 function countEntry(entry, files, root, timeoutMs, exemplar) {
 	if (files.length === 0 && exemplar === null) return { counts: {}, exemplarCount: 0 };
@@ -488,8 +489,9 @@ function runCountChild() {
 		return readTrackedText(realRoot, file);
 	};
 
+	// A null prototype keeps a file named `__proto__` as an own key, where `{}` would drop it.
 	/** @type {Record<string, number>} */
-	const counts = {};
+	const counts = Object.create(null);
 	for (const file of /** @type {CountFile[]} */ (job.files)) {
 		const text = typeof file.text === "string" ? textUnlessBinary(file.text) : readFromRoot(file.path);
 		if (text === null) continue;
@@ -498,8 +500,13 @@ function runCountChild() {
 		if (count > 0) counts[file.path] = count;
 	}
 
-	const exemplarText = job.exemplar === null ? null : readFromRoot(job.exemplar);
-	const exemplarCount = exemplarText === null ? 0 : countMatches(pattern, exemplarText);
+	/** @type {number | null} */
+	let exemplarCount = 0;
+	if (job.exemplar !== null) {
+		const exemplarText = readFromRoot(job.exemplar);
+		exemplarCount = exemplarText === null ? null : countMatches(pattern, exemplarText);
+	}
+
 	process.stdout.write(JSON.stringify({ counts, exemplarCount }));
 }
 
@@ -586,19 +593,29 @@ function listTrackedFiles(root) {
 }
 
 /**
- * The file's text, or null when it does not exist.
+ * The text of the registry or the baseline, or null when it does not exist.
  *
+ * Throws when the file is reached through a symlink at any segment or is not a
+ * regular file, because following a symlink could read, and `--update` could
+ * write, outside the repo.
+ *
+ * @param {string} realRoot
  * @param {string} file
  * @returns {string | null}
  */
-function readOptional(file) {
+function readRatchetFile(realRoot, file) {
+	const resolved = resolveRegularFile(realRoot, file);
+	if (resolved !== null) return readFileSync(resolved, "utf8");
+
 	try {
-		return readFileSync(file, "utf8");
+		lstatSync(path.join(realRoot, file));
 	} catch (error) {
 		if (/** @type {NodeJS.ErrnoException} */ (error).code === "ENOENT") return null;
 
 		throw error;
 	}
+
+	throw new Error(`${file} is reached through a symlink or is not a regular file, so the ratchet leaves it alone.`);
 }
 
 /**
@@ -627,6 +644,8 @@ function scanEntries(root, entries, timeoutMs) {
 			exemplar = "missing";
 		} else if (counted === null) {
 			exemplar = "unknown";
+		} else if (counted.exemplarCount === null) {
+			exemplar = "missing";
 		} else if (counted.exemplarCount > 0) {
 			exemplar = "matches-own-pattern";
 		}
@@ -646,7 +665,7 @@ function scanEntries(root, entries, timeoutMs) {
  * @param {string} one
  * @param {string} many
  */
-function plural(count, one, many) {
+function formatCount(count, one, many) {
 	return `${count} ${count === 1 ? one : many}`;
 }
 
@@ -684,11 +703,11 @@ function formatFiles(files) {
  */
 function formatExemplarFailure({ entry, exemplar, exemplarCount }) {
 	if (exemplar === "missing") {
-		return `${entry.id}: exemplar ${entry.exemplar} is missing, untracked, or not a regular file.`;
+		return `${entry.id}: exemplar ${entry.exemplar} is missing, untracked, binary, or not a regular file.`;
 	}
 
 	if (exemplar === "matches-own-pattern") {
-		return `${entry.id}: exemplar ${entry.exemplar} matches its own pattern ${plural(exemplarCount, "time", "times")}.`;
+		return `${entry.id}: exemplar ${entry.exemplar} matches its own pattern ${formatCount(exemplarCount, "time", "times")}.`;
 	}
 
 	return null;
@@ -714,7 +733,7 @@ function formatUpdateCommand(realRoot) {
  */
 function formatProblems(file, problems) {
 	return [
-		`ratchet: ${file} has ${plural(problems.length, "problem", "problems")}:`,
+		`ratchet: ${file} has ${formatCount(problems.length, "problem", "problems")}:`,
 		...problems.map((fault) => `  ${fault.message}`),
 	].join("\n");
 }
@@ -740,16 +759,16 @@ function findScanFailures(results, counts, timeoutMs, updateCommand) {
 			failures.push(`${entry.id}: timed out after ${timeoutMs} ms, so its count is unknown.`);
 		} else if (baseline === undefined) {
 			failures.push(
-				`${entry.id}: ${plural(count, "match", "matches")} and no baseline count; run \`${updateCommand}\` to record it.`
+				`${entry.id}: ${formatCount(count, "match", "matches")} and no baseline count; run \`${updateCommand}\` to record it.`
 			);
 		} else if (count > baseline) {
 			failures.push(
-				`${entry.id}: ${plural(count, "match", "matches")}, above its baseline of ${baseline}. Fix the new copies; the baseline never rises.`
+				`${entry.id}: ${formatCount(count, "match", "matches")}, above its baseline of ${baseline}. Fix the new copies; the baseline never rises.`
 			);
 			listFiles = true;
 		} else if (count < baseline) {
 			failures.push(
-				`${entry.id}: ${plural(count, "match", "matches")}, below its baseline of ${baseline}; run \`${updateCommand}\` to lower the baseline.`
+				`${entry.id}: ${formatCount(count, "match", "matches")}, below its baseline of ${baseline}; run \`${updateCommand}\` to lower the baseline.`
 			);
 			listFiles = true;
 		}
@@ -803,7 +822,7 @@ function planUpdate(results, counts, timeoutMs) {
 			next[entry.id] = old;
 			if (count > old) {
 				failures.push(
-					`${entry.id}: ${plural(count, "match", "matches")}, above its baseline of ${old}, which stays at ${old}. Fix the new copies; the baseline never rises.`
+					`${entry.id}: ${formatCount(count, "match", "matches")}, above its baseline of ${old}, which stays at ${old}. Fix the new copies; the baseline never rises.`
 				);
 				listFiles = true;
 			}
@@ -846,7 +865,8 @@ function runRatchet(cwd, mode, timeoutMs) {
 	const root = runGit(cwd, ["rev-parse", "--show-toplevel"], { fallback: null });
 	if (root === null) return { code: 2, stdout: "", stderr: `ratchet: ${cwd} is not inside a git repo.` };
 
-	const registryText = readOptional(path.join(root, REGISTRY_PATH));
+	const realRoot = realpathSync.native(root);
+	const registryText = readRatchetFile(realRoot, REGISTRY_PATH);
 	if (registryText === null) {
 		const stdout =
 			mode === "report"
@@ -859,7 +879,7 @@ function runRatchet(cwd, mode, timeoutMs) {
 	const { registry, problems } = parseRegistry(registryText);
 	if (registry === null) return { code: 2, stdout: "", stderr: formatProblems(REGISTRY_PATH, problems) };
 
-	const baselineText = readOptional(path.join(root, BASELINE_PATH));
+	const baselineText = readRatchetFile(realRoot, BASELINE_PATH);
 	/** @type {Record<string, number> | null} */
 	let counts = null;
 	if (baselineText !== null) {
@@ -888,18 +908,20 @@ function runRatchet(cwd, mode, timeoutMs) {
 		const { next, lines } = planUpdate(results, counts, timeoutMs);
 		const text = serializeBaseline(next);
 		const changed = text !== baselineText;
-		if (changed) writeFileSync(path.join(root, BASELINE_PATH), text);
+		// Reading the registry proved `.prism` sits in the repo through no symlink, so
+		// a missing baseline is created there and an existing one was checked on read.
+		if (changed) writeFileSync(path.join(realRoot, BASELINE_PATH), text);
 		const status = changed ? `ratchet: wrote ${BASELINE_PATH}.` : `ratchet: ${BASELINE_PATH} is already current.`;
 
 		return { code: lines.length > 0 ? 1 : 0, stdout: [status, ...lines].join("\n"), stderr: "" };
 	}
 
-	const lines = findScanFailures(results, counts, timeoutMs, formatUpdateCommand(realpathSync.native(root)));
+	const lines = findScanFailures(results, counts, timeoutMs, formatUpdateCommand(realRoot));
 	if (lines.length > 0) return { code: 1, stdout: lines.join("\n"), stderr: "" };
 
 	return {
 		code: 0,
-		stdout: `ratchet: ${plural(results.length, "pattern matches its", "patterns match their")} baseline.`,
+		stdout: `ratchet: ${formatCount(results.length, "pattern matches its", "patterns match their")} baseline.`,
 		stderr: "",
 	};
 }
@@ -915,7 +937,7 @@ function parseArgs(args) {
 	const flags = new Set();
 	let timeoutMs = DEFAULT_TIMEOUT_MS;
 	for (let i = 0; i < args.length; i++) {
-		const arg = /** @type {string} */ (args[i]);
+		const arg = args[i];
 		if (flags.has(arg) || !["--update", "--report", "--json", "--timeout-ms"].includes(arg)) return null;
 
 		flags.add(arg);

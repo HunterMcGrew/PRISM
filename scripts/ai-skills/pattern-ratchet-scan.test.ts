@@ -22,7 +22,7 @@ import path from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { entryCoversPath, type PatternEntry } from "./hooks/patterns/ratchet.mjs";
+import { countFiles, entryCoversPath, type PatternEntry } from "./hooks/patterns/ratchet.mjs";
 
 const RATCHET = fileURLToPath(new URL("./hooks/patterns/ratchet.mjs", import.meta.url));
 const TEMP_DIRS: string[] = [];
@@ -257,6 +257,20 @@ describe("ratchet.mjs full scan", () => {
 		assert.equal(result.status, 1, result.stderr);
 		assert.match(result.stdout, /no-legacy-fetch: exemplar src\/gone\.ts is missing/);
 		assert.match(result.stdout, /Call apiClient\.get instead\./);
+	});
+
+	test("exits 1 when the exemplar is binary, reading it as missing", () => {
+		const repo = createRepo({
+			".prism/patterns.json": registry(entry()),
+			".prism/patterns-baseline.json": baseline({ "no-legacy-fetch": 3 }),
+			"src/api/client.ts": Buffer.concat([Buffer.from("apiClient.get"), Buffer.from([0])]),
+		});
+
+		const result = runRatchet(repo);
+
+		assert.equal(result.status, 1, result.stderr);
+		assert.match(result.stdout, /no-legacy-fetch: exemplar src\/api\/client\.ts is missing/);
+		assert.equal(report(repo).entries[0]?.exemplar, "missing");
 	});
 
 	test("exits 1 when the exemplar matches its own regex, even outside the globs", () => {
@@ -588,4 +602,69 @@ describe("files the engine reads", () => {
 			);
 		}
 	);
+
+	test(
+		"exits 2 on a registry or baseline reached through a symlink, and --update writes nothing outside the repo",
+		{ skip: !canSymlink() && "this platform cannot create symlinks" },
+		() => {
+			const outside = tempDir("pattern-ratchet-outside-registry-");
+			const outsideRegistry = path.join(outside, "patterns.json");
+			const outsideBaseline = path.join(outside, "patterns-baseline.json");
+			writeFileSync(outsideRegistry, registry(entry()));
+			writeFileSync(outsideBaseline, baseline({ "no-legacy-fetch": 5 }));
+
+			const linkedRegistry = createRepo();
+			mkdirSync(path.join(linkedRegistry, ".prism"));
+			symlinkSync(outsideRegistry, path.join(linkedRegistry, ".prism/patterns.json"));
+
+			const linkedBaseline = createRepo({ ".prism/patterns.json": registry(entry()) });
+			symlinkSync(outsideBaseline, path.join(linkedBaseline, ".prism/patterns-baseline.json"));
+
+			const linkedFolder = createRepo();
+			symlinkSync(outside, path.join(linkedFolder, ".prism"));
+			unlinkSync(outsideBaseline);
+
+			for (const repo of [linkedRegistry, linkedFolder]) {
+				for (const args of [[], ["--update"], ["--report", "--json"]]) {
+					const result = runRatchet(repo, args);
+					assert.equal(result.status, 2, `${args.join(" ")}: ${result.stdout}`);
+					assert.match(result.stderr, /patterns\.json .*symlink/);
+				}
+			}
+
+			assert.equal(existsSync(outsideBaseline), false);
+			writeFileSync(outsideBaseline, baseline({ "no-legacy-fetch": 5 }));
+			for (const args of [[], ["--update"], ["--report", "--json"]]) {
+				const result = runRatchet(linkedBaseline, args);
+				assert.equal(result.status, 2, `${args.join(" ")}: ${result.stdout}`);
+				assert.match(result.stderr, /patterns-baseline\.json .*symlink/);
+			}
+
+			assert.equal(readFileSync(outsideBaseline, "utf8"), baseline({ "no-legacy-fetch": 5 }));
+		}
+	);
+});
+
+describe("countFiles", () => {
+	const legacyFetch = entry({ globs: ["*", "src/*.ts"] }) as unknown as PatternEntry;
+
+	test("skips a file given with text whose first 8,000 bytes hold a NUL, and counts one without", () => {
+		const files = [
+			{ path: "src/binary.ts", text: "legacyFetch(\0" },
+			{ path: "src/text.ts", text: "legacyFetch(" },
+		];
+
+		const result = countFiles([legacyFetch], files, { root: os.tmpdir(), timeoutMs: 5000 });
+
+		assert.deepEqual(result, { counts: { "no-legacy-fetch": { "src/text.ts": 1 } }, timedOut: [] });
+	});
+
+	test("counts a file whose path is __proto__", () => {
+		const result = countFiles([legacyFetch], [{ path: "__proto__", text: "legacyFetch(" }], {
+			root: os.tmpdir(),
+			timeoutMs: 5000,
+		});
+
+		assert.deepEqual(result, { counts: { "no-legacy-fetch": { ["__proto__"]: 1 } }, timedOut: [] });
+	});
 });
