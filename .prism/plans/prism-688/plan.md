@@ -74,6 +74,11 @@ round 1: blocking 4
   - T3: `pnpm prism:test` is an aggregate command and was not run; narrow it to `pnpm exec tsx --test scripts/ai-skills/one-review.test.ts`
   - T1: PRISM-683 has not merged (no 683 commit on `origin/main` 9ac61296), and the gotcha doesn't say what a builder dispatched before then reports; say it returns `blocked` naming PRISM-683
 
+round 2: resolved 4
+  - T1, T2 (non-blocking): `pnpm prism:build` is aggregate (`build.ts && pnpm run prism:test`) and was not run; during the T2-T6 wave it runs the whole suite over sibling tasks' half-done edits, so narrow it to `pnpm exec tsx scripts/ai-skills/build.ts` → exit 0, which still regenerates the copies and enforces the 5,000-word ceiling through `assertRuleBudget`
+  - T7 (non-blocking): `pnpm prism:check` is aggregate and was not run; it is AC-8's own evidence, so it stays
+  - plan (non-blocking): line 102 of `.ai-skills/skills/prism-debug/shared.md` still sends an out-of-scope bug to `prism-start-ticket` "for its own ticket, per `.prism/rules/followup-scope.md`", which the rewritten rule routes as a proposal; it stays roughly true because Nora's Follow-up work paragraph will file one, and editing it needs the spec to name the path
+
 ## Decisions
 
 - **The build waits for the PRISM-683 PR to merge, then merges `origin/main` first.** Both tickets edit `workflow.md`, `shipping-flow.md` step 6, `prism-implement`, `skills-ecosystem.md`, `plan-authoring.md`, `docs/workflow.md`, and `CHANGELOG.md`, and 683 changes `workflow.md`'s word count, so T1 merges and re-measures before any edit and every task depends on it; building in parallel with 683 lost because both would rewrite the same step 6 sentence and the always-on budget twice.
