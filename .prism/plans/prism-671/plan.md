@@ -36,11 +36,11 @@ behavior change: a write after a leading `cd <worktree> &&` gates only on the wo
 - **Proposed AC adjustment (AC-4 evidence), for Hunter's veto.** `hook-gate-read-credit.test.ts` can't pass unchanged. Its PRISM-585 control, "commit.mjs inside a nested worktree stays denied when the docs were read only through a worktree-relative cat", asserted the `cwd` twin this ticket removes, so it now asserts a pass, and the comment on its sibling's remedy loop is corrected. Every content-hash case (AC-4's criterion, PRISM-598) passes unedited. The ~:351 case still proves that a worktree-relative cat does not credit the session root. Winston ruled this local, not intent-level.
   - Hunter accepted the adjustment on 2026-12-06 ("Accept").
   - → no promotion needed (a test-evidence edit with no architect-doc subject)
-- **Review round 2 F4 (Major, under-deny): fixed on this branch before merge.** Hunter ruled on 2026-12-06 to "Fix before merge", over merging as documented with a follow-up and over narrowing to AC-1's shapes. After a leading `cd B &&`, a later step can return to the session checkout without a shell `cd` the walk reads, and the write then goes through with A's docs unread. Base denied all of these only because the `cwd` twin also matched a route.
+- **Review round 2 F4 (Major, under-deny): fixed in a stacked PR that merges right after this one.** Hunter ruled on 2026-12-06 to "Fix before merge". The guards took the branch past the small size limit, so he then chose "Stack the guards": they ship as their own small ticket on top of this branch, and the two merge back to back, so main never carries this branch without them. After a leading `cd B &&`, a later step can return to the session checkout without a shell `cd` the walk reads, and the write then goes through with A's docs unread. Base denied all of these only because the `cwd` twin also matched a route.
   - Shapes: a program's directory flag (`env -C A`, `git -C A checkout`, `tar -C A`), an expanded command word (`${X:-cd} -`), a `trap`, and an interpreter `chdir`.
   - It was found after the second and last review round. The fix is more guards (an expansion or `trap` in a command word, or an argument that resolves to the session root), which would push the product diff past the small limit and land unreviewed in a gate.
-  - The guards go in on this branch, and a third review round reads them. The product diff may pass the small limit; that is accepted as part of the ruling.
-  - Verdict pending: the retro reruns once the fix lands.
+  - The gap stays named in `hook-runtime.md` on this branch, and the stacked ticket's PR rewrites that paragraph.
+  - → no promotion needed (the stacked ticket's plan owns the guards and their doc change)
 
 ## Verification
 
