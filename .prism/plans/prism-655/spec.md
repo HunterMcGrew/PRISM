@@ -109,3 +109,5 @@ round 2: proceed with changes
   - Requirement 4 and Design, Skill section: the skill's Gates section tells every run to set `lastRun`, and the Design says Gates needs no change, so a `patterns`-only run would still write it; add a clause to the Other surfaces bullet or the Gates `lastRun` line saying the lane writes nothing to `.prism/audit-state.json` and a `patterns`-only run leaves it untouched
   - Requirement 5: quoting only the first stderr line drops the problem on exit 2, because A1 prints a header line and then one indented line per entry, field, and message; quote the stderr in full, which the registry's size bounds
   - Design, Field mapping section (retire paragraph) and the Re-check once A1 merges list: "cites the gate's doc" names no doc; name `hook-runtime.md`, Commit gate section, or `pattern-ratchet.md`, and add a re-check once A2 (#652) merges that the cited text exists
+round 3: proceed
+  - Design, Skill section: the lead sentence says "Three edits" but the list holds four (Startup, Other surfaces, Gates, Report); a nit that doesn't block
