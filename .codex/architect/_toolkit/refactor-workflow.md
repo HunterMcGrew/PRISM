@@ -10,7 +10,7 @@ A manifest route sends `.prism/refactor/**` here, so on a host with the write ga
 - `.prism/refactor/index.json`: a cache rebuilt from the candidate files.
 - `.prism/refactor/reports/<YYYY-MM-DD>.md`: one report per run. A later run on the same date writes `<YYYY-MM-DD>-2.md`, then `-3`, so each run keeps its record.
 
-The folder and each file in it are created by the first run that writes there, per `.prism/rules/lazy-artifacts.md`. The review never raises a finding on a report, which records one run. Candidate files and the index stay reviewable, because they make claims about the code that can be wrong.
+The folder and each file in it are created by the first run that writes there, per `.prism/rules/lazy-artifacts.md`. With `reviewIgnore` unset in `.ai-skills/config.json`, the review raises no finding on a report, which records one run. A repo that sets its own `reviewIgnore` adds `.prism/refactor/reports/**` to it by hand, because a set list replaces the defaults and `prism update` never changes it. Candidate files and the index stay reviewable, because they make claims about the code that can be wrong.
 
 Ren's state lives in this folder rather than a `.prism/<persona>-state.json` file, because the index only makes sense beside the candidates it is rebuilt from.
 
@@ -43,7 +43,7 @@ Three surfaces answer one question three ways, so a fix to one leaves two wrong.
 
 The frontmatter holds one unquoted `key: value` line per field, so a person can edit it by hand and a check can match a whole line.
 
-- **`status`** is `open`, `declined`, or `promoted`. A run leaves any other value untouched and names the file in the report.
+- **`status`** is `open`, `declined`, or `promoted`. A run leaves any other value untouched and names the file under the report's Unknown status.
 - **`copies`** is the number of copies under `## Copies` at the last scanned commit. A copy whose file or symbol is gone is dropped.
 - **`first_seen`** is the date the candidate opened.
 - **`declined_at`, `declined_copies`, and `decline_reason`** appear once the candidate is declined.
@@ -83,7 +83,7 @@ The header gives the scan mode and its reason, the range as <last 8>..<S 8> or a
 
 - **Scanned:** the files read because they changed, or because a candidate that lists a changed file lists them. A full scan lists every file it read.
 - **Searched:** the files an incremental run read after searching S for copies of a new concept in unchanged files.
-- **New**, **Grown**, **Declined and grown**, **Below threshold**, and **Promoted**.
+- **New**, **Grown**, **Declined and grown**, **Below threshold**, **Promoted**, and **Unknown status**, which names each candidate whose `status` is none of the three.
 
 A last line counts the candidates that did not change.
 
