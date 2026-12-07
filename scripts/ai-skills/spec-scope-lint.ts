@@ -22,6 +22,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 
+import { isDirectCliEntry } from "./lib/cli-entry";
 import { pathExists, parseFrontmatter } from "./utils";
 import {
 	resolveLivePlan,
@@ -583,10 +584,7 @@ async function main(): Promise<void> {
 	process.exit(exitCode);
 }
 
-const invokedDirectly =
-	process.argv[1] &&
-	fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
-if (invokedDirectly) {
+if (isDirectCliEntry("spec-scope-lint")) {
 	main().catch((error) => {
 		console.error(error instanceof Error ? error.message : String(error));
 		process.exit(1);

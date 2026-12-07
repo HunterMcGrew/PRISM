@@ -11,9 +11,9 @@
  * runtime read of a packaged file is added.
  */
 import { execFile } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import path from "node:path";
 import { promisify } from "node:util";
+
+import { isDirectCliEntry } from "./lib/cli-entry";
 
 const execFileAsync = promisify(execFile);
 
@@ -93,9 +93,7 @@ async function main(): Promise<void> {
 	console.log(`verify-pack-parity: all ${RUNTIME_READ_PATHS.length} runtime-read path(s) present in the tarball.`);
 }
 
-const isMain =
-	process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
-if (isMain) {
+if (isDirectCliEntry("verify-pack-parity")) {
 	main().catch((error: unknown) => {
 		console.error(error instanceof Error ? error.message : String(error));
 		process.exit(1);

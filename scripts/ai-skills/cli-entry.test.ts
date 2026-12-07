@@ -9,8 +9,13 @@
  */
 import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { isDirectCliEntry } from "./lib/cli-entry";
+
+const scriptsDirectory = path.dirname(fileURLToPath(import.meta.url));
 
 const originalArgv1 = process.argv[1];
 
@@ -52,4 +57,20 @@ test("returns false for every subcommand name when argv[1] is the no-extension g
 test("returns false when argv[1] is undefined", () => {
 	process.argv.length = 1;
 	assert.equal(isDirectCliEntry("adopt"), false);
+});
+
+// Node resolves `import.meta.url` through symlinks and leaves `argv[1]` as typed,
+// so comparing the two skips `main()` for a script started through a symlinked
+// directory, and a gate or lint run that way passes without checking anything.
+test("no script decides it is the entry by comparing import.meta.url with path.resolve(argv[1])", () => {
+	const ownFile = fileURLToPath(import.meta.url);
+	const helperFile = path.join(scriptsDirectory, "lib", "cli-entry.ts");
+	const offenders = readdirSync(scriptsDirectory, { recursive: true, encoding: "utf8" })
+		.filter((relative) => /\.(ts|mts|mjs|js)$/.test(relative))
+		.map((relative) => path.join(scriptsDirectory, relative))
+		.filter((file) => file !== ownFile && file !== helperFile)
+		.filter((file) => /path\.resolve\(\s*process\.argv\[1\]\s*\)/.test(readFileSync(file, "utf8")))
+		.map((file) => path.relative(scriptsDirectory, file));
+
+	assert.deepEqual(offenders, []);
 });
