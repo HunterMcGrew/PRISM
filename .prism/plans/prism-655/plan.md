@@ -80,6 +80,23 @@ round 2: resolved 2
 
 ## Verification
 
+verdict: done
+base: d062af51
+head: 24573c48
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.GpX1rB5yHX/typecheck.log |
+| test | pass | /tmp/tmp.GpX1rB5yHX/test.log |
+| lint | pass | /tmp/tmp.GpX1rB5yHX/lint.log |
+| format | n/a: not configured | none |
+| build | pass | /tmp/tmp.GpX1rB5yHX/build.log |
+| spec | pass | /tmp/tmp.GpX1rB5yHX/spec.log |
+
+### Failures
+
+- none
+
 ## Review
 
 ## PR Readiness
