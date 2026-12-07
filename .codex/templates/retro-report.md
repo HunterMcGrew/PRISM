@@ -39,7 +39,7 @@ The report skeletons for `prism-retro`, one per grain. The skill owns the paths,
 <folder plan only, so omit the section on a flat plan. Each entry promoted, expired, or merged this run, with its heading and the reason, or "none">
 
 ## Review-miss classes
-<folder plan only, so omit the section on a flat plan. The output of `node scripts/ai-skills/hooks/review/reconcile.mjs --classes`, then one line per class: proposed fix, the human's verdict, and the resolve row appended, or "no open class">
+<folder plan only, so omit the section on a flat plan. The output of `node scripts/ai-skills/hooks/review/reconcile.mjs --classes`, then one line per class: proposed fix, the human's verdict, and the resolve row appended, or "no open class". A registry-entry fix follows its line with one fenced JSON object holding `id`, `regex`, optional `flags`, `globs`, optional `lintRule`, `replacement`, `exemplar` (a file git tracks with no match of `regex`), and `reason`, and its line names the follow-up that lands the entry in place of a resolve row. Any other fix says on its line why the registry rung did not fit>
 
 ## Citations
 ### Plan evidence
@@ -74,7 +74,7 @@ The report skeletons for `prism-retro`, one per grain. The skill owns the paths,
 <folder plan only, so omit the section on a flat plan. Each entry promoted, expired, or merged this run, with its heading and the reason, or "none">
 
 ## Review-miss classes
-<folder plan only, so omit the section on a flat plan. The output of `node scripts/ai-skills/hooks/review/reconcile.mjs --classes`, then one line per class: proposed fix, the human's verdict, and the resolve row appended, or "no open class">
+<folder plan only, so omit the section on a flat plan. The output of `node scripts/ai-skills/hooks/review/reconcile.mjs --classes`, then one line per class: proposed fix, the human's verdict, and the resolve row appended, or "no open class". A registry-entry fix follows its line with one fenced JSON object holding `id`, `regex`, optional `flags`, `globs`, optional `lintRule`, `replacement`, `exemplar` (a file git tracks with no match of `regex`), and `reason`, and its line names the follow-up that lands the entry in place of a resolve row. Any other fix says on its line why the registry rung did not fit>
 
 ## Citations
 ### Plan evidence
