@@ -162,6 +162,7 @@ The plan stage carries these into `plan.md`'s `## Decisions`.
 .cursor/rules/skill-routing.mdc
 templates/install/.prism/rules/skill-routing.md
 AGENTS.md
+CONTEXT.md
 .prism/architect/_toolkit/skills-ecosystem.md
 .claude/architect/_toolkit/skills-ecosystem.md
 .codex/architect/_toolkit/skills-ecosystem.md
