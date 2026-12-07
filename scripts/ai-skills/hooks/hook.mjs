@@ -381,9 +381,9 @@ const MAX_VALUE_PATHS = 65_536;
  * each directory placed when it is read. Each segment's count is checked
  * before its values are resolved, and every probe waits for the walk's end,
  * because piped moves place up to `MAX_CD_DIRECTORIES` directories
- * and a long shell-fed heredoc names thousands of values, and their product
- * held in memory outlasts the hook's timeout or exhausts its heap. A command
- * past it gets the same overflow deny. On a 2026-12-07 measurement a reading
+ * and a long shell-fed heredoc names thousands of values: eight piped `cd`s
+ * before a 400-line heredoc gave 1.2 million readings and 0.76 s of walking
+ * before any probe, rising with each line. A command past it gets the same overflow deny. On a 2026-12-07 measurement a reading
  * cost about 0.7 µs to resolve and probe, so the cap spends about 0.2 s, and a
  * shell-fed heredoc with no moves, at about 12 readings a line, reaches it
  * only past 20,000 lines.
