@@ -7,6 +7,8 @@ approved_by: auto
 approved_at: 2026-12-06
 ---
 
+> Closed: 2026-12-06
+
 ## Tasks
 
 Group 1: T1
@@ -90,14 +92,23 @@ round 2: resolved 1
 ## Decisions
 
 - **The hook-runtime.md delivery clause moves from A2's row to A1.** The epic gives `hook-runtime.md` to A2 for its Commit gate section, but the clause describes A1's own `HOOK_RUNTIME_FILES` line, and without it the doc's list of what the runtime carries is wrong from A1's merge until A2's. Leaving it to A2 lost because the architect-doc rule grades that enumeration gap Major. A2 still owns the Commit gate section, and A1 merges before A2 starts, so the two edits never hold the file at once. Fit review rounds 1 and 2 by `prism-architect` ruled it follows from the approved outcome and is not intent-level.
+  - → no promotion needed (the clause it describes now sits in `hook-runtime.md`'s Delivery path paragraph, and the move between two epic rows is a one-time ownership change, and A1 merges before A2 starts)
 - **Scope change against the epic's A1 row: the five copies of `.prism/architect/_toolkit/hook-runtime.md` join this child's Affected systems.** They carry the clause above. The epic spec's Affected systems already lists all five, so the child stays inside the epic's bounds.
+  - → no promotion needed (a bounds note inside the epic spec's Affected systems, which already lists all five copies)
 - **The time budget is per entry, and the counter takes no total deadline.** Epic Requirement 13 bounds each entry, and the spec's `countFiles` takes one `timeoutMs` per entry, which the `.d.mts` states. Bounding the commit gate's whole call inside its child deadline is A2's (#652) to size, by skipping entries with no covered changed file and dividing its remaining time across the rest. A total-deadline option here lost because it would fix a gate policy before the gate exists.
+  - → promoted to `.prism/architect/_toolkit/pattern-ratchet.md`, under Time budget (the budget bounds each entry, and a caller divides its own time)
 - **A file passed to `countFiles` with `text` is counted as given, except that the NUL skip still applies.** The caller that passes text (the commit gate) reads modes from its own tree listing and drops symlinks and submodules before it calls, so the counter has no mode to check. A binary blob is binary whichever way it arrives, so the NUL rule holds for both shapes, and the `.d.mts` states both.
+  - → promoted to `.prism/architect/_toolkit/pattern-ratchet.md`, under Library (`countFiles` counts text as given, and the NUL skip still applies)
 - **A time budget must be a positive integer.** `spawnSync` treats a `timeout` of 0 as no limit and throws on a negative or a fraction, and the commit gate will pass a computed remaining time that can reach 0. Clamping 0 to 1 lost because it would hide a caller's bug behind an instant timeout.
+  - → promoted to `.prism/architect/_toolkit/pattern-ratchet.md`, under Time budget and Library (0 is rejected because `spawnSync` treats it as no limit)
 - **Registry globs keep the `compileMatcher` dialect unchanged, so `src/**/*.ts` does not match `src/a.ts`.** That is how every other PRISM glob reads, and changing it for one file would make a registry glob read differently from a route. `pattern-ratchet.md` states it with the remedy of listing `src/*.ts` too, and the scan test pins it.
+  - → promoted to `.prism/architect/_toolkit/pattern-ratchet.md`, under Counting, with the `src/*.ts` remedy
 - **`--update` with a missing or self-matching exemplar still writes the counts and exits 1 naming the exemplar.** The counts are correct either way, and the scan keeps failing until the exemplar is fixed, so refusing the write would only add a second step.
+  - → promoted to `.prism/architect/_toolkit/pattern-ratchet.md`, under Commands (`--update` still writes and exits 1)
 - **`pattern-ratchet.md` names the registry and baseline by basename, not as `.prism/patterns.json` code spans.** `crossref-lint` reads a code-span path to a missing file as a dangling reference, and neither file exists until a team adds its first entry. Adding both paths to the lint's lazy-target list in `scripts/ai-skills/crossref-lint.ts` lost here because that file is outside this child's Affected systems. A2 (#652) or A6 (#655), whose docs name the paths in full, should add them.
+  - → no promotion needed (a wording constraint on one doc that lasts until A2 (#652) or A6 (#655) adds the lint's lazy targets, an action item in the retro report)
 - **`--update` leaves out a new entry that timed out.** It has no old count to keep, and writing 0 would set a baseline the code already exceeds. The command exits 1 naming it, the same as for an existing entry that timed out.
+  - → promoted to `.prism/architect/_toolkit/pattern-ratchet.md`, under Commands (a new entry that timed out is left out of the baseline)
 
 ## Verification
 
@@ -125,4 +136,4 @@ head: 3335a56a
 
 ## PR Readiness
 
-Retro:
+Retro: .prism/retros/prism-649/prism-651.md
