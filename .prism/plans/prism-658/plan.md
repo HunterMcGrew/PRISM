@@ -2,7 +2,9 @@
 title: Catching-test check (fails on base, passes at head)
 ticket: https://github.com/HunterMcGrew/PRISM/issues/658
 stage: plan
-status: draft
+status: approved
+approved_by: auto
+approved_at: 2026-12-06
 ---
 
 ## Tasks
