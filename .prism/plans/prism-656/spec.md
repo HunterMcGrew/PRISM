@@ -134,3 +134,7 @@ round 1: proceed with changes
 round 2: proceed with changes
   - Design (The pages), `docs/adopt-prism.md` bullet: line 175 says doctor "Warns when `.ai-skills/config.json` sets no `commands` slot". After Requirement 14 it warns when no slot other than `commands.patterns` is set, and every config the fill reaches holds that slot, so the sentence would describe a warning that never fires as written. Add to the bullet that this doctor line says the filled `commands.patterns` doesn't count as a set slot.
   - Decisions: `docs/ai-skills/iris.md` (Requirement 9, from A5's retro action items) is outside the epic's Affected systems and has no Decisions entry. It fits: a one-clause doc fix on the Iris page beside the `docs/personas.md` Iris row this child already edits, with no code. Add a Decision naming the file and the reason, so the PR body lists it with the other scope changes.
+
+round 3: proceed
+  - Both round 2 fixes landed: the `docs/adopt-prism.md` bullet now covers doctor's "Verification commands" line, and the Decisions entry for `docs/ai-skills/iris.md` names the file and the reason.
+  - For the plan's docs task, not a revision: `docs/adopt-prism.md` line 218 (`onboard write-config`) says answers that carry `commands` "replace the whole block" and that "the four default keys" are filled. After Requirement 13 and the fill, an omitted `patterns` is kept and there are five keys, so the docs task corrects that line too, under the adopt-prism bullet Requirement 6 already scopes.
