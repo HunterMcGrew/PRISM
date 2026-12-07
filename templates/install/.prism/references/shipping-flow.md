@@ -25,7 +25,7 @@ This flow runs on every `git push`, not once per session. A fix-up commit after 
    git push -q -u origin HEAD
    ```
 
-6. **Open the PR as a draft** when step 3 returned nothing. The title is `${TICKET_PREFIX}-NNNN: <imperative subject>`, and on a stacked ticket it ends `(part <k> of <m>)` for the current part `bundles.mjs` names, because `tasks.mjs` reads that ending on the squash-merge subject to count the part merged. The body follows `.prism/rules/pr-description.md` on the `.github/pull_request_template.md` scaffold. The body lists every `OPEN` Decision and every scope change since the intent, so the person can still veto one. Its `## Evidence` section comes first, because the proof is what the person judges first, and the PR stage builds it from the plan folder:
+6. **Open the PR as a draft** when step 3 returned nothing. The title is `${TICKET_PREFIX}-NNNN: <imperative subject>`, and on a stacked ticket it ends `(part <k> of <m>)` for the current part `bundles.mjs` names, because `tasks.mjs` reads that ending on the squash-merge subject to count the part merged. The body follows `.prism/rules/pr-description.md` on the `.github/pull_request_template.md` scaffold. The body lists every `OPEN` Decision, every scope change, and every architect ruling since the intent, so the person can still veto one. Its `## Evidence` section comes first, because the proof is what the person judges first, and the PR stage builds it from the plan folder:
 
    - **With `evidence.md`,** the section holds a lead line naming the evidence head, "Proof from `evidence.md` at `<evidence head>`, written by verify.", then `evidence.md`'s table copied as it stands, never a subset of its columns, then the awaiting list. When the stale test in the Grading a criterion section of `.prism/review/intent-scope.md` fails against the pushed head, the lead line adds "Stale: this proof is from `<evidence head>`. Re-run verify at `<pushed head>`." A header-only table, which verify writes for a folder with no machine criterion, becomes the line "No machine-checkable criteria."
    - **The awaiting list** opens "Awaiting a person:" and gives one line per `human` Evidence line, as its criterion ID and the Evidence text `humanEvidence` returns, per the Grading a criterion section's bullet on human lines. It is left out when there are no human lines.
@@ -44,6 +44,8 @@ Detecting the PR first matters, because `gh pr create` on a branch with an open 
 ## Draft by default
 
 Every agent PR opens as a draft and stays one. GitHub blocks merging a draft, so nothing reaches the merge button until a person or the main session flips it ready, per "Who merges" in `.prism/rules/git-conventions.md`. A reviewer never flips it.
+
+When `merge-bar.mjs` fails on what review left open and `prism-architect` rules it safe to merge, the ruling takes this order: write it under `## Review` in the grammar of the Record bullet in `REVIEW.md`, commit it as `plan: record architect ruling`, push, which re-enters this flow and syncs the body, then run `node ${HOOK_RUNTIME_DIR}/review/merge-bar.mjs <plan.md> --head <new PR head sha>`. A bar run before the push would pass on a ruling the PR head doesn't hold, and that head is what GitHub squash-merges.
 
 ## Close
 
