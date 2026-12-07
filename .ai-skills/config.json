@@ -22,6 +22,7 @@
 		}
 	},
 	"testFileCommand": "node --import tsx --test",
+	"riskPaths": ["scripts/ai-skills/hooks/**", "scripts/ai-skills/lib/**", ".githooks/**"],
 	"testGlobs": ["scripts/ai-skills/*.test.ts", "scripts/ai-skills/**/*.test.ts"],
 	"reviewIgnore": [
 		".prism/plans/**",
