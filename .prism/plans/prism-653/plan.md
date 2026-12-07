@@ -101,7 +101,23 @@ round 2: resolved 2
 
 ## Verification
 
-<!-- What was run to prove the work, and what it showed. -->
+verdict: done
+base: d062af51
+head: f1c7d9cb
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.UEvLffaRqC/typecheck.log |
+| test | pass | /tmp/tmp.UEvLffaRqC/test.log |
+| lint | pass | /tmp/tmp.UEvLffaRqC/lint.log |
+| format | n/a: not configured | none |
+| build | pass | /tmp/tmp.UEvLffaRqC/build.log |
+| patterns | pass | /tmp/tmp.UEvLffaRqC/patterns.log |
+| spec | pass | /tmp/tmp.UEvLffaRqC/spec.log |
+
+### Failures
+
+- none
 
 ## Review
 
