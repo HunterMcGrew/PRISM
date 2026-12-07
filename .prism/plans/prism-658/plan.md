@@ -82,6 +82,8 @@ round 2: resolved 1
   - → promoted to `.prism/architect/_toolkit/review-runtime.md`, under verify/catching.mjs (the run directory, the `info/exclude` line, and the Jest known gap)
 - **`catching.mjs` treats only `.test` and `.spec` files as tests (`prism-architect`, 2026-12-06, from review round 1).** It lists, runs, and picks controls only from `testGlobs` matches whose basename matches `/\.(test|spec)\.[^./]+$/`, narrowing only its local `isTest`; `resolveTestGlobs` stays as it is, because the commit gate shares it. The default directory globs also match helpers and fixtures, which would be enforced to fail or picked as a control that blocks every run. Known gap: `test_*.py` and `*_test.go` names read `n/a`; add those forms when a non-JS consumer appears.
   - → promoted to `.prism/architect/_toolkit/review-runtime.md`, under verify/catching.mjs (what it lists, with the `test_*.py` and `*_test.go` gap)
+- **`catching.mjs` copies every changed `testGlobs` match to base, and the `.test`/`.spec` filter limits only listing, running, and enforcing (Hunter, 2026-12-06, from review round 2's open decision).** Without this, a changed helper or fixture in a test folder stays at its base version, so a new test that imports it can fail on base for the wrong reason or not run at all. Hunter chose "Fix decision first": the change lands on this PR before merge, and a third review round reads it.
+  - Verdict pending: the retro reruns once the fix lands.
 
 ## Acceptance Criteria
 
