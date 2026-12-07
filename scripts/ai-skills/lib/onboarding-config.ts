@@ -411,6 +411,18 @@ export async function writeOnboardingConfig(
 		onDisk.commands = existing.commands as Record<string, string>;
 	}
 
+	// Answers that list the commands they detected leave out `patterns`, so an
+	// on-disk `""` or custom command is carried over before the fill below
+	// would replace it with the default. Every other omitted slot is dropped.
+	if (
+		isPlainObject(onDisk.commands) &&
+		isPlainObject(existing?.commands) &&
+		onDisk.commands.patterns === undefined &&
+		existing.commands.patterns !== undefined
+	) {
+		onDisk.commands.patterns = existing.commands.patterns as string;
+	}
+
 	// `hooks` and `gitHooks` are known keys for the same reason, and a value
 	// that is not an object is carried as it is, which the merge leaves alone.
 	// When both sides are objects, the input is laid over the on-disk block key
