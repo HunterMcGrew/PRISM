@@ -423,6 +423,21 @@ describe("reconcile over recorded fixtures", () => {
 		assert.deepEqual(missingHeadings(withoutNotes, template), []);
 	});
 
+	test("the template opens with an optional ## Evidence section that a body may leave out", () => {
+		const template = fs.readFileSync(TEMPLATE, "utf8");
+		const lines = template.split("\n");
+		const firstHeading = lines
+			.slice(lines.indexOf("---") + 1)
+			.find((line) => line.startsWith("## "));
+
+		assert.equal(firstHeading?.trimEnd(), "## Evidence");
+
+		const pull = FIXTURES["clean"]?.["pr.json"] as { body: string };
+
+		assert.ok(!pull.body.includes("## Evidence"));
+		assert.deepEqual(missingHeadings(pull.body, template), []);
+	});
+
 	test("misses-listing: lists only the unlogged comment and reports the bad log line", () => {
 		const { result } = runCase("misses-listing");
 
