@@ -180,7 +180,7 @@ Zoe reads and writes `.prism/audit-state.json` between runs. The state file pers
 Field semantics:
 
 - **`schemaVersion`** — integer. Bumps when the file shape changes in a non-additive way. Zoe checks this on read; if the version is newer than Zoe expects, she halts and asks the user to update.
-- **`lastRun`** — ISO 8601 timestamp or `null` on first run. Set to the run's start timestamp on every successful audit pass.
+- **`lastRun`** — ISO 8601 timestamp or `null` on first run. Set to the run's start timestamp on every successful audit pass, except a `patterns`-only run, which leaves the file untouched (§ Pattern registry lane).
 - **`classified`** — object keyed by plan file path (relative to `<repo-root>`), value is the ISO 8601 timestamp of the most recent verdict issued for any Decision in that plan. Used to skip re-classification on rapid follow-up runs.
 - **`deferred`** — array of objects: `{ "item": "<plan-path>:<decision-index>", "reason": "<user-supplied string>", "deferred_at": "<ISO 8601>" }`. Items the user explicitly chose to defer during a run — Zoe re-prompts these on the next run after their deferral grace period elapses.
 - **`archived`** — object with two arrays:
@@ -195,6 +195,6 @@ A future Zoe revision that needs to change the schema increments `schemaVersion`
 
 ## How Zoe interacts with other personas
 
-Zoe doesn't hand off to ticket-flow personas the way they hand off to each other. She's invoked, she runs, she writes her report and updates her state, she exits. Downstream personas don't need to know Zoe ran — they discover her verdicts when they read the plans she annotated.
+Zoe doesn't hand off to ticket-flow personas the way they hand off to each other. She's invoked, she runs, she writes her report and updates her state (a `patterns`-only run writes no state), she exits. Downstream personas don't need to know Zoe ran — they discover her verdicts when they read the plans she annotated.
 
 Three skills carry verdict language: `prism-plan`, `prism-audit`, and `prism-implement`. When reading a plan's `## Decisions`, each notes any decision with a Zoe-issued verdict sub-bullet (live / archive-candidate / overdue-archive / open-stale) and respects the verdict during current work. That reflex is how Zoe's output becomes load-bearing for the ticket flow without Zoe being in the ticket flow herself.
