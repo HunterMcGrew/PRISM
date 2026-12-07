@@ -151,6 +151,10 @@ round 2: blocking 3
   - AC-11 (non-blocking): the fail-open path where the check runs out of time before counting has no test; add a case with a `git` shim that sleeps past `RATCHET_BUDGET_MS` (skipped on Windows) asserting a pass and one `commit gate: ratchet` line
   - plan (non-blocking): T1 to T6 change 21 files (10 are build mirrors), past the 10-file stack threshold, and the plan holds no Part lines and no Decision either way; ask `prism-architect` for the cut verdict and record it
 
+round 3: resolved 3
+  - T4 (non-blocking): no task tells the builder to change "four checks" to "five checks" in the header of scripts/ai-skills/hooks/commit-gate.mjs (lines 10 and 43) and in the module JSDoc of scripts/ai-skills/hooks/commit-gate/checks.mjs, which the spec's Docs paragraph requires, and T6's grep covers only the docs; add a gotcha line to T4
+  - T3 (non-blocking): AC-12's recording git shim must pass stdin through to the real git (for example `tee` it to a file, then run the real git by absolute path), because `runGit` feeds the `cat-file --batch` names over stdin and a shim that swallows it makes both registries read as absent, so the count test would pass on nothing
+
 ## Decisions
 
 <!--
