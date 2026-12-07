@@ -32,7 +32,7 @@ An empty repo is a valid input — someone might run Atlas before adding any cod
 
 ## PRISM-first dogfood
 
-Atlas's first dogfood target was PRISM itself, not a consumer team. The dogfood pattern is already load-bearing across many of PRISM's design decisions (the install runs against itself, the rules apply to PRISM's own development, the personas are tested in PRISM's own ticket flow) — PRISM-first Atlas dogfood is the natural extension. Real-consumer dogfood remains valuable as a follow-up validation after the PRISM-first dogfood lands clean.
+Atlas's first dogfood target was PRISM itself, not a consumer team. Many of PRISM's design decisions already depend on the dogfood pattern (the install runs against itself, the rules apply to PRISM's own development, the personas are tested in PRISM's own ticket flow) — PRISM-first Atlas dogfood is the natural extension. Real-consumer dogfood remains valuable as a follow-up validation after the PRISM-first dogfood lands clean.
 
 The smoke-test harness at `scripts/ai-skills/atlas-dogfood.test.ts` carries the regression catch for both PRISM-self and future consumer-team onboardings.
 

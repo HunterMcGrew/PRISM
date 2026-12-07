@@ -1,6 +1,6 @@
 # Onboarding Architecture (Atlas)
 
-Architect context for how Atlas (`prism-onboard`) decides what flow to run when a consumer invokes onboarding. The load-bearing piece is the **mode taxonomy** — the small set of states a repo can be in, the file fingerprints that distinguish them, and the rule that routes each fingerprint to the right flow. Future work that touches detection, adds a cold-bootstrap path, or changes config seeding needs to start here, because getting the routing wrong silently runs the wrong flow (re-prompting a team that already answered, or skipping setup a fresh repo still needs).
+Architect context for how Atlas (`prism-onboard`) decides what flow to run when a consumer invokes onboarding. The piece everything else depends on is the **mode taxonomy** — the small set of states a repo can be in, the file fingerprints that distinguish them, and the rule that routes each fingerprint to the right flow. Future work that touches detection, adds a cold-bootstrap path, or changes config seeding needs to start here, because getting the routing wrong silently runs the wrong flow (re-prompting a team that already answered, or skipping setup a fresh repo still needs).
 
 Canonical source for the behavior is `.ai-skills/skills/prism-onboard/shared.md` (mirrored to `.claude/`, `.codex/`, `.cursor/` by `pnpm prism:build`). This doc records the *why* behind that prose so it survives edits to it.
 

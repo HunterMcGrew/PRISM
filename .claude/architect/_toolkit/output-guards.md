@@ -32,7 +32,7 @@ Scans the rendered skill outputs for Thrive-flavored literals: `Thrive`, `tractr
 
 ## Why two guards instead of one
 
-The asymmetry is load-bearing: the problem each guard catches is only a problem in the context where it runs.
+One guard for both contexts would be wrong in one of them: the problem each guard catches is only a problem in the context where it runs.
 
 - An unresolved token literal is a bug on any output surface — PRISM or consumer — so the leftover-token guard runs everywhere.
 - A `Thrive` literal in platform output is a bug only in PRISM's output (it signals a de-thriving gap); in consumer output it is the correct substituted value for a Thrive-named project, so it is expected and the guard would fire incorrectly.
