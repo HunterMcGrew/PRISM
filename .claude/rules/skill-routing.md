@@ -42,6 +42,7 @@ These route only on their name or a trigger phrase, because each is cadence- or 
 
 - **Zoe** (`prism-audit`) audits the `.prism/` surface on cadence. Triggers: "weekly audit", "what's stale", "what can we archive".
 - **Iris** (`prism-retro`) runs the retro charter at plan close. Triggers: "retrospective", "post-mortem", "retro this epic".
+- **Ren** (`prism-refactor-scout`): "refactor scout".
 
 ## Onboarding intent routing
 
