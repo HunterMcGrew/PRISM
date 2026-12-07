@@ -2,7 +2,9 @@
 title: "I2 B5: Handle risk with checks instead of stop-and-explain"
 ticket: https://github.com/HunterMcGrew/PRISM/issues/663
 stage: plan
-status: draft
+status: approved
+approved_by: auto
+approved_at: 2026-12-07
 ---
 
 ## Acceptance Criteria
