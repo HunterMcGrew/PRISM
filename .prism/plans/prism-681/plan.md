@@ -25,20 +25,20 @@ behavior change: a blank title is now rejected, so the parser test's empty-title
 
 verdict: done
 base: 275c894f
-head: ce47f7cf
+head: e031fdef
 
 | check | result | evidence |
 | --- | --- | --- |
-| typecheck | pass | /tmp/tmp.S5o7iCaU4u/typecheck.log |
-| lint | pass | /tmp/tmp.S5o7iCaU4u/lint.log |
-| test | pass | /tmp/tmp.S5o7iCaU4u/test.log |
-| build | pass | /tmp/tmp.S5o7iCaU4u/build.log |
+| typecheck | pass | /tmp/tmp.i03lYDG8cm/typecheck.log |
+| lint | pass | /tmp/tmp.i03lYDG8cm/lint.log |
+| test | pass | /tmp/tmp.i03lYDG8cm/test.log |
+| build | pass | /tmp/tmp.i03lYDG8cm/build.log |
 | format | n/a: not configured | - |
-| spec | fail | /tmp/tmp.S5o7iCaU4u/spec.log |
+| spec | pass | /tmp/tmp.i03lYDG8cm/spec.log |
 
 ### Failures
 
-- spec: .prism/rules/git-conventions.md
+- none
 
 ## Review
 
