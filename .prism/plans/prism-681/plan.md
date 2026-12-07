@@ -19,7 +19,22 @@ behavior change: a blank title is now rejected, so the parser test's empty-title
 
 ## Verification
 
-<!-- What was run to prove the work, and what it showed. -->
+verdict: done
+base: 275c894f
+head: ce47f7cf
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.S5o7iCaU4u/typecheck.log |
+| lint | pass | /tmp/tmp.S5o7iCaU4u/lint.log |
+| test | pass | /tmp/tmp.S5o7iCaU4u/test.log |
+| build | pass | /tmp/tmp.S5o7iCaU4u/build.log |
+| format | n/a: not configured | - |
+| spec | fail | /tmp/tmp.S5o7iCaU4u/spec.log |
+
+### Failures
+
+- spec: .prism/rules/git-conventions.md
 
 ## Review
 
