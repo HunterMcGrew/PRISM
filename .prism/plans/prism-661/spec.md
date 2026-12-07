@@ -165,3 +165,10 @@ templates/install/.prism/templates/plan-small.md
 docs/parameterization.md
 docs/what-prism-writes.md
 ```
+
+## Fit review
+
+round 1: proceed with changes
+  - Design, Carry, and the skill's re-run text: `catching.mjs` reads enforcement from `plan.md`, so a plan-only commit that edits a task's `files`, `proof fails on main`, or `preserves behavior` field, or a small plan's marker lines, flips a test file's mode and with it the `pass`, `weak`, or `fail` its record and the `catching` row should read; as written both carry unchanged. Make that change reach `catching.mjs` and every `test`-kind criterion, and have `record.mjs` never carry a `test` record when the report names a `catching` file. Key it on those fields and lines, not on `plan.md` changing, because the verify commit itself always changes `plan.md`
+  - Design, The report (`catching`): refuse a catching file whose `head` differs from the report's head, so output left from an earlier head can't fill the row and the test records
+  - Requirement 13 and Design, Test records: say in the `testFileCommand` entry of `docs/parameterization.md` that with the key unset every `test` criterion records `weak` and grades unmet under B4, so an adopting repo learns why from the doc and from onboarding's proposal
