@@ -38,7 +38,7 @@ Each tier binds a different scope, changes at a different cadence, and is owned 
 
 **Who can change:** Human team leads. Agents flag gaps and propose additions; humans accept.
 
-**How changes are proposed:** PR editing the rule file. For a rule change that alters what agents do (new rule, reversed rule), add an ADR.
+**How changes are proposed:** PR editing the rule file. For a rule change that adds or reverses a standard, add an ADR.
 
 **Change cadence:** Slow. A rule earns its place by preventing the same class of mistake multiple times (see § Promotion Pathways below for how `lessons.md` entries graduate into rules).
 
