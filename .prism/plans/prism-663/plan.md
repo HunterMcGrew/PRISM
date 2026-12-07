@@ -149,6 +149,17 @@ Read B1 to B4's merged PRs (#680, #674, #676, #694, #687) for what shipped; the 
 
 <!-- One line per challenge round: "round <n>: clean", "round <n>: resolved <count>", "round <n>: blocking <count>", or, from a confirm round only, "round <n>: carried <count>". -->
 
+round 1: blocking 3
+  - T2 (blocking): the proof passes on the pre-change tree (exit 0, `ℹ pass 16`, `ℹ fail 0`), because `tsx --test` silently skips a missing `scripts/ai-skills/config-risk-paths-key.test.ts` when a second file is named, so a misnamed or never-written test still passes; run the new file in its own `tsx --test` call or add `test -f` for it
+  - T7 (blocking): the `- **Dispatched` intent-level line is reworded, and the proof checks only that it says `call for`, so it still passes when the line drops an acceptance criterion, the spec's approach or Affected systems, or a dependency; also grep that line for `a dependency` and `Affected systems`
+  - T8 (blocking): the pause list is reworded, and the proof never checks its unchanged half: dropping `adds a dependency` from `REVIEW.md` or `destructive git` from `docs/workflow.md` still passes, though AC-11 says both pauses stay; grep for each
+  - T5 (non-blocking): `grep -c missing` at 2 or more passes with one bullet changed (it is 1 on base), but requirement 19 changes both plan-only bullets, so require 3; `grep -Fq '"risk"'` forces a quoted JSON key into skill prose where `` `risk` `` reads naturally; the `evidence.md` grep over the two agent files already passes on base (9 matches each) and proves nothing that `build.ts --check` doesn't
+  - T5 (non-blocking): it documents T3's `risk` field and T4's `test` row refusal with `depends on: none`, so its text can drift from the code it describes; T9 depends on T3 and T4 for the same reason
+  - T10 (non-blocking): the proof checks that the old control sentence is gone but not that the new one names `prism-spec`'s exact-line rule, the dependency pause, and the risk-path checks
+  - plan (non-blocking): `templates/install/AGENTS.md.tmpl` line 93 still holds the "One exception" stop-and-explain sentence; it sits outside the Q18 list and AC-11, and no adopt or update code reads it (only `crossref-lint.ts` scans it), so record it as left alone or send it to a follow-up
+  - plan (non-blocking): T5, T6, T7, T8, T9, and T10 can build at once in one worktree, and each proof runs `build.ts --check` over the whole tree, so one bundle's half-edited source fails another's proof; T6's note to regenerate with `pnpm prism:build` also runs the whole test suite and rewrites every bundle's mirrors, so `pnpm exec tsx scripts/ai-skills/build.ts` is the narrower command
+  - T1, T3, T4 (non-blocking): each proof passes on base (`ℹ pass 29`, `ℹ pass 50`, `ℹ pass 29`, `ℹ fail 0`), as expected before their new cases exist; `build.ts --check` does exit 1 on a stale generated copy, rule, skill, agent, seed twin, `REVIEW.md` twin, or `AGENTS.md`, per its `changedPaths` check, and passes on base
+
 ## Decisions
 
 - **B5 ships as one PR.** It crosses the 10-file and 500-line lines, but generated mirrors are most of its files, and the epic's merge order puts the Q18 sweep in the same PR as the risk checks, or in the last part of a stack, so no state of `main` drops the check-in before its replacement lands. A two-part stack lost because its first part, the checks alone, would cost a second review and merge cycle to save reviewing about a dozen lines of rule text.
