@@ -22,23 +22,19 @@ Each requirement cites the epic spec's B5 row, an epic requirement, or issue #66
 9. A plan whose tasks carry no marker and whose diff changes no risk-path file passes `catching.mjs` and `record.mjs` exactly as before, and a test on an unmarked fixture plan proves it. (Epic requirement 12)
 10. `.ai-skills/config.schema.json` describes `riskPaths` (an array of strings) and `testFileCommand` (a string). A `config-*.test.ts` test holds the schema keys present with those types. (B5 row; epic Decisions, schema entries)
 11. PRISM's `.ai-skills/config.json` sets `riskPaths` to `scripts/ai-skills/hooks/**`, `scripts/ai-skills/lib/**`, and `.githooks/**`, because the default misses `scripts/ai-skills/lib/`. (Epic Design, Risk paths section, Docs and config)
-12. `docs/parameterization.md` documents `riskPaths`, and its `testFileCommand` entry names a risk-path task as one more way a run enforces a file. `review-runtime.md` documents the risk enforcement, the `risk` field, the new `readMarkers` argument, and `record.mjs`'s `test` row refusal. `plan-chain-scripts.md` documents the risk-path matcher beside the stop paths. (B5 row; `.prism/rules/architect-doc-verification.md`)
-13. `prism-verify` says that a catching file with a `risk` list makes an unset `test` command `n/a: blocked`, and stays at or under 120 loaded lines. (Epic requirement 10)
+12. `docs/parameterization.md` documents `riskPaths`, and its `testFileCommand` entry names a risk-path task as one more way a run enforces a file. `review-runtime.md` documents the risk enforcement, the `risk` field, the new `readMarkers` argument, and `record.mjs`'s `test` row refusal. `plan-chain-scripts.md` documents the risk-path matcher beside the stop paths. `docs/parameterization.md` also says in one line that the default's `hooks/**` matches a React app's `src/hooks/`, whose new tests get enforced to catch, so an adopting repo learns it from the doc. (B5 row; `.prism/rules/architect-doc-verification.md`; fit review round 1)
+13. `prism-verify` says that a catching file with a `risk` list makes an unset `test` command `n/a: blocked`. Its Re-running section's marker-change bullet drops "A `files` change on an unmarked task leaves the markers alone" and instead counts a plan-only change that moves a risk-path file into or out of an unmarked task as a marker change, so the re-run runs `catching.mjs` and every `test`-kind criterion, matching `record.mjs`'s carry under requirement 6. The skill stays at or under 120 loaded lines. (Epic requirement 10; fit review round 1)
 14. The Q18 sweep removes the public-API, shared-type, and shared-utility check-in from every copy Design, The Q18 sweep lists, and leaves the dependency proposal and the destructive-git pause in place. (Epic requirement 11; issue criteria 2 and 3)
 15. The always-on rule set doesn't grow: it measures 4,991 words at f85edf95, and B5 only removes words from it. (Epic requirement 15; issue criterion 4)
 16. I2's section under `[Unreleased]` in `CHANGELOG.md` covers every I2 child, with absolute `https://github.com/HunterMcGrew/PRISM/blob/main/<path>` links. (B5 row; epic Decisions, the changelog)
 17. No new package, and no new bare copy of the phrase the `load-bearing-metaphor` registry entry counts, inside that entry's globs. (Epic requirement 16; epic Decisions, the `load-bearing` rule)
+18. On a `fail` run, `addCatchingRow` in `verify/record.mjs` skips an enforced file whose outcome is `blocked` or null, so it writes no `### Failures` line for a file that never failed, matching `catching.mjs`, which leaves `blocked` files out of its misses. A `verify-record.test.ts` case feeds a `fail` catching file holding one enforced `blocked` file and asserts no Failures line names it. B5's risk enforcement makes enforced files far more common, which is why this fix rides B5. (Fit review round 1, C2)
+19. In `prism-verify`'s Re-running section, the marker-change bullet and the other-plan-only-change bullet each also run every criterion with no row in `evidence.md`, a `missing` row, or a row whose kind differs from its Evidence line now. `record.mjs` never carries a `missing` row, so without this a criterion that couldn't run stays `missing` through every later re-run. (Fit review round 1, C3)
+20. The `description` in `.ai-skills/skills/prism-verify/frontmatter.yml` says verify records the checks under `## Verification` and the criteria's proof in `evidence.md`, and its mirrors regenerate through the build. The current text predates B3's `evidence.md`. (Fit review round 1, C4)
 
-### Coordinator items, each pending fit review
+### Follow-up, outside B5
 
-Each was checked against source at f85edf95. `prism-architect` rules on whether each fits B5.
-
-- **C1.** `.ai-skills/config.schema.json` has no `testFileCommand` entry. This one is already B5's per the epic's schema Decision, and requirement 10 covers it.
-- **C2.** `addCatchingRow` in `scripts/ai-skills/hooks/verify/record.mjs` (lines 291 to 293) counts an enforced file whose outcome is `blocked` as missed on a `fail` run, so it writes a `### Failures` line for a file that never failed. `catching.mjs` leaves `blocked` files out of its misses, so the two disagree. Fix: skip a `blocked` or null outcome. B5's risk enforcement makes enforced files far more common, which is the case for folding it in.
-- **C3.** The Re-running section of `.ai-skills/skills/prism-verify/shared.md` (lines 78 to 79). The marker-change bullet runs only `test`-kind criteria, so a criterion with no row in `evidence.md` or a changed kind isn't run there. Neither bullet runs a criterion whose row reads `missing`, and `record.mjs` never carries a `missing` row, so it stays `missing`. Fix: both bullets also run every criterion with no row, a `missing` row, or a changed kind.
-- **C4.** Stale summaries that predate B3's catching check and `evidence.md`: `.ai-skills/skills/prism-verify/frontmatter.yml` line 5, `.prism/architect/_toolkit/skills-ecosystem.md` line 77, and `docs/personas.md` line 168 say verify records only `## Verification`. Steps 3 and 5 of the Workflow order section of `.prism/architect/_toolkit/onboarding.md` (lines 45 and 47) leave out `testFileCommand`, which `prism-onboard` now proposes and merges beside `retroEvidence`. The brief named `.prism/architect/onboarding.md`. That file's seeding rule doesn't list the commands step by number, so the toolkit doc is the one that's stale.
-
-C2 and C3 sit inside Affected systems. C4's `frontmatter.yml` does too. `docs/personas.md`, `skills-ecosystem.md`, and the toolkit `onboarding.md`, with their mirrors, are outside the epic's Affected systems, so they are listed in the report and left out of the block below until the fit review accepts them.
+The same stale summary sits in `.prism/architect/_toolkit/skills-ecosystem.md` and `docs/personas.md`, and steps 3 and 5 of the Workflow order section of `.prism/architect/_toolkit/onboarding.md` leave out `testFileCommand`, which `prism-onboard` now proposes beside `retroEvidence`. Fit review round 1 sent these three files, with their mirrors, to a follow-up PR to PRISM-661 off `main`, so they stay out of the Affected systems block below.
 
 ## Options considered
 
@@ -72,7 +68,7 @@ A risk-path file matches the risk set and no `testGlobs` pattern (`resolveTestGl
 
 ### The `test` row (`verify/record.mjs`)
 
-`record.mjs` resolves the risk set from the plan's repo config, passes it to both `readMarkers` calls, and reads `risk` from a catching file that has one. A catching file with an `error` holds no `risk`, and the run is `blocked` through the `catching` row already. A carried `catching` row reads no file, and its `test` row was judged by the run that wrote it.
+`record.mjs` resolves the risk set from the plan's repo config, passes it to both `readMarkers` calls, and reads `risk` from a catching file that has one. A catching file with an `error` holds no `risk`, and the run is `blocked` through the `catching` row already. A carried `catching` row reads no file, and its `test` row was judged by the run that wrote it. On a `fail` run, `addCatchingRow` counts an enforced file as missed only when its outcome is set and isn't `blocked` (requirement 18).
 
 ### The Q18 sweep
 
@@ -81,7 +77,7 @@ Each copy, and what changes in it, per the epic's Q18 sweep section:
 - **`.prism/rules/core-principles.md`:** the stop-and-explain bullet keeps only "adding a dependency" and its reason.
 - **`.prism/rules/autonomous-bug-fixing.md`:** the "One exception" sentence goes.
 - **The General section of `.prism/rules/code-standards.md`:** the stop-and-explain bullet goes, and the new-dependency approval bullet stays.
-- **The When a review pauses section of `REVIEW.md`:** the shared-type and public-API bullet goes, so two cases remain, and the next sentence keeps only the dependency's heads-up, still citing the General section of `code-standards.md`.
+- **The When a review pauses section of `REVIEW.md`:** the shared-type and public-API bullet goes, so two cases remain, and the next sentence keeps only the dependency's heads-up, still citing the General section of `code-standards.md`. That citation departs from the epic's text and stays correct, because General still holds the new-dependency approval bullet. The plan stage records it as a `## Decisions` entry so the departure is visible (fit review round 1).
 - **`prism-implement`:** "a change to a public API or shared type" leaves the `needs-replan` list, and the sentence that stops for `prism-architect` goes. A contract change outside the plan is still an unlisted file and still returns `needs-replan`.
 - **`prism-architect`:** the Premise gate's last sentence and the in-scope crack's last sentence go. In the Dispatched intent-level test, a shared type or public API counts only when the approved intent doesn't call for the change, the line `prism-spec` already holds.
 - **`AGENTS.md`:** its two copies regenerate from the rules through the build.
@@ -91,7 +87,7 @@ Each copy, and what changes in it, per the epic's Q18 sweep section:
 
 ### Budgets
 
-The always-on set measures 4,991 of 5,000 words at f85edf95 (`measureAlwaysOnRules`). The sweep removes 12 words from `core-principles.md` and 28 from `autonomous-bug-fixing.md`, about 40 in all, and adds none. `prism-verify` loads 100 of 120 lines, so requirement 13 has room, and `prism-implement` (73) and `prism-architect` (107) only lose lines.
+The always-on set measures 4,991 of 5,000 words at f85edf95 (`measureAlwaysOnRules`). The sweep removes 12 words from `core-principles.md` and 28 from `autonomous-bug-fixing.md`, about 40 in all, and adds none. `prism-verify` loads 100 of 120 lines, so requirements 13 and 19 have room, since each rewrites a bullet that exists, and `prism-implement` (73) and `prism-architect` (107) only lose lines.
 
 ### Files shared with I1
 
