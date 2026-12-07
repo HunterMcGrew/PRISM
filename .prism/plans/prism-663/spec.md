@@ -164,3 +164,6 @@ round 1: proceed with changes
   - Design, The Q18 sweep (`REVIEW.md`): keeping the `code-standards.md` § General citation for the dependency heads-up is correct, because General still holds the dependency approval bullet; record it as a plan Decision so the departure from the epic text is visible
   - Requirement 12 (`docs/parameterization.md`): add one line saying the default's `hooks/**` also matches a React app's `src/hooks/`, whose new tests get enforced to catch, so an adopting repo learns it from the doc
   - Scope: C1, C2, C3, and C4's `prism-verify/frontmatter.yml` fit B5; C4's `docs/personas.md`, `_toolkit/skills-ecosystem.md`, and `_toolkit/onboarding.md` go to a follow-up PR to PRISM-661 off `main`; `prism-challenge` shared.md line 60 stays as is
+
+round 2: proceed
+  - Plan stage note: requirements 13 and 19 both rewrite the same marker-change bullet in the Re-running section of `prism-verify`, so give them one task, and record the code-standards citation Decision there too
