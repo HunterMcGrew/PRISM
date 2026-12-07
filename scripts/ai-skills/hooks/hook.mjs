@@ -2071,12 +2071,13 @@ async function resolveSpeedBumpPerRoot(cwdRoot, scopeId, targets, readEditText) 
  * `cd <dir> &&` and nothing after it can run unless that `cd` succeeded.
  * Returns null otherwise, and the caller keeps resolving against `cwd`.
  *
- * Every shape that can run a write back in `cwd` returns null; the Write
- * gate section of `hook-runtime.md` lists them.
+ * `keepCwd` is true for a later step that can run a write back in `cwd`; the
+ * Write gate section of `hook-runtime.md` lists them. The text after the
+ * leading `cd` still runs under `base` first, so the caller reads both.
  *
  * @param {string} command
  * @param {string} cwd
- * @returns {string | null}
+ * @returns {{ base: string, keepCwd: boolean } | null}
  */
 function resolveLeadingCdBase(command, cwd) {
 	const walk = walkCommand(command);
@@ -2117,11 +2118,11 @@ function resolveLeadingCdBase(command, cwd) {
 			move !== null || ["cd", "pushd", "popd", ".", "source"].includes(head) || segment.words.includes("popd");
 		const placed = move !== null && segment.depth === 0 && move.targets.length === 1;
 		if ((changesDirectory && !placed) || checkStepCanReachCwd(segment, base, cwd)) {
-			return null;
+			return { base, keepCwd: true };
 		}
 	}
 
-	return base;
+	return { base, keepCwd: false };
 }
 
 /**
@@ -2133,10 +2134,10 @@ function resolveLeadingCdBase(command, cwd) {
  * which the shell rewrites before it runs; a `trap`, whose action runs later
  * in the same shell; inline code that moves itself or a child it starts
  * (`node -e`, `python -c`, an interpreter's heredoc), found by the words such
- * a move needs; and a program's own directory flag (`env -C`, `git -C`,
- * `--work-tree=`), found by where its value resolves.
+ * a move needs; and a directory value (`env -C`, `git -C`, `--work-tree=`,
+ * `GIT_WORK_TREE=`, or a path inside inline code), found by where it resolves.
  *
- * @param {{ words: string[], argv: string[], stdinTexts: string[] }} segment
+ * @param {{ words: string[], argv: string[], assignments: string[], stdinTexts: string[] }} segment
  * @param {string} base
  * @param {string} cwd
  * @returns {boolean}
@@ -2149,13 +2150,20 @@ function checkStepCanReachCwd(segment, base, cwd) {
 		[...heads, ...texts].some((text) => /[$`]/.test(text)) ||
 		heads.some((word) => /[{*?[]/.test(word) && !["{", "[", "[["].includes(word)) ||
 		heads.some((word) => path.basename(word) === "trap") ||
-		texts.some((text) => /\b(?:cd|pushd|popd|chdir|cwd|OLDPWD)\b/i.test(text))
+		texts.some((text) => /\b(?:cd|pushd|popd|f?chdir|cwd|OLDPWD)\b/i.test(text))
 	) {
 		return true;
 	}
 
-	return args.some((word) =>
-		readDirectoryValues(word).some((value) => {
+	// Inline code names a directory inside a string or a list, so each piece
+	// between quotes, spaces, and punctuation is read as a value too.
+	const pieces = [...segment.words, ...segment.assignments, ...segment.stdinTexts].flatMap((text) => [
+		text,
+		...text.split(/[\s"'`,;()[\]{}]+/),
+	]);
+
+	return pieces.some((piece) =>
+		readDirectoryValues(piece).some((value) => {
 			// `resolveDir` reads `~user` as null, and the shell expands it to a
 			// home the gate can't place, which can hold the session checkout.
 			const resolved = resolveDir(value, base);
@@ -2171,8 +2179,8 @@ function checkStepCanReachCwd(segment, base, cwd) {
 
 /**
  * Every reading of a word that could name a directory: the word itself, the
- * value after its first `=`, and each tail of a short-flag word, because
- * `-C<dir>` and `-xzC<dir>` attach the value. Values come back as written,
+ * value after its first `=`, and the tail after each letter of a short-flag
+ * word, because `-C<dir>` and `-xzC<dir>` attach the value. Values come back as written,
  * for `resolveDir` to read.
  *
  * @param {string} word
@@ -2185,7 +2193,9 @@ function readDirectoryValues(word) {
 	}
 
 	if (/^-[^-]/.test(word)) {
-		values.push(...[...word].map((_, i) => word.slice(i + 1)));
+		for (let i = 1; i < word.length && /[A-Za-z]/.test(word[i]); i += 1) {
+			values.push(word.slice(i + 1));
+		}
 	}
 
 	return values.filter((value) => value.length > 0);
@@ -2223,6 +2233,7 @@ function listUnplacedTokens(command, unproven) {
  * A command that opens with `cd <dir> &&` and can run nothing without it reads
  * only under `<dir>` (`resolveLeadingCdBase`), so `cd <worktree> && tee x`
  * names that worktree's doc copies, not the session checkout's.
+ * A later step that can go back to `cwd` adds the `cwd` reading beside it.
  *
  * A PowerShell command skips the proof and the heredoc cut, both of which
  * read POSIX syntax, so every path-shaped token it names is a candidate. The
@@ -2251,12 +2262,14 @@ function resolveShellCandidatePaths(cwd, call) {
 	const afterCd = readArgumentsAfterCd(normalized, cwd, call.dialect);
 	// The separator rewrite turns `\cd` into `/cd` and `c\d` into `c/d`, both
 	// of which the shell runs as `cd`, so a command holding a `\` is not placed.
-	const base =
+	const leading =
 		call.dialect === "posix" && !call.command.includes("\\") ? resolveLeadingCdBase(normalized, cwd) : null;
-	const ownPaths =
-		base === null
-			? unproven.map((target) => path.resolve(cwd, target))
-			: listUnplacedTokens(normalized, unproven).map((target) => path.resolve(base, target));
+	const cwdPaths = leading === null || leading.keepCwd ? unproven.map((target) => path.resolve(cwd, target)) : [];
+	const basePaths =
+		leading === null
+			? []
+			: listUnplacedTokens(normalized, unproven).map((target) => path.resolve(leading.base, target));
+	const ownPaths = [...cwdPaths, ...basePaths];
 
 	return {
 		paths: [...new Set([...ownPaths, ...afterCd.paths])],

@@ -1989,6 +1989,7 @@ test("runPreToolUseArm: a write after a leading `cd <B> &&` names only B's doc c
 		const commands = [
 			`cd ${toShellPath(b)} && tee src/index.ts`,
 			`cd ${toShellPath(b)} && grep -n x src/index.ts | head -5`,
+			`cd ${toShellPath(b)} && node -e 'require("fs").writeFileSync("src/index.ts", "x")'`,
 			`cd ${toShellPath(b)} && node <<'EOF'\nwrite src/index.ts\nEOF`,
 		];
 
@@ -2098,6 +2099,11 @@ test("runPreToolUseArm: a later step that can go back to the session checkout wi
 			`cd ${B} && node -e 'require("child_process").execSync("cd - && tee src/index.ts")'`,
 			`cd ${B} && node -e 'require("child_process").execSync("tee src/index.ts", { cwd: process.env.OLDPWD })'`,
 			`cd ${B} && node <<'EOF'\nprocess.chdir(process.env.OLDPWD)\nrequire("fs").writeFileSync("src/index.ts", "x")\nEOF`,
+			`cd ${B} && GIT_WORK_TREE=../A git checkout -- src/index.ts`,
+			`cd ${B} && node -e 'require("child_process").execFileSync("git", ["-C", "../A", "checkout", "--", "src/index.ts"])'`,
+			`cd ${B} && python3 -c 'import os; os.fchdir(int(os.environ["FD"])); open("src/index.ts", "w")'`,
+			`cd ${B} && trap 'c""d -' DEBUG && tee src/index.ts`,
+			`cd ${B} && git -C "$PREV" checkout -- src/index.ts`,
 		];
 
 		const home = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
@@ -2140,6 +2146,25 @@ test("runPreToolUseArm: a directory flag naming the leading cd's own checkout re
 			shellPayload(a, `cat ${architectPrefix(b)}${GATE_DOC}`)
 		);
 		assert.equal(await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(a, command)), null);
+	});
+});
+
+test("runPreToolUseArm: a later step that keeps the session checkout's reading still gates the leading cd's checkout", async () => {
+	await withTempRepo(async (temporaryRoot) => {
+		const { a, b } = await seedSiblingCheckouts(temporaryRoot);
+		const B = toShellPath(b);
+		await runPostToolUseArm("claude", HARNESSES.claude, shellPayload(a, `cat ${architectPrefix(a)}${GATE_DOC}`));
+		const commands = [
+			`cd ${B} && node <<'EOF'\nconst f=\`src/index.ts\`; require('fs').writeFileSync(f,'x')\nEOF`,
+			`cd ${B} && python3 - <<'EOF'\nopen('src/index.ts','w')  # $HOME\nEOF`,
+		];
+
+		for (const command of commands) {
+			const reason = denyReason(
+				await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(a, command))
+			);
+			assert.ok(reason?.includes(architectPrefix(b)), `${command}: expected B's copy, got ${reason}`);
+		}
 	});
 });
 
