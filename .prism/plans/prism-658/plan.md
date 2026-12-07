@@ -108,7 +108,22 @@ round 2: resolved 1
 
 ## Verification
 
-<!-- What was run to prove the work, and what it showed. -->
+verdict: done
+base: 1b968cf0
+head: a1bc9570
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.Oh11yNQKH8/check-types.log |
+| test | pass | /tmp/tmp.Oh11yNQKH8/test.log |
+| lint | pass | /tmp/tmp.Oh11yNQKH8/crossref-lint.log |
+| format | n/a: not configured | none |
+| build | pass | /tmp/tmp.Oh11yNQKH8/build.log |
+| spec | pass | /tmp/tmp.Oh11yNQKH8/spec.log |
+
+### Failures
+
+- none
 
 ## Review
 
