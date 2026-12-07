@@ -98,6 +98,23 @@ round 2: resolved 1
 
 ## Verification
 
+verdict: done
+base: d062af51
+head: 9e997f6f
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.pFL3TYQQZy/typecheck.log |
+| lint | pass | /tmp/tmp.pFL3TYQQZy/lint.log |
+| test | pass | /tmp/tmp.pFL3TYQQZy/test.log |
+| format | n/a: not configured | none |
+| build | pass | /tmp/tmp.pFL3TYQQZy/build.log |
+| spec | pass | /tmp/tmp.pFL3TYQQZy/spec.log |
+
+### Failures
+
+- none
+
 ## Review
 
 ## PR Readiness
