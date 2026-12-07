@@ -139,7 +139,7 @@ A failing scan exits 1 and prints one block per failing entry. Each block ends w
 
 The `...` in the table stands for the script's path, which the real line spells out from the repo root, so you can copy the command as printed.
 
-Exit 2 means the scan couldn't run at all: a usage error, a registry or baseline that doesn't validate, a file reached through a symlink, or a directory outside a git repo. A file that doesn't validate prints a header line, then one line per problem, each naming the entry and the field at fault. Fix every line, not only the first.
+Exit 2 means the scan couldn't run at all: a usage error, a registry or baseline that doesn't validate, a registry or baseline reached through a symlink or not a regular file, or a directory outside a git repo. A file that doesn't validate prints a header line, then one line per problem, each naming the entry and the field at fault. Fix every line, not only the first.
 
 ## Reading a commit-gate deny
 
