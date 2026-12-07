@@ -197,18 +197,18 @@ round 4: resolved 3
 
 verdict: done
 base: 8f22394a40fb9584ecaa8a92c2f2081cb3f4236f
-head: 85a912dfca7b8d96d32022d836bd67b4eb0b96c3
+head: 87278f3fa8761c985747cfa13a91d53f114de7cf
 
 | check | result | evidence |
 | --- | --- | --- |
-| typecheck | pass | /tmp/tmp.cwLKfkoe30/typecheck.log |
-| lint | pass | /tmp/tmp.cwLKfkoe30/lint.log |
-| test | pass | /tmp/tmp.cwLKfkoe30/test.log |
-| build | pass | /tmp/tmp.cwLKfkoe30/build.log |
+| typecheck | pass | /tmp/tmp.Mb4SS1dHxk/typecheck.log |
+| lint | pass | /tmp/tmp.Mb4SS1dHxk/lint.log |
+| test | pass | /tmp/tmp.Mb4SS1dHxk/test.log |
+| build | pass | /tmp/tmp.Mb4SS1dHxk/build.log |
 | format | n/a: not configured | .ai-skills/config.json |
-| patterns | pass | /tmp/tmp.cwLKfkoe30/patterns.log |
-| spec | pass | /tmp/tmp.cwLKfkoe30/spec.log |
-| catching | pass | /tmp/tmp.cwLKfkoe30/catching.json |
+| patterns | pass | /tmp/tmp.Mb4SS1dHxk/patterns.log |
+| spec | pass | /tmp/tmp.Mb4SS1dHxk/spec.log |
+| catching | pass | /tmp/tmp.Mb4SS1dHxk/catching.json |
 
 ### Failures
 
