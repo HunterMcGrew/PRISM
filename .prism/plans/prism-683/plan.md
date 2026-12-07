@@ -166,6 +166,8 @@ round 3: clean
   - → no promotion needed (a workaround for this branch's task parser, which predated `preserves behavior:`)
 - **`.ai-skills/config.json` gains `"testFileCommand": "pnpm exec tsx --test"`, outside the task list.** Verify's catching check runs each catch-enforced test file through that command, and with it unset the check is `blocked` on T1 to T3, which carry `proof fails on main: yes`. `prism-architect`'s fit verdict: "Setting PRISM's own `testFileCommand` is an environment fix that lets verify record catching evidence on the T1-T3 proofs. It changes no intent, AC, or approach, so it proceeds as a Decision and isn't asked." PRISM-650 child B3 (#661) owns how consumers set this key and may replace the value.
   - → no promotion needed (the config value is its own record, and PRISM-650 child B3 (#661) owns how consumers set the key)
+- **The merge of `origin/main` after PR 693 squash-merged was resolved by hand, under Hunter's ruling "Record and merge, and cover later hand-resolved main merges too (Recommended)".** Merge 7f3ae9f0 conflicted in the changelog, the workflow doc, and both lessons files; each hunk keeps both sides, and a lesson both sides archived stays archived once under main's PRISM-656 credit. A fresh review compared `git show --remerge-diff` and found nothing lost or invented, and `pnpm prism:check` passed, so its round 3 line is written by hand because `review/record.mjs` refuses a round past 2.
+  - → no promotion needed (a ruling on this PR)
 
 ## Verification
 
@@ -193,6 +195,7 @@ head: cff2f5ab
 <!-- One line per review round, "- review round <n> at <sha>[ (part <k> of <m>)]: <verdict>", written by review/record.mjs per REVIEW.md. -->
 - review round 1 at 86433764: clean
 - review round 2 at c43d04f0: clean
+- review round 3 at 7f3ae9f0: clean
 
 ## PR Readiness
 
