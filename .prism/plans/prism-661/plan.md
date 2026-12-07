@@ -89,6 +89,8 @@ Compose and check both files before writing either; the old plan for the marker 
 - proof fails on main: yes
 - depends on: none
 
+Add both names to `update.test.ts`'s `HOOK_RUNTIME_RELATIVE_PATHS` fixture list, because `refreshHookRuntime` skips a fixture file not in `HOOK_RUNTIME_FILES`, so only that addition fails on base.
+
 ### T5: Set PRISM's `testFileCommand`
 
 - files: .ai-skills/config.json
@@ -134,7 +136,7 @@ The report's `head` is the full `git rev-parse HEAD`, and the catching run is ba
 ### T10: Document `evidence.mjs` and `record.mjs`'s new fields in `review-runtime.md`
 
 - files: .prism/architect/_toolkit/review-runtime.md, .claude/architect/_toolkit/review-runtime.md, .codex/architect/_toolkit/review-runtime.md, .cursor/architect/_toolkit/review-runtime.md, templates/install/.prism/architect/_toolkit/review-runtime.md
-- proof: f=.prism/architect/_toolkit/review-runtime.md && test "$(grep -c "PRISM's tree only" "$f")" -eq 0 && grep -q '^## verify/evidence.mjs' "$f" && grep -q '"records"' "$f" && grep -q '"catching"' "$f" && grep -q 'carried' "$f" && ! grep -q '| criterion | kind | artifact' "$f" && cmp "$f" templates/install/.prism/architect/_toolkit/review-runtime.md && pnpm prism:crossref-lint
+- proof: f=.prism/architect/_toolkit/review-runtime.md && test "$(grep -c "PRISM's tree only" "$f")" -eq 0 && grep -q '^## verify/evidence.mjs' "$f" && grep -q '"records"' "$f" && grep -q '"catching"' "$f" && grep -q 'carried' "$f" && ! grep -q '| criterion | kind | artifact' "$f" && ! grep -Fq 'verify/record.mjs`, and `check-report.mjs` read only local files' "$f" && cmp "$f" templates/install/.prism/architect/_toolkit/review-runtime.md && pnpm prism:crossref-lint
 - depends on: T2, T3, T4
 
 Walk every claim against the source per `.prism/rules/architect-doc-verification.md`; the format stays cited to the `evidence.mjs` header, not restated.
@@ -159,6 +161,10 @@ round 1: blocking 3
 round 2: blocking 2
   - T1 (blocking): REQ-19's "every refusal assertion matches on the writer's own message wording" comes from PR #676's note 6, which says to re-anchor the existing refusal regexes, and scripts/ai-skills/verify-evidence.test.ts already holds class-only refusal assertions (`assert.throws(() => parseEvidence(edited), EvidenceShapeError)` and two more); rewriting them removes existing test lines, so the commit gate's weakened-tests check denies T1's commit unless T1 carries `behavior change:`
   - T6 (blocking): no proof covers AC-15's clause that plan-small.md documents both markers inside its comment with no live marker line, and T3 and T6 both enforce `catch` on scripts/ai-skills/plan-templates.test.ts while the base record.mjs ignores the new `records` and `catching` fields, so without a new assertion that fails on base, verify's `catching` row reads `fail` (`passes-on-base`) for that file; have T6 add a plan-templates.test.ts assertion on plan-small.md's two marker lines and name it in the proof
+
+round 3: resolved 2
+  - T4 (non-blocking): `update.test.ts` fails on base only if the two names go into its `HOOK_RUNTIME_RELATIVE_PATHS` fixture list, because `refreshHookRuntime` then skips them under base `HOOK_RUNTIME_FILES`; a name added anywhere else reads `passes-on-base` and fails the `catching` row
+  - T10 (non-blocking): the proof doesn't check line 284's "read only local files" claim for `verify/record.mjs`, which AC-11's local-git-read clause changes
 
 ## Decisions
 
