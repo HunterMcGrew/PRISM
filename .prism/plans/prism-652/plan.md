@@ -7,6 +7,8 @@ approved_by: auto
 approved_at: 2026-12-06
 ---
 
+> Closed: 2026-12-06
+
 <!--
 Copy this file to .prism/plans/<ticket>/plan.md as is, then fill each section. Only a script changes status.
 
@@ -166,6 +168,7 @@ At close, add a verdict line under each entry: "→ promoted to <path>" or "→ 
 -->
 
 - **Ship as one PR, no stack.** The change passes the 10-file threshold, but 10 of its 21 files are build copies of `hook-runtime.md` and `pattern-ratchet.md`, and T1-T4 and T6 have no value until T4 wires the check into the commit gate, so it falls under the exception for parts with no value on their own. T5 (the `commands.patterns` slot) has no reader yet and stays in, since a separate two-file PR adds a review cycle and gains no parallelism. T2's dependency on A1 (#651, PR #678) is epic merge order, not a stack cut. prism-architect verdict, 2026-12-06: one PR; list this cut in the PR body so the person can veto it.
+  - → no promotion needed (a one-time PR cut for this ticket, and the record does not refute it: the change shipped as one PR)
 
 ## Verification
 
@@ -196,4 +199,4 @@ head: 9608c091
 
 <!-- The retro's close step always runs and fills the Retro line with the report's path, or with `none — no trigger` when retro-trigger.mjs finds no trigger and no report runs. -->
 
-Retro:
+Retro: .prism/retros/prism-649/prism-652.md
