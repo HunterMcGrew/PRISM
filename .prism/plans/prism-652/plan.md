@@ -1,0 +1,152 @@
+---
+title: Run the pattern ratchet in the commit gate
+ticket: https://github.com/HunterMcGrew/PRISM/issues/652
+stage: plan
+status: draft
+---
+
+<!--
+Copy this file to .prism/plans/<ticket>/plan.md as is, then fill each section. Only a script changes status.
+
+Leave status at draft. Only the auto-approval script, or the approval script after the person approves, changes it.
+-->
+
+## Tasks
+
+<!--
+One task per heading. Task IDs are appended and never renumbered, so a citation to T3 stays true.
+Above the first task, record the parallel groups the bundle check (plan/bundles.mjs in the hook runtime) prints, one line per group, such as "Group 1: T1, T2". Rerun it after any task change.
+On a ticket shipped as a stack of PRs, put one line per part above the groups, such as "Part 1 of 2: T1-T4", listing every task in exactly one part, so the build offers one part at a time.
+
+### T1: <summary>
+
+- files: <paths this task changes, one path per entry, with no globs or directories>
+- proof: <the command that shows the task works>
+- proof fails on main: yes
+- depends on: <task IDs, or none>
+- behavior change: <only when an existing test changes, say what and why>
+
+"proof fails on main" is optional. Add it when the proof is a test that fails before this task lands.
+Below the fields, write at most two lines of gotchas: what the builder would otherwise get wrong.
+-->
+
+Group 1: T1
+Group 2: T5
+
+### T1: Give runGit stdin input, a per-call timeout, and an encoding
+
+- files: scripts/ai-skills/hooks/commit-gate/tree.mjs, scripts/ai-skills/hooks/commit-gate/tree.d.mts, scripts/ai-skills/commit-gate-tree.test.ts
+- proof: pnpm exec tsx --test scripts/ai-skills/commit-gate-tree.test.ts && pnpm run prism:check-types
+- proof fails on main: yes
+- depends on: none
+
+With `input` set, stdin becomes `"pipe"`, because with `"ignore"` Node drops the input and `git cat-file --batch` prints nothing; the test feeds it a `<rev>:<path>` name and asserts both the blob and a `missing` line for an absent path come back.
+
+### T2: Add RATCHET_CHECK with the registry reads, validation, and the loosening and baseline guards
+
+- files: scripts/ai-skills/hooks/commit-gate/checks.mjs, scripts/ai-skills/hooks/commit-gate/checks.d.mts, scripts/ai-skills/commit-gate-ratchet.test.ts
+- proof: pnpm exec tsx --test scripts/ai-skills/commit-gate-ratchet.test.ts && pnpm run prism:check-types
+- proof fails on main: yes
+- depends on: T1
+
+Take the import names from A1's merged `scripts/ai-skills/hooks/patterns/ratchet.d.mts`, re-read at build start, since A1 may have renamed exports after this plan was written.
+The loosening guard asks for a named task only when `ctx.tasks` holds at least one task; a branch with no plan, or a plan folder with no `plan.md` or no tasks, takes the registry-and-baseline-only path.
+
+### T3: Count each covered changed file at HEAD and in the would-be tree, under the budget
+
+- files: scripts/ai-skills/hooks/commit-gate/checks.mjs, scripts/ai-skills/commit-gate-ratchet-count.test.ts
+- proof: pnpm exec tsx --test scripts/ai-skills/commit-gate-ratchet-count.test.ts scripts/ai-skills/commit-gate-ratchet.test.ts
+- proof fails on main: yes
+- depends on: T2
+
+Budget proofs: an entry `^(a+)+$` over a file of 40 `a` characters and a `!` passes with its `commit gate: ratchet` line in under `RATCHET_BUDGET_MS` plus 2 seconds, and 13 healthy entries covering one changed file with the rise in the last entry still deny, which an even share below `RATCHET_MIN_SHARE_MS` would drop.
+The batch output is read as `latin1` and sliced by the header's byte size, each blob decoded with `Buffer.from(slice, "latin1").toString("utf8")`; a test blob holds a multibyte character and a trailing newline.
+
+### T4: Run the ratchet check last in the commit gate
+
+- files: scripts/ai-skills/hooks/commit-gate.mjs, scripts/ai-skills/commit-gate.test.ts
+- proof: pnpm exec tsx --test scripts/ai-skills/commit-gate.test.ts scripts/ai-skills/commit-gate-checks.test.ts
+- proof fails on main: yes
+- depends on: T3
+
+The CLI cases run on a branch with no plan, because the ratchet runs on every branch: a registry repo denies a rise through the deny envelope, the same repo passes a rise committed while `MERGE_HEAD` exists, and a repo with no registry passes as before.
+
+### T5: Document the commands.patterns slot in the config schema
+
+- files: .ai-skills/config.schema.json, scripts/ai-skills/config-patterns-key.test.ts
+- proof: pnpm exec tsx --test scripts/ai-skills/config-patterns-key.test.ts
+- proof fails on main: yes
+- depends on: none
+
+`validateConsumerConfigAgainstSchema` already accepts any string slot, so the assertion that fails on main reads `commands.properties.patterns.type` from the schema document; validate the root `buildHostRepo` returns (it is async) and remove its temp dir after.
+
+### T6: Document the ratchet check in hook-runtime.md and pattern-ratchet.md
+
+- files: .prism/architect/_toolkit/hook-runtime.md, .claude/architect/_toolkit/hook-runtime.md, .codex/architect/_toolkit/hook-runtime.md, .cursor/architect/_toolkit/hook-runtime.md, templates/install/.prism/architect/_toolkit/hook-runtime.md, .prism/architect/_toolkit/pattern-ratchet.md, .claude/architect/_toolkit/pattern-ratchet.md, .codex/architect/_toolkit/pattern-ratchet.md, .cursor/architect/_toolkit/pattern-ratchet.md, templates/install/.prism/architect/_toolkit/pattern-ratchet.md
+- proof: grep -c "five checks" prints at least 1 and grep -c "four checks" prints 0 on .prism/architect/_toolkit/hook-runtime.md and templates/install/.prism/architect/_toolkit/hook-runtime.md; grep -c "RATCHET_BUDGET_MS" and grep -c "pure rename" each print at least 1 on .prism/architect/_toolkit/pattern-ratchet.md; then pnpm exec tsx scripts/ai-skills/build.ts --check, pnpm run prism:crossref-lint, and pnpm run prism:ship-closure each exit 0; and git diff --name-only origin/main -- .prism/rules package.json pnpm-lock.yaml .prism/patterns.json .prism/patterns-baseline.json prints nothing
+- proof fails on main: yes
+- depends on: T3, T4
+
+Edit the canonical docs and the curated seed `hook-runtime.md` by hand, then run `pnpm prism:build` to write the platform copies and the mirrored seed `pattern-ratchet.md`; the seed literal guard fails on a PRISM ticket ID or a `pnpm prism:*` command in a shipped doc.
+Name the registry and baseline by basename, as A1's `pattern-ratchet.md` does, because `crossref-lint` reads a code-span path to a missing file as dangling and `scripts/ai-skills/crossref-lint.ts` is outside Affected systems.
+
+## Acceptance Criteria
+
+Child A2 of the pattern ratchet epic (#649), from its `## Children` row A2 and `spec.md`. Each criterion cites the spec requirement it grades as `(REQ-n)`. Test cases build temporary git repos and import the check or run the hook as the existing commit-gate tests do.
+
+- [ ] **AC-1** Given a repo with a registry, When a commit on a branch with no plan raises an entry's count in a file, Then the commit gate denies it with the ratchet's reason, and the ratchet runs after the config, size, weakened-tests, and stops checks. (REQ-1)
+  - Evidence (machine): `pnpm exec tsx --test scripts/ai-skills/commit-gate.test.ts` holds a CLI case on a plan-less branch asserting a deny envelope naming the entry, and a case whose commit both fails the stops check and raises a count, asserting the stops reason. · UNMET looks like: the rise passes, or the stops case returns the ratchet reason.
+- [ ] **AC-2** Given an error inside the ratchet check, When the gate runs, Then the commit passes with one stderr line starting `commit gate: ratchet`, and the error never leaves the check. (REQ-1)
+  - Evidence (machine): `scripts/ai-skills/commit-gate-ratchet.test.ts` runs `RATCHET_CHECK.run` on a context that makes a git read throw and asserts a null result and exactly one stderr line with that prefix. · UNMET looks like: a thrown error or no stderr line.
+- [ ] **AC-3** Given a repo with no registry at HEAD or in the would-be tree, When any commit runs through the gate, Then it passes after at most two git reads and starts no counting child. (REQ-2)
+  - Evidence (machine): `scripts/ai-skills/commit-gate-ratchet.test.ts` counts git spawns through a `git` shim first on PATH (skipped on Windows) and asserts two or fewer with a pass, and the existing `commit-gate.test.ts` cases, none of which has a registry, still pass. · UNMET looks like: a third git call, or any existing gate case changing its decision.
+- [ ] **AC-4** Given a commit that changes the registry or the baseline into a file A1's validator rejects, When the gate runs, Then it denies, quoting each problem as `<entry> <field>: <message>`, and a commit that leaves a malformed file untouched is never denied for it. (REQ-3)
+  - Evidence (machine): the ratchet test holds a malformed-registry case and a malformed-baseline case asserting the quoted entry and field, and a case with a malformed HEAD registry the commit doesn't touch asserting a pass. · UNMET looks like: a pass on a malformed would-be file, or a deny naming no field.
+- [ ] **AC-5** Given HEAD's registry, When a commit adds a new entry and copies of its pattern in one commit, Then the gate passes, because counting uses HEAD's registry; and a HEAD registry that doesn't parse lets any commit through with one stderr line. (REQ-4)
+  - Evidence (machine): the ratchet test asserts the pass for the new-entry commit, and for the unparseable HEAD registry a pass on a commit that adds copies of a pattern, with one `commit gate: ratchet` line. · UNMET looks like: a deny on either commit.
+- [ ] **AC-6** Given a commit that removes an entry, changes its `regex`, `flags`, or `globs`, or deletes the registry, When it lands on a folder-plan branch with tasks and no named task lists `.prism/patterns.json`, or elsewhere with any path besides the registry and baseline, Then the gate denies, naming the entries. (REQ-5)
+  - Evidence (machine): the ratchet test covers each loosening kind denied, a named task listing the registry passing, and a registry-and-baseline-only commit on a plan-less branch passing. · UNMET looks like: any loosening kind passing unguarded, or the allowed shapes denied.
+- [ ] **AC-7** Given a covered changed file, When the commit raises an entry's count in it, Then the gate denies; a pure rename of a file with copies passes, an added file starts at 0, and a deleted file or a would-be symlink counts 0. (REQ-6)
+  - Evidence (machine): `pnpm exec tsx --test scripts/ai-skills/commit-gate-ratchet-count.test.ts` holds one case per shape, the rename case using `git mv` with both paths named. · UNMET looks like: a rename with unchanged copies denied, or an added file with copies passing.
+- [ ] **AC-8** Given a rise, When the gate denies, Then the reason lists `<path>: <id> <head> -> <would-be>` for each rise and the remedy names the entry's `replacement`, `exemplar`, and `reason` once, adding the pure-rename remedy when the file is new in the commit. (REQ-7)
+  - Evidence (machine): the count test asserts the exact reason line and each remedy field, and the pure-rename text on a new-file case and its absence on an edited-file case. · UNMET looks like: a missing field, or the rename text on an edited file.
+- [ ] **AC-9** Given a commit that raises an existing entry's count in the baseline, When the same commit neither adds the entry nor changes its `regex`, `flags`, or `globs`, Then the gate denies, naming the id and both counts; a count absent at HEAD passes. (REQ-8)
+  - Evidence (machine): the ratchet test holds the denied raise, the raise passing beside a `regex` change, and a new id's count passing. · UNMET looks like: the hand raise passing.
+- [ ] **AC-10** Given a commit that lowers a count, When the gate runs, Then it passes with no stderr line and writes no file. (REQ-9)
+  - Evidence (machine): the count test asserts a pass, empty captured stderr, and an unchanged `git status --porcelain` before and after. · UNMET looks like: any stderr output or a changed status.
+- [ ] **AC-11** Given an entry whose regex backtracks catastrophically, When the gate runs, Then it passes with a stderr line naming the entry within the 5-second budget plus 2 seconds; and given 13 healthy covered entries, the last one's rise is still counted and denied. (REQ-10)
+  - Evidence (machine): the count test measures elapsed time with `performance.now()` for the first case and asserts the deny for the second. A plain in-process `RegExp` on that input does not return, so a pass proves the budget. · UNMET looks like: the first case running past 7 seconds, or the second passing.
+- [ ] **AC-12** Given a commit changing several covered files, When the gate counts them, Then every blob comes from one `git cat-file --batch` call, and only changed paths some HEAD entry covers are read. (REQ-11)
+  - Evidence (machine): the count test reuses the PATH shim (skipped on Windows) on a commit of at least five covered files and one uncovered file, asserting exactly two `cat-file --batch` calls (registry read and blob read) and that the uncovered file's blob SHA is never requested. · UNMET looks like: a `git show` per file, or the uncovered blob read.
+- [ ] **AC-13** The config schema documents an optional string slot `commands.patterns`, and PRISM's config, PRISM's config with the slot set, and the config `buildHostRepo` writes each validate. (REQ-12)
+  - Evidence (machine): `pnpm exec tsx --test scripts/ai-skills/config-patterns-key.test.ts` asserts the property's type is `"string"` and validates all three. · UNMET looks like: the property missing from the schema, or a validation throw.
+- [ ] **AC-14** The Commit gate section of `hook-runtime.md` describes five checks with the ratchet last, the HEAD-registry rule, and the fail-open cases, and `pattern-ratchet.md` holds a commit-gate section covering the rename-aware diff, both guards, the budget, the silent fall, the new-entry gap, and the two detector-change paths, with the seed copies matching. (REQ-13)
+  - Evidence (machine): T6's grep checks fail on main and pass on the branch, and `tsx scripts/ai-skills/build.ts --check` exits 0. Evidence (human): the review's source-verification pass finds no diverged or missing claim in either doc.
+- [ ] **AC-15** No `load: always` rule changes, no package is added, and no registry or baseline file is created. (REQ-14)
+  - Evidence (machine): `git diff --name-only origin/main -- .prism/rules package.json pnpm-lock.yaml .prism/patterns.json .prism/patterns-baseline.json` prints nothing, with `git diff --name-only origin/main` listing the changed gate files as a positive control. · UNMET looks like: any path printed by the first command.
+
+## Challenge
+
+<!-- One line per challenge round: "round <n>: clean", "round <n>: resolved <count>", "round <n>: blocking <count>", or, from a confirm round only, "round <n>: carried <count>". -->
+
+## Decisions
+
+<!--
+One entry per scope change or open question. Lead each entry with a bold title, then the reason.
+A routine implementation choice goes in the commit message, not here.
+At close, add a verdict line under each entry: "→ promoted to <path>" or "→ no promotion needed (<reason>)".
+-->
+
+## Verification
+
+<!-- What was run to prove the work, and what it showed. -->
+
+## Review
+
+<!-- One line per review round, "- review round <n> at <sha>[ (part <k> of <m>)]: <verdict>", written by review/record.mjs per REVIEW.md. -->
+
+## PR Readiness
+
+<!-- The retro's close step always runs and fills the Retro line with the report's path, or with `none — no trigger` when retro-trigger.mjs finds no trigger and no report runs. -->
+
+Retro:
