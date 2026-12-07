@@ -155,19 +155,19 @@ round 4: resolved 1
 
 verdict: done
 base: ff916aaa
-head: 938d76d6
+head: 029b5014
 
 | check | result | evidence |
 | --- | --- | --- |
-| typecheck | pass | /tmp/tmp.RoGaoJoqu9/typecheck.log |
-| lint | pass | /tmp/tmp.RoGaoJoqu9/lint.log |
-| test | pass | /tmp/tmp.RoGaoJoqu9/test.log |
-| build | pass | /tmp/tmp.RoGaoJoqu9/build.log |
+| typecheck | pass | /tmp/tmp.ZOmiw6Sf7B/check-types.log |
+| lint | pass | /tmp/tmp.ZOmiw6Sf7B/crossref-lint.log |
+| test | pass | /tmp/tmp.ZOmiw6Sf7B/test.log |
+| build | pass | /tmp/tmp.ZOmiw6Sf7B/build.log |
 | format | n/a: not configured | none |
-| spec | pass | /tmp/tmp.RoGaoJoqu9/spec.log |
+| spec | pass | /tmp/tmp.ZOmiw6Sf7B/spec.log |
 | proof-T1 | pass | /tmp/tmp.RoGaoJoqu9/proof-T1.log |
 | proof-T2 | pass | /tmp/tmp.RoGaoJoqu9/proof-T2.log |
-| proof-T3 | pass | /tmp/tmp.RoGaoJoqu9/proof-T3.log |
+| proof-T3 | pass | /tmp/tmp.ZOmiw6Sf7B/proof-T3.log |
 | proof-T4 | pass | /tmp/tmp.RoGaoJoqu9/proof-T4.log |
 | proof-T5 | pass | /tmp/tmp.RoGaoJoqu9/proof-T5.log |
 | proof-T6 | pass | /tmp/tmp.RoGaoJoqu9/proof-T6.log |
