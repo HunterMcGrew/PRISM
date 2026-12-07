@@ -2,7 +2,9 @@
 title: Run the pattern ratchet in the commit gate
 ticket: https://github.com/HunterMcGrew/PRISM/issues/652
 stage: plan
-status: draft
+status: approved
+approved_by: auto
+approved_at: 2026-12-06
 ---
 
 <!--
