@@ -14,9 +14,12 @@ child: B2a
 3. A `human` Evidence line takes `capture` only and names where the artifact is saved. A line that asks a person to read the diff or review the code doesn't meet the bar. (B2a row: a `human` line limited to `capture`)
 4. The template maps today's evidence onto the kinds:
    - `inspected` file-state evidence, such as a grep or a file read, is `log`.
-   - A criterion that existing behavior still holds is `log` by default, because a criterion is written at intent time, before any task carries a `preserves behavior: yes` mark.
-   - Such a criterion is `test` only when a `preserves behavior: yes` task lists its test file, which happens only when the criterion is revised after the plan exists.
+   - A criterion that existing behavior still holds is `log`, unless a `preserves behavior: yes` task lists its test file, which makes it `test`. An intent's criteria are written before any task exists, so they default to `log`.
    - Every other `test` names a file that fails on the base commit and passes at head.
+   - A `human` line where a person reads prose is replaced in one of three ways:
+     - Placement or presence becomes a `machine, log` probe with a positive control.
+     - Tone or quality gets no Evidence line, and the criterion is cut to what a check can confirm.
+     - Agent behavior shown by a transcript becomes a `machine, log` over the saved transcript, not a `capture`.
 
    (epic Design, The Evidence line section)
 5. Rule 3 of the Gradeability Bar says which kinds fit a behavioral criterion: `test`, `measurement`, `capture`, or a `log` of a run. A file-state `log` stays limited to non-behavioral constraints. (B2a row; issue #659 starting criterion 1)
@@ -44,8 +47,8 @@ child: B2a
 
 The Evidence sub-bullet paragraph and its format block change to `Evidence (<machine|human>, <kind>): <procedure> → <expected observation> · UNMET looks like: <failure signature>`. A short list after it defines each kind by what the Evidence line names and what the proof must show:
 
-- **`test`** names a test file by its repo path. The file fails on the base commit and passes at head. A file that a `preserves behavior: yes` task lists instead passes on both, which proves a refactor kept behavior.
-- **`measurement`** names the command that prints the number and the bound the after value must meet. The before value is taken on the base commit.
+- **`test`** names a test file by its repo path, and the plan task that writes the test lists that exact path, because verify matches the catching output to the criterion by that path. The file fails on the base commit and passes at head. A file that a `preserves behavior: yes` task lists instead passes on both, which proves a refactor kept behavior.
+- **`measurement`** names the command that prints the number and the bound the head value must meet. When the bound is relative, such as "at least 10% faster", the line also carries the before value and the base sha it was measured at, because no child builds a base-side run for measurements.
 - **`capture`** names the path where the screenshot or video is saved, under the repo or the plan folder, or an `https` URL. B2b's artifact rule accepts the same three places.
 - **`log`** names the command and the expected line it prints. Falsifiability rule 2 still applies, so an absence probe pairs with a positive control.
 
@@ -53,7 +56,7 @@ A sentence after the list limits `human` to `capture`, with the reason: a person
 
 ### The evidence mapping
 
-A short paragraph holds Requirement 4's mapping. It sits beside falsifiability rule 3, which already names `inspected` evidence. Rule 3 then reads that behavioral criteria take `test`, `measurement`, `capture`, or a `log` of a run, and that a file-state `log` is for non-behavioral constraints only.
+A short paragraph holds Requirement 4's mapping, including the three replacements for a `human` line where a person reads prose. It sits beside falsifiability rule 3, which already names `inspected` evidence. Rule 3 then reads that behavioral criteria take `test`, `measurement`, `capture`, or a `log` of a run, and that a file-state `log` is for non-behavioral constraints only.
 
 ### The examples
 
@@ -77,7 +80,7 @@ Each example names a concrete procedure and an UNMET signature, so Requirement 6
 
 ### Shared contract with B2b
 
-B2b's Evidence-line reader and this template meet at the tag's spelling and the four kind tokens. Both children are in group 1 and build in parallel against the epic spec's spelling, which Requirement 1 pins.
+B2b's Evidence-line reader and this template meet at the tag's spelling and the four kind tokens. Both children are in group 1 and build in parallel against the epic spec's spelling, which Requirement 1 pins as exactly `Evidence (machine, test):`. B2b's reader decides how it tells a malformed tag from a legacy line with no kind, and the template doesn't speak to it.
 
 ## Affected systems
 
