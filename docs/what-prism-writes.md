@@ -3,7 +3,7 @@ title: "What PRISM writes"
 description: "The complete inventory of every path prism adopt, update, and eject can create or modify in your repo — grouped by who owns it."
 category: "getting-started"
 audience: "developer-user"
-last_updated: "2026-12-06"
+last_updated: "2026-12-07"
 ---
 
 # What PRISM writes
@@ -47,8 +47,8 @@ These are kept current by `prism update`. Most live under `.prism/`. `REVIEW.md`
 | `.claude/hooks/review/record.mjs` | The script the review runs to write each round's one line under the plan's `## Review`. It refuses a finding on a path `reviewIgnore` names. It reads local files only. Same replace rule as the row above |
 | `.claude/hooks/review/post.mjs` | The script the session posts a decision item or a leftover Critical or Major through, as one marked inline comment on the PR. It needs a signed-in `gh`. Same replace rule as the row above |
 | `.claude/hooks/review/ignore.mjs` | The never-reviewed path lists and the reader of `reviewIgnore`, imported by `review/record.mjs` and `review/post.mjs` and never run on its own. Same replace rule as the row above |
-| `.claude/hooks/review/lines.mjs` | The one reader of the review lines under `## Review`, imported by `review/merge-bar.mjs` and `plan/retro-trigger.mjs` and never run on its own. Same replace rule as the row above |
-| `.claude/hooks/review/merge-bar.mjs` | The script that checks a plan's last review line is a bare `clean` that still holds at the PR head and that its `Retro:` line is filled, which the main session runs before it merges. A clean merge of `origin/<defaultBranch>` after the review passes when `git show --remerge-diff` shows no hand edits. It reads the plan, `.ai-skills/config.json`, and local git. Same replace rule as the row above |
+| `.claude/hooks/review/lines.mjs` | The one reader of the review lines under `## Review`, imported by `review/merge-bar.mjs` and `plan/retro-trigger.mjs` and never run on its own. It also reads the architect's merge ruling written after the last review line, which is never counted as a review round. Same replace rule as the row above |
+| `.claude/hooks/review/merge-bar.mjs` | The script that checks a plan's last review line is a bare `clean` that still holds at the PR head and that its `Retro:` line is filled, which the main session runs before it merges. Any other last review line, apart from a non-clean round 1, passes only on a `prism-architect` ruling to merge written after it with his quote, and the check then runs from the ruling's commit. A clean merge of `origin/<defaultBranch>` after the review passes when `git show --remerge-diff` shows no hand edits. It reads the plan, `.ai-skills/config.json`, and local git. Same replace rule as the row above |
 | `.claude/hooks/verify/check-report.mjs` | The script that checks the `## Verification` section the verify stage wrote into `plan.md`. It reads local files only. Same replace rule as the row above |
 | `.claude/hooks/verify/record.mjs` | The script the verify stage writes `## Verification` through, checking the section with `check-report.mjs` before it writes. It reads local files only. Same replace rule as the row above |
 | `.claude/hooks/lib/tokenize.mjs`, `.claude/hooks/lib/segments.mjs` | The shell parser every gate reads commands with. They arrive with the hook runtime on every install. Same replace rule as the row above |
