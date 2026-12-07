@@ -73,6 +73,8 @@ const PLAN_RUNTIME_FILES = [
 	".claude/hooks/review/record.mjs",
 	".claude/hooks/review/post.mjs",
 	".claude/hooks/verify/record.mjs",
+	".claude/hooks/verify/catching.mjs",
+	".claude/hooks/verify/evidence.mjs",
 	".claude/hooks/plan/retro-trigger.mjs",
 	".claude/hooks/review/lines.mjs",
 	".claude/hooks/review/merge-bar.mjs",
