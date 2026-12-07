@@ -28,7 +28,22 @@ behavior change: none in onboarding-config.ts; the unknown-field cases in onboar
 
 ## Verification
 
-<!-- What was run to prove the work, and what it showed. -->
+verdict: done
+base: b2c96283
+head: a682967e
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.p7liP3yxEd/typecheck.log |
+| lint | pass | /tmp/tmp.p7liP3yxEd/lint.log |
+| test | pass | /tmp/tmp.p7liP3yxEd/test.log |
+| build | pass | /tmp/tmp.p7liP3yxEd/build.log |
+| format | n/a: not configured | - |
+| spec | pass | /tmp/tmp.p7liP3yxEd/spec.log |
+
+### Failures
+
+- none
 
 ## Review
 
