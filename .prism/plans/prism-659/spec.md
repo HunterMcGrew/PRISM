@@ -93,3 +93,11 @@ templates/install/.prism/templates/acceptance-criteria.md
 .cursor/architect/_toolkit/plan-authoring.md
 templates/install/.prism/architect/_toolkit/plan-authoring.md
 ```
+
+## Fit review
+
+round 1: proceed with changes
+  - Requirement 4 and Design, The evidence mapping section: the timing reason for `log` by default is wrong for epic children, whose criteria the plan stage writes in `plan.md` in the same pass as its tasks; drop it and say a behavior-still-holds criterion is `log` unless a `preserves behavior: yes` task lists its test file, and that an intent's criteria, written before any task exists, default to `log`
+  - Requirement 4, the mapping: it doesn't say what replaces today's `human` lines where a person reads prose; add one sentence: placement or presence becomes a `machine, log` probe with a positive control, tone or quality gets no Evidence line and the criterion is cut to what a check can confirm, and agent behavior shown by a transcript becomes a `machine, log` over the saved transcript, not a `capture`
+  - Design, The Gradeability Bar section, `measurement` bullet: "the before value is taken on the base commit" describes a base-side run no child builds; the Evidence line carries the command, the bound the head value must meet, and, when the bound is relative, the before value with the base sha it was measured at
+  - Design, The Gradeability Bar section, `test` bullet: add that the plan task writing the test lists that exact path, because verify matches catching output to the criterion by that path
