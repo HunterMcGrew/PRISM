@@ -24,7 +24,7 @@ Child B3 of the I2 epic (#650), from its `## Children` B3 row and `spec.md`. Eac
 - [ ] **AC-7** Given a folder with `## Verification` and no `evidence.md`, When verify records, Then `evidence.md` is written, and a legacy kind-`none` record reads `pass` or `fail`, never `missing` (REQ-9)
   - Evidence (machine, test): a case in `scripts/ai-skills/verify-record.test.ts` passes · UNMET looks like: a legacy criterion recorded `missing`.
 - [ ] **AC-8** Given `prism update`, When it delivers the hook runtime, Then `verify/catching.mjs` and `verify/evidence.mjs` land in `.claude/hooks/verify/` (REQ-10)
-  - Evidence (machine, test): `pnpm exec tsx --test scripts/ai-skills/update.test.ts scripts/ai-skills/plan-runtime-delivery.test.ts` passes, and both files name both paths · UNMET looks like: either path missing from `HOOK_RUNTIME_FILES`.
+  - Evidence (machine, test): the record's artifact is `scripts/ai-skills/update.test.ts`; `pnpm exec tsx --test scripts/ai-skills/update.test.ts scripts/ai-skills/plan-runtime-delivery.test.ts` passes, and both files name both paths · UNMET looks like: either path missing from `HOOK_RUNTIME_FILES`.
 - [ ] **AC-9** Given an artifact path with a `.git` segment at any depth, in any case, or a symlink into `.git`, When `composeEvidence` checks it, Then it is refused, artifact `.` no longer reads as escaping the root, a machine criterion with a null kind or evidence is refused naming its ID, and each `parseEvidence` refusal, a CRLF file, a numbered item ending a scope, and an `http://` artifact have a test matching the writer's own message (REQ-17, REQ-18, REQ-19)
   - Evidence (machine, test): `pnpm exec tsx --test scripts/ai-skills/verify-evidence.test.ts` passes, and on the base commit the same file fails · UNMET looks like: `vendor/lib/.git/config` accepted as an artifact.
 - [ ] **AC-10** `prism-verify` runs `catching.mjs` once per head with no time cap, runs each machine criterion's Evidence procedure, hands `record.mjs` one report with `records` and `catching`, follows the spec's re-run rules, and commits `plan.md`, `evidence.md`, and the plan-folder artifacts it created or changed in one `plan: record verification` commit, and its Definition of Done names that file set (REQ-1, REQ-3, REQ-6, REQ-7)
@@ -47,11 +47,10 @@ Child B3 of the I2 epic (#650), from its `## Children` B3 row and `spec.md`. Eac
 Group 1: T1, T2
 Group 2: T4
 Group 3: T5
-Group 4: T6
-Group 5: T7
-Group 6: T8
-Group 7: T3, after T1 and T2
-Group 8: T9, T10, T11, after T3
+Group 4: T7
+Group 5: T8
+Group 6: T3, after T1 and T2
+Group 7: T6, T9, T10, T11, after T3
 
 ### T1: Refuse `.git` at any depth, null-kind machine criteria, and test every parser refusal in `evidence.mjs`
 
@@ -73,10 +72,11 @@ The `.git` test walks the relative path from the realpath of the repo root to th
 
 ### T3: Write `evidence.md` and the `catching` row from `record.mjs`, with the carry and the marker check
 
-- files: scripts/ai-skills/hooks/verify/record.mjs, scripts/ai-skills/hooks/verify/record.d.mts, scripts/ai-skills/verify-record.test.ts
-- proof: pnpm exec tsx --test scripts/ai-skills/verify-record.test.ts && pnpm run prism:check-types
+- files: scripts/ai-skills/hooks/verify/record.mjs, scripts/ai-skills/hooks/verify/record.d.mts, scripts/ai-skills/verify-record.test.ts, scripts/ai-skills/plan-templates.test.ts
+- proof: pnpm exec tsx --test scripts/ai-skills/verify-record.test.ts scripts/ai-skills/plan-templates.test.ts && pnpm run prism:check-types
 - proof fails on main: yes
 - depends on: T1, T2
+- behavior change: `records` becomes required and a report needs a `catching` file or a carried `catching` row, so `DONE_REPORT`, `makeScratch`'s exit-0 cases in `verify-record.test.ts`, and the small-plan verify report in `plan-templates.test.ts` gain both fields
 
 `catching.mjs` prints the full `git rev-parse HEAD`, while a report head may be 7 to 40 characters, so the head check passes only when the catching head starts with the trimmed report head.
 Compose and check both files before writing either; the old plan for the marker check is `git show <old head>:<plan path>` through `runGit`, and a failed read or a `parseTasks` throw counts as changed.
@@ -101,7 +101,7 @@ Add it as its own line with a trailing comma above an existing key, so the diff 
 - files: .ai-skills/skills/prism-plan/shared.md, .claude/skills/prism-plan/SKILL.md, .cursor/skills/prism-plan/SKILL.md, .prism/templates/plan.md, .claude/templates/plan.md, .codex/templates/plan.md, .cursor/templates/plan.md, templates/install/.prism/templates/plan.md, .prism/templates/plan-small.md, .claude/templates/plan-small.md, .codex/templates/plan-small.md, .cursor/templates/plan-small.md, templates/install/.prism/templates/plan-small.md, scripts/ai-skills/plan-templates.test.ts
 - proof: pnpm exec tsx --test scripts/ai-skills/plan-templates.test.ts scripts/ai-skills/skill-loaded-lines.test.ts && pnpm exec tsx -e 'import("./scripts/ai-skills/lib/skill-loaded-lines.ts").then((m) => { if (m.measureSkillLoad(process.cwd(), "prism-plan").totalLines > 118) process.exit(1) })' && b="$(git merge-base origin/main HEAD)" && for f in .ai-skills/skills/prism-plan/shared.md .prism/templates/plan.md; do test "$(grep -c '' "$f")" = "$(git show "$b:$f" | grep -c '')" || exit 1; done && grep -q 'proof fails on main: yes' .ai-skills/skills/prism-plan/shared.md && grep -q 'preserves behavior' .ai-skills/skills/prism-plan/shared.md .prism/templates/plan.md
 - proof fails on main: yes
-- depends on: none
+- depends on: T3
 
 Extend the existing lines only: `prism-plan` with its template loads 118 of 120. In `plan-small.md` both marker lines go inside the opening HTML comment, because `catching.mjs` enforces any such line outside a comment on every small plan.
 
@@ -140,18 +140,26 @@ Walk every claim against the source per `.prism/rules/architect-doc-verification
 ### T11: Document `testFileCommand` and the new runtime files in `docs/`
 
 - files: docs/parameterization.md, docs/what-prism-writes.md
-- proof: grep 'testFileCommand' docs/parameterization.md | grep -q 'weak' && grep 'testFileCommand' docs/parameterization.md | grep -q 'blocked' && for s in verify/catching.mjs verify/evidence.mjs evidence.md .prism-catching info/exclude; do grep -q "$s" docs/what-prism-writes.md || exit 1; done && pnpm prism:crossref-lint
+- proof: grep 'testFileCommand' docs/parameterization.md | grep -q 'weak' && grep 'testFileCommand' docs/parameterization.md | grep -q 'blocked' && for s in verify/catching.mjs verify/evidence.mjs evidence.md .prism-catching info/exclude; do grep -q "$s" docs/what-prism-writes.md || exit 1; done && pnpm prism:crossref-lint && pnpm prism:patterns && ! git diff --name-only "$(git merge-base origin/main HEAD)" | grep -Eq '(^|/)package\.json$|pnpm-lock\.yaml$|^\.prism/rules/'
 - depends on: T3, T4, T5
 
 ## Challenge
 
 <!-- One line per challenge round: "round <n>: clean", "round <n>: resolved <count>", "round <n>: blocking <count>", or, from a confirm round only, "round <n>: carried <count>". -->
 
+round 1: blocking 3
+  - T3 (blocking): making `records` required and refusing a report with neither a `catching` file nor a carried `catching` row breaks the existing small-plan test in scripts/ai-skills/plan-templates.test.ts, which runs verify/record.mjs on an old-shape report and asserts exit 0; T3 doesn't list that file, and T6, which does, has no dependency on T3. List it on T3 and make T6 depend on T3, or move that edit into T6 with `depends on: T3`
+  - T3 (blocking): the same contract change rewrites existing lines that pin the old report shape in scripts/ai-skills/verify-record.test.ts (DONE_REPORT, makeScratch, the exit-0 cases) and in plan-templates.test.ts, so the commit gate's weakened-tests check needs `behavior change:` on the task that lists each file
+  - plan (blocking): no task's proof covers AC-16; add `pnpm prism:patterns` to the proof of T10 or T11, the tasks that write prose where the counted phrase could land
+  - T3 (non-blocking): AC-8 names two test files, but a `test` record holds one artifact, so the plan should say which file AC-8's record points at
+  - T3 (non-blocking): writing evidence.md and then plan.md leaves evidence.md written if the plan.md write fails; REQ-3 covers refusals only, so this is acceptable, but the test for an unwritable plan should assert what happens to evidence.md
+
 ## Decisions
 
 - **B3 ships as one PR.** It crosses the 10-file and 500-line lines, but `record.mjs`, the verify skill, and the `HOOK_RUNTIME_FILES` lines have no value apart: the epic's Decision on `HOOK_RUNTIME_FILES` keeps any merge on main from delivering a skill that names an undelivered script. A stack lost because no part works without the others.
 - **The build merges `origin/main` before T1.** This branch starts at 9ac61296, before B2a (#659, e1473ed3) added the Evidence kinds to the acceptance-criteria template; these criteria use those kinds, which `evidence.mjs` already reads. Building on the older base lost because verify on this branch would record against a template that doesn't define the kinds.
 - **`docs/what-prism-writes.md` is shared with I1's A3 (#656), which hasn't merged.** Per the epic's Files shared with I1 rule, whichever child starts second waits for the other's merge. Default path: B3 builds now, and the coordinator merges A3 or B3 first and the other merges `origin/main` before its PR leaves draft.
+- **A failed `plan.md` write after `evidence.md` was written leaves `evidence.md` in place.** REQ-3 covers refusals, which are all found before either write; a filesystem failure on the second write is rare, and the next verify run rewrites both files. Rolling `evidence.md` back lost because it adds a restore path for a failure the spec doesn't name (challenge round 1, non-blocking).
 - **The catching head check matches by prefix.** `catching.mjs` prints a full sha and `record.mjs` accepts 7 to 40 characters, so an exact comparison would refuse every short report head. Requiring a full report head in `record.mjs` lost because it would break existing reports that pass short shas.
 
 ## Verification
