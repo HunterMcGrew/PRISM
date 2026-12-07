@@ -1,0 +1,57 @@
+---
+title: Evidence record format
+ticket: https://github.com/HunterMcGrew/PRISM/issues/660
+stage: plan
+status: draft
+---
+
+## Acceptance Criteria
+
+Child B2b of the I2 epic (#650), from its `## Children` B2b row and `spec.md`. Each criterion cites the spec requirement it grades as `(REQ-n)`. The issue body's starting criteria are superseded by the epic row, per the spec's Decisions.
+
+- [ ] **AC-1** Given the hook runtime source, When `scripts/ai-skills/hooks/verify/evidence.mjs` is read, Then line 1 carries the `@prism-hook-runtime` marker, it imports only `node:` builtins and relative runtime modules, it has an `evidence.d.mts` sidecar the type check accepts, and it has no CLI entry. (REQ-1)
+  - Evidence (machine): `head -1 scripts/ai-skills/hooks/verify/evidence.mjs` prints the marker; `test -f scripts/ai-skills/hooks/verify/evidence.d.mts` exits 0; `grep -hE '^import .* from "[^.n]' scripts/ai-skills/hooks/verify/evidence.mjs` prints nothing; `grep -c 'process.argv' scripts/ai-skills/hooks/verify/evidence.mjs` prints 0; `pnpm prism:check-types` exits 0. None of the two files exists on `main`.
+- [ ] **AC-2** Given the module's header comment, When read, Then it states the `evidence.md` format (the `head:` line, the six columns, the `kind` and `result` values, the artifact and cell rules), the carry rule (a carried record stays only when its old row's kind equals the criterion's current kind), the grading rule (met only on a `pass` row whose artifact isn't `none`, and kind `invalid` is ungradeable and owned by `prism-intent`), the problem precedence in all three ranks, and that a person's list reads `humanEvidence`. (REQ-2)
+  - Evidence (machine): `grep -n 'carried' scripts/ai-skills/hooks/verify/evidence.mjs`, `grep -n 'ungradeable' scripts/ai-skills/hooks/verify/evidence.mjs`, `grep -n 'humanEvidence' scripts/ai-skills/hooks/verify/evidence.mjs`, and `grep -n 'more than one machine Evidence line' scripts/ai-skills/hooks/verify/evidence.mjs` each print a line inside the leading comment block, before the first `import`.
+- [ ] **AC-3** Given a plan folder, When `readCriteria` runs, Then it reads `intent.md`'s `## Acceptance criteria`, or `plan.md`'s `## Acceptance Criteria` when the folder holds no `intent.md`; returns each criterion in file order with its ID, class, kind, machine Evidence text, every human line in `humanEvidence`, and its problem; reads every Evidence sub-bullet in the criterion's scope in either machine and human order; ends a scope at the next top-level list item or heading, so a withdrawn item with no checkbox ends the criterion above it; matches tags exactly per the spec's tag table, a bare `(machine)` or `(human)` reading as kind `none`; and sets the fixed problem text for a malformed tag, more than one machine line, and a repeated ID, with the repeated ID winning over a malformed tag. (REQ-3, REQ-4, REQ-8)
+  - Evidence (machine): `npx tsx --test scripts/ai-skills/verify-evidence.test.ts` passes, with a named case for each outcome above, each of the seven malformed tag shapes in the spec's Tests and fixtures section, and a repeated-ID-plus-malformed-tag case whose note is `repeated criterion ID`. The test file doesn't exist on `main`.
+- [ ] **AC-4** Given criteria and a report, When `writeEvidence` writes `evidence.md`, Then the file holds the comment, a `head:` line with the full trimmed head, and one row per machine criterion and per criterion with a problem in file order; a machine criterion the report skips reads `missing` with artifact `none`; a problem criterion gets one `invalid` / `none` / `missing` row and a record naming it is ignored; a well-formed human criterion and one with no Evidence line get no row; a folder with no row writes the header-only table, which `parseEvidence` reads back as no rows; a second write of the same report leaves identical bytes; and a report naming one criterion twice, a `pass` record with artifact `none`, a kind-`none` `weak` record, and a record naming a human criterion are each refused. (REQ-5, REQ-6, REQ-7, REQ-8, REQ-9)
+  - Evidence (machine): `npx tsx --test scripts/ai-skills/verify-evidence.test.ts` passes, with a named case for each outcome above, and a case where `parseEvidence` refuses a hand-edited `missing` row turned to `pass`. UNMET looks like: a `missing` or `invalid` row that reads `pass`, or two rows for one ID.
+- [ ] **AC-5** Given a report with artifacts and notes, When it is composed, Then an `https` URL is accepted unchecked; a repo-relative path to an existing file, a plan-folder file spelled `.prism/plans/<folder>/<file>` included, is accepted; an absolute, `..`, or `/tmp` path, a path naming no file, and a directory on a `pass` row are refused; a `.git` file counts as the repo root; with no `.git` above the plan folder a `pass` path row is refused naming the plan folder and the missing `.git` while a report of only `missing` and `https` rows composes; a note over 200 characters, a `|`, a section sign inside or outside backticks, a mixed-case `See decision:`, and a bad sha are refused; and every refusal leaves an existing `evidence.md` byte-identical. (REQ-10, REQ-11, REQ-12)
+  - Evidence (machine): `npx tsx --test scripts/ai-skills/verify-evidence.test.ts` passes, with a named case for each outcome above, and the no-`.git` case fails with a message naming any `.git` it finds above its temp folder before it asserts.
+- [ ] **AC-6** Given the branch diff, When compared with `origin/main`, Then every changed file outside `.prism/plans/prism-660/` sits inside the spec's four Affected systems lines, and `scripts/ai-skills/hooks/verify/record.mjs`, `scripts/ai-skills/update.ts`, and `.prism/architect/_toolkit/review-runtime.md` are unchanged. (REQ-14)
+  - Evidence (machine): `git diff --name-only origin/main...HEAD -- . ':!.prism/plans/prism-660'` prints only paths under `scripts/ai-skills/hooks/verify/evidence.`, `scripts/ai-skills/verify-evidence.test.ts`, and `scripts/ai-skills/__fixtures__/evidence/`.
+- [ ] **AC-7** Given the PR head, When CI runs, Then `pnpm prism:check` passes on both platforms. (REQ-13)
+  - Evidence (machine): the PR's check rollup shows the `prism:check` job green on ubuntu and windows.
+
+## Tasks
+
+Bundle groups (from `node scripts/ai-skills/hooks/plan/bundles.mjs .prism/plans/prism-660/plan.md`):
+
+Group 1: T1
+
+### T1: Add verify/evidence.mjs, its sidecar, tests, and fixtures
+
+- files: scripts/ai-skills/hooks/verify/evidence.mjs, scripts/ai-skills/hooks/verify/evidence.d.mts, scripts/ai-skills/verify-evidence.test.ts, scripts/ai-skills/__fixtures__/evidence/intent-folder/intent.md, scripts/ai-skills/__fixtures__/evidence/epic-child/plan.md, scripts/ai-skills/__fixtures__/evidence/human-only/intent.md, scripts/ai-skills/__fixtures__/evidence/malformed/intent.md
+- proof: npx tsx --test scripts/ai-skills/verify-evidence.test.ts && pnpm prism:check-types
+- proof fails on main: yes
+- depends on: none
+
+Import `sectionBody` from `../plan/frontmatter.mjs` and keep private copies of the sha pattern, cell checks, and `findRepoRoot` (with an `existsSync` test so a `.git` file counts); any fixture beyond the four listed is an inline string in the test, because an unlisted file is `needs-replan`.
+The header comment names all three problem ranks and says a person's list reads `humanEvidence`; the no-`.git` case first walks up from its temp folder and fails naming any `.git` it finds.
+
+## Challenge
+
+## Decisions
+
+- **The Evidence tag is matched exactly, and a malformed tag gets an `invalid` row whatever class it seems to claim.** B2a fixed the spelling, and a row is the one place a defect verify finds reaches a person through review and the PR body; throwing lost because it stops verify on an approved intent.
+- **With no `.git` above the plan folder, composing refuses only a report that needs a path checked.** A guessed root resolves every `.prism/plans/<folder>/<file>` artifact against the wrong directory, so a fallback root lost.
+- **Issue #660's body is superseded by the epic's B2b row.** These criteria come from the epic row and the spec, and the PR body says the issue's Done-when is superseded; editing the tracker lost because the epic spec is the record.
+
+## Verification
+
+## Review
+
+## PR Readiness
+
+Retro:
