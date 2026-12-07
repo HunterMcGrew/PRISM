@@ -101,6 +101,23 @@ round 2: resolved 1
 
 ## Verification
 
+verdict: done
+base: 7bb8a4bc
+head: 32e0abe1
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.8T0JjhmU5q/typecheck.log |
+| test | pass | /tmp/tmp.8T0JjhmU5q/test.log |
+| lint | pass | /tmp/tmp.8T0JjhmU5q/lint.log |
+| format | n/a: not configured | none |
+| build | pass | /tmp/tmp.8T0JjhmU5q/build.log |
+| spec | pass | /tmp/tmp.8T0JjhmU5q/spec.log |
+
+### Failures
+
+- none
+
 ## Review
 
 ## PR Readiness
