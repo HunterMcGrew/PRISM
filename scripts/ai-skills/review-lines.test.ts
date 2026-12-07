@@ -2,6 +2,8 @@
  * Suite for `review/lines.mjs`: every record line under `## Review` read as
  * `{ kind, round, sha, part, verdict }`, and agreement with the line
  * `review/record.mjs` writes.
+ * The architect's merge ruling after the last record line reads as
+ * `{ sha, verdict, line, problem }`.
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -12,6 +14,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { readReviewLines } from "./hooks/review/lines.mjs";
+import { readMergeRuling } from "./hooks/review/lines.mjs";
 
 const RECORD_SCRIPT = path.join(
 	path.dirname(fileURLToPath(import.meta.url)),
@@ -190,4 +193,166 @@ test("parses back the round, sha, part, and verdict record.mjs just wrote", () =
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}
+});
+
+const QUOTE = '  - prism-architect: "The open minor is cosmetic; safe to merge."';
+
+test("never returns a merge ruling line or its quote as a record line", () => {
+	const text = planWithReview([
+		"- review round 2 at abc12345: 1 critical, 0 major, 0 minor, 0 nit",
+		"- architect ruling at def67890: merge",
+		'  - prism-architect: "review round 3 at def67890: clean"',
+	]);
+
+	assert.deepEqual(
+		readReviewLines(text).map((entry) => entry.line),
+		["review round 2 at abc12345: 1 critical, 0 major, 0 minor, 0 nit"]
+	);
+});
+
+test("reads a merge ruling and its quote after the last record line", () => {
+	const text = planWithReview([
+		"- review round 2 at abc12345: 1 critical, 0 major, 0 minor, 0 nit",
+		"- architect ruling at def67890: merge",
+		QUOTE,
+	]);
+
+	assert.deepEqual(readMergeRuling(text), {
+		sha: "def67890",
+		verdict: "merge",
+		line: "architect ruling at def67890: merge",
+		problem: null,
+	});
+});
+
+test("reads an escalate ruling", () => {
+	const text = planWithReview([
+		"- review round 2 at abc12345: 0 critical, 1 major, 0 minor, 0 nit",
+		"- architect ruling at def67890: escalate",
+		QUOTE,
+	]);
+
+	const ruling = readMergeRuling(text);
+	assert.equal(ruling?.verdict, "escalate");
+	assert.equal(ruling?.sha, "def67890");
+	assert.equal(ruling?.problem, null);
+});
+
+test("returns null when no ruling follows the last record line", () => {
+	assert.equal(
+		readMergeRuling(planWithReview(["- review round 1 at abc12345: clean"])),
+		null
+	);
+	assert.equal(readMergeRuling("## Tasks\n\n### T1: x\n"), null);
+});
+
+test("ignores a ruling above the last record line", () => {
+	const text = planWithReview([
+		"- review round 1 at abc12345: 0 critical, 1 major, 0 minor, 0 nit",
+		"- architect ruling at abc12345: merge",
+		QUOTE,
+		"- review round 2 at def67890: 1 critical, 0 major, 0 minor, 0 nit",
+	]);
+
+	assert.equal(readMergeRuling(text), null);
+});
+
+test("names a missing quote as the problem and keeps the parsed sha and verdict", () => {
+	const text = planWithReview([
+		"- review round 2 at abc12345: 1 critical, 0 major, 0 minor, 0 nit",
+		"- architect ruling at def67890: merge",
+	]);
+
+	const ruling = readMergeRuling(text);
+	assert.equal(ruling?.sha, "def67890");
+	assert.equal(ruling?.verdict, "merge");
+	assert.match(ruling?.problem ?? "", /prism-architect/);
+});
+
+test("names an empty or unindented quote as a missing quote", () => {
+	for (const quote of ['  - prism-architect: ""', '- prism-architect: "Safe to merge."']) {
+		const ruling = readMergeRuling(
+			planWithReview([
+				"- review round 2 at abc12345: 1 critical, 0 major, 0 minor, 0 nit",
+				"- architect ruling at def67890: merge",
+				quote,
+			])
+		);
+		assert.notEqual(ruling?.problem, null, quote);
+	}
+});
+
+test("names a malformed ruling as a grammar problem with a null sha and verdict", () => {
+	for (const attempt of [
+		"- architect ruling at def67890: approve",
+		"- architect ruling at not-a-sha: merge",
+		"- Architect Ruling at def67890 merge",
+	]) {
+		const ruling = readMergeRuling(
+			planWithReview([
+				"- review round 2 at abc12345: 1 critical, 0 major, 0 minor, 0 nit",
+				attempt,
+				QUOTE,
+			])
+		);
+		assert.equal(ruling?.sha, null, attempt);
+		assert.equal(ruling?.verdict, null, attempt);
+		assert.notEqual(ruling?.problem, null, attempt);
+		assert.match(ruling?.problem ?? "", /architect ruling at <sha>/, attempt);
+	}
+});
+
+test("returns the escalate attempt when a merge ruling follows it", () => {
+	const text = planWithReview([
+		"- review round 2 at abc12345: 1 critical, 0 major, 0 minor, 0 nit",
+		"- architect ruling at def67890: escalate",
+		"- architect ruling at 12345678: merge",
+		QUOTE,
+	]);
+
+	const ruling = readMergeRuling(text);
+	assert.equal(ruling?.verdict, "escalate");
+	assert.equal(ruling?.sha, "def67890");
+	assert.equal(ruling?.line, "architect ruling at def67890: escalate");
+});
+
+test("a malformed escalate still voids a merge ruling after it", () => {
+	const text = planWithReview([
+		"- review round 2 at abc12345: 1 critical, 0 major, 0 minor, 0 nit",
+		"- architect ruling at not-a-sha: Escalate",
+		"- architect ruling at 12345678: merge",
+		QUOTE,
+	]);
+
+	const ruling = readMergeRuling(text);
+	assert.equal(ruling?.verdict, null);
+	assert.notEqual(ruling?.problem, null);
+	assert.equal(ruling?.line, "architect ruling at not-a-sha: Escalate");
+});
+
+test("returns the last attempt when none escalates", () => {
+	const text = planWithReview([
+		"- review round 2 at abc12345: 1 critical, 0 major, 0 minor, 0 nit",
+		"- architect ruling at def67890: merge",
+		QUOTE,
+		"- architect ruling at 12345678: merge",
+		QUOTE,
+	]);
+
+	assert.equal(readMergeRuling(text)?.sha, "12345678");
+});
+
+test("reads a ruling the same with CRLF line endings", () => {
+	const text = planWithReview([
+		"- review round 2 at abc12345: 1 critical, 0 major, 0 minor, 0 nit",
+		"- architect ruling at def67890: merge",
+		QUOTE,
+	]).replace(/\n/g, "\r\n");
+
+	assert.deepEqual(readMergeRuling(text), {
+		sha: "def67890",
+		verdict: "merge",
+		line: "architect ruling at def67890: merge",
+		problem: null,
+	});
 });
