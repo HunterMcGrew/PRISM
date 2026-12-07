@@ -236,6 +236,7 @@ round 3: resolved 2
 
 - **Ren's per-file `git grep` writes each glob as `:(glob)<glob>`.** Found while building T2: with a plain pathspec git's `*` matches across `/`, so `src/*.ts` also hits `src/x/b.ts` and over-counts against the engine's `compileMatcher`; `:(glob)` keeps `*` inside one directory. It follows from the approved outcome (counts that agree with the engine) and adds no line; `:(glob)` still lets `src/**/*.ts` match `src/a.ts`, which `compileMatcher` does not, so that case stays a mismatch cause the doc names.
 - **A report section holds no heading of its own.** T7's step 10 failed twice because Ren nested a `### Proposal:` subheading under `## Burn-down`, and a check reads a section only up to the next heading (the recipe's `section` helper). The fix is to the doc, not the check, as in PRISM-641: the `none` line in `refactor-workflow.md`'s Report section is reworded in place to say so, adding no line (Ren stays at 174 of 175), as a `T2 fix` commit before T7 reruns all 11 steps.
+- **The burn-down section prints the entry's id, count, and baseline on one line, and HEAD and S as 8-character shas even when equal.** Review round 1 found step 10 could not catch wrong counts or a missing S, because HEAD equalled S. Its stronger checks need a defined shape, so the Burn-down wording in `refactor-workflow.md` and the skill says both, in place with no added line. This is AC-3 as written ("the HEAD commit beside S"), and a rerun showed Ren read "beside S" as context and printed only HEAD.
 
 ## Verification
 
