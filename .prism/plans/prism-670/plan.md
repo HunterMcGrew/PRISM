@@ -30,16 +30,16 @@ behavior change: none in onboarding-config.ts; the unknown-field cases in onboar
 
 verdict: done
 base: b2c96283
-head: a682967e
+head: 4092611b
 
 | check | result | evidence |
 | --- | --- | --- |
-| typecheck | pass | /tmp/tmp.p7liP3yxEd/typecheck.log |
-| lint | pass | /tmp/tmp.p7liP3yxEd/lint.log |
-| test | pass | /tmp/tmp.p7liP3yxEd/test.log |
-| build | pass | /tmp/tmp.p7liP3yxEd/build.log |
+| typecheck | pass | /tmp/tmp.p7liP3yxEd/typecheck2.log |
+| lint | pass | /tmp/tmp.p7liP3yxEd/lint2.log |
+| test | pass | /tmp/tmp.p7liP3yxEd/test2.log |
+| build | pass | /tmp/tmp.p7liP3yxEd/build2.log |
 | format | n/a: not configured | - |
-| spec | pass | /tmp/tmp.p7liP3yxEd/spec.log |
+| spec | pass | /tmp/tmp.p7liP3yxEd/spec2.log |
 
 ### Failures
 
