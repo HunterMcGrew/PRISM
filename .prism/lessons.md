@@ -130,7 +130,11 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 
 **Why:** 2026-11-20 (PRISM-544): the commit-naming exception in `git-conventions.md` said git refuses named paths during a merge, cherry-pick, or revert. A fixture run showed git accepts named paths while a revert is in progress, so the reason was false for one of the three.
 
+**Why (again):** 2026-12-06 (PRISM-658, review round 3) — `review-runtime.md` said the 10-minute `spawnSync` kill ends the shell and so its children, reasoned from how a shell works and never run. The kill reaches only the process `spawnSync` started, which is the command itself when bash replaces itself with it, and review round 3 rated the claim Major.
+
 **How to apply:** Before a rule gives a reason for each case in a list (merge, cherry-pick, revert), run the tool once per case in a scratch repo, and split the sentence where the reasons differ.
+
+**How to apply (process signals):** a claim about which process a signal reaches, or what survives a kill, gets one probe in a scratch repo before it goes into an architect doc, because process trees differ by shell and by whether the shell forks.
 
 ## When a review finds one config-sensitive git read, audit every git read in the module at once
 
@@ -251,3 +255,9 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 **Why:** 2026-12-06 (PRISM-658, challenge round 1) — a `node --test` or `node --import tsx --test` run spawned from inside a test inherits `NODE_TEST_CONTEXT=child-v8` from the outer runner, and on node v24.22.3 a failing file exited 0 until the variable was removed, so a check reading the exit code saw every failing file pass.
 
 **How to apply:** delete `NODE_TEST_CONTEXT` from the env of any child that runs a test runner from inside a test, and add one case where a failing file reads non-zero so a vacuous pass can't hide.
+
+## `review/record.mjs` has no path for a round past 2 that a person authorizes
+
+**Why:** 2026-12-06 (PRISM-658) — Hunter chose to fix a review decision on the PR and have a third round read the fix. `record.mjs` accepts only round 1 or 2, so the round 3 line was written by hand under `## Review`, where `lines.mjs`, `retro-trigger.mjs`, and `merge-bar.mjs` read it like any recorded line and nothing validates its shape.
+
+**How to apply:** when a person authorizes a round past 2, hand-write the line in the exact `record.mjs` form, say in a plan Decision that it is hand-recorded, and let the retro list a `record.mjs` path for a person-authorized round as an action item until one exists.
