@@ -1,0 +1,93 @@
+---
+title: Zoe's pattern registry lane in the audit
+ticket: https://github.com/HunterMcGrew/PRISM/issues/655
+stage: spec
+status: draft
+epic: epic-prism-649
+child: A6
+---
+
+## Requirements
+
+1. A full audit, and a new `patterns` mode that runs this lane alone, runs `node ${HOOK_RUNTIME_DIR}/patterns/ratchet.mjs --report --json` from the repo root and reads its JSON. The skill names the command through the `HOOK_RUNTIME_DIR` token, so PRISM's copy runs `scripts/ai-skills/hooks/patterns/ratchet.mjs` and a consumer's runs `.claude/hooks/patterns/ratchet.mjs`. (A6 row: read from `--report --json`; epic Requirement 11)
+2. The report gains a `## Pattern registry` section after `## Architect docs flagged`, with one row per entry: its `id`, `count`, and `baseline`, with `null` written as `timed out` for a count and `none` for a baseline. (Epic Requirement 11: each entry's count beside its baseline)
+3. The section flags an entry whose `exemplar` is `"missing"` and one whose `exemplar` is `"matches-own-pattern"`. It flags a timed-out entry (`timedOut: true`) as timed out, which is also why its exemplar reads `"unknown"`. (Epic Requirement 11: exemplar flags)
+4. The section names each entry whose `count` is `0` as a keep-or-retire call for the person. Zoe edits neither `.prism/patterns.json` nor `.prism/patterns-baseline.json`, and writes nothing to `.prism/audit-state.json` for this lane. (Epic Requirement 11 and Design: Proposers)
+5. With no registry, the command prints an empty `entries` list, and the section says in one line that the repo has no `.prism/patterns.json`. On any non-zero exit, such as exit 2 for a registry or baseline that does not parse, the section quotes the command's stderr as its one finding, and the rest of the audit runs. (A1's spec Requirement 6: exit 2 on a malformed file)
+6. The Summary gains one line: the number of registry entries and how many are flagged. Every existing report section, verdict, and `.prism/audit-state.json` field keeps its current shape. (Epic Requirement 18)
+7. `.prism/architect/_toolkit/audit-workflow.md` documents the lane: a new Pattern registry lane section, the registry added to the list of audit surfaces, and the new section and Summary line in the report shape under Output format. It cites `pattern-ratchet.md` for the command's location and JSON shape instead of restating them. Every new claim is checked against the source. (A6 row: `audit-workflow.md`; `.prism/rules/architect-doc-verification.md`)
+8. Zoe's row in the Cadence-driven personas table of `.prism/architect/_toolkit/skills-ecosystem.md` names the registry lane, and the curated seed twin, `templates/install/.prism/architect/_toolkit/skills-ecosystem.md`, gets the same edit by hand in the same commit. (A6 row: Zoe's roster row)
+9. The `prism-audit` description and `argument-hint` name the lane, the description stays under its 1,000-character cap, and the skill's loaded lines stay under 120 in `scripts/ai-skills/skill-loaded-lines.test.ts` with no allowlist entry. (`.prism/rules/skill-authoring.md`: Length and Description field shape)
+10. No `load: always` rule changes. (Epic Requirement 17)
+
+## Options considered
+
+- **Chosen: read `ratchet.mjs --report --json` and turn its fields into report rows and flags.** A1 built that output for Zoe (epic Design: engine), so counting stays in one engine and Zoe adds only the reading.
+- **Rejected: Zoe counts matches herself with grep.** Her counts would drift from the engine's whenever the glob dialect, symlink skipping, or the time budget differ, and the audit and CI would disagree on the same entry.
+- **Rejected: running the full scan (`ratchet.mjs` with no flag) and parsing its failure text.** Its output is prose meant for an agent fixing code, and it exits 1 on findings Zoe only reports. `--report --json` exits 0 whatever it finds and has a fixed shape.
+- **Rejected: remembering a person's "keep" ruling on a zero-count entry in `.prism/audit-state.json`.** An entry at zero is the ratchet working, so one row each run costs little, and a new state field is more record shape for Requirement 6 to guard. Revisit if the rows become noise.
+- **Rejected: a separate registry-audit skill.** The epic gives the lane to Zoe, and her full run already walks every `.prism/` surface on one cadence.
+- **Reused: the worktrees lane's handling of a missing tool.** That lane reports itself unavailable instead of guessing, and this lane does the same on any non-zero exit by quoting stderr.
+- **Reused: the `HOOK_RUNTIME_DIR` token,** which skill text uses for every hook-runtime command (`plan-chain-scripts.md`, Invocation section), so one skill source reads right in PRISM and in a consumer.
+
+## Design
+
+**Skill, `.ai-skills/skills/prism-audit/shared.md`.** Three edits, each in a section that already exists, so the body grows by about two lines from its current 61 loaded lines:
+
+- Startup, Pick the mode: add `patterns` to the list, and count the lane in the full default.
+- Other surfaces: one bullet for the pattern registry. It gives the command, the row fields, the three flags, the zero-count call, the no-registry line, the stderr rule for a non-zero exit, and that Zoe edits neither registry file. The bullet sits beside the other read-only surfaces because the lane only reports, like ADRs and architect docs.
+- Report: add Pattern registry to the section list, after Architect docs flagged, and the entry and flag counts to Summary.
+
+The Gates section needs no change. The lane writes only into the report, which that section already lets Zoe write without asking.
+
+**Field mapping.** This is the contract A6 builds against, from A1's spec Requirement 6:
+
+| JSON | Row |
+| --- | --- |
+| `count: <n>` | the number |
+| `count: null` | `timed out`, flagged |
+| `baseline: <n>` | the number |
+| `baseline: null` | `none` |
+| `exemplar: "ok"` | no flag |
+| `exemplar: "missing"` | flagged: missing exemplar |
+| `exemplar: "matches-own-pattern"` | flagged: exemplar matches its own pattern |
+| `exemplar: "unknown"` | no separate flag, because the timed-out flag explains it |
+| `count: 0` | keep-or-retire call for the person |
+
+A difference between count and baseline gets no flag of its own. The two columns show it, and the full scan in verify and CI fails on it already.
+
+**Architect doc, `audit-workflow.md`.** It owns Zoe's lanes (epic Design: House rules), so the lane goes there and not in `pattern-ratchet.md`. The Audit surfaces section names its surfaces in a count ("four surfaces"), which this change would make wrong, so that sentence drops the number in favor of the list (`.prism/rules/writing-voice.md`, Count rules, not numbers). A new Pattern registry lane section holds the field mapping above in prose, the zero-count call, the no-registry and non-zero-exit behavior, and the never-edits rule. The Output format report shape gains `## Pattern registry` and the Summary line. The doc is mirrored into the seed, so it names no `pnpm prism:*` script and no PRISM ticket ID, and it cites `pattern-ratchet.md` for the command's path in each layout and the JSON shape (install-layout.md, The templates/install seed surface section).
+
+**Roster row.** Zoe's row in `skills-ecosystem.md` adds the registry to what she walks and one clause on what she reports. The seed twin is `curated` in `seed-curation.json`, so the build skips it, and its row gets the same words by hand (install-layout.md, Curated seed twins section).
+
+**Generated copies.** `pnpm prism:build` writes the skill's Claude and Cursor copies, its Claude and Codex agent files, and the platform and seed copies of `audit-workflow.md`, plus the platform copies of `skills-ecosystem.md`.
+
+**Verification.** The skill is prose, so its proof is twofold. `pnpm prism:check` passes, which covers drift, the description cap, the seed guards, and the loaded-line count. Then a human walks the new bullet against `--report --json` run on a scratch repo whose registry holds one entry in each state: at zero, a missing exemplar, a self-matching exemplar, a timed-out regex, and no baseline count.
+
+**Re-check once A1 (#651) merges.** A1 is unmerged, and A6 builds against its spec, not its code:
+
+- the `--report --json` field names and the four `exemplar` values;
+- `timedOut` and `count: null` on a timed-out entry, and `"unknown"` for its present exemplar;
+- exit 0 with an empty `entries` list when there is no registry, and exit 2 on a malformed file;
+- the module path `patterns/ratchet.mjs` under the hook runtime, and that `HOOK_RUNTIME_FILES` delivers it;
+- the heading in `pattern-ratchet.md` that this lane's doc text cites.
+
+## Affected systems
+
+```text
+.ai-skills/skills/prism-audit/**
+.claude/skills/prism-audit/**
+.cursor/skills/prism-audit/**
+.claude/agents/prism-audit.md
+.codex/agents/prism-audit.toml
+.prism/architect/_toolkit/audit-workflow.md
+.claude/architect/_toolkit/audit-workflow.md
+.codex/architect/_toolkit/audit-workflow.md
+.cursor/architect/_toolkit/audit-workflow.md
+templates/install/.prism/architect/_toolkit/audit-workflow.md
+.prism/architect/_toolkit/skills-ecosystem.md
+.claude/architect/_toolkit/skills-ecosystem.md
+.codex/architect/_toolkit/skills-ecosystem.md
+.cursor/architect/_toolkit/skills-ecosystem.md
+templates/install/.prism/architect/_toolkit/skills-ecosystem.md
+```
