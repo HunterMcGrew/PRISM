@@ -87,7 +87,7 @@ The header gives the scan mode and its reason, the range as <last 8>..<S 8> or a
 - **Registry proposals:** each candidate the run read that meets its threshold, whatever its status, gets one entry proposal or one line naming why there is none (§ Registry proposals).
 - **Burn-down**, on a `burn-down` run only (§ Burn-down).
 
-A heading with nothing under it reads `none`, so a check can match the heading. A last line counts the candidates that did not change.
+A check reads each section from its heading to the next heading, so a section holds no heading of its own, and one with nothing under it reads `none`. A last line counts the candidates that did not change.
 
 ## Registry proposals
 
