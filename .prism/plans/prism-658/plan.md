@@ -84,6 +84,7 @@ round 2: resolved 1
   - → promoted to `.prism/architect/_toolkit/review-runtime.md`, under verify/catching.mjs (what it lists, with the `test_*.py` and `*_test.go` gap)
 - **`catching.mjs` copies every changed `testGlobs` match to base, and the `.test`/`.spec` filter limits only listing, running, and enforcing (Hunter, 2026-12-06, from review round 2's open decision).** Without this, a changed helper or fixture in a test folder stays at its base version, so a new test that imports it can fail on base for the wrong reason or not run at all. Hunter chose "Fix decision first": the change lands on this PR before merge, and a third review round reads it.
   - Verdict pending: the retro reruns once the fix lands.
+  - Round 3 is recorded by hand, because `review/record.mjs` accepts only rounds 1 and 2; the line is what it would have written. Its Major (the timeout kill reaches the process `spawnSync` started, not always the shell) and its Minor (the `git show` copy lost file modes, symlinks, submodule entries, and checkout filters) are fixed in e38dae8f and e5cc541c, after the reviewed sha.
 
 ## Acceptance Criteria
 
@@ -141,6 +142,7 @@ head: 578efe8e
 <!-- One line per review round, "- review round <n> at <sha>[ (part <k> of <m>)]: <verdict>", written by review/record.mjs per REVIEW.md. -->
 - review round 1 at 6176629d: clean, 2 decisions
 - review round 2 at bb2d992b: clean, 1 decision
+- review round 3 at 0feb1390: 0 critical, 1 major, 2 minor, 2 nit
 
 ## PR Readiness
 
