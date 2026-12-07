@@ -139,6 +139,17 @@ round 1: blocking 2
   - T3 (non-blocking): the would-be-symlink case in AC-7 needs `git update-index --cacheinfo 120000,<sha>,<path>` or a skip, because Windows git checks out symlinks as plain files without core.symlinks
   - T2 (non-blocking): AC-4's `<entry> <field>: <message>` is undefined for a file-level problem, where A1's entry and field are both null (invalid JSON), and A1's message already starts with the entry; say to omit the null parts and not repeat the label
 
+round 2: blocking 3
+  - T1 (blocking): the proof still passes on the unchanged tree; run from the worktree root, `tsx --test scripts/ai-skills/commit-gate-tree-run-git.test.ts scripts/ai-skills/commit-gate-tree.test.ts` gives exit 0 and `pass 12 fail 0`, because the test runner skips a missing file when another operand exists; chain the commands so the new file runs alone first, `tsx --test <new file> && tsx --test <existing file> && pnpm run prism:check-types`, which fails on main with `Could not find`
+  - T4 (blocking): same defect; the three-file proof gives exit 0 and `pass 109 fail 0` on the unchanged tree; run scripts/ai-skills/commit-gate-ratchet-cli.test.ts alone first, then `&&` the two existing files
+  - T3 and AC-12 (blocking): `git diff --cached --raw -M -z` prints abbreviated blob SHAs (checked on git 2.56.1: 7 characters, and `--full-index` leaves raw output abbreviated while `--no-abbrev` prints 40), so "the uncovered blob SHA appears in no recorded stdin" passes vacuously against a full SHA, and a short prefix can be ambiguous in a large repo; add `--no-abbrev` to the diff command in T3 and have the test compare full SHAs
+  - T3 (non-blocking): the same missing-file masking returns once T2 has landed, because scripts/ai-skills/commit-gate-ratchet.test.ts then exists and the count test is skipped; chain the count test alone first
+  - T4 and AC-1 (non-blocking): the gotcha puts every CLI case on a plan-less branch, but there the stops check can deny only a flag deny, which returns before the index is built, or `no-paths`, which leaves the would-be tree equal to HEAD, so a commit that fails stops and raises a count needs a folder-plan fixture (a contract path with no named task); a malformed `.ai-skills/config.json` proves the order on a plan-less branch
+  - T3 and AC-7 (non-blocking): the gate builds its would-be index from the working tree and never reads the shared index, so `git update-index --cacheinfo` on the shared index is not seen; have the test build its own temp index under `GIT_INDEX_FILE`, run update-index there, and pass it as `ctx.index`
+  - T2 (non-blocking): say how the loosening guard compares an entry (an absent `flags` equal to `""`, `globs` as written or as a set), and drop the spec's Deny text offer of "a commit holding only the registry and baseline" on a branch whose plan holds tasks, since REQ-5 allows it only elsewhere
+  - AC-11 (non-blocking): the fail-open path where the check runs out of time before counting has no test; add a case with a `git` shim that sleeps past `RATCHET_BUDGET_MS` (skipped on Windows) asserting a pass and one `commit gate: ratchet` line
+  - plan (non-blocking): T1 to T6 change 21 files (10 are build mirrors), past the 10-file stack threshold, and the plan holds no Part lines and no Decision either way; ask `prism-architect` for the cut verdict and record it
+
 ## Decisions
 
 <!--
