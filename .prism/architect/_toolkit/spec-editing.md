@@ -12,6 +12,10 @@ Rules that apply to spec edits include, but aren't limited to:
 
 The "include, but aren't limited to" framing is load-bearing — don't collapse it into a closed list. Treating an enumerated list as exhaustive is a known LLM failure mode that has produced voice drift in spec content. When a new rule governs spec content, add it to this list and keep the preamble.
 
+## Spec content never rides an unrelated ticket
+
+A canonical rule, a skill body under `.ai-skills/skills/**`, `REVIEW.md`, or a `.prism/review/*.md` pass file never changes on a ticket whose plan never names it, outside its bookkeeping sections, unless a `## Decisions` entry names the path and the reason. `pnpm prism:spec-scope-lint` enforces it in `pnpm prism:check`, and its source holds the bookkeeping list.
+
 ## Why this file exists
 
 The skill routes in `manifest.json` load `skills-ecosystem.md`, which covers the skill roster and lifecycle — not the voice or reasoning rules. No broad route backfills the gap, and none can: `manifest.json` rejects a catch-all pattern at validation time, because a route matching every path would make the write gate hold up every write in the repo. So each spec path is routed here by name. `writing-voice.md` is a `load: paths` rule. It loads when a session touches a file matching `*.md`, `**/*.md`, `.ai-skills/skills/**`, `.prism/templates/**`, or `docs/**`, and `writing-voice-summary.md` is the always-on short form. On hosts that load path-tier rules, a spec path the rule's list misses, such as `.prism/architect/manifest.json`, gets only the summary. Codex reads only `AGENTS.md`, so on Codex every spec path gets only the summary unless a skill cites the full rule. Routing through the manifest names the full rule in the same context window as the file being edited, at the moment of the edit, for every spec path listed under Scope.
@@ -24,6 +28,8 @@ This context loads for edits under:
 
 - `.prism/SPEC.md` — the Tier 0 meta-doc that defines the spec hierarchy itself
 - `.claude/skills/**`
+- `.ai-skills/skills/**`
+- `scripts/ai-skills/**`
 - `.prism/templates/**`
 - `.prism/rules/**`
 - `.prism/spec/adrs/**`
