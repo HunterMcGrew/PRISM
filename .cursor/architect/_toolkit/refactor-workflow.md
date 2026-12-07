@@ -79,7 +79,7 @@ The index is a cache. Each run rebuilds `files` from the candidate files, and wh
 
 ## Report
 
-The header gives the scan mode and its reason, the range as `<last 8>..<S 8>` or a full scan as `full at <S 8>` (the first 8 characters of each sha), and the ref the run used, including when a failed fetch left it unrefreshed. The sections follow, each a heading:
+The header gives the scan mode and its reason, the range as <last 8>..<S 8> or a full scan as full at <S 8> (the first 8 characters of each sha), written as plain text with no backticks because a check matches the phrase literally, and the ref the run used, including when a failed fetch left it unrefreshed. The sections follow, each a heading:
 
 - **Scanned:** the files read because they changed, or because a candidate that lists a changed file lists them.
 - **Searched:** the files an incremental run read after searching S for copies of a new concept in unchanged files.
