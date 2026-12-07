@@ -54,6 +54,7 @@
 		"_toolkit/worktree-hygiene.md"
 	],
 	".prism/audits/**": "_toolkit/audit-workflow.md",
+	".prism/refactor/**": "_toolkit/refactor-workflow.md",
 	".prism/custom/**": [
 		"_toolkit/install-layout.md",
 		"_toolkit/cross-reference-checks.md"

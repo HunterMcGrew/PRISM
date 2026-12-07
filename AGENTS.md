@@ -145,6 +145,7 @@ These route only on their name or a trigger phrase, because each is cadence- or 
 
 - **Zoe** (`prism-audit`) audits the `.prism/` surface on cadence. Triggers: "weekly audit", "what's stale", "what can we archive".
 - **Iris** (`prism-retro`) runs the retro charter at plan close. Triggers: "retrospective", "post-mortem", "retro this epic".
+- **Ren** (`prism-refactor-scout`): "refactor scout".
 
 ## Onboarding intent routing
 
@@ -456,9 +457,9 @@ Format: `<username>/prism-NNNN-<slug>`, all lowercase, with the slug from the ti
 
 ## Who merges
 
-Merging and approving PRs is a human step by default, because the person clicking merge is the last gate where a wrong change can be stopped. A cue like "let's get it in" means push, sync the PR body, and report the PR ready.
+Approving a PR is a human step, because an approval is a person's judgment that no agent can stand in for. A cue like "let's get it in" means push, sync the PR body, and report the PR ready.
 
-The main session may flip a PR ready and squash-merge it when `features.mainSessionMayMerge: true` is set in `.ai-skills/config.json`, the review bar holds at the PR head, and CI is green on that head. On a folder plan the bar is `node scripts/ai-skills/hooks/review/merge-bar.mjs <plan.md> --head <PR head sha>` exiting 0: the last review line is a bare `clean` whose sha is that head or an ancestor, with only `retro:` commits, plan-folder commits, and commits that change no files after it, and the `Retro:` line under `## PR Readiness` is filled, so the retro's close step runs before the merge. A review line marking a stack part before the last skips the `Retro:` check, because the retro runs only on the last part. A Critical or Major still open after review round 2 is listed in the PR body and posted inline through `review/post.mjs`, and the bar then fails, as it does on a source commit after the last recorded round, so a person merges. On a flat plan it is the last `## Review Issues` entry reading `No issues found — <date>`. Without the flag the human merges, and a reviewer or subagent never does.
+The main session may flip a PR ready and squash-merge it when the review bar holds at the PR head and CI is green on that head, because those checks, not a person's read, carry the risk. On a folder plan the bar is `node scripts/ai-skills/hooks/review/merge-bar.mjs <plan.md> --head <PR head sha>` exiting 0: the last review line is a bare `clean` whose sha is that head or an ancestor, with only `retro:` commits, plan-folder commits, and commits that change no files after it, and the `Retro:` line under `## PR Readiness` is filled, so the retro's close step runs before the merge. A review line marking a stack part before the last skips the `Retro:` check, because the retro runs only on the last part. A Critical or Major still open after review round 2 is listed in the PR body and posted inline through `review/post.mjs`, and the bar then fails, as it does on a source commit after the last recorded round, so a person merges. On a flat plan it is the last `## Review Issues` entry reading `No issues found — <date>`. A reviewer or subagent never merges.
 
 ## Keeping a Branch Current
 

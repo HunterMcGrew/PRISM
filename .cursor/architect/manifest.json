@@ -61,6 +61,7 @@
 		"_toolkit/worktree-hygiene.md"
 	],
 	".prism/audits/**": "_toolkit/audit-workflow.md",
+	".prism/refactor/**": "_toolkit/refactor-workflow.md",
 	".prism/custom/**": "_toolkit/install-layout.md",
 	"scripts/ai-skills/build.ts": [
 		"_toolkit/install-layout.md",
@@ -124,6 +125,7 @@
 	"scripts/ai-skills/bundle.ts": "_toolkit/npm-packaging.md",
 	"scripts/ai-skills/worktree-classify.ts": "_toolkit/worktree-hygiene.md",
 	".ai-skills/skills/prism-audit/**": "_toolkit/worktree-hygiene.md",
+	".ai-skills/skills/prism-refactor-scout/**": "_toolkit/refactor-workflow.md",
 	".prism/architect/manifest.json": "_toolkit/hook-runtime.md",
 	".prism/.sync-manifest.json": "_toolkit/consumer-sync-flow.md",
 	"umbrellas": [

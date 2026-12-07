@@ -15,7 +15,7 @@ A ticket runs through a plan folder at `.prism/plans/<ticket>/`. You approve the
 ## Your two touches
 
 1. **Approve `intent.md`.** Say `approve` in chat, or run the approval script in a terminal (`node .claude/hooks/plan/approve.mjs <path to the file>`) and press `y`. The intent sets the run's goal, so once you approve it the stages after it start without asking again.
-2. **Read the draft PR, flip it ready, and merge.** The run ends with a reviewed draft PR. CI ran on its last push, and any failure is fixed or listed on the PR. Merging stays a human step unless your repo sets `features.mainSessionMayMerge: true` in `.ai-skills/config.json`, which lets the main session merge once the merge bar holds at the PR head, meaning the last review line is a bare `clean` that still holds there and the retro has filled the plan's `Retro:` line, and CI is green on that head.
+2. **Read the PR.** The run ends with a reviewed draft PR. CI ran on its last push, and any failure is fixed or listed on the PR. The main session may flip it ready and squash-merge it once the merge bar holds at the PR head, meaning the last review line is a bare `clean` that still holds there and the retro has filled the plan's `Retro:` line, and CI is green on that head. When the bar fails, the PR waits for you to flip it ready and merge, per "Who merges" in [`.prism/rules/git-conventions.md`](../.prism/rules/git-conventions.md).
 
 A few things add a touch:
 
@@ -67,6 +67,7 @@ These personas work outside the stage chain, and you can call them at any point.
 | **Sage** (`prism-changelog`)    | You need a changelog between releases                                      |
 | **Lilac** (`prism-standup`)     | You need a standup summary                                                 |
 | **Zoe** (`prism-audit`)         | You want a cadence audit of stale decisions and open plans                 |
+| **Ren** (`prism-refactor-scout`) | You want logic repeated across the codebase found and tracked in a ledger |
 
 See [personas.md](./personas.md) for what each persona owns, what it needs, and what it hands off.
 
