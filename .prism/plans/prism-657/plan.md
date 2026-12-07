@@ -2,7 +2,9 @@
 title: Ren feeds the registry and burns down the baseline
 ticket: https://github.com/HunterMcGrew/PRISM/issues/657
 stage: plan
-status: draft
+status: approved
+approved_by: auto
+approved_at: 2026-12-07
 ---
 
 ## Tasks
