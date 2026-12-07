@@ -7,6 +7,8 @@ approved_by: auto
 approved_at: 2026-12-06
 ---
 
+> Closed: 2026-12-06
+
 ## Tasks
 
 Group 1: T1
@@ -75,8 +77,11 @@ round 2: resolved 2
 ## Decisions
 
 - **The build starts after A1 (#651) merges and this branch merges `origin/main`.** A6 builds against A1's spec, and T1's proof checks that the engine and its `--report --json` shape are on the branch, so a build started early stops at `blocked` instead of documenting a command that isn't there.
+  - → no promotion needed (an ordering gate for this child; A1 merged as #678 and the epic spec's Merge order holds the A1-first rule)
 - **If A6 merges before A2 (#652), its citation of `hook-runtime.md`, Commit gate section, points at a section that doesn't yet describe the ratchet check.** Default: merge anyway, and once A2 merges, confirm the cited text exists and fix the citation in a follow-up PR if A2 put it elsewhere. Waiting for A2 was rejected because the lane's report works without that text and Group 2 is meant to run in parallel. A2's branch puts the retire rule in `pattern-ratchet.md`, Commit gate section, so the follow-up retargets the citation there once A2 merges.
+  - → no promotion needed (a citation to retarget, not a rule for the system; it stays open until A2 (#652) merges, and the retro's second action item carries the follow-up)
 - **Scope change: T2 adds `.prism/patterns.json` and `.prism/patterns-baseline.json` to `crossref-lint`'s lazy-target list in `scripts/ai-skills/crossref-lint.ts`, with a test.** T2's proof needs the roster row to name `.prism/patterns.json` as a code span and `pnpm run prism:crossref-lint` to exit 0, and the lint reads a code-span path to a missing file as a dangling reference; neither file exists until a team writes its first entry. A1 (#651) recorded this follow-up for whichever of A2 or A6 names the paths in full. Naming the files by basename was rejected because the row and the lane section are where a reader looks for the full path.
+  - → no promotion needed (the lazy-target list is code beside its test, and no architect doc enumerates it, so a doc would only restate it)
 
 ## Verification
 
@@ -104,4 +109,4 @@ head: 4c29a0a9
 
 ## PR Readiness
 
-Retro:
+Retro: .prism/retros/prism-649/prism-655.md
