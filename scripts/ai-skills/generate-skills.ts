@@ -135,7 +135,9 @@ function applyAnchorsThenTokens(
  * stage, and the intent because it sets the scope every later stage builds
  * against. The implement agent (Clove) inherits the session's model, because
  * the builder writes the code and should not drop below the session that
- * dispatched it. Every other persona defaults to the cheaper tier.
+ * dispatched it. The product agent (Nora's backlog mode) is pinned to sonnet
+ * by name, so a change to the fallback tier does not move it. Every other
+ * persona defaults to the cheaper tier.
  */
 export const CLAUDE_AGENT_MODEL_DEFAULTS = new Map<string, string>([
 	["prism-architect", "opus"],
@@ -143,8 +145,22 @@ export const CLAUDE_AGENT_MODEL_DEFAULTS = new Map<string, string>([
 	["prism-spec", "opus"],
 	["prism-intent", "opus"],
 	["prism-implement", "inherit"],
+	["prism-product", "sonnet"],
 ]);
 const DEFAULT_CLAUDE_AGENT_MODEL = "sonnet";
+
+/** The `effort` levels Claude Code accepts in agent frontmatter. */
+type ClaudeAgentEffort = "low" | "medium" | "high" | "xhigh" | "max";
+
+/**
+ * Reasoning-effort pins per agent definition. An agent with no entry gets no
+ * `effort` line and runs at Claude Code's default, so there is no fallback.
+ * The product agent pairs high effort with its sonnet pin, the tier chosen for
+ * backlog work on 2026-12-06.
+ */
+export const CLAUDE_AGENT_EFFORT_DEFAULTS = new Map<string, ClaudeAgentEffort>([
+	["prism-product", "high"],
+]);
 const TOOL_NAME_PATTERN = /^[A-Z][A-Za-z]*$/;
 const MCP_TOOL_PATTERN = /^mcp__\S+$/;
 
@@ -242,7 +258,8 @@ export function buildCodexAgentToml({
  * Builds a Claude Code agent definition — YAML frontmatter (`name`,
  * `description`, `model`) followed by the generated Claude SKILL.md body — so a
  * persona loads its full persona when spawned as a subagent. The `model` is the per-persona default from
- * CLAUDE_AGENT_MODEL_DEFAULTS, falling back to the cheaper worker tier.
+ * CLAUDE_AGENT_MODEL_DEFAULTS, falling back to the cheaper worker tier. An
+ * `effort` line follows it only for an agent in CLAUDE_AGENT_EFFORT_DEFAULTS.
  *
  * A gated role also gets the skill's tools list, which Claude Code reads as
  * the agent's tool allowlist, and a gated role with no list throws.
@@ -277,12 +294,14 @@ export function buildClaudeAgentMarkdown({
 	).replace(/\s+/g, " ");
 	const model =
 		CLAUDE_AGENT_MODEL_DEFAULTS.get(skillId) ?? DEFAULT_CLAUDE_AGENT_MODEL;
+	const effort = CLAUDE_AGENT_EFFORT_DEFAULTS.get(skillId);
 
 	const frontmatter = [
 		"---",
 		`name: ${skillId}`,
 		`description: ${JSON.stringify(substitutedDescription)}`,
 		`model: ${model}`,
+		...(effort ? [`effort: ${effort}`] : []),
 		...(gated && tools !== undefined
 			? [`tools: ${parseToolsField(skillId, tools).join(", ")}`]
 			: []),
@@ -538,6 +557,28 @@ export async function removeDeletedManagedAgentFiles(
 }
 
 /**
+ * The `isOwnedId` a consumer run's sweep of the skill root `skillRoot` uses: a
+ * PRISM ID whose marker the install's history lets be PRISM's.
+ */
+export function buildOwnedSkillIdCheck(
+	skillRoot: string,
+	checkMayBePrisms: (signalPath: string) => boolean
+): (skillId: string) => boolean {
+	return (skillId) =>
+		checkIsPrismSkillId(skillId) && checkMayBePrisms(path.join(skillRoot, skillId, MANAGED_MARKER));
+}
+
+/** The agent-file counterpart of `buildOwnedSkillIdCheck`, where the file is its own signal. */
+export function buildOwnedAgentIdCheck(
+	agentRoot: string,
+	extension: string,
+	checkMayBePrisms: (signalPath: string) => boolean
+): (skillId: string) => boolean {
+	return (skillId) =>
+		checkIsPrismSkillId(skillId) && checkMayBePrisms(path.join(agentRoot, `${skillId}${extension}`));
+}
+
+/**
  * Validates role entries and indexes them by skill ID.
  *
  * Persona entries require a persona name; utility and agent entries validate
@@ -698,10 +739,26 @@ export interface GeneratePlatformSkillsOptions {
 	 * committed output.
 	 */
 	consumerRun?: boolean;
+	/**
+	 * Absolute skill directories and agent files the host owns. The render
+	 * writes nothing at these paths, so a host's own skill or agent at a
+	 * roster ID keeps its bytes. A consumer run builds the set
+	 * (`refreshPlatformSkills`), and PRISM's own build leaves it unset.
+	 */
+	hostOwnedTargets?: ReadonlySet<string>;
+	/**
+	 * Whether the install's history lets the skill marker or agent file at a
+	 * path be PRISM's. A consumer run's orphan prune removes a marked entry only
+	 * when it does, so a host's own marked `prism-*` skill survives. Read only
+	 * with `consumerRun`.
+	 */
+	checkMayBePrisms?: (signalPath: string) => boolean;
 }
 
 export interface GeneratePlatformSkillsResult {
 	knownSkillIds: Set<string>;
+	/** The host-owned targets the render would have written and left alone. */
+	skippedTargets: string[];
 }
 
 /**
@@ -725,7 +782,18 @@ export async function generatePlatformSkills(
 		checkMode,
 		changedPaths,
 		consumerRun = false,
+		hostOwnedTargets = new Set<string>(),
+		checkMayBePrisms = () => true,
 	} = options;
+	const skippedTargets: string[] = [];
+	const checkIsWritable = (target: string): boolean => {
+		if (!hostOwnedTargets.has(target)) {
+			return true;
+		}
+		skippedTargets.push(target);
+
+		return false;
+	};
 	const regenerateCommand = consumerRun
 		? CONSUMER_REGENERATE_COMMAND
 		: BUILD_REGENERATE_COMMAND;
@@ -777,7 +845,7 @@ export async function generatePlatformSkills(
 		const codexSkillRoot = path.join(targetRoots.codex, skillId);
 		const cursorSkillRoot = path.join(targetRoots.cursor, skillId);
 
-		if (optedIn.claude) {
+		if (optedIn.claude && checkIsWritable(claudeSkillRoot)) {
 			await writeFileIfChanged(
 				path.join(claudeSkillRoot, "SKILL.md"),
 				claudeMarkdown,
@@ -792,7 +860,7 @@ export async function generatePlatformSkills(
 			);
 		}
 
-		if (optedIn.codex) {
+		if (optedIn.codex && checkIsWritable(codexSkillRoot)) {
 			await writeFileIfChanged(
 				path.join(codexSkillRoot, "SKILL.md"),
 				codexMarkdown,
@@ -813,7 +881,7 @@ export async function generatePlatformSkills(
 			);
 		}
 
-		if (optedIn.cursor) {
+		if (optedIn.cursor && checkIsWritable(cursorSkillRoot)) {
 			await writeFileIfChanged(
 				path.join(cursorSkillRoot, "SKILL.md"),
 				cursorMarkdown,
@@ -834,7 +902,8 @@ export async function generatePlatformSkills(
 			);
 		}
 
-		if (optedIn.codexAgents && roleDefinition.type !== "utility") {
+		const codexAgentPath = path.join(targetRoots.codexAgents, `${skillId}.toml`);
+		if (optedIn.codexAgents && roleDefinition.type !== "utility" && checkIsWritable(codexAgentPath)) {
 			const description =
 				skillSource.frontmatterMap.get("description") ??
 				`Generated codex agent adapter for ${skillId}.`;
@@ -848,14 +917,15 @@ export async function generatePlatformSkills(
 				tokenMap,
 			});
 			await writeFileIfChanged(
-				path.join(targetRoots.codexAgents, `${skillId}.toml`),
+				codexAgentPath,
 				codexAgentToml,
 				checkMode,
 				changedPaths
 			);
 		}
 
-		if (optedIn.claudeAgents && roleDefinition.type !== "utility") {
+		const claudeAgentPath = path.join(targetRoots.claudeAgents, `${skillId}.md`);
+		if (optedIn.claudeAgents && roleDefinition.type !== "utility" && checkIsWritable(claudeAgentPath)) {
 			const description =
 				skillSource.frontmatterMap.get("description") ??
 				`Generated claude agent definition for ${skillId}.`;
@@ -871,7 +941,7 @@ export async function generatePlatformSkills(
 				tools: skillSource.frontmatterMap.get("tools"),
 			});
 			await writeFileIfChanged(
-				path.join(targetRoots.claudeAgents, `${skillId}.md`),
+				claudeAgentPath,
 				claudeAgentMarkdown,
 				checkMode,
 				changedPaths
@@ -898,28 +968,15 @@ export async function generatePlatformSkills(
 		);
 	}
 
-	const isOwnedId = consumerRun ? checkIsPrismSkillId : undefined;
-	await removeDeletedManagedSkills(
-		targetRoots.claude,
-		knownSkillIds,
-		checkMode,
-		changedPaths,
-		isOwnedId
-	);
-	await removeDeletedManagedSkills(
-		targetRoots.codex,
-		knownSkillIds,
-		checkMode,
-		changedPaths,
-		isOwnedId
-	);
-	await removeDeletedManagedSkills(
-		targetRoots.cursor,
-		knownSkillIds,
-		checkMode,
-		changedPaths,
-		isOwnedId
-	);
+	for (const skillRoot of [targetRoots.claude, targetRoots.codex, targetRoots.cursor]) {
+		await removeDeletedManagedSkills(
+			skillRoot,
+			knownSkillIds,
+			checkMode,
+			changedPaths,
+			consumerRun ? buildOwnedSkillIdCheck(skillRoot, checkMayBePrisms) : undefined
+		);
+	}
 	// Utility skills never own an agent adapter, so their IDs are excluded
 	// here — a skill that flips to utility gets its stale .toml cleaned up.
 	const agentSkillIds = new Set(
@@ -932,7 +989,7 @@ export async function generatePlatformSkills(
 		GENERATED_HEADER_LINE,
 		checkMode,
 		changedPaths,
-		isOwnedId
+		consumerRun ? buildOwnedAgentIdCheck(targetRoots.codexAgents, ".toml", checkMayBePrisms) : undefined
 	);
 	await removeDeletedManagedAgentFiles(
 		targetRoots.claudeAgents,
@@ -941,8 +998,8 @@ export async function generatePlatformSkills(
 		GENERATED_MARKDOWN_HEADER_LINE,
 		checkMode,
 		changedPaths,
-		isOwnedId
+		consumerRun ? buildOwnedAgentIdCheck(targetRoots.claudeAgents, ".md", checkMayBePrisms) : undefined
 	);
 
-	return { knownSkillIds };
+	return { knownSkillIds, skippedTargets };
 }

@@ -1267,6 +1267,137 @@ test("eject keeps a seeded AGENTS.md the user disowned even after update rehashe
 	});
 });
 
+/** A host's own skills and agent at PRISM roster IDs, one of them marked by the host's generator. */
+const HOST_ROSTER_FILES: Record<string, string> = {
+	".claude/skills/tdd/SKILL.md": "# Our own TDD skill\n",
+	".claude/skills/tdd/checklist.md": "- red\n- green\n",
+	".claude/agents/prism-implement.md": "# Our implement agent\n",
+	".cursor/skills/prism-review/SKILL.md": "# Our review skill\n",
+	".cursor/skills/prism-review/.ai-skill-generated": "acme generator\n",
+};
+
+const HOST_ROSTER_TARGETS = [".claude/skills/tdd", ".claude/agents/prism-implement.md", ".cursor/skills/prism-review"];
+
+test("adopt leaves a host's own skill and agent at a PRISM roster ID alone, records none of it, and eject keeps it", async () => {
+	const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "prism-eject-roster-"));
+	const originalWarn = console.warn;
+	const originalLog = console.log;
+	const lines: string[] = [];
+	console.warn = (...args: unknown[]) => lines.push(args.join(" "));
+	console.log = (...args: unknown[]) => lines.push(args.join(" "));
+	try {
+		const repoRoot = await buildHostRepo(tempRoot);
+		for (const [relativePath, content] of Object.entries(HOST_ROSTER_FILES)) {
+			await writeFile(repoRoot, relativePath, content);
+		}
+
+		await runAdopt({ prismSourceRoot: PRISM_SOURCE_ROOT, consumerRepoRoot: repoRoot });
+
+		for (const [relativePath, content] of Object.entries(HOST_ROSTER_FILES)) {
+			assert.equal(await fs.readFile(path.join(repoRoot, relativePath), "utf8"), content, `adopt left ${relativePath}`);
+		}
+		assert.equal(await fileExists(path.join(repoRoot, ".claude", "skills", "tdd", MANAGED_MARKER)), false);
+		const record = await readInstallRecord(repoRoot);
+		assert.ok(record !== null);
+		const recordedPaths = [...Object.keys(record.created), ...Object.keys(record.replaced)];
+		for (const target of HOST_ROSTER_TARGETS) {
+			assert.ok(
+				lines.some((line) => line.includes(`kept your ${target}`)),
+				`adopt says it kept ${target}`
+			);
+			assert.equal(
+				recordedPaths.some((recorded) => recorded === target || recorded.startsWith(`${target}/`)),
+				false,
+				`${target} is not recorded`
+			);
+		}
+
+		await ejectHostRepo(repoRoot);
+
+		for (const [relativePath, content] of Object.entries(HOST_ROSTER_FILES)) {
+			assert.equal(await fs.readFile(path.join(repoRoot, relativePath), "utf8"), content, `eject left ${relativePath}`);
+		}
+	} finally {
+		console.warn = originalWarn;
+		console.log = originalLog;
+		await fs.rm(tempRoot, { force: true, recursive: true });
+	}
+});
+
+/** Runs adopt over a host repo the caller has seeded with extra files, with adopt's output silenced. */
+async function withAdoptedOverHostFiles(
+	hostFiles: Record<string, string>,
+	body: (repoRoot: string) => Promise<void>
+): Promise<void> {
+	const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "prism-eject-hostfiles-"));
+	const originalWarn = console.warn;
+	const originalLog = console.log;
+	console.warn = () => {};
+	console.log = () => {};
+	try {
+		const repoRoot = await buildHostRepo(tempRoot);
+		for (const [relativePath, content] of Object.entries(hostFiles)) {
+			await writeFile(repoRoot, relativePath, content);
+		}
+		await runAdopt({ prismSourceRoot: PRISM_SOURCE_ROOT, consumerRepoRoot: repoRoot });
+		await body(repoRoot);
+	} finally {
+		console.warn = originalWarn;
+		console.log = originalLog;
+		await fs.rm(tempRoot, { force: true, recursive: true });
+	}
+}
+
+test("adopt records a host's .prism file it backed up, and eject's preview and real run both put the host's bytes back", async () => {
+	const hostRule = "# Our own code comments rule\n";
+	await withAdoptedOverHostFiles({ ".prism/rules/code-comments.md": hostRule }, async (repoRoot) => {
+		const rulePath = path.join(repoRoot, ".prism", "rules", "code-comments.md");
+		assert.notEqual(await fs.readFile(rulePath, "utf8"), hostRule, "adopt wrote PRISM's rule");
+		const record = await readInstallRecord(repoRoot);
+		assert.deepEqual(record?.replaced[".prism/rules/code-comments.md"]?.backup, ".prism/rules/code-comments.md.bak");
+
+		const options = {
+			consumerRepoRoot: repoRoot,
+			consumerContentRoot: path.join(repoRoot, ".prism"),
+			pathDefinitions: await loadPathDefinitions(repoRoot),
+		};
+		const preview = await runEject({ ...options, confirmed: false, dryRun: false });
+		const real = await runEject({ ...options, confirmed: true, dryRun: false });
+
+		assert.ok(preview.restored.includes(".prism/rules/code-comments.md"));
+		assert.deepEqual(real.restored, preview.restored);
+		assert.equal(await fs.readFile(rulePath, "utf8"), hostRule);
+		assert.equal(await fileExists(`${rulePath}.bak`), false);
+	});
+});
+
+test("adopt mirrors no .prism backup into a platform dir, and eject puts each host file back from its own backup", async () => {
+	const hostRule = "# Our own code comments rule\n";
+	const hostClaudeRule = "# Our Claude copy of the rule\n";
+	await withAdoptedOverHostFiles(
+		{ ".prism/rules/code-comments.md": hostRule, ".claude/rules/code-comments.md": hostClaudeRule },
+		async (repoRoot) => {
+			assert.equal(await fs.readFile(path.join(repoRoot, ".prism", "rules", "code-comments.md.bak"), "utf8"), hostRule);
+			for (const platformDir of [".codex", ".cursor"]) {
+				assert.deepEqual(
+					(await fs.readdir(path.join(repoRoot, platformDir, "rules"))).filter((name) => /\.bak(\.\d+)?$/.test(name)),
+					[],
+					`${platformDir}/rules holds no backup`
+				);
+			}
+			assert.equal(
+				await fs.readFile(path.join(repoRoot, ".claude", "rules", "code-comments.md.bak"), "utf8"),
+				hostClaudeRule
+			);
+
+			await ejectHostRepo(repoRoot);
+
+			assert.equal(await fs.readFile(path.join(repoRoot, ".prism", "rules", "code-comments.md"), "utf8"), hostRule);
+			assert.equal(await fs.readFile(path.join(repoRoot, ".claude", "rules", "code-comments.md"), "utf8"), hostClaudeRule);
+		}
+	);
+});
+
 test("eject preview reports exactly what the real run then does", async () => {
 	await withAdoptedHostRepo({}, async (repoRoot) => {
 		const manifestPath = path.join(repoRoot, ".prism", "architect", "manifest.json");
