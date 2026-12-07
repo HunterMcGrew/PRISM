@@ -13,6 +13,13 @@ import {
 export const MANAGED_MARKER = ".ai-skill-generated";
 
 /**
+ * Matches the basenames `backupConsumerFile` produces — `<file>.bak`,
+ * `<file>.bak.1`, `<file>.bak.2`, … — so a pass can recognize a recovery copy
+ * without reading it.
+ */
+export const BACKUP_BASENAME_PATTERN = /\.bak(\.\d+)?$/;
+
+/**
  * Codex skill discovery silently drops skills whose frontmatter description
  * exceeds this length. Enforced at build time and verified by the discovery
  * metadata regression test.

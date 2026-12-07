@@ -63,6 +63,7 @@ import {
 	type RolesDefinitions,
 } from "./generate-skills";
 import {
+	BACKUP_BASENAME_PATTERN,
 	buildPlatformDirs,
 	ensureDirectory,
 	filesAreEqual,
@@ -219,6 +220,10 @@ const RULES_AREA_NAME = "rules";
  * default), regardless of which caller (PRISM's own build or a consumer's
  * `prism update`) is running this pass.
  *
+ * A backup (`BACKUP_BASENAME_PATTERN`) is never copied. It holds a host's
+ * bytes, and a mirrored one could take the place of the backup a host's own
+ * platform file gets at the same name.
+ *
  * With `consumerRun`, a host file at a target name is backed up before PRISM's
  * copy replaces it (see `checkIsHostOwnedTarget`).
  */
@@ -241,7 +246,7 @@ export async function copyContentToPlatformDir(
 
 		const entries = await listRelativeDirectoryEntries(sourceArea);
 		for (const entry of entries) {
-			if (entry.kind !== "file") {
+			if (entry.kind !== "file" || BACKUP_BASENAME_PATTERN.test(path.basename(entry.relativePath))) {
 				continue;
 			}
 			const sourcePath = path.join(sourceArea, entry.relativePath);
