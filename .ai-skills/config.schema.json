@@ -150,6 +150,11 @@
 					"type": "string",
 					"description": "Command that runs the full build. Exit 0 means the build passes.",
 					"examples": ["pnpm run prism:build", "pnpm run build"]
+				},
+				"patterns": {
+					"type": "string",
+					"description": "Command that runs the pattern ratchet over the whole repo. The verify stage runs it as the full scan.",
+					"examples": ["pnpm run prism:patterns", "node .claude/hooks/patterns/ratchet.mjs"]
 				}
 			},
 			"additionalProperties": {
