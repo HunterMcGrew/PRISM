@@ -317,7 +317,8 @@ test("a catastrophically backtracking entry passes inside the budget with a line
 	assert.ok(performance.now() - started < RATCHET_BUDGET_MS + 2_000);
 	assert.equal(verdict.result, null);
 	assert.equal(verdict.stderr.length, 1, verdict.stderr.join("\n"));
-	assert.match(verdict.stderr[0], /^commit gate: ratchet .*backtracks/);
+	assert.match(verdict.stderr[0], /^commit gate: ratchet .*backtracks.*so that entry is not judged\.$/);
+	assert.doesNotMatch(verdict.stderr[0], /passes unchecked/);
 });
 
 test("thirteen healthy entries over one modified file still count the last entry's rise", { skip: SKIP_SHIM }, () => {

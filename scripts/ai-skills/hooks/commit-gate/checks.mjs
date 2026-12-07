@@ -591,7 +591,10 @@ function judgeRises(ctx, entries, deadline) {
 
 	const { counts, timedOut } = countEachEntry(ctx.repoRoot, entries, headFiles, nextFiles, deadline);
 	if (timedOut.length > 0) {
-		warnRatchet(`timed out counting ${timedOut.join(", ")} inside its ${RATCHET_BUDGET_MS} ms budget, so ${timedOut.length === 1 ? "that entry is" : "those entries are"} skipped`);
+		// Not warnRatchet: another entry's rise can still deny this commit.
+		process.stderr.write(
+			`commit gate: ratchet timed out counting ${timedOut.join(", ")} inside its ${RATCHET_BUDGET_MS} ms budget, so ${timedOut.length === 1 ? "that entry is" : "those entries are"} not judged.\n`
+		);
 	}
 
 	/** @type {string[]} */
