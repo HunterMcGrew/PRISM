@@ -190,6 +190,7 @@ head: 18b2d850
 
 <!-- One line per review round, "- review round <n> at <sha>[ (part <k> of <m>)]: <verdict>", written by review/record.mjs per REVIEW.md. -->
 - review round 1 at b69773df: clean
+- review round 2 at 3beb0075: 0 critical, 1 major, 1 minor, 0 nit
 
 ## PR Readiness
 
