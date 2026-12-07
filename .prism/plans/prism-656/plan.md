@@ -156,6 +156,8 @@ round 2: blocking 1
   - T6 (non-blocking): the seed copy's intro says `prism doctor` warns while no slot is set, which T4 makes untrue once every config holds the filled slot; correct it beside the `prism init` sentence
   - T10 (non-blocking): CHANGELOG.md ships in the npm tarball, and .prism/architect/_toolkit/npm-packaging.md requires its links to be absolute `https://github.com/HunterMcGrew/PRISM/blob/main/` URLs; no manifest route loads that doc for CHANGELOG.md and the proof passes a relative link, so name the absolute URL and grep for it
   - plan (non-blocking): the build-order Decision says A2 is open, but #689 merged as c20a8e80 on 2026-12-06 at 23:46 Central; the merge-before-Group-1 step still applies
+round 3: resolved 1
+  - T1 (non-blocking): on origin/main with only the fill added, scripts/ai-skills/config-defaults.test.ts fails 10 cases, and four of them assert more than `added`: the whole config in "a hooks or gitHooks value that is not a plain object is left alone" and "a symlink at the temp path is replaced, never written through", and the rewritten bytes in the tab-indented and two-space cases; the file carries `behavior change:`, so the gate allows either fix, and adding `commands` set to the same odd value in the first one doubles as the new not-a-plain-object case
 
 ## Decisions
 
