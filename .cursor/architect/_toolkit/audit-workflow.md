@@ -14,12 +14,13 @@ A typical reason for off-cadence invocation: a session writes a large number of 
 
 ## Audit surfaces
 
-Zoe walks four surfaces in a single audit run. Each surface produces a section in the run's output report.
+A full audit run walks the surfaces below. Each surface produces a section in the run's output report.
 
 - **`.prism/plans/`** — every plan in the directory. A plan is a flat `<name>.md` file, or a folder holding `intent.md`, `design.md`, `spec.md`, or `plan.md`, the same test `scripts/ai-skills/hooks/plan/lookup.mjs` uses. A folder's Decisions live in its `plan.md`, and an epic folder's in its `spec.md`; a folder with no `## Decisions` section passes empty, and `.prism/archived/` is never read. For each plan, Zoe walks the `## Decisions` section and issues one verdict per entry. She also scans for open-question Decision variants and flags any that have aged past the open-stale threshold.
 - **`.prism/lessons.md`** — every entry in the lessons file. Zoe classifies each lesson as live (still referenced in active plans, rules, or ADRs) or archive-candidate (no recent references). Archive-candidate lessons move to `.prism/archived/lessons-archive.md` on the user's confirmation.
 - **`.prism/spec/adrs/`** — every ADR. Zoe scans the `## Context` and `## Consequences` sections for assumptions that may no longer hold (a referenced PR closed without merging, a sibling decision since superseded, a stated constraint that the codebase has since lifted). Findings surface as "ADR review candidate" entries — Zoe doesn't change ADRs, only flags them for a human to revisit.
 - **`.prism/architect/`** — every architect doc. Zoe scans for re-enumeration drift (a doc claims "the X states are A, B, C" while a sibling doc owns a different enumeration of X) and for stale source references (a path the doc cites that no longer exists). The architect-doc-verification rule (`.prism/rules/architect-doc-verification.md`) already covers in-session edits; Zoe runs the same triage on cadence across the whole `.prism/architect/` set.
+- **`.prism/patterns.json`** — the pattern registry. Zoe reads each entry's count, baseline, and exemplar state from the ratchet's report rather than walking files herself, per § Pattern registry lane.
 
 ## Per-Decision verdict procedure
 
@@ -84,6 +85,28 @@ Zoe handles this variant on cadence. When she encounters an `OPEN` entry, she ch
 
 `open-stale` does not mean "the default path is wrong" — the default path may be exactly the right answer, and the open question may be resolvable by accepting the default as the final answer. The verdict is a prompt to either resolve or explicitly close the open question, not a directive to change implementation.
 
+## Pattern registry lane
+
+The pattern registry, `.prism/patterns.json`, lists the bad patterns a repo holds at or below a recorded baseline count. Zoe reports where each entry stands, so the person sees which patterns are gone and which exemplars no longer teach the fix. The lane runs in a full audit, and alone as the `patterns` mode.
+
+**Reading the counts.** Zoe runs the ratchet's report command, `patterns/ratchet.mjs --report --json`, from the repo root and reads its JSON. [`pattern-ratchet.md`](./pattern-ratchet.md) § Commands holds the script's path in each layout and the JSON shape. She never counts matches with grep, because her numbers would drift from the engine's wherever the glob dialect, the files it skips, or the time budget differ.
+
+**One row per entry.** Each row shows the entry's `id`, its `count`, and its `baseline`. A `null` count means the entry timed out, and the row reads `timed out`. A `null` baseline means the baseline file holds no count for the entry, and the row reads `none`.
+
+**Flags.** Three states get a flag:
+
+- an `exemplar` of `"missing"`.
+- an `exemplar` of `"matches-own-pattern"`, because an example of the fix that still holds the pattern teaches the wrong thing.
+- `timedOut: true`, flagged as timed out. That also explains the entry's `"unknown"` exemplar, which gets no flag of its own.
+
+A count that differs from its baseline, or a `none` baseline, gets no flag. The two columns show it, and the full scan (`ratchet.mjs` with no flag) fails on either.
+
+**Zero-count entries.** An entry at `count` 0 means the pattern is gone from every file its globs cover. Zoe names it as a keep-or-retire call for the person. Retiring is the person's edit to `.prism/patterns.json`, committed under [`hook-runtime.md`](./hook-runtime.md) § Commit gate, after which `ratchet.mjs --update` drops the id from the baseline. Zoe edits neither `.prism/patterns.json` nor `.prism/patterns-baseline.json`, because retiring a pattern is the person's call and the baseline moves only through `--update`.
+
+**No registry, no entries, or a failed run.** The report command prints an empty `entries` list both when `.prism/patterns.json` is absent and when it holds `"entries": []`, so Zoe tells the two apart by whether the file exists. The section then says the repo has no registry, or that the registry has no entries. On a non-zero exit, such as exit 2 for a registry or baseline that does not parse, the section quotes the command's stderr in full as its one finding, and the rest of the audit runs. A malformed file's stderr is a header line followed by one line per problem, each naming the entry and field at fault, so quoting only the first line would drop what the person needs to fix it.
+
+**State.** The lane writes nothing to `.prism/audit-state.json`. A `patterns`-only run leaves the file untouched, `lastRun` included, because the lane classifies nothing the state tracks. Unlike `worktrees`, `patterns` is never a `modes` value.
+
 ## Output format
 
 Zoe's run produces a single markdown report saved to `.prism/audits/<YYYY-MM-DD>-audit.md`. The report is the durable artifact — it captures what Zoe saw, what verdicts she issued, what she archived (after confirmation), and what she deferred. The report is not posted to chat unless the user explicitly asks for a summary.
@@ -99,6 +122,7 @@ The report shape:
 - N lessons audited; X live, Y archive-candidate.
 - N ADRs scanned; X flagged for review.
 - N architect docs scanned; X flagged for drift.
+- N registry entries; X flagged.
 
 ## Plans
 
@@ -121,6 +145,11 @@ The report shape:
 ## Architect docs flagged for drift
 
 - `.prism/architect/<doc>.md`: <one-line reason>.
+
+## Pattern registry
+
+- `<id>`: count <N or timed out>, baseline <N or none>. <Flag, if any.>
+- `<id>`: count 0, baseline <N>. Keep or retire? Retiring is your registry edit, then `ratchet.mjs --update`.
 
 ## Deferred
 
