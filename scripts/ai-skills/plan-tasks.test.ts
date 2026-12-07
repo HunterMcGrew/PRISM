@@ -64,6 +64,7 @@ stage: plan
 - proof: node --test scripts/ai-skills/plan-bundles.test.ts
 - depends on: T1
 - behavior change: the old bundle test now expects two groups
+- preserves behavior: yes
 - amended: scripts/ai-skills/hooks/plan/bundles.mjs: the import edge needs a resolver
 - new dependency: none
 
@@ -90,6 +91,7 @@ describe("parseTasks", () => {
 			files: ["scripts/ai-skills/hooks/plan/tasks.mjs", "scripts/ai-skills/plan-tasks.test.ts"],
 			proof: "node --test scripts/ai-skills/plan-tasks.test.ts",
 			proofFailsOnMain: true,
+			preservesBehavior: false,
 			dependsOn: [],
 			behaviorChange: null,
 			amended: [],
@@ -97,6 +99,7 @@ describe("parseTasks", () => {
 		});
 		assert.deepEqual(tasks[1]!.dependsOn, ["T1"]);
 		assert.equal(tasks[1]!.proofFailsOnMain, false);
+		assert.equal(tasks[1]!.preservesBehavior, true);
 		assert.equal(
 			tasks[1]!.behaviorChange,
 			"the old bundle test now expects two groups"
@@ -108,6 +111,24 @@ describe("parseTasks", () => {
 			},
 		]);
 		assert.equal(tasks[1]!.newDependency, "none");
+	});
+
+	test("reads preserves behavior as true only for a value of exactly yes", () => {
+		const [task] = parseTasks(
+			"## Tasks\n\n### T1: x\n- files: a.test.ts\n- preserves behavior: yes, partly\n"
+		) as [Task];
+
+		assert.equal(task.preservesBehavior, false);
+	});
+
+	test("throws on a task marked both preserves behavior and proof fails on main", () => {
+		assert.throws(
+			() =>
+				parseTasks(
+					"## Tasks\n\n### T1: x\n- files: a.test.ts\n- proof fails on main: yes\n- preserves behavior: yes\n"
+				),
+			/T1: preserves behavior and proof fails on main can't both be yes/
+		);
 	});
 
 	test("parses a depends on list", () => {
@@ -212,6 +233,16 @@ describe("parseTasks", () => {
 			);
 		});
 	}
+
+	test("throws on a repeated preserves behavior field in one task", () => {
+		assert.throws(
+			() =>
+				parseTasks(
+					"## Tasks\n\n### T1: x\n- preserves behavior: yes\n- preserves behavior: yes\n"
+				),
+			/T1: repeated field "preserves behavior"/
+		);
+	});
 
 	test("allows a repeated amended field", () => {
 		const [task] = parseTasks(
