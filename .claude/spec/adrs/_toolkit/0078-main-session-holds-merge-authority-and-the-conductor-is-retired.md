@@ -7,6 +7,8 @@ Supersedes: 0048, 0049, 0050, 0051, 0052, 0053, 0054, 0055, 0056, 0061, 0066, 00
 ---
 
 > Amended by [ADR-0087](./0087-one-review-replaces-the-pr-reviewer-and-labels.md): the PR-review pass and the `review:has-minors` label are gone, so the merge bar is now the plan's last review line reading `clean` plus green CI on the head; the flag and the retired conductor stand.
+>
+> Amended by [ADR-0091](./0091-the-main-session-merges-on-the-bar-with-no-flag.md): the `features.mainSessionMayMerge` flag is removed, so the main session merges whenever the bar holds and CI is green, in every repo.
 
 ## Context
 
@@ -22,8 +24,8 @@ The merge authority is the one conductor job that still has work to do. Without 
 
 **The conductor is retired with no replacement, and the main session holds the merge authority ADR-0061 gave Sol.**
 
-- The main session may squash-merge a PR when `features.mainSessionMayMerge: true`, the review loop's final PR-review pass reported the clean state, and the PR carries no `review:has-minors` label. These are ADR-0061's two conditions, with the first stated so a missing label alone cannot satisfy it. The session flips the PR ready before it merges.
-- The flag keeps ADR-0066's mechanics under a new name. It is absent or false by default, never surfaced during init or onboarding, and preserved across reconfigure. Absent or false means the human merges, which is the consumer default.
+- The main session may squash-merge a PR when `features.mainSessionMayMerge: true`, the review loop's final PR-review pass reported the clean state, and the PR carries no `review:has-minors` label. These are ADR-0061's two conditions, with the first stated so a missing label alone cannot satisfy it. The session flips the PR ready before it merges. (The flag is removed by ADR-0091.)
+- The flag keeps ADR-0066's mechanics under a new name. It is absent or false by default, never surfaced during init or onboarding, and preserved across reconfigure. Absent or false means the human merges, which is the consumer default. (Removed by ADR-0091.)
 - A reviewer persona or a subagent never merges, whatever the flag says.
 
 Alternatives considered:
@@ -52,4 +54,4 @@ ADRs 0048 to 0056, 0061, 0066, and 0069 describe conductor behavior or its deliv
 - [ADR-0061](./0061-sol-merge-authority.md) and [ADR-0066](./0066-sol-merge-hidden-config-capability.md), the merge authority and flag this decision moves
 - [ADR-0011](./0011-eric-never-approves-prs.md), the default the flag gates an exception to
 - `.prism/rules/git-conventions.md` § Who merges
-- `docs/parameterization.md` § Feature flags
+- `docs/parameterization.md` § Feature flags (removed by ADR-0091)

@@ -47,6 +47,21 @@ export const STOPS_CHECK: {
 	run: (ctx: Pick<Context, "commit"> & Partial<Context>) => CheckResult | null;
 };
 
+/** The whole ratchet check's time budget, in milliseconds, its git reads included. */
+export const RATCHET_BUDGET_MS: number;
+
+/** The least time, in milliseconds, a ratchet git read or count call gets. */
+export const RATCHET_MIN_SHARE_MS: number;
+
+/**
+ * Judges the commit against the pattern ratchet with HEAD's registry. Any
+ * error passes with one `commit gate: ratchet` stderr line.
+ */
+export const RATCHET_CHECK: {
+	name: "ratchet";
+	run: (ctx: Context) => CheckResult | null;
+};
+
 export function loadContext(options: {
 	repoRoot: string;
 	commit: Commit;

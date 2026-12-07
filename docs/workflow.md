@@ -15,7 +15,7 @@ A ticket runs through a plan folder at `.prism/plans/<ticket>/`. You approve the
 ## Your two touches
 
 1. **Approve `intent.md`.** Say `approve` in chat, or run the approval script in a terminal (`node .claude/hooks/plan/approve.mjs <path to the file>`) and press `y`. The intent sets the run's goal, so once you approve it the stages after it start without asking again.
-2. **Read the draft PR, flip it ready, and merge.** The run ends with a reviewed draft PR. CI ran on its last push, and any failure is fixed or listed on the PR. Merging stays a human step unless your repo sets `features.mainSessionMayMerge: true` in `.ai-skills/config.json`, which lets the main session merge once the merge bar holds at the PR head, meaning the last review line is a bare `clean` that still holds there and the retro has filled the plan's `Retro:` line, and CI is green on that head.
+2. **Read the PR.** The run ends with a reviewed draft PR. Its body opens with the proof for each criterion and lists what only you can check, such as a screenshot to look at. CI ran on its last push, and any failure is fixed or listed on the PR. The main session may flip it ready and squash-merge it once the merge bar holds at the PR head, meaning the last review line is a bare `clean` that still holds there and the retro has filled the plan's `Retro:` line, and CI is green on that head. When the bar fails, the PR waits for you to flip it ready and merge, per "Who merges" in [`.prism/rules/git-conventions.md`](../.prism/rules/git-conventions.md).
 
 A few things add a touch:
 
@@ -37,9 +37,9 @@ Anything else a stage can't settle lands on the draft PR as a comment and in the
 5. **Plan** (`prism-plan`) runs once the fit review passes and writes `plan.md`: ordered tasks, each with its files and a proof.
 6. **Two challenge rounds** (`prism-challenge`, subagents) try to break the plan before any code exists. The plan then passes automatic approval, or the plan stage fixes what failed and asks you only for what it can't clear.
 7. **Implement** (Clove, `prism-implement`) builds the code tasks, and **docs** (Eli, `prism-docs`) writes the docs tasks.
-8. **Verify** (`prism-verify`, a subagent) runs every automated check the repo configures and records the results in `plan.md`.
-9. **Review** (Briar, `prism-review`, a fresh subagent) reviews the branch against `REVIEW.md` before the PR opens and grades the acceptance criteria. It never edits source: the implement stage fixes each round's findings, and the review runs again on the new head, for at most two rounds. It exits at zero Critical and zero Major findings. What is left after round 2 goes in the PR body, and a Critical or Major left open is also posted inline. The review never approves or merges.
-10. **Draft PR** opens from the branch.
+8. **Verify** (`prism-verify`, a subagent) runs every automated check the repo configures and records the results in `plan.md`. It also records each machine-checkable criterion's proof, with its result, in `evidence.md`.
+9. **Review** (Briar, `prism-review`, a fresh subagent) reviews the branch against `REVIEW.md` before the PR opens and grades each machine-checkable criterion from `evidence.md`: met only when its proof passed, and unmet when its proof is missing or the record is older than the reviewed code. A criterion only a person can check is listed for you, never graded. It never edits source: the implement stage fixes each round's findings, and the review runs again on the new head, for at most two rounds. It exits at zero Critical and zero Major findings. What is left after round 2 goes in the PR body, and a Critical or Major left open is also posted inline. The review never approves or merges.
+10. **Draft PR** opens from the branch. Its body opens with an Evidence section: the evidence table and the criteria awaiting you.
 11. **Retro** (Iris, `prism-retro`) closes the plan. Its close step always runs: it records a verdict on each decision, writes the `Retro:` line, and marks the plan closed. The full retro report, which compares the plan against what shipped, runs only when `retro-trigger.mjs` finds a trigger: a review line that is not a bare `clean`, a third challenge round, or an amended task.
 
 Stages commit their own work. The session pushes and opens the PR for them.
@@ -67,6 +67,7 @@ These personas work outside the stage chain, and you can call them at any point.
 | **Sage** (`prism-changelog`)    | You need a changelog between releases                                      |
 | **Lilac** (`prism-standup`)     | You need a standup summary                                                 |
 | **Zoe** (`prism-audit`)         | You want a cadence audit of stale decisions and open plans                 |
+| **Ren** (`prism-refactor-scout`) | You want logic repeated across the codebase found and tracked in a ledger |
 
 See [personas.md](./personas.md) for what each persona owns, what it needs, and what it hands off.
 

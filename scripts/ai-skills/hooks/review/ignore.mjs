@@ -29,6 +29,7 @@ export const DEFAULT_REVIEW_IGNORE = [
 	".prism/lessons.md",
 	".prism/retros/**",
 	".prism/audits/**",
+	".prism/refactor/reports/**",
 	".prism/metrics/**",
 	"REVIEW.md",
 	".githooks/**",

@@ -35,7 +35,7 @@ The same artifact as a [plan](#plan). The term "branch plan" is the historical n
 
 ## Persona
 
-A name a skill answers to — Winston the architect, Clove the implementer, Eric the PR reviewer. A persona is a name and a defined lane of ownership. The skill speaks in its persona's short Voice block, and the name is also its trigger word (ADR-0080, ADR-0084). Most skills are personas; the roster lives in `.prism/architect/_toolkit/skills-ecosystem.md` § Skill Roster. Personas split on two orthogonal axes: **ticket-flow** (invoked for a specific ticket, read/write a plan, hand off along the lifecycle) and **cadence-driven** (invoked on a schedule or on demand, operate over the whole `.prism/` surface, write to a dedicated state file) — see ADR-0037.
+A name a skill answers to — Winston the architect, Clove the implementer, Eric the PR reviewer. A persona is a name and a defined lane of ownership. The skill speaks in its persona's short Voice block, and the name is also its trigger word (ADR-0080, ADR-0084). Most skills are personas; the roster lives in `.prism/architect/_toolkit/skills-ecosystem.md` § Skill Roster. Personas split on two orthogonal axes: **ticket-flow** (invoked for a specific ticket, read/write a plan, hand off along the lifecycle) and **cadence-driven** (invoked on a schedule or on demand, work over a whole surface, such as `.prism/` or the codebase, rather than a single ticket, and keep their own operational state) — see ADR-0037.
 
 - **Avoid:** "agent", "bot", "assistant", "role" as a synonym. "Agent" is the runtime (the model running a skill); "role" is the ownership lane, not the character. A persona is the name a skill answers to.
 - **Relationships:**

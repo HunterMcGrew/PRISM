@@ -6,7 +6,7 @@ Date: 2026-10-17
 Supersedes: 0041, 0042
 ---
 
-> Partly superseded by [ADR-0085](./0085-the-debugger-returns-as-prism-debug.md): Sasha returns as `prism-debug`, which diagnoses and changes no source, and the broken-behavior routing phrases move to her. Theo and Ren stay retired, and the rest of this decision stands.
+> Partly superseded by [ADR-0085](./0085-the-debugger-returns-as-prism-debug.md): Sasha returns as `prism-debug`, which diagnoses and changes no source, and the broken-behavior routing phrases move to her. Partly superseded by [ADR-0090](./0090-the-refactor-scout-returns-as-prism-refactor-scout.md): Ren returns as `prism-refactor-scout`, which keeps a ledger of logic the codebase repeats under `.prism/refactor/` and changes no source. Theo stays retired, and the rest of this decision stands.
 
 ## Context
 
