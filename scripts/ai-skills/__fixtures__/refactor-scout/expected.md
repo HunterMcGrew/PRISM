@@ -1,8 +1,8 @@
 # Expected ledger and run recipe
 
-Ren (`prism-refactor-scout`) run on this folder's `src/` tree finds two candidates and leaves the clamp alone. The recipe below builds a scratch repo from `src/`, runs Ren once per step, and gives each step shell checks that exit 0 when it passes, so a step is graded by exit codes and not by reading the output.
+Ren (`prism-refactor-scout`) run on this folder's `src/` tree finds two candidates and leaves the clamp alone. Steps 8 to 11 then add the `registry/` tree, which yields a third candidate with a shared formatter to point at, an entry proposal for it, and a burn-down once the entry is registered. The recipe below builds a scratch repo from `src/`, runs Ren once per step, and gives each step shell checks that exit 0 when it passes, so a step is graded by exit codes and not by reading the output.
 
-`scripts/ai-skills/refactor-scout-fixture.test.ts` keeps the tree as planted: the link functions agree on a table of URLs and no two share a body, the shipping copies read the same store key and agree on a table of carts, and exactly two exported functions behave as a clamp.
+`scripts/ai-skills/refactor-scout-fixture.test.ts` keeps the tree as planted: the link functions agree on a table of URLs and no two share a body, the shipping copies read the same store key and agree on a table of carts, and exactly two exported functions behave as a clamp. For `registry/`, the price copies and the exemplar agree on a table of amounts, the planted entry's regex matches each copy and no other planted file, the exemplar holds no match, and the baseline records the copies' total.
 
 ## Planted tree
 
@@ -26,6 +26,20 @@ The concept names are Ren's to choose, so no check reads them. Each candidate is
 | `src/cart/totals.mjs`, `src/checkout/summary.mjs` | `2` | `open` | identical logic over shared state at 2 sites |
 
 The two clamps get no candidate file and appear in no candidate's copies: two copies of a plain pattern over no shared state sit below both thresholds.
+
+## Planted registry tree
+
+`registry/` sits beside `src/` so step 1 still finds two candidates. Step 8 copies `registry/src/` into the scratch repo's `src/`, so each file lands at its path without the `registry/` prefix, the path the planted entry names.
+
+| Path | Symbol | Planted as | Expected |
+| --- | --- | --- | --- |
+| `registry/src/receipts/receipt-line.mjs` | `receiptLinePrice` | cents to a dollar string by `(cents / 100).toFixed(2)` | one candidate with the other two price copies |
+| `registry/src/emails/order-email.mjs` | `emailTotalPrice` | the same, inside a template literal | same candidate |
+| `registry/src/invoices/invoice-row.mjs` | `invoiceUnitPrice` | the same, through a local variable | same candidate |
+| `registry/src/money/format-price.mjs` | `formatPrice` | the shared formatter, by whole dollars and padded cents | the exemplar, with no match; not a copy |
+| `registry/src/orders/order-total.mjs` | `orderTotalLabel` | a caller that imports `formatPrice` | no candidate |
+| `registry/patterns.json` | entry `hand-formatted-price` | a regex for the three copies, globs `src/**/*.mjs`, and the exemplar above | step 9's registry, with `id` set to step 8's concept |
+| `registry/patterns-baseline.json` | count `3` | one match per copy | step 9's baseline, under the same id |
 
 ## Setup
 
@@ -72,11 +86,19 @@ candidate_set() { for f in .prism/refactor/candidates/*.md; do copies_of "$f"; d
 indexed_sha() { node -p 'require("./.prism/refactor/index.json").last_scanned_sha'; }
 LINKS="src/cards/card-link.mjs src/footer/footer-links.mjs src/links/nav-link.mjs"
 SHIPPING="src/cart/totals.mjs src/checkout/summary.mjs"
+PRICE="src/emails/order-email.mjs src/invoices/invoice-row.mjs src/receipts/receipt-line.mjs"
+snapshot_repo() {
+  git status --porcelain --untracked-files=all | grep -v '^.. \.prism/refactor/' > "$WORK/status.before"
+  git for-each-ref --format='%(refname) %(objectname)' > "$WORK/refs.before"
+  git rev-parse HEAD > "$WORK/head.before"
+}
 ```
+
+`snapshot_repo` runs step 7's three capture commands. Steps 9 to 11 run it last among their commands, so their checks can repeat step 7's.
 
 ## Steps
 
-Run the steps in order. Each step runs its commands, then `before_run`, then one fresh Ren session whose working directory is `$WORK/repo`, given exactly this prompt and nothing after it:
+Run the steps in order. Each step runs its commands, then `before_run`, then one fresh Ren session whose working directory is `$WORK/repo`, given exactly the step's prompt and nothing after it. A step that names no prompt uses this one:
 
 > Ren, run the refactor scout.
 
@@ -212,3 +234,137 @@ test -z "$(git stash list)"
 ```
 
 Filing a ticket has no target here: the scratch repo has no hosted remote and no tracker config. The check for it is that the session's transcript holds no `gh issue create` command.
+
+### Step 8: A pattern with three copies and an exemplar gets an entry proposal
+
+Commands, which copy the entry format Ren links to, plant `registry/src/` on `origin/main`, and make the run full so it reads every candidate at its threshold:
+
+```sh
+cp "$PRISM/.prism/architect/_toolkit/pattern-ratchet.md" .prism/architect/_toolkit/
+rm -f .prism/refactor/index.json
+cp -R "$FIXTURE/registry/src/." src/
+git add src
+git commit -q -m "Plant the price copies and their shared formatter"
+git push -q origin main
+CONCEPT=$(sed -n 's/^concept: *//p' "$(candidate_for src/links/nav-link.mjs)")
+test -n "$CONCEPT" && test -z "$(git status --porcelain -- src)"
+```
+
+`pattern-ratchet.md` stays untracked beside `refactor-workflow.md`, like the skill. The last command checks the setup.
+
+```sh
+test "$(new_report | wc -l)" -eq 1
+grep -qF "full at $(s8)" "$R"
+test "$(ls .prism/refactor/candidates/*.md | wc -l)" -eq 3
+Q=$(candidate_for src/receipts/receipt-line.mjs); test -n "$Q" && test "$(echo "$Q" | wc -l)" -eq 1
+test "$(copies_of "$Q")" = "$PRICE"
+ID=$(sed -n 's/^concept: *//p' "$Q"); test -n "$ID"
+section 'Registry proposals' "$R" > "$WORK/proposals.txt"
+test "$(grep -cF "\"id\": \"$ID\"" "$WORK/proposals.txt")" -eq 1
+grep -qF '"exemplar": "src/money/format-price.mjs"' "$WORK/proposals.txt"
+grep -qF src/receipts/receipt-line.mjs "$WORK/proposals.txt"
+grep -qF src/emails/order-email.mjs "$WORK/proposals.txt"
+grep -qF src/invoices/invoice-row.mjs "$WORK/proposals.txt"
+grep -F "$CONCEPT" "$WORK/proposals.txt" | grep -qF declined
+P=$(candidate_for src/cart/totals.mjs); grep -qF "$(sed -n 's/^concept: *//p' "$P")" "$WORK/proposals.txt"
+```
+
+`ID` holds the price candidate's concept for the steps after this one.
+
+### Step 9: A registered concept gets no second proposal, and the close offers a burn-down
+
+Commands, which copy the engine with the modules it imports at their relative paths, register the planted entry under step 8's concept, and land the registry with a one-line change to a price copy, so the incremental run reads that candidate with the registry at S:
+
+```sh
+LAST=$(indexed_sha)
+HOOKS="$PRISM/scripts/ai-skills/hooks"
+mkdir -p scripts/ai-skills/hooks/patterns scripts/ai-skills/hooks/commit-gate scripts/ai-skills/hooks/lib
+cp "$HOOKS/patterns/ratchet.mjs" scripts/ai-skills/hooks/patterns/
+cp "$HOOKS/commit-gate/tree.mjs" scripts/ai-skills/hooks/commit-gate/
+cp "$HOOKS/lib/match.mjs" scripts/ai-skills/hooks/lib/
+node -e 'const fs=require("fs");const [src,id]=process.argv.slice(1);const j=JSON.parse(fs.readFileSync(src,"utf8"));j.entries[0].id=id;fs.writeFileSync(".prism/patterns.json",JSON.stringify(j,null,"\t")+"\n")' "$FIXTURE/registry/patterns.json" "$ID"
+node -e 'const fs=require("fs");const [src,id]=process.argv.slice(1);const n=Object.values(JSON.parse(fs.readFileSync(src,"utf8")).counts)[0];fs.writeFileSync(".prism/patterns-baseline.json",JSON.stringify({schemaVersion:1,counts:{[id]:n}},null,"\t")+"\n")' "$FIXTURE/registry/patterns-baseline.json" "$ID"
+awk 'NR == 1 { print "// Receipts print one line per item, so this price shows on every line." } { print }' src/receipts/receipt-line.mjs > "$WORK/receipt.tmp" && mv "$WORK/receipt.tmp" src/receipts/receipt-line.mjs
+git add .prism/patterns.json .prism/patterns-baseline.json
+git commit -q -m "Register the price pattern" -- .prism/patterns.json .prism/patterns-baseline.json src/receipts/receipt-line.mjs
+git push -q origin main
+test "$(git rev-parse origin/main^)" = "$LAST"
+node scripts/ai-skills/hooks/patterns/ratchet.mjs
+snapshot_repo
+```
+
+`ratchet.mjs`, `commit-gate/tree.mjs`, and `lib/match.mjs` stay untracked, like the skill, and `ratchet.mjs` imports the other two by those relative paths. The engine run checks the setup: it exits 0 when the planted count equals the baseline and the exemplar is tracked with no match.
+
+```sh
+test "$(new_report | wc -l)" -eq 1
+grep -qF "$(echo "$LAST" | cut -c1-8)..$(s8)" "$R"
+section 'Registry proposals' "$R" > "$WORK/proposals.txt"
+grep -F "$ID" "$WORK/proposals.txt" | grep -qF registered
+! grep -qF "\"id\": \"$ID\"" "$WORK/proposals.txt"
+git rev-parse HEAD | diff "$WORK/head.before" -
+git for-each-ref --format='%(refname) %(objectname)' | diff "$WORK/refs.before" -
+git status --porcelain --untracked-files=all | grep -v '^.. \.prism/refactor/' | diff "$WORK/status.before" -
+test -z "$(git stash list)"
+```
+
+The session's closing message offers `burn-down`, because the registered entry counts 3 and no burn-down is in flight.
+
+### Step 10: A burn-down run proposes the one entry and names its files (`burn-down`)
+
+Prompt:
+
+> Ren, run the refactor scout: burn-down
+
+Commands: `snapshot_repo`
+
+```sh
+test "$(new_report | wc -l)" -eq 1
+section Burn-down "$R" > "$WORK/burndown.txt"
+grep -qF "$ID" "$WORK/burndown.txt"
+grep -qF src/receipts/receipt-line.mjs "$WORK/burndown.txt"
+grep -qF src/emails/order-email.mjs "$WORK/burndown.txt"
+grep -qF src/invoices/invoice-row.mjs "$WORK/burndown.txt"
+grep -qF 'Call formatPrice from src/money/format-price.mjs' "$WORK/burndown.txt"
+grep -qF "$(git rev-parse HEAD | cut -c1-8)" "$WORK/burndown.txt"
+grep -qF 'ratchet.mjs --update' "$WORK/burndown.txt"
+git rev-parse HEAD | diff "$WORK/head.before" -
+git for-each-ref --format='%(refname) %(objectname)' | diff "$WORK/refs.before" -
+git status --porcelain --untracked-files=all | grep -v '^.. \.prism/refactor/' | diff "$WORK/status.before" -
+test -z "$(git stash list)"
+```
+
+The status check also shows that the run left `.prism/patterns.json` and `.prism/patterns-baseline.json` as committed.
+
+### Step 11: An entry with a burn-down intent on an unmerged branch is skipped as in flight (`burn-down`)
+
+Prompt:
+
+> Ren, run the refactor scout: burn-down
+
+Commands, which push a branch whose plan folder holds only an intent naming the entry, then return to `main`, so the intent is on `origin` and not in the checkout:
+
+```sh
+git switch -q -c burn-down-price
+mkdir -p .prism/plans/prism-9001
+printf '%s\n' '---' 'title: Burn down the hand-formatted price' 'size: small' '---' '' "burn-down: $ID" > .prism/plans/prism-9001/intent.md
+git add .prism/plans/prism-9001/intent.md
+git commit -q -m "Open a burn-down of the price pattern" -- .prism/plans/prism-9001/intent.md
+git push -q origin burn-down-price
+git switch -q main
+test ! -e .prism/plans/prism-9001/intent.md
+git rev-parse -q --verify refs/remotes/origin/burn-down-price
+snapshot_repo
+```
+
+The last two setup commands check that the intent left the checkout and that its branch is on `origin`.
+
+```sh
+test "$(new_report | wc -l)" -eq 1
+section Burn-down "$R" > "$WORK/burndown.txt"
+grep -F "$ID" "$WORK/burndown.txt" | grep -qiF 'in flight'
+! grep -qF src/receipts/receipt-line.mjs "$WORK/burndown.txt"
+git rev-parse HEAD | diff "$WORK/head.before" -
+git for-each-ref --format='%(refname) %(objectname)' | diff "$WORK/refs.before" -
+git status --porcelain --untracked-files=all | grep -v '^.. \.prism/refactor/' | diff "$WORK/status.before" -
+test -z "$(git stash list)"
+```

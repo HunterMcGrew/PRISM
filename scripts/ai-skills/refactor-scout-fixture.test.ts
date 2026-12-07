@@ -4,12 +4,18 @@ import path from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { entryCoversPath, parseBaseline, parseRegistry, type PatternEntry } from "./hooks/patterns/ratchet.mjs";
+
 // The refactor-scout fixture plants near-twins for Ren to find: three
 // "is this link external?" functions written differently, two copies of one
 // free-shipping rule reading the same store key, and two plain clamps. A Ren
 // run is graded against expected.md, so these tests keep the tree behaving as
 // planted: the twins still agree, the link copies still read differently, and
 // the clamp is still the only pattern at two copies over no shared state.
+// Beside src/, registry/ plants what the later steps copy in: three hand-written
+// price formatters a regex can find, the shared formatPrice they should call,
+// and a registry entry with its baseline. These tests keep the entry matching
+// exactly those copies and the exemplar clean of it.
 const FIXTURE = fileURLToPath(new URL("./__fixtures__/refactor-scout/", import.meta.url));
 const EXPECTED = readFileSync(path.join(FIXTURE, "expected.md"), "utf8");
 
@@ -21,6 +27,14 @@ const PLANTED = [
 	"src/footer/footer-links.mjs",
 	"src/forms/slider.mjs",
 	"src/links/nav-link.mjs",
+];
+
+const REGISTRY_PLANTED = [
+	"registry/src/emails/order-email.mjs",
+	"registry/src/invoices/invoice-row.mjs",
+	"registry/src/money/format-price.mjs",
+	"registry/src/orders/order-total.mjs",
+	"registry/src/receipts/receipt-line.mjs",
 ];
 
 type Fn = (...args: unknown[]) => unknown;
@@ -92,6 +106,44 @@ function createRecordingStore(cart: unknown): { keys: string[]; get: (key: strin
 	};
 }
 
+const PRICE_COPIES: ReadonlyArray<[string, string]> = [
+	["registry/src/receipts/receipt-line.mjs", "receiptLinePrice"],
+	["registry/src/emails/order-email.mjs", "emailTotalPrice"],
+	["registry/src/invoices/invoice-row.mjs", "invoiceUnitPrice"],
+];
+
+const EXEMPLAR: [string, string] = ["registry/src/money/format-price.mjs", "formatPrice"];
+
+// Hand-computed dollar strings for whole-cent amounts.
+const PRICE_TABLE: ReadonlyArray<[number, string]> = [
+	[0, "$0.00"],
+	[5, "$0.05"],
+	[99, "$0.99"],
+	[100, "$1.00"],
+	[1005, "$10.05"],
+	[1999, "$19.99"],
+	[123456, "$1234.56"],
+];
+
+// The steps copy registry/src/ into the scratch repo's src/, so the registry
+// names each file by its path there.
+function toScratchPath(rel: string): string {
+	return rel.replace(/^registry\//, "");
+}
+
+function readRegistryEntry(): PatternEntry {
+	const { registry, problems } = parseRegistry(readFileSync(path.join(FIXTURE, "registry/patterns.json"), "utf8"));
+	assert.deepEqual(problems, []);
+	assert.ok(registry);
+	assert.equal(registry.entries.length, 1);
+
+	return registry.entries[0];
+}
+
+function countMatches(entry: PatternEntry, text: string): number {
+	return [...text.matchAll(new RegExp(entry.regex, `${entry.flags ?? ""}g`))].length;
+}
+
 function collapseBody(fn: Fn): string {
 	const source = fn.toString();
 	return source.slice(source.indexOf("{")).replace(/\s+/g, " ").trim();
@@ -146,5 +198,61 @@ describe("refactor-scout fixture", () => {
 			}
 		}
 		assert.deepEqual(clamps, ["src/charts/scale.mjs#clampToDomain", "src/forms/slider.mjs#clampSliderValue"]);
+	});
+
+	test("registry/src/ holds exactly the planted files, and expected.md names each one", () => {
+		assert.deepEqual(walk("registry/src"), REGISTRY_PLANTED);
+		for (const rel of REGISTRY_PLANTED) {
+			assert.ok(EXPECTED.includes(rel), `expected.md names ${rel}`);
+		}
+	});
+
+	test("the three price copies and the exemplar agree on every amount in the table", async () => {
+		for (const [rel, name] of [...PRICE_COPIES, EXEMPLAR]) {
+			const fn = await loadExport(rel, name);
+			for (const [cents, dollars] of PRICE_TABLE) {
+				assert.equal(fn(cents), dollars, `${name}(${cents})`);
+			}
+		}
+	});
+
+	test("the registry entry covers and matches each price copy, and no other planted file or the registry", () => {
+		const entry = readRegistryEntry();
+		const copies = new Set(PRICE_COPIES.map(([rel]) => rel));
+		for (const rel of [...walk("src"), ...walk("registry/src")]) {
+			const count = countMatches(entry, readFileSync(path.join(FIXTURE, rel), "utf8"));
+			if (copies.has(rel)) {
+				assert.ok(count >= 1, `${rel} holds a match`);
+				assert.ok(entryCoversPath(entry, toScratchPath(rel)), `the globs cover ${toScratchPath(rel)}`);
+			} else {
+				assert.equal(count, 0, `${rel} holds no match`);
+			}
+		}
+		assert.equal(countMatches(entry, readFileSync(path.join(FIXTURE, "registry/patterns.json"), "utf8")), 0);
+	});
+
+	test("the exemplar is the planted formatPrice, holds no match, and order-total imports it", async () => {
+		const entry = readRegistryEntry();
+		assert.equal(entry.exemplar, toScratchPath(EXEMPLAR[0]));
+		assert.equal(countMatches(entry, readFileSync(path.join(FIXTURE, EXEMPLAR[0]), "utf8")), 0);
+
+		const orderTotal = readFileSync(path.join(FIXTURE, "registry/src/orders/order-total.mjs"), "utf8");
+		assert.match(orderTotal, /^import \{ formatPrice \} from "\.\.\/money\/format-price\.mjs";$/m);
+		const label = await loadExport("registry/src/orders/order-total.mjs", "orderTotalLabel");
+		assert.equal(label([{ cents: 1999, qty: 2 }, { cents: 5, qty: 1 }]), "$40.03");
+	});
+
+	test("the baseline records the copies' total under the entry's id", () => {
+		const entry = readRegistryEntry();
+		const { baseline, problems } = parseBaseline(
+			readFileSync(path.join(FIXTURE, "registry/patterns-baseline.json"), "utf8")
+		);
+		assert.deepEqual(problems, []);
+		const total = PRICE_COPIES.reduce(
+			(sum, [rel]) => sum + countMatches(entry, readFileSync(path.join(FIXTURE, rel), "utf8")),
+			0
+		);
+		assert.equal(total, 3);
+		assert.deepEqual(baseline?.counts, { [entry.id]: total });
 	});
 });
