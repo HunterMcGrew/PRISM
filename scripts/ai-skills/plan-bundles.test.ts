@@ -131,6 +131,7 @@ function task(id: string, files: string[], dependsOn: string[] = []) {
 		files,
 		proof: null,
 		proofFailsOnMain: false,
+		preservesBehavior: false,
 		dependsOn,
 		behaviorChange: null,
 		amended: [],
