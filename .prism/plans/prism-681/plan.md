@@ -7,6 +7,8 @@ approved_by: Hunter McGrew
 approved_at: 2026-12-06
 ---
 
+> Closed: 2026-12-06
+
 <!--
 The plan of a small ticket. The approval script copies this file to .prism/plans/<ticket>/plan.md when the person approves an intent that says size: small, filling the title, the ticket, and the approval lines. Don't copy it by hand.
 
@@ -20,7 +22,9 @@ behavior change: a blank title is now rejected, so the parser test's empty-title
 ## Decisions
 
 - **The rule edit to `.prism/rules/git-conventions.md` belongs to this ticket.** Its "Who merges" section states the merge bar, so it now describes the clean-merge exception (intent, Proposed outcome, fifth bullet; AC-5). The install-template copy changes with it.
+  - → no promotion needed (it names a spec path this branch's diff may touch, and the rule text it permits is the shipped change in `.prism/rules/git-conventions.md` § Who merges)
 - **`defaultBranch` is read from `.ai-skills/config.json` as committed at the reviewed sha, not from the working tree.** The intent said only "from config", but the branch controls its working tree, so a later commit could name its own branch and widen its own skip (review round 1 finding).
+  - → promoted to .prism/architect/_toolkit/review-runtime.md (§ review/merge-bar.mjs, "The default branch" paragraph)
 
 ## Verification
 
@@ -51,4 +55,4 @@ head: 3a8f843b
 
 <!-- The retro's close step always runs and fills the Retro line with the report's path, or with `none — no trigger` when retro-trigger.mjs finds no trigger and no report runs. -->
 
-Retro:
+Retro: .prism/retros/per-pr/prism-681.md
