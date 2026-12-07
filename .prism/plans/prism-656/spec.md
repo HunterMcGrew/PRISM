@@ -55,7 +55,7 @@ child: A3
 
 **The pages.** Each follows `.prism/architect/_toolkit/documentation.md`: frontmatter with today's `last_updated`, the doc's own voice, and a cross-reference to the `.prism/` file that holds the spec rather than a restatement. `docs/pattern-ratchet.md` is the one narrative page. The other pages carry a sentence or a table row each and link it:
 
-- `docs/adopt-prism.md`: `init` writes `commands.patterns`, and doctor's hook checks already cover the commit gate.
+- `docs/adopt-prism.md`: `init` writes `commands.patterns`, and doctor's hook checks already cover the commit gate. The doctor "Verification commands" line, which says doctor warns when the config sets no `commands` slot, gains that the filled `commands.patterns` doesn't count as a set slot (Requirement 14), because every config the fill reaches holds it and the line as written would describe a warning that never fires.
 - `docs/adopting-into-existing-repos.md`: adopt adds the slot and writes no registry.
 - `docs/what-prism-writes.md`: rows for `.claude/hooks/patterns/ratchet.mjs`, the ratchet in the commit-gate row, the two registry files as the team's own, and the config key.
 - `docs/troubleshooting.md`: a ratchet deny, the looser-baseline failure that names `--update`, and a timed-out entry.
@@ -120,6 +120,7 @@ CHANGELOG.md
 - **`prism onboard write-config` keeps an on-disk `commands.patterns` its answers omit.** Omitting any other slot from the answers still removes it, as it does now. The fill would write an omitted `patterns` straight back as the default, so omission can't mean "remove", and reading it as "keep" is what stops a person's `""` or custom command from being reset on every write-config.
 - **Doctor's "the verify stage will check nothing" warning ignores `commands.patterns`.** The warning exists to get a build or test check set, and the filled slot checks nothing until the team writes a registry. Counting it would silence the warning in every repo the fill reaches, including ones with no other check.
 - **`docs/parameterization.md` names `commands.patterns`.** It is the config reference a person reads when an unfamiliar key appears in their config after a `prism update`, so the key and how to turn it off belong there and not only on the ratchet page. The file sits under the registry's `docs/**` glob, so Requirement 12 applies to it.
+- **`docs/ai-skills/iris.md` changes on this child.** It is outside the epic's Affected systems, and fit review round 2 admits it as a scope change. The edit is Requirement 9, an action item from A5's retro: a one-clause doc fix saying a registry proposal is logged resolved by the follow-up that lands the entry. It sits on the Iris page beside the `docs/personas.md` Iris row this child already edits, and touches no code, so a separate ticket would cost a branch and a review for one clause.
 
 ## Fit review
 
