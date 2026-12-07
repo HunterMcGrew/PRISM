@@ -15,6 +15,7 @@ import test, { after } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
+	composeEvidence,
 	EvidenceShapeError,
 	parseCriteria,
 	parseEvidence,
@@ -143,6 +144,22 @@ function assertRefused(planFolder: string, report: unknown, message: RegExp): vo
 
 function rowLine(cells: string[]): string {
 	return `| ${cells.join(" | ")} |`;
+}
+
+function evidenceText(rows: string[]): string {
+	return [COMMENT, `head: ${HEAD}`, "", TABLE_HEADER, TABLE_SEPARATOR, ...rows, ""].join("\n");
+}
+
+function assertParseRefused(text: string, message: RegExp): void {
+	assert.throws(
+		() => parseEvidence(text),
+		(error: unknown) => {
+			assert.ok(error instanceof EvidenceShapeError, `expected EvidenceShapeError, got ${String(error)}`);
+			assert.match(error.message, message);
+
+			return true;
+		}
+	);
 }
 
 // --- Source shape ---
@@ -642,26 +659,103 @@ test("parseEvidence refuses a hand-edited missing row turned to pass", () => {
 	);
 
 	assert.notEqual(edited, readFileSync(evidencePath(planFolder), "utf8"));
-	assert.throws(() => parseEvidence(edited), EvidenceShapeError);
+	assertParseRefused(edited, /AC-1 reads pass with artifact none; a row is missing exactly when its artifact is none/);
 });
 
 test("parseEvidence refuses an invalid row that isn't missing and a row repeating a criterion", () => {
-	const text = (rows: string[]) => [COMMENT, `head: ${HEAD}`, "", TABLE_HEADER, TABLE_SEPARATOR, ...rows, ""].join("\n");
+	assertParseRefused(
+		evidenceText([rowLine(["AC-1", "invalid", "proof/x.log", HEAD, "fail", "malformed Evidence tag"])]),
+		/AC-1 is invalid but reads fail; an invalid row is always missing/
+	);
+	assertParseRefused(
+		evidenceText([
+			rowLine(["AC-1", "test", "none", HEAD, "missing", ""]),
+			rowLine(["AC-1", "test", "none", HEAD, "missing", ""]),
+		]),
+		/evidence\.md holds more than one row for AC-1/
+	);
+});
 
-	assert.throws(
-		() => parseEvidence(text([rowLine(["AC-1", "invalid", "proof/x.log", HEAD, "fail", "malformed Evidence tag"])])),
-		EvidenceShapeError
+const PARSE_REFUSALS: [string, string, RegExp][] = [
+	[
+		"a second head: line",
+		[COMMENT, `head: ${HEAD}`, `head: ${OLD_HEAD}`, "", TABLE_HEADER, TABLE_SEPARATOR, ""].join("\n"),
+		/evidence\.md holds more than one head: line/,
+	],
+	["no head: line", [COMMENT, "", TABLE_HEADER, TABLE_SEPARATOR, ""].join("\n"), /evidence\.md has no head: line/],
+	["a line that is not a table row", evidenceText(["AC-1 test none"]), /evidence\.md line "AC-1 test none" is not a table row/],
+	[
+		"a row with the wrong cell count",
+		evidenceText([rowLine(["AC-1", "test", "none", HEAD, "missing"])]),
+		/has 5 cells, not 6/,
+	],
+	[
+		"a row whose criterion is not an ID",
+		evidenceText([rowLine(["criterion 1", "test", "none", HEAD, "missing", ""])]),
+		/evidence\.md row criterion "criterion 1" is not a criterion ID/,
+	],
+	[
+		"a row with an unknown kind",
+		evidenceText([rowLine(["AC-1", "tset", "none", HEAD, "missing", ""])]),
+		/AC-1 kind "tset" is not one of test, measurement, capture, log, none, invalid/,
+	],
+	[
+		"a row with an unknown result",
+		evidenceText([rowLine(["AC-1", "test", "proof/x.log", HEAD, "passed", ""])]),
+		/AC-1 result "passed" is not one of pass, fail, weak, missing/,
+	],
+	[
+		"a kind-none row that reads weak",
+		evidenceText([rowLine(["AC-1", "none", "proof/x.log", HEAD, "weak", ""])]),
+		/AC-1 is kind none, so it can't be weak/,
+	],
+];
+
+for (const [shape, text, message] of PARSE_REFUSALS) {
+	test(`parseEvidence refuses ${shape}`, () => {
+		assertParseRefused(text, message);
+	});
+}
+
+test("parseEvidence reads a CRLF file the same as its LF form", () => {
+	const lf = evidenceText([
+		rowLine(["AC-1", "test", "proof/ac-1.log", HEAD, "pass", ""]),
+		rowLine(["AC-2", "log", "none", OLD_HEAD, "missing", ""]),
+	]);
+
+	assert.deepEqual(parseEvidence(lf.replace(/\n/g, "\r\n")), parseEvidence(lf));
+	assert.equal(parseEvidence(lf.replace(/\n/g, "\r\n")).rows.length, 2);
+});
+
+test("a numbered item ends the criterion above it, so its Evidence line belongs to no criterion", () => {
+	const criteria = parseCriteria(
+		["- [ ] **AC-1** Above the numbered item.", "1. A numbered note.", "  - Evidence (machine, test): after the note."].join("\n")
 	);
-	assert.throws(
-		() =>
-			parseEvidence(
-				text([
-					rowLine(["AC-1", "test", "none", HEAD, "missing", ""]),
-					rowLine(["AC-1", "test", "none", HEAD, "missing", ""]),
-				])
-			),
-		EvidenceShapeError
+
+	assert.deepEqual(
+		criteria.map(({ id, evidenceClass, kind }) => ({ id, evidenceClass, kind })),
+		[{ id: "AC-1", evidenceClass: null, kind: null }]
 	);
+});
+
+test("a machine criterion with a null kind or Evidence text is refused naming its ID", () => {
+	const { planFolder } = makeIntentFolderRepo();
+	const criterion = { id: "AC-1", evidenceClass: "machine" as const, humanEvidence: [], problem: null };
+
+	for (const broken of [
+		{ ...criterion, kind: null, evidence: "the test passes." },
+		{ ...criterion, kind: "test" as const, evidence: null },
+	]) {
+		assert.throws(
+			() => composeEvidence(planFolder, [broken], { head: HEAD, records: [] }),
+			(error: unknown) => {
+				assert.ok(error instanceof EvidenceShapeError, `expected EvidenceShapeError, got ${String(error)}`);
+				assert.match(error.message, /AC-1 is a machine criterion with no kind or no Evidence text/);
+
+				return true;
+			}
+		);
+	}
 });
 
 // --- Artifacts and notes ---
@@ -751,6 +845,45 @@ test("a path artifact inside .git is refused, spelled with a leading ./ included
 
 	assertRefused(planFolder, oneRecordReport({ artifact: ".git/config" }), /AC-1.*\.git/);
 	assertRefused(planFolder, oneRecordReport({ artifact: "./.git/config" }), /AC-1.*\.git/);
+});
+
+test("a path artifact with a .git segment at any depth, in any case, is refused", () => {
+	const { root, planFolder } = makeIntentFolderRepo();
+	writeRepoFile(root, "vendor/lib/.git/config");
+	writeRepoFile(root, "vendor/other/.GIT/HEAD");
+
+	assertRefused(planFolder, oneRecordReport({ artifact: "vendor/lib/.git/config" }), /AC-1 artifact vendor\/lib\/\.git\/config sits inside \.git/);
+	assertRefused(planFolder, oneRecordReport({ artifact: "vendor/other/.GIT/HEAD" }), /AC-1 artifact vendor\/other\/\.GIT\/HEAD sits inside \.git/);
+});
+
+test("a symlink into .git is refused", (t) => {
+	const { root, planFolder } = makeIntentFolderRepo();
+	writeRepoFile(root, ".git/config");
+
+	try {
+		symlinkSync(path.join(root, ".git", "config"), path.join(root, "proof", "config.log"));
+	} catch {
+		t.skip("symlinks are not available on this host");
+		return;
+	}
+
+	assertRefused(planFolder, oneRecordReport({ artifact: "proof/config.log" }), /AC-1 artifact proof\/config\.log sits inside \.git/);
+});
+
+test("artifact . reads as the repo root, a directory, and not as escaping it", () => {
+	const { planFolder } = makeIntentFolderRepo();
+
+	assertRefused(planFolder, oneRecordReport({ artifact: "." }), /AC-1 artifact \. is not a regular file/);
+});
+
+test("an http URL artifact is refused as neither https nor a repo path", () => {
+	const { planFolder } = makeIntentFolderRepo();
+
+	assertRefused(
+		planFolder,
+		oneRecordReport({ artifact: "http://example.com/runs/1" }),
+		/AC-1 artifact http:\/\/example\.com\/runs\/1 is neither an https URL nor a repo-relative path/
+	);
 });
 
 test("a .git file counts as the repo root, as in a worktree", () => {

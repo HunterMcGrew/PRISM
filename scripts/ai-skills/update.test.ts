@@ -2578,6 +2578,8 @@ const HOOK_RUNTIME_RELATIVE_PATHS = [
 	"plan/watch-ci.mjs",
 	"review/reconcile.mjs",
 	"verify/check-report.mjs",
+	"verify/catching.mjs",
+	"verify/evidence.mjs",
 ];
 
 /** The state-file globs `refreshHookRuntime` appends — one pair per hook entry point. */

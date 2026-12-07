@@ -1,6 +1,6 @@
 # Review Runtime
 
-The review rulebook an install carries and the scripts a review or verify run calls: how [`REVIEW.md`](../../../REVIEW.md) and its pass files reach a repo and who owns them, and what `reconcile.mjs`, `ignore.mjs`, `record.mjs`, `lines.mjs`, `merge-bar.mjs`, `post.mjs`, `check-report.mjs`, `verify/record.mjs`, `scripts/ai-skills/hooks/verify/catching.mjs`, and the retro-line check promise. How the hook runtime reaches an install is [`hook-runtime.md`](./hook-runtime.md). The plan-folder scripts, `watch-ci.mjs` and `retro-trigger.mjs` among them, are [`plan-chain-scripts.md`](./plan-chain-scripts.md).
+The review rulebook an install carries and the scripts a review or verify run calls: how [`REVIEW.md`](../../../REVIEW.md) and its pass files reach a repo and who owns them, and what `reconcile.mjs`, `ignore.mjs`, `record.mjs`, `lines.mjs`, `merge-bar.mjs`, `post.mjs`, `check-report.mjs`, `verify/record.mjs`, `verify/evidence.mjs`, `verify/catching.mjs`, and the retro-line check promise. How the hook runtime reaches an install is [`hook-runtime.md`](./hook-runtime.md). The plan-folder scripts, `watch-ci.mjs` and `retro-trigger.mjs` among them, are [`plan-chain-scripts.md`](./plan-chain-scripts.md).
 
 ---
 
@@ -171,7 +171,7 @@ It exits 0 when clean, 1 with one line per problem, and 2 on a usage error or an
 
 ## verify/record.mjs
 
-`record.mjs <plan.md> <report.json>` writes the plan's `## Verification` section from a verify run's report. It replaces the lines from the heading to the next `## ` heading and nothing else, and a plan with no heading gets it at the end.
+`record.mjs <plan.md> <report.json>` writes the plan's `## Verification` section and the folder's `evidence.md` from a verify run's report. In the plan it replaces the lines from the heading to the next `## ` heading and nothing else, and a plan with no heading gets it at the end. It rewrites `evidence.md` whole, composed through `composeEvidence` (§ verify/evidence.mjs).
 
 **The report.** A JSON object in this shape:
 
@@ -185,19 +185,60 @@ It exits 0 when clean, 1 with one line per problem, and 2 on a usage error or an
     { "check": "typecheck", "result": "fail", "evidence": "/tmp/verify/typecheck.log" },
     { "check": "lint", "result": "pass", "evidence": "/tmp/verify/lint.log" }
   ],
-  "failures": [{ "check": "typecheck", "file": "scripts/lib/parse.ts", "line": 42 }]
+  "failures": [{ "check": "typecheck", "file": "scripts/lib/parse.ts", "line": 42 }],
+  "records": [{ "criterion": "AC-2", "artifact": "scripts/lib/parse.test.ts" }],
+  "catching": "/tmp/verify/catching.json"
 }
 ```
 
 `verdict` is `done` or `blocked`. `base` and `head` match `^[0-9a-f]{7,40}$` once trimmed, and the section gets the trimmed values. `rows` is a non-empty array of `{ check, result, evidence }`, each a string that is not blank, with no whitespace in `check`, and no `check` that reads as the table's header or separator (`check` in any case, or dashes with optional colons such as `---` or `:-:`), because `check-report.mjs` drops that row. `blocked` is an array of `{ check, why }`, and `failures` an array of `{ check, file, line? }` whose `check` and `file` hold no whitespace and whose `line`, when present, is a positive integer. A `blocked` verdict needs at least one `blocked` entry, and a `done` verdict needs none. No cell may hold `|` or a line break, because either would break the table row or the line `check-report.mjs` reads.
 
-**One copy of the rules.** It composes the section in the shape `check-report.mjs` parses and runs `checkReport` over the plan with the new section in place before it writes. Any problem other than `verdict is blocked:` exits 2 and writes nothing, so the writer cannot drift from the reader.
+- **`records`** is required: an array of `{ criterion, artifact, result?, note? }`, one per machine criterion the run proved, and `[]` when it proved none. Each needs a string `criterion`. `record.mjs` gives every record the report's head, and `composeEvidence` checks the rest. A machine criterion with no record and nothing carried reads `missing`.
+- **`catching`** is the path of the file holding `verify/catching.mjs`'s JSON. When that script exits 2 with no JSON, the caller writes `{ "head": "<HEAD sha>", "error": "<its stderr line>" }` there instead. Without `catching`, `rows` must hold a `catching` row carried from the last run, whose result matches the `catching` row in the plan's current `## Verification`. A report with both, or with neither, is refused.
 
-**Exit codes.** 0 when the section is written. 2 on a missing argument, an unreadable plan or report, invalid JSON, a shape error, a `checkReport` problem, or a plan it cannot write, whose path the message names. There is no exit 1: a `blocked` report is written, and `check-report.mjs` is what fails it. On a re-run, `prism-verify` carries the unchanged rows into the report, so the script never merges.
+**The `catching` row.** The file's `head`, trimmed, must start with the report's head, because `catching.mjs` prints a full sha and a report head may be short. A file from another head is refused, so output left from an earlier head can't fill the row or the test records. `record.mjs` then adds the row, with the file's path as its evidence:
+
+- `fail` adds one `### Failures` line per enforced file that missed its mode. A missed file whose path holds whitespace or a `|` is refused with a message naming `catching.mjs`, because no Failures line can hold that path.
+- `blocked`, or an `error` file, makes the row `n/a: blocked` and adds a `blocked: catching: <why>` line, with each `|` in the text turned to `/` so the line stays one cell. The verdict check runs after this, so a `done` report the derived entry contradicts is refused, and the caller reads the catching output before it sets the verdict.
+- `pass` and `n/a: <reason>` are copied as given. Any other result is refused.
+
+**Test records.** A record for a well-formed `test`-kind criterion whose `artifact` is a file the catching output lists with an outcome gets its result from that outcome, and its note names the outcome. A `result` given for it is refused.
+
+| outcome | file enforced `preserve` | any other file |
+| --- | --- | --- |
+| `catches` | `fail` | `pass` |
+| `passes-on-base` | `pass` | `weak` |
+| `fails-at-head` | `fail` | `fail` |
+| `blocked` | `missing`, artifact `none` | `missing`, artifact `none` |
+
+A `blocked` record's note is the catching `why`, with each `|` turned to `/`, cut to 200 characters. A `test` record with no listed outcome keeps the caller's result, and `pass` is refused there, because a run at head alone can't show the test catches anything. So with `testFileCommand` unset, no `test` record a run fills can read `pass`.
+
+**The carry.** `record.mjs` applies the carry rule in the header of `evidence.mjs`, so a re-run keeps proof that still holds without running it again. It reads the old `evidence.md` through `parseEvidence` and carries nothing unless the file exists and parses, the plan sits in a git repo, and `git diff --name-only --no-renames <old head> <report head>` lists no path outside the plan folder. Rename detection is off, because a file moved into the plan folder would otherwise list only its new path and read as a plan-only change. The plan folder is its path from the repo root with a trailing `/`, as `merge-bar.mjs` computes it. A file that doesn't parse, a plan in no repo, and a failed diff each print one stderr line naming why. When the carry holds, an old row is kept, with note `carried` and its own head, when its criterion is still a well-formed machine criterion of the same kind, its result isn't `missing`, a path artifact still names a regular file, and the report holds no record for the criterion. A record in the report always wins.
+
+`test` rows carry only when the plan's enforcement markers are unchanged and the report names no catching file, because the fresh catching output decides every test record. The markers compare through `readMarkers` (§ verify/catching.mjs), on the plan at the old head, read with `git show <old head>:<plan path>`, and the current plan. A failed read or a `parseTasks` throw counts as changed. The test is on the markers and not on `plan.md` changing, because every verify commit changes `plan.md`. A carried `catching` row is accepted only when the carry holds, the markers are unchanged, and its result matches the `catching` row in the plan's current `## Verification`, read through `check-report.mjs`'s `parseSection`. Otherwise the report is refused, naming why, so the run has to run `catching.mjs` again. The result check is what stops a carried `pass` from replacing an earlier `fail`.
+
+**One copy of the rules.** It composes the section in the shape `check-report.mjs` parses and runs `checkReport` over the plan with the new section in place, and it composes `evidence.md`, which `composeEvidence` reads back through `parseEvidence`. Both are composed and checked before either is written, so a refusal from either writes neither, and the writer cannot drift from either reader. Any `checkReport` problem other than `verdict is blocked:` is a refusal. It then writes `evidence.md` and then `plan.md`. A `plan.md` write that fails after `evidence.md` was written leaves `evidence.md` in place, because the next verify run rewrites both.
+
+**Exit codes.** 0 when both files are written. 2 on a missing argument, an unreadable plan, report, or catching file, invalid JSON, a shape error, a refused record, catching file, or carry, a `checkReport` problem, or a file it cannot write, whose path the message names. There is no exit 1: a `blocked` report is written, and `check-report.mjs` is what fails it. On a re-run, `prism-verify` carries the unchanged check rows into the report, so the section is never merged, and `record.mjs` carries the criterion records itself.
+
+## verify/evidence.mjs
+
+`evidence.mjs` reads a plan folder's acceptance criteria and writes and reads its `evidence.md`, the record of which proof backs each machine criterion. It is imported, not run, and has no command-line entry. Its header comment is the one home of the `evidence.md` format, the rules for which criteria get a row, the carry rule, and the grading rule review applies, so this section names what each reader takes from it and does not restate them. Two copies of the format would drift, and review grades from the file.
+
+**Who reads it.** `verify/record.mjs` imports `readCriteria`, `composeEvidence`, `parseEvidence`, `isMachineCriterion`, `NOTE_LIMIT`, and `HTTPS_URL`, the last three so both scripts share one machine-criterion test, note limit, and URL pattern. `.prism/review/intent-scope.md` sends the review to the header for the format it grades from. `parseCriteria` and `writeEvidence` are exported too. `record.mjs` composes and writes the file itself, not through `writeEvidence`, because it checks the plan's new section as well before either write.
+
+**What the exports promise.**
+
+- `readCriteria(planFolder)` reads `intent.md`'s `## Acceptance criteria`, or `plan.md`'s `## Acceptance Criteria` when the folder holds no `intent.md`, as an epic child's doesn't. A missing section reads as no criteria.
+- `composeEvidence(planFolder, criteria, report)` takes `{ head, records }`, refuses a report or record that breaks the format with `EvidenceShapeError`, and returns the text only after `parseEvidence` reads it back as the same rows, so a caller can validate before it writes anything.
+- `parseEvidence(text)` returns the `head:` value and the rows, and throws on a file that breaks the format. `record.mjs` reads the old file through it for the carry.
+- `writeEvidence(planFolder, report)` composes and writes `<planFolder>/evidence.md`, and writes nothing on a refusal.
+
+**Its file reads.** A path artifact is checked on disk against the repo root, the first directory above the plan folder holding `.git` as a file or a directory, because a worktree's `.git` is a file. The module runs no `git` command. The carry's git reads belong to `record.mjs` (§ verify/record.mjs).
 
 ## verify/catching.mjs
 
-`scripts/ai-skills/hooks/verify/catching.mjs <plan.md> [--base <ref>]` says whether each new or changed test file fails on the base commit and passes at head, so a test a task says catches a bug is shown to catch it. It runs from PRISM's tree only. `HOOK_RUNTIME_FILES` doesn't list it, so it reaches an install once verify's wiring adds it.
+`verify/catching.mjs <plan.md> [--base <ref>]` says whether each new or changed test file fails on the base commit and passes at head, so a test a task says catches a bug is shown to catch it. `prism-verify` runs it once per head and names its output as the report's `catching` file, and `record.mjs` turns that output into the `catching` row and the `test` records (§ verify/record.mjs).
 
 **What it lists.** The test files `testGlobs` matches, read through `resolveTestGlobs`, that were added, changed, or renamed between the merge base of `--base` and `HEAD`. A file is a test only when its name also matches `/\.(test|spec)\.[^./]+$/`, because the default globs match helpers and fixtures under `__tests__/`, `test/`, and `tests/` too, which would be enforced to fail or picked as a control that blocks every run. The narrowing limits only what is listed, run, enforced, and picked as the control, since § The base side copies every changed match. It is local to this script, and `resolveTestGlobs` is unchanged because the commit gate shares it. A test named another way, such as `test_*.py` or `*_test.go`, is never listed or picked as the control, so a branch whose only tests are named that way reads `n/a: no new or changed test files`. A rename counts under its new path, and a deleted file is dropped. `--base` defaults to `origin/<defaultBranch>`, or `origin/main` when the config sets no `defaultBranch`. Only committed changes count, so a test file not yet committed is not listed.
 
@@ -206,8 +247,10 @@ It exits 0 when clean, 1 with one line per problem, and 2 on a usage error or an
 - A task marked `proof fails on main: yes` enforces `catch` on the listed files among its `files` and `amended` paths, and one marked `preserves behavior: yes` enforces `preserve`.
 - Paths match the diff exactly, so a marked task whose test file the diff doesn't touch enforces nothing.
 - On a plan whose `parseTasks` returns no task, a `proof fails on main: yes` or `preserves behavior: yes` line outside HTML comments enforces every listed file. The line may open with `- `, and `yes` must be the whole value, as `parseTasks` reads it.
-- A file both modes reach is a usage error, because one file can't both fail and pass on base.
+- A listed file both modes reach is a usage error, because one file can't both fail and pass on base. A file marked both ways that the diff doesn't touch is no error.
 - Every other file is reported and never enforced, so a plan with no marks never fails this check.
+
+The exported `readMarkers(planText)` returns these inputs as a sorted list of `catch <file>` and `preserve <file>` entries, one per marked path in each task's `files` and `amended` paths whether or not the diff touches it, or `catch *` and `preserve *` for a plan with no tasks. The enforcement map is built from that list, filtered to the listed files before the both-modes check, so the two can't disagree. `readMarkers` throws when `parseTasks` does. `record.mjs` compares the list at two heads to decide whether a `test` record may carry.
 
 **The command.** Each file runs through `testFileCommand` from `.ai-skills/config.json` in a shell, with the file's path quoted by `quoteForShell` and appended after one space. An empty string counts as unset, and a value that isn't a string is a config error. The exported `runCatching(planPath, { base, command, timeoutMs })` takes a command and a timeout that replace the config's and the fixed one, which is how the tests run it. Each run's output is dropped with `stdio: "ignore"`, so only the JSON reaches stdout and a chatty suite has no pipe to fill. `NODE_TEST_CONTEXT` is deleted from each run's environment, because an inherited `child-v8` value makes a nested `node --test` exit 0 on a failing file.
 
@@ -276,7 +319,7 @@ A cleanup that still fails prints one stderr line naming the leftover run direct
 - a `parseTasks` throw, the both-marks task included
 - a `--base` with no merge base with `HEAD`
 - a `git` call that fails or times out while reading `HEAD`, the diff, or the merge base's files for the control
-- a file both modes reach
+- a listed file both modes reach
 
 ## The retro-line check
 
@@ -298,4 +341,4 @@ A cleanup that still fails prints one stderr line naming the leftover run direct
 
 ## Invocation
 
-In a consumer, the commands are `node .claude/hooks/review/reconcile.mjs`, `node .claude/hooks/review/record.mjs`, `node .claude/hooks/review/merge-bar.mjs`, `node .claude/hooks/review/post.mjs`, `node .claude/hooks/verify/check-report.mjs`, and `node .claude/hooks/verify/record.mjs`. `review/ignore.mjs` is imported by `review/record.mjs` and `post.mjs`, not run. `review/lines.mjs` is imported by `merge-bar.mjs` and `plan/retro-trigger.mjs`, not run. `verify/record.mjs` imports `check-report.mjs`. `scripts/ai-skills/hooks/verify/catching.mjs` has no consumer command yet: it runs from PRISM's tree only, because `HOOK_RUNTIME_FILES` doesn't deliver it (§ verify/catching.mjs). In PRISM's own tree the same files sit under `scripts/ai-skills/hooks/` in place of `.claude/hooks/`. All of these are zero-dependency `.mjs` files with a `.d.mts` sidecar, they carry the runtime ownership marker, and `HOOK_RUNTIME_FILES` delivers them with the rest of the runtime ([`hook-runtime.md`](./hook-runtime.md)). None needs the executable bit. `reconcile.mjs` and `post.mjs` need `gh` signed in, `review/record.mjs`, `verify/record.mjs`, and `check-report.mjs` read only local files, and `merge-bar.mjs` reads the plan, local git, and `.ai-skills/config.json` as committed at the reviewed sha.
+In a consumer, the commands are `node .claude/hooks/review/reconcile.mjs`, `node .claude/hooks/review/record.mjs`, `node .claude/hooks/review/merge-bar.mjs`, `node .claude/hooks/review/post.mjs`, `node .claude/hooks/verify/check-report.mjs`, `node .claude/hooks/verify/record.mjs`, and `node .claude/hooks/verify/catching.mjs`. `review/ignore.mjs` is imported by `review/record.mjs` and `post.mjs`, not run. `review/lines.mjs` is imported by `merge-bar.mjs` and `plan/retro-trigger.mjs`, not run. `verify/evidence.mjs` is imported by `verify/record.mjs`, not run. `verify/record.mjs` also imports `check-report.mjs`, and `readMarkers` from `catching.mjs`. In PRISM's own tree the same files sit under `scripts/ai-skills/hooks/` in place of `.claude/hooks/`. All of these are zero-dependency `.mjs` files with a `.d.mts` sidecar, they carry the runtime ownership marker, and `HOOK_RUNTIME_FILES` delivers them with the rest of the runtime ([`hook-runtime.md`](./hook-runtime.md)). None needs the executable bit. `reconcile.mjs` and `post.mjs` need `gh` signed in. `review/record.mjs` and `check-report.mjs` read only local files. `verify/record.mjs` reads local files and, for the carry, local git, and `merge-bar.mjs` reads the plan, local git, and `.ai-skills/config.json` as committed at the reviewed sha. `catching.mjs` runs local git and `testFileCommand`.
