@@ -48,7 +48,7 @@ These are kept current by `prism update`. Most live under `.prism/`. `REVIEW.md`
 | `.claude/hooks/review/post.mjs` | The script the session posts a decision item or a leftover Critical or Major through, as one marked inline comment on the PR. It needs a signed-in `gh`. Same replace rule as the row above |
 | `.claude/hooks/review/ignore.mjs` | The never-reviewed path lists and the reader of `reviewIgnore`, imported by `review/record.mjs` and `review/post.mjs` and never run on its own. Same replace rule as the row above |
 | `.claude/hooks/review/lines.mjs` | The one reader of the review lines under `## Review`, imported by `review/merge-bar.mjs` and `plan/retro-trigger.mjs` and never run on its own. Same replace rule as the row above |
-| `.claude/hooks/review/merge-bar.mjs` | The script that checks a plan's last review line is a bare `clean` that still holds at the PR head and that its `Retro:` line is filled, which the main session runs before it merges under `features.mainSessionMayMerge`. It reads only the plan and local git. Same replace rule as the row above |
+| `.claude/hooks/review/merge-bar.mjs` | The script that checks a plan's last review line is a bare `clean` that still holds at the PR head and that its `Retro:` line is filled, which the main session runs before it merges. It reads only the plan and local git. Same replace rule as the row above |
 | `.claude/hooks/verify/check-report.mjs` | The script that checks the `## Verification` section the verify stage wrote into `plan.md`. It reads local files only. Same replace rule as the row above |
 | `.claude/hooks/verify/record.mjs` | The script the verify stage writes `## Verification` through, checking the section with `check-report.mjs` before it writes. It reads local files only. Same replace rule as the row above |
 | `.claude/hooks/lib/tokenize.mjs`, `.claude/hooks/lib/segments.mjs` | The shell parser every gate reads commands with. They arrive with the hook runtime on every install. Same replace rule as the row above |
@@ -129,6 +129,23 @@ PRISM's sync passes never write to these paths once they exist — not on `adopt
 
 > [!NOTE]
 > `.prism/spec/**` overlaps on purpose: the broad PRISM-owned glob claims the whole tree, and the narrower consumer-owned glob for flat ADR files carves your own ADRs back out of it. Under `architect/`, PRISM owns only `_toolkit/` and `guides/`. A file directly under `architect/` (like `architect/my-feature.md`) is yours.
+
+## Paths the personas write
+
+The CLI never writes these. A persona creates each one with its first report or record, so none exists until that persona has run, and no install ships an empty copy. They match neither glob set in `ownership.ts`, so `prism update` and `prism eject` leave them alone, the same as your own files. Keep `.prism/retros/` and `.prism/archived/` tracked, because the retro's close step commits its report and `lessons-archive.md` through `commit.mjs`, which fails on a path git ignores. Whether to commit the rest is your call.
+
+| Path | Written by |
+|---|---|
+| `.prism/audits/` | Zoe (`prism-audit`): one dated audit report per run |
+| `.prism/audit-state.json` | Zoe: what earlier audits classified, deferred, and archived |
+| `.prism/archived/` | Zoe, when you confirm a move: old lessons in `lessons-archive.md` and closed plans under `plans/`. Iris (`prism-retro`) also moves stale lessons into `lessons-archive.md` at plan close |
+| `.prism/retros/` | Iris: one report per epic under `<epic-slug>/`, and per ticket in its epic's folder, or under `per-pr/` with no parent epic |
+| `.prism/refactor/` | Ren (`prism-refactor-scout`): one candidate file per repeated concept under `candidates/`, the `index.json` cache, and one report per run under `reports/` |
+| `.prism/prds/` | Parker (`prism-prd`): PRDs and their decision logs. `prism-mvp-cut` writes `<slug>-mvp.md` beside the PRD |
+| `.prism/roadmap.md` | Nora (`prism-product`): the roadmap, built from `.prism/templates/roadmap.md` |
+| `.prism/business/strategy.md` | Vera (`prism-strategy`) and the business personas, one section each |
+| `.prism/design/mocks/` | Pixel (`prism-design`): saved mock specs |
+| `.prism/handoffs/` | `prism-handoff`, only when the OS temp directory can't be written |
 
 ## Seed-once paths (written once, then left alone)
 

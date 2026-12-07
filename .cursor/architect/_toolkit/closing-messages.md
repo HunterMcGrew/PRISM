@@ -14,7 +14,7 @@ Every persona ends its session with three things in the closing message:
 
 The offer is never a fait accompli. Closing messages suggest; the user decides.
 
-**Why recommend-without-auto-invoke:** Auto-routing bypasses user agency and conflicts with the explicit-invocation principles other personas already follow (Zoe, Iris). PRISM treats persona transitions as user choices, not pipeline transitions — even when the next step is obvious. The user types the next persona's name (or doesn't) based on the session's actual context.
+**Why recommend-without-auto-invoke:** Auto-routing bypasses user agency and conflicts with the explicit-invocation principles other personas already follow (Zoe, Iris, Ren). PRISM treats persona transitions as user choices, not pipeline transitions — even when the next step is obvious. The user types the next persona's name (or doesn't) based on the session's actual context.
 
 ## Per-persona routing
 
