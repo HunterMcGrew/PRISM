@@ -1,0 +1,85 @@
+---
+title: Route found work by scope, and park out-of-scope work as a proposal
+ticket: https://github.com/HunterMcGrew/PRISM/issues/688
+stage: plan
+status: draft
+---
+
+## Tasks
+
+Group 1: T1
+
+### T1: Rewrite followup-scope.md and workflow.md Scope changes, and move the spec-content section to spec-editing.md
+
+- files: .prism/rules/followup-scope.md, .claude/rules/followup-scope.md, .codex/rules/followup-scope.md, .cursor/rules/followup-scope.mdc, templates/install/.prism/rules/followup-scope.md, .prism/rules/workflow.md, .claude/rules/workflow.md, .codex/rules/workflow.md, .cursor/rules/workflow.mdc, templates/install/.prism/rules/workflow.md, AGENTS.md, .prism/architect/_toolkit/spec-editing.md, .claude/architect/_toolkit/spec-editing.md, .codex/architect/_toolkit/spec-editing.md, .cursor/architect/_toolkit/spec-editing.md, templates/install/.prism/architect/_toolkit/spec-editing.md, scripts/ai-skills/spec-scope-lint.ts
+- proof: `pnpm exec tsx -e 'import("./scripts/ai-skills/rule-budget.ts").then(async m=>{const b=await m.measureAlwaysOnRules(".prism/rules");console.log(b.total, JSON.stringify(b.rules.filter(r=>/followup-scope|workflow/.test(r.name))))})'` → total ≤ 5,000, `followup-scope.md` ≤ 314, `workflow.md` ≤ its post-merge count + 16; `grep -n -i "approved outcome" .prism/rules/followup-scope.md` and `grep -n -i "without asking" .prism/rules/followup-scope.md` → a match each; `grep -n "proposal" .prism/rules/followup-scope.md` → a line naming the label and the draft intent; `grep -n "PROPOSAL" .prism/rules/followup-scope.md` → a match; `grep -n -i "github\|gh issue" .prism/rules/followup-scope.md` → none, `grep -n "ticketSystem" .prism/rules/followup-scope.md` → a match; `grep -c "Spec content never rides an unrelated ticket" .prism/rules/followup-scope.md .prism/architect/_toolkit/spec-editing.md` → 0 and 1; `grep -n -i "proposal" .prism/rules/workflow.md` → a match in Scope changes; `git diff origin/main -- .prism/rules/workflow.md | grep "^[-+].*The run stops only at"` → none; `grep -n "follow-up PR per" scripts/ai-skills/spec-scope-lint.ts` → none; `pnpm prism:build` → exit 0
+- depends on: none
+
+Before any edit, and only after the PRISM-683 PR has merged, run `git merge origin/main` and re-measure with the proof's command, because 683 changes `workflow.md`'s starting count; every later task builds on this merge.
+The rule text keeps the literal word `PROPOSAL` (AC-6 greps it) inside the 314-word cap, and line 579's message cites `followup-scope.md`'s vehicles without naming the follow-up PR, a string change only.
+
+### T2: Add the Proposal Decision variant to branch-plan.md and widen plan-authoring.md's Decisions row
+
+- files: .prism/rules/branch-plan.md, .claude/rules/branch-plan.md, .codex/rules/branch-plan.md, .cursor/rules/branch-plan.mdc, templates/install/.prism/rules/branch-plan.md, .prism/architect/_toolkit/plan-authoring.md, .claude/architect/_toolkit/plan-authoring.md, .codex/architect/_toolkit/plan-authoring.md, .cursor/architect/_toolkit/plan-authoring.md, templates/install/.prism/architect/_toolkit/plan-authoring.md
+- proof: `grep -n "### Proposal Decision variant" .prism/rules/branch-plan.md` → a match after the open-question variant and before `## Sessions`; `grep -n "PROPOSAL —" .prism/rules/branch-plan.md` → the filed and not-filed shapes; `grep -n -i "indent" .prism/rules/branch-plan.md` → a line in the variant saying every line of the draft intent is indented, headings included; `grep -n "### Open-question Decision variant" .prism/rules/branch-plan.md` → still a match; `grep -n "proposals" .prism/architect/_toolkit/plan-authoring.md` → the `## Decisions` row, which still names scope changes, open questions, and bug root causes; `pnpm prism:build` → exit 0
+- depends on: T1
+
+`FENCE_LINE` in `scripts/ai-skills/hooks/plan/frontmatter.mjs` matches only a column-0 fence, so the variant says to indent the draft intent in full, headings included: an indented fence alone does not keep `## Problem` out of `sectionBody`.
+
+### T3: List proposals in shipping-flow.md steps 4 and 6 and in pr-description.md
+
+- files: .prism/references/shipping-flow.md, .claude/references/shipping-flow.md, .codex/references/shipping-flow.md, .cursor/references/shipping-flow.md, templates/install/.prism/references/shipping-flow.md, .prism/rules/pr-description.md, templates/install/.prism/rules/pr-description.md
+- proof: `grep -n "PROPOSAL" .prism/references/shipping-flow.md` → a match in step 4's trigger and one in step 6 naming the issue link, or the draft intent when not filed; step 6's last sentence, read whole, still names every `OPEN` Decision, every scope change, and each item PRISM-683 added to it; `grep -n "PROPOSAL" .prism/rules/pr-description.md` → a match under "Keeping the PR in sync with scope"; `pnpm prism:test` → exit 0 (`one-review.test.ts` reads `shipping-flow.md`)
+- depends on: T1
+
+### T4: Send prism-implement's out-of-frame work through followup-scope.md
+
+- files: .ai-skills/skills/prism-implement/shared.md, .claude/skills/prism-implement/SKILL.md, .cursor/skills/prism-implement/SKILL.md, .claude/agents/prism-implement.md, .codex/agents/prism-implement.toml
+- proof: `grep -n "followup-scope" .ai-skills/skills/prism-implement/shared.md` → a match in the "Stay in the local frame" bullet naming the proposal or `## Cleanup Items`, and the builder's report paragraph; "Scope the intent didn't name" is unchanged against the post-merge base; `node --test scripts/ai-skills/skill-loaded-lines.test.ts` → pass
+- depends on: T1
+
+Edit inside the existing bullet and add no line, because the skill's loaded-line cap is close.
+
+### T5: Name the proposal exemption in prism-start-ticket's Tracker writes and in the Nora row of skills-ecosystem.md
+
+- files: .ai-skills/skills/prism-start-ticket/shared.md, .claude/skills/prism-start-ticket/SKILL.md, .cursor/skills/prism-start-ticket/SKILL.md, .claude/agents/prism-start-ticket.md, .codex/agents/prism-start-ticket.toml, .prism/architect/_toolkit/skills-ecosystem.md, .claude/architect/_toolkit/skills-ecosystem.md, .codex/architect/_toolkit/skills-ecosystem.md, .cursor/architect/_toolkit/skills-ecosystem.md, templates/install/.prism/architect/_toolkit/skills-ecosystem.md
+- proof: `grep -n "proposal" .ai-skills/skills/prism-start-ticket/shared.md` → a match in Tracker writes exempting only a new `proposal`-labeled issue and naming no edit, close, assignment, or link as exempt, plus a match in the Follow-up work paragraph; `grep -n "proposal" .prism/architect/_toolkit/skills-ecosystem.md` → the Nora row, which still says reads are exempt and every other tracker write passes the gate; `node --test scripts/ai-skills/skill-loaded-lines.test.ts` → pass
+- depends on: T1
+
+The `gh label list` read before `gh issue create --label proposal` lives in this exemption sentence, because a missing label falls back to the plan's `PROPOSAL` entry and never to creating the label.
+
+### T6: Remove the proposal label in prism-intent's After approval
+
+- files: .ai-skills/skills/prism-intent/shared.md, .claude/skills/prism-intent/SKILL.md, .cursor/skills/prism-intent/SKILL.md, .claude/agents/prism-intent.md, .codex/agents/prism-intent.toml
+- proof: `grep -n -i "proposal" .ai-skills/skills/prism-intent/shared.md` → a bullet under After approval removing the label with `gh issue edit <n> --remove-label proposal`; `node --test scripts/ai-skills/skill-loaded-lines.test.ts` → pass
+- depends on: T1
+
+### T7: Tell the person where proposals land in docs/workflow.md and CHANGELOG.md, and run the full check
+
+- files: docs/workflow.md, CHANGELOG.md
+- proof: `grep -n "proposal" docs/workflow.md` → a sentence after "Anything else a stage can't settle lands on the draft PR"; `grep -n "proposal" CHANGELOG.md` → an Unreleased entry naming `prism update` and how to add the label; `pnpm prism:check` → exit 0, covering the rule budget, `prism:spec-scope-lint`, the skill line caps, the crossref lint, and build drift
+- depends on: T1, T2, T3, T4, T5, T6
+
+## Challenge
+
+<!-- One line per challenge round: "round <n>: clean", "round <n>: resolved <count>", "round <n>: blocking <count>", or, from a confirm round only, "round <n>: carried <count>". -->
+
+## Decisions
+
+- **The build waits for the PRISM-683 PR to merge, then merges `origin/main` first.** Both tickets edit `workflow.md`, `shipping-flow.md` step 6, `prism-implement`, `skills-ecosystem.md`, `docs/workflow.md`, and `CHANGELOG.md`, and 683 changes `workflow.md`'s word count, so T1 merges and re-measures before any edit and every task depends on it; building in parallel with 683 lost because both would rewrite the same step 6 sentence and the always-on budget twice.
+- **`followup-scope.md` keeps the literal `PROPOSAL`.** AC-6 greps the rule for `PROPOSAL`, and the spec's drafted Proposals passage, which cites `branch-plan.md` for the entry's shape, no longer spells it; naming the marker costs about one word inside the 314-word cap, where dropping AC-6's grep would need the person to change an approved criterion.
+- **One PR, no stack.** The edits span many generated copies but only one concern, and no part works alone: a rule naming proposals without Nora's exemption, the PR body list, or the plan variant leaves the run with a vehicle it cannot use.
+
+## Verification
+
+<!-- What was run to prove the work, and what it showed. -->
+
+## Review
+
+<!-- One line per review round, "- review round <n> at <sha>[ (part <k> of <m>)]: <verdict>", written by review/record.mjs per REVIEW.md. -->
+
+## PR Readiness
+
+<!-- The retro's close step always runs and fills the Retro line with the report's path, or with `none — no trigger` when retro-trigger.mjs finds no trigger and no report runs. -->
+
+Retro:
