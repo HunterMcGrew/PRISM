@@ -215,3 +215,4 @@ CHANGELOG.md
 ## Fit review
 
 - round 1: proceed with changes
+- round 2: proceed with changes
