@@ -127,3 +127,16 @@ templates/install/.prism/architect/_toolkit/review-runtime.md
 .cursor/architect/_toolkit/plan-chain-scripts.md
 templates/install/.prism/architect/_toolkit/plan-chain-scripts.md
 ```
+
+## Fit review
+
+round 1: proceed with changes
+  - Affected systems block, and Design, The marker section: add `scripts/ai-skills/plan-bundles.test.ts` and keep `preservesBehavior: boolean` required in `tasks.d.mts`, recorded as a scope change that follows from epic requirement 17, because its `task()` factory builds full `Task` literals and `auto-approve.mjs` checks task files only against this spec
+  - Design, Output section, and Requirement 8: a blocked run with nothing enforced reports `pass` with `why` naming the control problem, not `blocked`, because B3 would record `blocked` and fail unmarked plans; drop "without a mapping table", since a Verification row takes only `pass`, `fail`, or `n/a: <reason>`; say a usage or config error prints no JSON
+  - Design, Flow section (test run): append the path with `quoteForShell` from `lib/command.mjs` instead of `fillCommand` with `{files}`, because the epic's testFileCommand Decision rejected a placeholder syntax
+  - Design, Flow section (no timeout): add a fixed per-test-run timeout whose outcome is `blocked` naming the file, a hanging-file test proving the worktree is removed, and a review-runtime.md note on what a run killed from outside leaves and how to clear it
+  - Design, Docs section: name only the PRISM-tree path for `catching.mjs` and say delivery arrives with verify's wiring, because `HOOK_RUNTIME_FILES` doesn't list it until B3
+  - Design, Docs section, and Design, Flow section (step 4): the base side holds only the head version of the listed test files, so a test that uses a fixture or helper the diff adds or changes reads as catching; document it in review-runtime.md
+  - Design, Tests section: the hook positive control sets a repo-local `core.hooksPath` the test owns, and Requirement 12's test calls an exported function that takes the command as an argument, since PRISM sets no `testFileCommand` until B3
+  - Options considered, the `core.hooksPath` bullet: mark the Windows `/dev/null` claim unverified
+  - Options considered, the small-plan line reader bullet: accept `yes` only as the whole value, matching `parseTasks`
