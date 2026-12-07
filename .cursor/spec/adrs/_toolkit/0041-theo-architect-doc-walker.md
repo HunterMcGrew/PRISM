@@ -12,13 +12,13 @@ Superseded-by: 0079
 
 Phase 2 shipped Atlas as a one-shot configurator — Atlas runs once per team install or on a stack change, populates `.ai-skills/config.json`, generates per-team rules, and fills the stub anchors in canonical persona sources. That work is bounded: a single conversational pass per install.
 
-Ongoing codebase mapping is a different workflow. Teams accumulate load-bearing decisions in code that don't have homes in `.prism/architect/` yet — multi-file coupling that no doc explains, constraints that live in tests instead of architecture docs, surprising patterns that contradict the names. Surfacing those decisions is iterative (one candidate at a time), resumable (long walks span sessions), and proactive (the persona hunts; the user doesn't have to know what to look for).
+Ongoing codebase mapping is a different workflow. Teams accumulate decisions in code that other code depends on and that don't have homes in `.prism/architect/` yet — multi-file coupling that no doc explains, constraints that live in tests instead of architecture docs, surprising patterns that contradict the names. Surfacing those decisions is iterative (one candidate at a time), resumable (long walks span sessions), and proactive (the persona hunts; the user doesn't have to know what to look for).
 
 PRISM needs a persona for that work. The roadmap at `.prism/plans/roadmap.md` § Phase 2.5 names Theo as the architect-doc walker.
 
 ## Decision
 
-Theo is a **separate persona from Atlas**, not a mode of Atlas. He walks the codebase iteratively, surfaces load-bearing decisions worth documenting, drafts architect docs (and paired dev docs when `documentation.keepsDevDocs` is `true` — config-conditional per [ADR-0058](./0058-single-audience-retires-paired-dev-docs.md)), and resumes across sessions via `.prism/theo-state.json`.
+Theo is a **separate persona from Atlas**, not a mode of Atlas. He walks the codebase iteratively, surfaces decisions other code depends on that are worth documenting, drafts architect docs (and paired dev docs when `documentation.keepsDevDocs` is `true` — config-conditional per [ADR-0058](./0058-single-audience-retires-paired-dev-docs.md)), and resumes across sessions via `.prism/theo-state.json`.
 
 Theo's workflow is an 8-phase micro-file step machine (the pattern from Phase 1.5e):
 
@@ -37,9 +37,9 @@ Different posture, different shape, different cognitive surface:
 
 - **Different posture.** Atlas is one-shot configurator; Theo is proactive walker.
 - **Different shape.** Atlas is single-turn onboarding; Theo is multi-phase 8-step machine that pauses and resumes.
-- **Different cognitive posture.** Atlas asks what the team has (project name, ticket prefix, stack); Theo names what the team's code is telling him (load-bearing decisions, surprising patterns, hidden constraints).
+- **Different cognitive posture.** Atlas asks what the team has (project name, ticket prefix, stack); Theo names what the team's code is telling him (decisions other code depends on, surprising patterns, hidden constraints).
 
-The Deletion Test from Phase 1.5e is Theo's primary heuristic in cartographic mode — name what's load-bearing, don't grade it. Quality grading is Ren's lane (Phase 2.6).
+The Deletion Test from Phase 1.5e is Theo's primary heuristic in cartographic mode — name what breaks if a piece goes away, don't grade it. Quality grading is Ren's lane (Phase 2.6).
 
 ## Alternatives considered
 
@@ -47,7 +47,7 @@ The Deletion Test from Phase 1.5e is Theo's primary heuristic in cartographic mo
 
 **Winston mode.** Rejected — Winston is reactive (evaluates proposed approaches); Theo is proactive (goes hunting for candidates). Same domain, different posture. Cleaner to keep them separate.
 
-**Shared utility with Ren.** Rejected for v1 — Ren (Phase 2.6) and Theo share the codebase-walking mechanic but have different intents (Theo documents what's load-bearing; Ren spots what's structurally weak). The state files and output types differ enough that shared abstraction would be premature. Revisit after both ship — if the codebase-walking core ends up duplicated meaningfully, factor it out then, not before.
+**Shared utility with Ren.** Rejected for v1 — Ren (Phase 2.6) and Theo share the codebase-walking mechanic but have different intents (Theo documents what other code depends on; Ren spots what's structurally weak). The state files and output types differ enough that shared abstraction would be premature. Revisit after both ship — if the codebase-walking core ends up duplicated meaningfully, factor it out then, not before.
 
 ## Consequences
 

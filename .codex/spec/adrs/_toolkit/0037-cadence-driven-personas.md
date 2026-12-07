@@ -18,7 +18,7 @@ Thrive PR #2003 (the dogfood's cadence-variant ADR for what later became Thrive'
 Three approaches were considered:
 
 - **(a) Add the maintenance work to existing personas.** Winston gets a "weekly audit" sub-mode. Briar runs an archival pass after every self-review. Rejected: it pollutes ticket-flow personas with cadence work whose timing doesn't align with the persona's normal invocation. A user opening Briar to review their own PR doesn't want Briar also auditing the lessons file.
-- **(b) Build cadence into the toolkit infrastructure, not into personas.** A cron-like runner walks `.prism/` on a schedule and emits findings to a static report file. Rejected: the work is judgment work, not mechanical work — classifying a decision as live or archive-candidate, deciding whether a lesson is still load-bearing, all of it requires the kind of reasoning a persona is designed to carry. A cron job that produces a flat list is a list nobody acts on.
+- **(b) Build cadence into the toolkit infrastructure, not into personas.** A cron-like runner walks `.prism/` on a schedule and emits findings to a static report file. Rejected: the work is judgment work, not mechanical work — classifying a decision as live or archive-candidate, deciding whether a lesson still prevents a real mistake, all of it requires the kind of reasoning a persona is designed to carry. A cron job that produces a flat list is a list nobody acts on.
 - **(c) Introduce cadence-driven personas as a separate axis from ticket-flow personas.** Accepted — see below.
 
 ## Decision
