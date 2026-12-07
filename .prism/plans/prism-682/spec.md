@@ -16,7 +16,7 @@ status: draft
 - **Chosen: a per-segment `checkStepCanReachCwd(segment, base, cwd)` inside `resolveLeadingCdBase`.** It returns true, and the function returns null to keep the cwd reading, on any route back to A. It can only add the cwd reading back, so a false match costs one extra doc read and never lets a write through. This is the intent's Approach, and the patch built from it passed the 16 bypass commands and 253 tests on 2026-12-06.
 - **Rejected: fold the guards into PRISM-671 (#679).** Per the intent's Approach: they pushed #679 past the small limit after its last review round and would have landed in a gate unreviewed.
 - **Rejected: restore the cwd reading after every leading `cd`.** Per the intent's Approach: it brings back the double read #679 removed for the common `cd <worktree> && tee <path>` case.
-- **Chosen over the patch's own `~` handling: reuse `resolveDir` from `scripts/ai-skills/hooks/lib/segments.mjs`.** A repo search found it already resolves a directory "the way `cd` would", with `~` and `~/` read from `os.homedir()` and Windows drive paths mapped through `toHostPath`. `hook.mjs` already imports from that module, so calling it drops the patch's `node:os` import and its second copy of the `~` rule. It differs from the patch in two inputs: a `$` word returns null, which the expansion check has already caught, and `~user` returns null where the patch resolved it as a relative name under `base`.
+- **Chosen over the patch's own `~` handling: reuse `resolveDir` from `scripts/ai-skills/hooks/lib/segments.mjs`.** A repo search found it already resolves a directory "the way `cd` would", with `~` and `~/` read from `os.homedir()` and Windows drive paths mapped through `toHostPath`. `hook.mjs` already imports from that module, so calling it drops the patch's `node:os` import and its second copy of the `~` rule. It differs from the patch in two inputs. A `$` word returns null, but the expansion check has already caught it. A `~user` or `~user/...` value also returns null, where the patch resolved it as a relative name under `base`. Since the shell expands `~user` to that user's home, which can be or contain the session checkout, the design counts that null as reaching the cwd.
 
 ## Design
 
@@ -28,9 +28,10 @@ status: draft
 - a command word holds a brace or glob character, other than a bare `{`, `[`, or `[[`;
 - a command word's basename is `trap`;
 - an argument or body holds the word `cd`, `pushd`, `popd`, `chdir`, `cwd`, or `OLDPWD`, case-insensitive;
-- an argument, read through `readDirectoryValues` (the word whole, after its first `=`, and each tail of a single-dash word) and resolved against `base` with `resolveDir`, is the cwd or a directory above it.
+- an argument, read through `readDirectoryValues` (the word whole, after its first `=`, and each tail of a single-dash word) and resolved against `base` with `resolveDir`, is the cwd or a directory above it;
+- a value from `readDirectoryValues` starts with `~` and `resolveDir` returns null for it (`~user`, `~user/...`). The gate can't tell where that home is, and a false match costs only one extra doc read.
 
-The tests are the patch's two `runPreToolUseArm` cases in `scripts/ai-skills/hook-gate.test.ts`, added with no existing line changed. The doc change is the patch's edit to the Write gate section: the leading-`cd` paragraph names the checks, and "Four gaps survive" narrows the leading-`cd` gap to a script file that changes directory. The `.claude`, `.codex`, `.cursor`, and install template copies carry the same edit as the `.prism` source, as the patch does.
+The tests are the patch's two `runPreToolUseArm` cases in `scripts/ai-skills/hook-gate.test.ts`, added with no existing line changed. The case "a later step that can go back to the session checkout without a shell cd still gates there" gains one command, `cd B && git -C ~<user>/<path to A> checkout -- <file>`. The doc change is the patch's edit to the Write gate section: the leading-`cd` paragraph names the checks, and "Four gaps survive" narrows the leading-`cd` gap to a script file that changes directory. The `.claude`, `.codex`, `.cursor`, and install template copies carry the same edit as the `.prism` source, as the patch does.
 
 ## Affected systems
 
