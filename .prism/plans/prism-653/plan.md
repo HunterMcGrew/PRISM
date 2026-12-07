@@ -123,6 +123,7 @@ head: e326e0e6
 
 <!-- One line per review round, "- review round <n> at <sha>[ (part <k> of <m>)]: <verdict>", written by review/record.mjs per REVIEW.md. -->
 - review round 1 at aa014a02: clean
+- review round 2 at c943d3aa: clean
 
 ## PR Readiness
 
