@@ -2070,6 +2070,79 @@ test("runPreToolUseArm: a write that can run without the leading cd still gates 
 	});
 });
 
+test("runPreToolUseArm: a later step that can go back to the session checkout without a shell cd still gates there", async () => {
+	await withTempRepo(async (temporaryRoot) => {
+		const { a, b } = await seedSiblingCheckouts(temporaryRoot);
+		const A = toShellPath(a);
+		const B = toShellPath(b);
+		await runPostToolUseArm(
+			"claude",
+			HARNESSES.claude,
+			shellPayload(a, `cat ${architectPrefix(b)}${GATE_DOC}`)
+		);
+		const commands = [
+			`cd ${B} && env -C ${A} tee src/index.ts`,
+			`cd ${B} && env --chdir=../A tee src/index.ts`,
+			`cd ${B} && git -C ${A} checkout -- src/index.ts`,
+			`cd ${B} && git --work-tree=${A} checkout -- src/index.ts`,
+			`cd ${B} && tar -C ${A} -xf x.tar src/index.ts`,
+			`cd ${B} && tar -xf x.tar -C${A} src/index.ts`,
+			`cd ${B} && env -C ~/A tee src/index.ts`,
+			`cd ${B} && git -C ~nobody/x checkout -- src/index.ts`,
+			`cd ${B} && git -C "$OLDPWD" checkout -- src/index.ts`,
+			`cd ${B} && \${X:-cd} - && tee src/index.ts`,
+			`cd ${B} && {cd,-} && tee src/index.ts`,
+			`cd ${B} && trap 'cd -' DEBUG && tee src/index.ts`,
+			`cd ${B} && node -e 'process.chdir(process.env.OLDPWD); require("fs").writeFileSync("src/index.ts", "x")'`,
+			`cd ${B} && python3 -c 'import os; os.chdir(os.environ["OLDPWD"]); open("src/index.ts", "w")'`,
+			`cd ${B} && node -e 'require("child_process").execSync("cd - && tee src/index.ts")'`,
+			`cd ${B} && node -e 'require("child_process").execSync("tee src/index.ts", { cwd: process.env.OLDPWD })'`,
+			`cd ${B} && node <<'EOF'\nprocess.chdir(process.env.OLDPWD)\nrequire("fs").writeFileSync("src/index.ts", "x")\nEOF`,
+		];
+
+		const home = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+		process.env.HOME = temporaryRoot;
+		process.env.USERPROFILE = temporaryRoot;
+		try {
+			for (const command of commands) {
+				const reason = denyReason(
+					await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(a, command))
+				);
+				assert.ok(reason?.includes(architectPrefix(a)), `${command}: expected A's copy, got ${reason}`);
+			}
+		} finally {
+			for (const [name, value] of Object.entries(home)) {
+				if (value === undefined) {
+					delete process.env[name];
+				} else {
+					process.env[name] = value;
+				}
+			}
+		}
+	});
+});
+
+test("runPreToolUseArm: a directory flag naming the leading cd's own checkout reads only there", async () => {
+	await withTempRepo(async (temporaryRoot) => {
+		const { a, b } = await seedSiblingCheckouts(temporaryRoot);
+		const B = toShellPath(b);
+		const command = `cd ${B} && git -C ${B} checkout -- src/index.ts`;
+
+		const reason = denyReason(
+			await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(a, command))
+		);
+		assert.ok(reason?.includes(architectPrefix(b)), `expected B's copy, got ${reason}`);
+		assert.ok(!reason?.includes(architectPrefix(a)), `named A's copy: ${reason}`);
+
+		await runPostToolUseArm(
+			"claude",
+			HARNESSES.claude,
+			shellPayload(a, `cat ${architectPrefix(b)}${GATE_DOC}`)
+		);
+		assert.equal(await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(a, command)), null);
+	});
+});
+
 test("runPreToolUseArm: a shell write named on a later line of a multi-line command does not gate the later line", async () => {
 	// The write detector once read a whole multi-line command as one command,
 	// so a leading `sed -i` claimed every later line's tokens and the deny

@@ -60,7 +60,7 @@ import {
 	resolveListedToolKind,
 	resolveToolKind,
 } from "./harnesses.mjs";
-import { containsSubstitution, walkSegments } from "./lib/segments.mjs";
+import { containsSubstitution, resolveDir, walkSegments } from "./lib/segments.mjs";
 import { REDIRECTS, tokenize } from "./lib/tokenize.mjs";
 import {
 	findWorktreeCopy,
@@ -2106,6 +2106,7 @@ function resolveLeadingCdBase(command, cwd) {
 		return null;
 	}
 
+	const base = path.resolve(cwd, target);
 	// `argv` is what the shell runs, so it catches moves `readCdMove` cannot
 	// place: `FOO=1 cd <dir>`, `command -p cd`, and a sourced script.
 	const opening = walk.segments.find((segment) => segment.depth === 0);
@@ -2115,12 +2116,79 @@ function resolveLeadingCdBase(command, cwd) {
 		const changesDirectory =
 			move !== null || ["cd", "pushd", "popd", ".", "source"].includes(head) || segment.words.includes("popd");
 		const placed = move !== null && segment.depth === 0 && move.targets.length === 1;
-		if (changesDirectory && !placed) {
+		if ((changesDirectory && !placed) || checkStepCanReachCwd(segment, base, cwd)) {
 			return null;
 		}
 	}
 
-	return path.resolve(cwd, target);
+	return base;
+}
+
+/**
+ * True when a step after a leading `cd <base> &&` can run in `cwd`, or a
+ * directory above it, by a route other than a shell `cd` the walk places.
+ *
+ * Each check stands for a way back the walk does not follow: an expansion
+ * (`"$OLDPWD"`, `${X:-cd} -`) or a brace or glob command word (`{cd,-}`),
+ * which the shell rewrites before it runs; a `trap`, whose action runs later
+ * in the same shell; inline code that moves itself or a child it starts
+ * (`node -e`, `python -c`, an interpreter's heredoc), found by the words such
+ * a move needs; and a program's own directory flag (`env -C`, `git -C`,
+ * `--work-tree=`), found by where its value resolves.
+ *
+ * @param {{ words: string[], argv: string[], stdinTexts: string[] }} segment
+ * @param {string} base
+ * @param {string} cwd
+ * @returns {boolean}
+ */
+function checkStepCanReachCwd(segment, base, cwd) {
+	const heads = [segment.words[0] ?? "", segment.argv[0] ?? ""];
+	const args = segment.words.slice(1);
+	const texts = [...args, ...segment.stdinTexts];
+	if (
+		[...heads, ...texts].some((text) => /[$`]/.test(text)) ||
+		heads.some((word) => /[{*?[]/.test(word) && !["{", "[", "[["].includes(word)) ||
+		heads.some((word) => path.basename(word) === "trap") ||
+		texts.some((text) => /\b(?:cd|pushd|popd|chdir|cwd|OLDPWD)\b/i.test(text))
+	) {
+		return true;
+	}
+
+	return args.some((word) =>
+		readDirectoryValues(word).some((value) => {
+			// `resolveDir` reads `~user` as null, and the shell expands it to a
+			// home the gate can't place, which can hold the session checkout.
+			const resolved = resolveDir(value, base);
+			if (resolved === null) {
+				return value.startsWith("~");
+			}
+
+			const relative = path.relative(resolved, cwd);
+			return relative.split(path.sep)[0] !== ".." && !path.isAbsolute(relative);
+		})
+	);
+}
+
+/**
+ * Every reading of a word that could name a directory: the word itself, the
+ * value after its first `=`, and each tail of a short-flag word, because
+ * `-C<dir>` and `-xzC<dir>` attach the value. Values come back as written,
+ * for `resolveDir` to read.
+ *
+ * @param {string} word
+ * @returns {string[]}
+ */
+function readDirectoryValues(word) {
+	const values = [word];
+	if (word.includes("=")) {
+		values.push(word.slice(word.indexOf("=") + 1));
+	}
+
+	if (/^-[^-]/.test(word)) {
+		values.push(...[...word].map((_, i) => word.slice(i + 1)));
+	}
+
+	return values.filter((value) => value.length > 0);
 }
 
 /**
