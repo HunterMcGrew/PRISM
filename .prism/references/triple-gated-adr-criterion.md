@@ -20,7 +20,7 @@ One gate alone is not enough:
 - **Surprising + trivially reversible** — a curiosity, not an ADR.
 - **Two of three** — the absent gate is usually the one that makes the ADR worth the maintenance cost.
 
-The gate has teeth because absent gates are the failure mode. A "hard to reverse" decision with no rejected alternative is a forced choice — there's no reasoning to preserve. A "surprising" decision that's trivially reversible isn't load-bearing — git history is enough. A "genuine trade-off" that doesn't shape downstream work belongs in the plan's `## Decisions`, carrying a no-promotion verdict when the plan closes (ADR-0047).
+The gate has teeth because absent gates are the failure mode. A "hard to reverse" decision with no rejected alternative is a forced choice — there's no reasoning to preserve. A "surprising" decision that's trivially reversible needs no ADR — git history is enough. A "genuine trade-off" that doesn't shape downstream work belongs in the plan's `## Decisions`, carrying a no-promotion verdict when the plan closes (ADR-0047).
 
 ## Where decisions go when the gate fails
 

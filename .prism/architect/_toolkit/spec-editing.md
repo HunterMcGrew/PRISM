@@ -10,7 +10,7 @@ Rules that apply to spec edits include, but aren't limited to:
 - `.prism/rules/branch-plan.md` — plan file structure and lifecycle (applies to `.prism/plans/**`)
 - `.prism/rules/architect-doc-verification.md` — source-verified review for architect docs (and paired dev docs when `documentation.keepsDevDocs` is `true`)
 
-The "include, but aren't limited to" framing is load-bearing — don't collapse it into a closed list. Treating an enumerated list as exhaustive is a known LLM failure mode that has produced voice drift in spec content. When a new rule governs spec content, add it to this list and keep the preamble.
+The "include, but aren't limited to" framing keeps an agent from reading the list as closed and skipping an unlisted rule — don't collapse it into a closed list. Treating an enumerated list as exhaustive is a known LLM failure mode that has produced voice drift in spec content. When a new rule governs spec content, add it to this list and keep the preamble.
 
 ## Spec content never rides an unrelated ticket
 

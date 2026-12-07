@@ -107,7 +107,7 @@ A short, cheap, append-only note in `.prism/lessons.md` capturing a pattern wort
 
 ## Decision (plan decision)
 
-An entry in a plan's `## Decisions` section: a choice made during a ticket, recorded with its reasoning so it acts as an implicit do-not-undo. Decisions are spec Tier 5 — load-bearing for _that_ ticket. At close, durable decisions are promoted up to a [rule](#rule), [architect doc](#architect-doc), or [ADR](#adr); ticket-tactical ones stay in the closed plan. Owned by `.prism/rules/branch-plan.md` § Decisions.
+An entry in a plan's `## Decisions` section: a choice made during a ticket, recorded with its reasoning so it acts as an implicit do-not-undo. Decisions are spec Tier 5 — they hold the reasons _that_ ticket's code depends on. At close, durable decisions are promoted up to a [rule](#rule), [architect doc](#architect-doc), or [ADR](#adr); ticket-tactical ones stay in the closed plan. Owned by `.prism/rules/branch-plan.md` § Decisions.
 
 - **Avoid:** "ADR" as a synonym (an ADR is the durable, promoted form; a plan decision is ticket-scoped), "note", "rationale" used standalone.
 - **Relationships:**
@@ -177,7 +177,7 @@ This is distinct from the five-tier **spec hierarchy** in `.prism/SPEC.md` (Cons
 A per-Decision classification Zoe (`prism-audit`) issues during her cadence audit, written as a sub-bullet directly on a plan's `## Decisions` entry. Exactly one verdict applies per Decision, in increasing severity: `open-stale` < `archive-candidate` < `overdue-archive`, plus `live` for decisions still in effect. The verdict carries a date and a one-line reason (the evidence trail). Owned by `.prism/architect/_toolkit/audit-workflow.md`.
 
 - `live` — still in effect; no action.
-- `archive-candidate` — no longer load-bearing; candidate for promotion or archival.
+- `archive-candidate` — no code depends on it anymore; candidate for promotion or archival.
 - `overdue-archive` — references work shipped >90 days ago and the plan is still open.
 - `open-stale` — an `OPEN` open-question variant unresolved for >30 days.
 
