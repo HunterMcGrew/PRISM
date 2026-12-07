@@ -2520,6 +2520,99 @@ test("runPreToolUseArm: directory-value base comes from a heredoc fed to a shell
 	});
 });
 
+test("runPreToolUseArm: directory-value base probe never throws, so a word too long to stat still lets the write gate", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+		const command = `tee src/index.ts ${"a".repeat(300)}`;
+
+		const reason = denyReason(await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(repoRoot, command)));
+		assert.ok(reason?.includes("`src/index.ts`"), `expected src/index.ts to gate, got ${reason}`);
+	});
+});
+
+test("runPreToolUseArm: directory-value base probe never throws, so a symlink loop still lets the write gate", async (t) => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+		try {
+			await fs.symlink("loop", path.join(repoRoot, "loop"));
+		} catch (error) {
+			t.skip(`this host refuses a symlink: ${(error as Error).message}`);
+			return;
+		}
+
+		const reason = denyReason(
+			await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(repoRoot, "tee src/index.ts loop"))
+		);
+		assert.ok(reason?.includes("`src/index.ts`"), `expected src/index.ts to gate, got ${reason}`);
+	});
+});
+
+test("runPreToolUseArm: directory-value base resolves against a cd that isn't leading, so the value lands in B", async () => {
+	await withTempRepo(async (temporaryRoot) => {
+		const { a, b } = await seedSiblingCheckouts(temporaryRoot);
+		await fs.mkdir(path.join(b, "src"), { recursive: true });
+		await runPostToolUseArm("claude", HARNESSES.claude, shellPayload(a, `cat ${architectPrefix(a)}${GATE_DOC}`));
+		const B = toShellPath(b);
+
+		for (const command of [
+			`cd ${B}; git -C src checkout -- index.ts`,
+			`true && cd ${B} && git -C src checkout -- index.ts`,
+			`pushd ${B} && git -C src checkout -- index.ts`,
+			`FOO=1 cd ${B} && git -C src checkout -- index.ts`,
+		]) {
+			const reason = denyReason(await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(a, command)));
+			assert.ok(reason?.includes(architectPrefix(b)), `${command}: expected B's copy, got ${reason}`);
+		}
+	});
+});
+
+test("runPreToolUseArm: directory-value base never comes from a here-string, so `tee index.ts <<< src` passes", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+		await fs.mkdir(path.join(repoRoot, "src"), { recursive: true });
+
+		assert.equal(
+			await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(repoRoot, "tee index.ts <<< src")),
+			null
+		);
+	});
+});
+
+test("runPreToolUseArm: directory-value base keeps the spelling of a working directory reached through a symlink", async (t) => {
+	await withTempRepo(async (temporaryRoot) => {
+		const repoRoot = path.join(temporaryRoot, "repo");
+		await seedManifestAndDoc(repoRoot, { "src/index.ts": GATE_DOC }, GATE_DOC, "Index constraints.");
+		await fs.mkdir(path.join(repoRoot, "src"), { recursive: true });
+		const link = path.join(temporaryRoot, "link-to-repo");
+		if (!(await linkDirectory(t, repoRoot, link))) {
+			return;
+		}
+
+		const reason = denyReason(
+			await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(link, "git -C src checkout -- index.ts"))
+		);
+		assert.ok(reason?.includes("`src/index.ts`"), `expected src/index.ts in the link's spelling, got ${reason}`);
+	});
+});
+
+test("runPreToolUseArm: directory-value base past the directory limit denies outright", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+		const lines = [];
+		for (let i = 0; i < 300; i++) {
+			await fs.mkdir(path.join(repoRoot, `d${i}`));
+			lines.push(`tar -C d${i} -xf x${i}.tar`);
+		}
+
+		const command = `bash <<'EOF'\n${lines.join("\n")}\nEOF`;
+		const reason = denyReason(await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(repoRoot, command)));
+		assert.ok(
+			reason?.includes("too many directory changes in one command to place its paths"),
+			`expected the overflow deny, got ${reason}`
+		);
+	});
+});
+
 test("runPreToolUseArm: a shell write named on a later line of a multi-line command does not gate the later line", async () => {
 	// The write detector once read a whole multi-line command as one command,
 	// so a leading `sed -i` claimed every later line's tokens and the deny
