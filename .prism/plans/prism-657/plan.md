@@ -241,23 +241,21 @@ round 3: resolved 2
 
 verdict: done
 base: f85edf95
-head: 4a4bea8b
+head: 9bfc7968
 
 | check | result | evidence |
 | --- | --- | --- |
 | typecheck | pass | /tmp/tmp.bgr4P66B66/typecheck.log |
-| lint | pass | /tmp/tmp.bgr4P66B66/lint.log |
-| test | fail | /tmp/tmp.bgr4P66B66/test.log |
-| build | fail | /tmp/tmp.bgr4P66B66/build.log |
+| lint | pass | /tmp/tmp.XtCtvGUj06/lint.log |
+| test | pass | /tmp/tmp.XtCtvGUj06/test.log |
+| build | pass | /tmp/tmp.XtCtvGUj06/build.log |
 | format | n/a: not configured | - |
 | patterns | pass | /tmp/tmp.bgr4P66B66/patterns.log |
-| spec | fail | /tmp/tmp.bgr4P66B66/spec.log |
+| spec | pass | /tmp/tmp.XtCtvGUj06/spec.log |
 
 ### Failures
 
-- test: .prism/plans/prism-657/plan.md:238
-- build: .prism/plans/prism-657/plan.md:238
-- spec: .prism/plans/prism-657/plan.md:238
+- none
 
 ## Review
 
