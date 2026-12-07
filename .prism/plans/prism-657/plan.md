@@ -238,30 +238,9 @@ round 3: resolved 2
 - **A report section holds no heading of its own.** T7's step 10 failed twice because Ren nested a `### Proposal:` subheading under `## Burn-down`, and a check reads a section only up to the next heading (the recipe's `section` helper). The fix is to the doc, not the check, as in PRISM-641: the `none` line in `refactor-workflow.md`'s Report section is reworded in place to say so, adding no line (Ren stays at 174 of 175), as a `T2 fix` commit before T7 reruns all 11 steps.
 - **The burn-down section prints the entry's id, count, and baseline on one line, and HEAD and S as 8-character shas even when equal.** Review round 1 found step 10 could not catch wrong counts or a missing S, because HEAD equalled S. Its stronger checks need a defined shape, so the Burn-down wording in `refactor-workflow.md` and the skill says both, in place with no added line. This is AC-3 as written ("the HEAD commit beside S"), and a rerun showed Ren read "beside S" as context and printed only HEAD.
 - **A candidate's `## Copies` lists only files with a match at S, and the exemplar is the file that defines and exports the shared function.** T7's step 8 failed twice: once with the exemplar listed under Copies with a note, once with a caller of `formatPrice` picked as exemplar, both of which AC-1 lists as UNMET. `prism-architect` gave `proceed with changes`: the doc was underspecified for an outcome the intent already defines. The same two sentences go into `refactor-workflow.md` and the skill in place, Ren stays at or below 175 loaded lines, and T7 reruns in full; another twice-failing step for a reason this doesn't cover goes to the person.
-- **Scope change: part 2 corrects A7's CHANGELOG cadence line.** Part 1's review round 2 (#697) found `CHANGELOG.md`'s Ren line offers `burn-down` for every entry above 0, while `refactor-workflow.md` § Cadence offers it only for entries with no burn-down in flight. The line is this ticket's own, and the edit changes no behavior and touches no spec content, so it rides part 2 (T11) rather than its own follow-up PR. `prism-architect` found it follows from the approved outcome. Listed in the PR body so the person can still veto it.
+- **Scope change: part 2 corrects A7's CHANGELOG cadence line.** Part 1's review round 2 (#697) found `CHANGELOG.md`'s Ren line offers `burn-down` for every entry above 0, while `refactor-workflow.md`'s cadence text offers it only for entries with no burn-down in flight. The line is this ticket's own, and the edit changes no behavior and touches no spec content, so it rides part 2 (T11) rather than its own follow-up PR. `prism-architect` found it follows from the approved outcome. Listed in the PR body so the person can still veto it.
 
 ## Verification
-
-verdict: done
-base: ea5d9103
-head: f89623f86b38519109e3135a91be4bcadc8b5cae
-
-| check | result | evidence |
-| --- | --- | --- |
-| typecheck | pass | /tmp/tmp.0DC9pfLhi8/typecheck.log |
-| lint | pass | /tmp/tmp.0DC9pfLhi8/lint.log |
-| test | fail | /tmp/tmp.0DC9pfLhi8/test.log |
-| build | fail | /tmp/tmp.0DC9pfLhi8/build.log |
-| format | n/a: not configured | none |
-| patterns | pass | /tmp/tmp.0DC9pfLhi8/patterns.log |
-| spec | fail | /tmp/tmp.0DC9pfLhi8/spec.log |
-| catching | n/a: no new or changed test files | /tmp/tmp.0DC9pfLhi8/catching.json |
-
-### Failures
-
-- test: .prism/plans/prism-657/plan.md:241
-- build: .prism/plans/prism-657/plan.md:241
-- spec: .prism/plans/prism-657/plan.md:241
 
 ## Review
 
