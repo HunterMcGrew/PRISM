@@ -32,7 +32,7 @@ const LOADED_LINE_CAP = 120;
 const OVER_CAP_ALLOWLIST: Record<string, { thinnedBy: string; max: number }> = {
 	"prism-refactor-scout": {
 		thinnedBy: "reasoned overage: the ledger shapes live in the cited refactor-workflow.md rather than being cut back into the skill",
-		max: 144,
+		max: 142,
 	},
 };
 
