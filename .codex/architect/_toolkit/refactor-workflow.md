@@ -1,6 +1,6 @@
 # Refactor Workflow
 
-The ledger Ren (`prism-refactor-scout`) keeps under `.prism/refactor/`: the shape of each file in it, and why the ledger works the way it does. How a run proceeds lives in the skill source at `.ai-skills/skills/prism-refactor-scout/`. Zoe's cadence audit of `.prism/` is [`audit-workflow.md`](./audit-workflow.md), the doc this one is modeled on.
+The ledger Ren (`prism-refactor-scout`) keeps under `.prism/refactor/`: the shape of each file in it, the registry and burn-down proposals its reports carry, and why the ledger works the way it does. How a run proceeds lives in the skill source at `.ai-skills/skills/prism-refactor-scout/`. Zoe's cadence audit of `.prism/` is [`audit-workflow.md`](./audit-workflow.md), the doc this one is modeled on.
 
 A manifest route sends `.prism/refactor/**` here, so on a host with the write gate a run reads this doc before its first write to the ledger. A new install's `manifest.json` carries the route, and an existing install adds it by hand, because `prism update` never rewrites that file.
 
@@ -84,8 +84,28 @@ The header gives the scan mode and its reason, the range as <last 8>..<S 8> or a
 - **Scanned:** the files read because they changed, or because a candidate that lists a changed file lists them. A full scan lists every file it read.
 - **Searched:** the files an incremental run read after searching S for copies of a new concept in unchanged files.
 - **New**, **Grown**, **Declined and grown**, **Below threshold**, **Promoted**, and **Unknown status**, which names each candidate whose `status` is none of the three.
+- **Registry proposals:** each candidate the run read that meets its threshold, whatever its status, gets one entry proposal or one line naming why there is none (§ Registry proposals).
+- **Burn-down**, on a `burn-down` run only (§ Burn-down).
 
-A last line counts the candidates that did not change.
+A check reads each section from its heading to the next heading, so a section holds no heading of its own, and one with nothing under it reads `none`. A last line counts the candidates that did not change.
+
+## Registry proposals
+
+A proposal is an entry in the registry's shape, per [`pattern-ratchet.md`](./pattern-ratchet.md) § Files, written as JSON whose `id` is the candidate's `concept`, so a later run can tell the concept is registered. Under it go the regex's matches at S per file, which cover every copy under `## Copies`, and a line confirming the exemplar has zero matches. `## Copies` lists only files with at least one match at S, and nothing else, not even with a note.
+
+Ren proposes only when a regex, tested with `git grep -P` at S over each glob written as `:(glob)<glob>` (§ Burn-down), matches every copy and no other file, and an exemplar exists: a tracked file at S that answers the same question the agreed way, such as the shared piece a promoted candidate became, and is never a copy. The exemplar is the file that defines and exports the shared function the copies should call; a file that only imports or calls it is never the exemplar. Otherwise the line names the test that failed, so a person sees why the candidate stays the only record. A declined candidate's line says `declined`, because a proposal would override the person's call, and a concept that is already an `id` in `git show S:.prism/patterns.json` gets a `registered` line instead of a second proposal. Ren never writes the registry: a person takes a proposal to `prism-architect`, then `prism-intent`, because an entry is reviewed as code.
+
+## Burn-down
+
+`burn-down [<entry-id>]` runs the engine, `.claude/hooks/patterns/ratchet.mjs` or else `scripts/ai-skills/hooks/patterns/ratchet.mjs`, with `--report --json`, and with no registry the section says so. It skips, with the reason, an entry that timed out, whose exemplar is not `ok`, whose count differs from its baseline, or that is in flight. Of the rest above 0 it proposes one: the one named, or else the one whose copies sit in the fewest files.
+
+The proposal names the entry on one line with its count and baseline, each file with its count, the entry's `replacement` and `reason`, and the PR shape: one PR for this entry, from a `size: small` intent whose outcome is "`<id>` drops from N to M" and which holds the line `burn-down: <id>`. The PR runs `ratchet.mjs --update` after its last merge of the default branch and commits the baseline. A fix past the small size splits the files into batches, one PR each, merged one after another.
+
+**Per-file counts.** The engine counts the working tree, not S, so the section names the HEAD commit it counted and S, each as its first 8 characters, even when they are equal. Each count is the output lines of `git grep -o -P` per file, with `-i` for the `i` flag, over each glob written as `:(glob)<glob>`, because a plain pathspec's `*` crosses `/` where `compileMatcher`'s stays in one directory. `-c` would count matching lines, not matches. When the sum differs from the engine's count, the proposal says so and uses the engine's, which is the one the baseline records. The causes: the `m`, `s`, and `u` flags, which line-at-a-time `git grep` has no twin for; a zero-width match, which `git grep -o` prints nothing for; and a `**/` in a glob, which matches zero directories in a pathspec where `compileMatcher` needs one.
+
+**In flight.** After the fetch, Ren runs `git grep` on each `refs/remotes/origin/*` ref for an `intent.md` under `.prism/plans/` holding the line `burn-down: <id>`. The entry is in flight when that folder on the ref has no `plan.md`, or a `plan.md` with no `> Closed:` line. A grep of the checkout would miss a burn-down on a branch that hasn't merged, and two PRs that shrink one entry each write its baseline without the other's fixes.
+
+**Cadence.** Ren runs only when invoked. A scan's close names each entry above 0 with no burn-down in flight and offers `burn-down`, so a team that wants a steady pace runs one burn-down per scan. An entry at 0 stays in the registry until Zoe's keep-or-retire call, because it still stops new copies.
 
 ## Sharing the ledger
 

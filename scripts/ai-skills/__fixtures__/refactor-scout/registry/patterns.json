@@ -1,0 +1,13 @@
+{
+	"schemaVersion": 1,
+	"entries": [
+		{
+			"id": "hand-formatted-price",
+			"regex": "\\(\\w+ / 100\\)\\.toFixed\\(2\\)",
+			"globs": ["src/**/*.mjs"],
+			"replacement": "Call formatPrice from src/money/format-price.mjs instead of dividing cents by hand.",
+			"exemplar": "src/money/format-price.mjs",
+			"reason": "Each hand-written copy picks its own rounding, so a change to how prices print lands in one copy and misses the rest."
+		}
+	]
+}

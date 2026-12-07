@@ -196,6 +196,34 @@ Changing an entry's `regex`, `flags`, or `globs` is a loosening to the commit ga
 
 **Zoe, the audit, reports where each entry stands.** A full audit includes a pattern registry section, and asking Zoe for her `patterns` mode runs that section alone. She reads the ratchet's own report (`ratchet.mjs --report --json`) rather than counting herself, and lists each entry's count beside its baseline. She flags an exemplar that is missing or matches its own pattern, and an entry that timed out, and names each zero-count entry as a keep-or-retire call. She never edits either file. The details are in [`.prism/architect/_toolkit/audit-workflow.md`](../.prism/architect/_toolkit/audit-workflow.md) § Pattern registry lane.
 
+## What Ren does with the registry
+
+Ren, the refactor scout (`prism-refactor-scout`), finds logic copied across files. He feeds the registry from that side and helps you shrink it. Like the retro and Zoe, he never writes the registry, the baseline, or any source file, makes no commit, and files no ticket. Everything he produces is a report under `.prism/refactor/`. The shapes are in [`.prism/architect/_toolkit/refactor-workflow.md`](../.prism/architect/_toolkit/refactor-workflow.md) § Registry proposals and § Burn-down.
+
+### Registry proposals
+
+Each scan's report has a `## Registry proposals` section. Every duplicate candidate the run read that meets its threshold gets either an entry proposal or one line saying why there is none.
+
+- **A proposal** is the entry written out as JSON, with its `id` set to the candidate's concept name, so a later scan can tell the concept is already registered. Under it are the regex's matches per file, which cover every copy, and a line confirming the exemplar has zero matches.
+- **Ren proposes only when one regex matches every copy and no other file, and an exemplar exists.** The exemplar is a tracked file that already does it the agreed way, such as the shared helper the copies should call, and never one of the copies. When either test fails, the line names it.
+- **A candidate you declined gets a `declined` line,** because a proposal would override your call. A concept whose name is already an `id` in the committed registry gets a `registered` line instead of a second proposal.
+
+To adopt a proposal, take it to `prism-architect` and then `prism-intent`. An entry changes what every agent's commit is checked against, so it is reviewed like code.
+
+### Running a burn-down
+
+`burn-down` asks Ren to plan the cleanup of one registry entry. Run "Ren, run the refactor scout: burn-down", optionally naming an entry id. He reads the ratchet's `--report --json` and proposes one entry above 0: the one you named, or else the one whose copies sit in the fewest files. He skips, with the reason, an entry that timed out, whose exemplar isn't `ok`, whose count differs from its baseline, or that another branch is already burning down.
+
+The report's `## Burn-down` section names the entry, its count and baseline, each file with its count, and the entry's `replacement` and `reason`. Counts come from the working tree, so the section names the commit it counted. When Ren's per-file counts don't add up to the ratchet's total, the section says so and uses the ratchet's number, which is the one the baseline records.
+
+It also gives the PR shape. Each burn-down is one PR for one entry, from a `size: small` intent whose outcome reads "`<id>` drops from N to M" and that holds the line `burn-down: <id>`. The PR runs `--update` after its last merge of the default branch and commits the lowered baseline. A cleanup too big for a small ticket splits its files into batches, one PR each, merged one after another.
+
+That `burn-down: <id>` line is how Ren spots a cleanup in flight. He searches every pushed branch for an intent holding it whose plan isn't closed yet, and skips that entry. Two PRs that shrink the same entry would each write its baseline without the other's fixes.
+
+### Cadence
+
+Ren runs only when you invoke him. A scan's close names each entry above 0 with no burn-down in flight and offers `burn-down`, so a team that wants a steady pace runs one burn-down per scan. An entry that reaches 0 stays in the registry until Zoe's keep-or-retire call, because it still stops new copies from coming back.
+
 ## Removing `commands.patterns` after `prism eject`
 
 `prism eject` removes the hook runtime files PRISM delivered, `.claude/hooks/patterns/ratchet.mjs` among them, but it leaves the keys the config fill added to `.ai-skills/config.json`. After an eject, delete `commands.patterns` from your config, and the CI step if you added one, so nothing that still reads your config runs a file that is gone. Eject's full order is in [`.prism/architect/_toolkit/consumer-sync-flow.md`](../.prism/architect/_toolkit/consumer-sync-flow.md).
