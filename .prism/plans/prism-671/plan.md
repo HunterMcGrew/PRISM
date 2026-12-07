@@ -34,12 +34,13 @@ behavior change: a write after a leading `cd <worktree> &&` gates only on the wo
   - Guards Winston found, each with a case: a redirect, assignment, or substitution in the `cd` segment; a `(cd B)` subshell; a `popd`; a `cd` nested inside a shell, `eval`, or substitution.
   - → promoted to .prism/architect/_toolkit/hook-runtime.md
 - **Proposed AC adjustment (AC-4 evidence), for Hunter's veto.** `hook-gate-read-credit.test.ts` can't pass unchanged. Its PRISM-585 control, "commit.mjs inside a nested worktree stays denied when the docs were read only through a worktree-relative cat", asserted the `cwd` twin this ticket removes, so it now asserts a pass, and the comment on its sibling's remedy loop is corrected. Every content-hash case (AC-4's criterion, PRISM-598) passes unedited. The ~:351 case still proves that a worktree-relative cat does not credit the session root. Winston ruled this local, not intent-level.
-  - → no promotion needed (a test-evidence edit with no architect-doc subject; Hunter's yes or no on the AC-4 adjustment is still pending and not recorded here)
-- **OPEN — TBD, needs Hunter input. Review round 2 F4 (Major, under-deny).** After a leading `cd B &&`, a later step can return to the session checkout without a shell `cd` the walk reads, and the write then goes through with A's docs unread. Base denied all of these only because the `cwd` twin also matched a route.
+  - Hunter accepted the adjustment on 2026-12-06 ("Accept").
+  - → no promotion needed (a test-evidence edit with no architect-doc subject)
+- **Review round 2 F4 (Major, under-deny): fixed on this branch before merge.** Hunter ruled on 2026-12-06 to "Fix before merge", over merging as documented with a follow-up and over narrowing to AC-1's shapes. After a leading `cd B &&`, a later step can return to the session checkout without a shell `cd` the walk reads, and the write then goes through with A's docs unread. Base denied all of these only because the `cwd` twin also matched a route.
   - Shapes: a program's directory flag (`env -C A`, `git -C A checkout`, `tar -C A`), an expanded command word (`${X:-cd} -`), a `trap`, and an interpreter `chdir`.
   - It was found after the second and last review round. The fix is more guards (an expansion or `trap` in a command word, or an argument that resolves to the session root), which would push the product diff past the small limit and land unreviewed in a gate.
-  - **Default path (used until resolved):** ship with the gap named in `hook-runtime.md`. List F4 in the PR body and post it inline, so the merge bar holds the PR for Hunter. Hunter chooses between merging as documented, a follow-up that adds the guards, and reverting to the AC-1-only narrowing.
-  - → promoted to .prism/architect/_toolkit/hook-runtime.md (the gap is named there; the open question stays with Hunter)
+  - The guards go in on this branch, and a third review round reads them. The product diff may pass the small limit; that is accepted as part of the ruling.
+  - Verdict pending: the retro reruns once the fix lands.
 
 ## Verification
 
