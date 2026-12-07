@@ -217,3 +217,6 @@ CHANGELOG.md
 - round 1: proceed with changes
 - round 2: proceed with changes
 - round 3: proceed with changes
+- round 4: proceed with changes
+  - Design, When a ruling counts: say `defaultBranch` is still read from `.ai-skills/config.json` at the reviewed sha when the walk starts from the ruling sha
+  - Design, Rule and doc text: name the prism-implement skill's clause "because agents propose and people decide on criteria" and acceptance-criteria.md's "agent must ask the human before proceeding" as text to rewrite, since the AC-7 grep matches neither
