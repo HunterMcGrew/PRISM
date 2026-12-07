@@ -7,6 +7,8 @@ approved_by: auto
 approved_at: 2026-12-06
 ---
 
+> Closed: 2026-12-06
+
 ## Goal
 
 After a leading `cd B &&`, a later step that can run in the session checkout by any route other than a shell `cd` the walk places keeps the cwd reading, so a write there is denied while that checkout's routed docs are unread. A step with no such route keeps PRISM-671's behavior.
@@ -43,11 +45,16 @@ round 2: resolved 1
 ## Decisions
 
 - **Sized standard because of the stack on #679, though the diff is small.** Per intent Open question 1, `size.mjs` reads `small` against #679's head and `standard` against `origin/main` only because #679's lines count, and the commit gate measures from `origin/main`. Keeping `size: small` would mean committing after #679 merges, which leaves `main` without these guards for a whole review cycle and breaks the back-to-back merge ruling.
+  - → no promotion needed (a sizing call for this stacked ticket; the stacked-branch sizing rule already lives in `plan-chain-scripts.md`, Size section)
 - **Reuse `resolveDir` for directory values instead of the patch's own `~` rule.** Winston ruled at fit review (`spec.md`, Fit review rounds 1 to 3) that `resolveDir` in `scripts/ai-skills/hooks/lib/segments.mjs` replaces the patch's second copy of the `~` rule, and that a `~user` value it returns null for counts as reaching the cwd, with a doc clause saying so. The patch's own reading lost because it resolves `~user` as a relative name under B, which lets a `git -C ~user/...` step back into the session checkout through.
+  - → promoted to .prism/architect/_toolkit/hook-runtime.md (Write gate section: a value of `~` or `~/` reads through `resolveDir`, and a `~user` value counts as reaching the working directory)
 - **The build applies a patch kept in the session scratchpad.** The patch is the tested code, tests, and doc edit the intent's Approach describes, and the build runs from the same session that holds it, so copying 72 KB of diff into the plan folder buys nothing. If the scratchpad is gone, the spec's Design and this plan's T1 are enough to rebuild it by hand.
+  - → no promotion needed (build mechanics for this ticket; a8f22ba8 applied the patch)
 - **The return-to-A case holds 17 commands, one more than intent AC-1's 16.** The 16 are the shapes the intent lists under Problem, and the 17th is the `~nobody/x` command fit review round 1 added in `spec.md`. AC-1 still grades on the same case name, so no criterion changes.
+  - → no promotion needed (a count note on this ticket's test case)
 - **Review round 1 widened the checks past the intent's listed shapes, and a firing check keeps the leading `cd` checkout's reading too.** The review found three more routes back to the session checkout: a leading assignment like `GIT_WORK_TREE=../A`, a directory value inside inline code such as `execFileSync("git", ["-C", "../A", ...])`, and `os.fchdir`. All sit inside the Proposed outcome's "any route other than a shell `cd` the walk places", so the directory test now reads every word, assignment, and split piece of inline code. It also found that a firing check dropped B's reading for heredoc and substitution text, so such a write passed where #679's head denied it. The fix keeps B's reading beside the cwd reading (`keepCwd`), for the older unplaced-move check as well, which only adds denies.
   - Rejected: limiting the fix to the listed shapes. The outcome names the class of route, not the list, and each new route passed the gate with A's docs unread.
+  - → promoted to .prism/architect/_toolkit/hook-runtime.md (Write gate section: every word, assignment, and split piece of inline code is read, and a firing check reads under both `<dir>` and the working directory)
 
 ## Verification
 
@@ -75,4 +82,4 @@ head: 76eb95e2
 
 ## PR Readiness
 
-Retro:
+Retro: .prism/retros/per-pr/prism-682.md
