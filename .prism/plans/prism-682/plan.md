@@ -35,6 +35,8 @@ round 1: blocking 1
   - T1 (non-blocking): the gotcha points at a patch in a session scratchpad under /tmp, which a reboot or cleanup can remove, and a durable plan should not name session paths. Apply it before the scratchpad goes, or keep a copy the build can reach
   - T1 (non-blocking): templates/install/.prism/architect/_toolkit/hook-runtime.md has its own consumer paragraph without the "a value of `~` or one starting `~/`" sentence, so the spec's "same edit, that clause included" can't apply word for word there. Add a gotcha saying where the `~user` clause goes in that copy
   - plan (non-blocking): intent AC-1 says 16 return-to-A commands, and the case will hold 17 with the `~nobody/x` command
+round 2: resolved 1
+  - T1 (non-blocking): the `~user` rule also catches `~-` and `~+`, which the shell expands to OLDPWD and PWD, so `cd B && git -C ~- checkout -- <file>` returns to A. The patch's own reading resolved `~-` under B and let it through. No command in the case pins `~-`, and the doc clause names only `~user`. Add `git -C ~-` to the return-to-A case and name `~-` in the clause, or accept the gap as covered by `~nobody/x`
 
 ## Decisions
 
