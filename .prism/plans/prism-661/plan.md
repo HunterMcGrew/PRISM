@@ -7,6 +7,8 @@ approved_by: auto
 approved_at: 2026-12-06
 ---
 
+> Closed: 2026-12-07
+
 ## Acceptance Criteria
 
 Child B3 of the I2 epic (#650), from its `## Children` B3 row and `spec.md`. Each criterion cites the spec requirement it grades as `(REQ-n)`.
@@ -171,10 +173,15 @@ round 3: resolved 2
 ## Decisions
 
 - **B3 ships as one PR.** It crosses the 10-file and 500-line lines, but `record.mjs`, the verify skill, and the `HOOK_RUNTIME_FILES` lines have no value apart: the epic's Decision on `HOOK_RUNTIME_FILES` keeps any merge on main from delivering a skill that names an undelivered script. A stack lost because no part works without the others.
+  - → no promotion needed (a shipping call for this PR only; the PR body lists it for veto)
 - **The build merges `origin/main` before T1.** This branch starts at 9ac61296, before B2a (#659, e1473ed3) added the Evidence kinds to the acceptance-criteria template; these criteria use those kinds, which `evidence.mjs` already reads. Building on the older base lost because verify on this branch would record against a template that doesn't define the kinds.
+  - → no promotion needed (a one-time base choice, carried out by the merge before T1; the acceptance-criteria template now on main defines the kinds)
 - **`docs/what-prism-writes.md` is shared with I1's A3 (#656), which hasn't merged.** Per the epic's Files shared with I1 rule, whichever child starts second waits for the other's merge. Default path: B3 builds now, and the coordinator merges A3 or B3 first and the other merges `origin/main` before its PR leaves draft.
+  - → no promotion needed (the epic spec's Files shared with I1 rule already holds it; A3 merged first as #693 at de01d8a5 on 2026-12-07, so B3 merges `origin/main` before its PR leaves draft)
 - **A failed `plan.md` write after `evidence.md` was written leaves `evidence.md` in place.** REQ-3 covers refusals, which are all found before either write; a filesystem failure on the second write is rare, and the next verify run rewrites both files. Rolling `evidence.md` back lost because it adds a restore path for a failure the spec doesn't name (challenge round 1, non-blocking).
+  - → promoted to `.prism/architect/_toolkit/review-runtime.md`, under verify/record.mjs's "One copy of the rules" paragraph (both files composed and checked before either write, and a failed `plan.md` write leaves `evidence.md` in place)
 - **The catching head check matches by prefix.** `catching.mjs` prints a full sha and `record.mjs` accepts 7 to 40 characters, so an exact comparison would refuse every short report head. Requiring a full report head in `record.mjs` lost because it would break existing reports that pass short shas.
+  - → promoted to `.prism/architect/_toolkit/review-runtime.md`, under verify/record.mjs's "The `catching` row" paragraph (the file's trimmed `head` must start with the report's head)
 
 ## Verification
 
@@ -207,4 +214,4 @@ head: 6d9042818a3259492bb3900b126c3ab9e21a68b2
 
 <!-- The retro's close step always runs and fills the Retro line with the report's path, or with `none — no trigger` when retro-trigger.mjs finds no trigger and no report runs. -->
 
-Retro:
+Retro: .prism/retros/prism-650/prism-661.md
