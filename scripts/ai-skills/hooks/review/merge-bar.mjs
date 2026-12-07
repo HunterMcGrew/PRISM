@@ -11,11 +11,11 @@
  * last), its sha is the head or an ancestor of it, and every commit after the
  * sha is exempt: it is already on `origin/<defaultBranch>`, its subject begins
  * `retro:`, every file it changes sits under the plan's folder, or it changes
- * no files. A merge commit after the sha is exempt only when every parent but
- * the first is on `origin/<defaultBranch>` and `git show --remerge-diff`
- * prints nothing for it, which means git's automatic merge was committed with
- * no hand edit. A conflict resolved by hand, or a merge of any other branch,
- * fails. `defaultBranch` comes from `.ai-skills/config.json` as committed at
+ * no files. A merge commit after the sha is exempt only when it has two
+ * parents, the second is on `origin/<defaultBranch>`, and
+ * `git show --remerge-diff` prints nothing for it, which means git's automatic
+ * merge was committed with no hand edit. A conflict resolved by hand, an
+ * octopus merge, or a merge of any other branch, fails. `defaultBranch` comes from `.ai-skills/config.json` as committed at
  * the reviewed sha, or is `main`.
  * Exits 0 when the bar holds, 1 printing one reason per failure, and 2 on a
  * usage error, an unreadable plan or config, an unknown `--head`, no repo, or
@@ -126,6 +126,14 @@ export function checkMergeBar(planPath, head = "HEAD") {
 
 		const mergedIn = parents.trim().split(/\s+/).slice(1);
 		if (mergedIn.length > 0) {
+			// git computes no remerge-diff for an octopus merge, so its result can't be checked.
+			if (mergedIn.length > 1) {
+				reasons.push(
+					`merge commit ${shortSha} "${subject}" merges ${mergedIn.length} branches; only a two-parent merge of ${defaultRef} is exempt; ${RERUN}.`
+				);
+				continue;
+			}
+
 			if (!mergedIn.every(isOnDefault)) {
 				reasons.push(
 					`merge commit ${shortSha} "${subject}" follows the reviewed sha and is not a merge of ${defaultRef}; ${RERUN}.`

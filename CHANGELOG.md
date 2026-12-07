@@ -8,7 +8,7 @@ PRISM uses semantic versioning; this file tracks evolution by phase and epic, mo
 
 ### The merge bar passes a clean merge of the default branch
 
-- **Merging `origin/<defaultBranch>` into a reviewed branch no longer sends the PR to a person.** `review/merge-bar.mjs` passes a merge after the reviewed sha when every parent but the first is on `origin/<defaultBranch>` and `git show --remerge-diff` prints nothing, meaning git's automatic merge was committed with no hand edits. The commits that merge brings in are skipped, because each reached the default branch through its own PR.
+- **Merging `origin/<defaultBranch>` into a reviewed branch no longer sends the PR to a person.** `review/merge-bar.mjs` passes a two-parent merge after the reviewed sha when its second parent is on `origin/<defaultBranch>` and `git show --remerge-diff` prints nothing, meaning git's automatic merge was committed with no hand edits. The commits that merge brings in are skipped, because each reached the default branch through its own PR.
 - A merge with a conflict resolved by hand, an edit made during the merge, or a merge of any other branch still fails and asks for another review round. So does a merge when the local `origin/<defaultBranch>` ref is missing.
 - The script now reads `defaultBranch` from `.ai-skills/config.json` as committed at the reviewed sha, falling back to `main`, once a commit follows that sha, so a later commit cannot point it at the branch itself. A config that does not parse makes it exit 2. A git without `--remerge-diff` also exits 2 on such a merge instead of passing it.
 

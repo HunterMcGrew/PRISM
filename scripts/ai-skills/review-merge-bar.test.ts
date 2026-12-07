@@ -601,3 +601,28 @@ test("reads defaultBranch as it stood at the reviewed sha, so a later commit can
 		assert.match(result.stdout, new RegExp(`commit ${short(later)}`));
 	});
 });
+
+test("fails an octopus merge even when every merged-in parent is on the default branch", () => {
+	withRepo((repo) => {
+		const reviewed = startReviewedFeature(repo);
+		for (const [branch, file] of [["one", "src/one.ts"], ["two", "src/two.ts"]] as const) {
+			repo.git("checkout", "-q", "-b", branch, "main");
+			repo.commit(`Other PR ${branch}`, { [file]: `${branch}\n` });
+		}
+		repo.git("checkout", "-q", "main");
+		repo.git("merge", "-q", "--no-edit", "one", "two");
+		repo.git("update-ref", "refs/remotes/origin/main", "main");
+		repo.git("checkout", "-q", "feature");
+		repo.git("merge", "-q", "--no-edit", "one", "two");
+		const octopus = repo.git("rev-parse", "HEAD");
+		const plan = repo.writePlan([`- review round 1 at ${short(reviewed)}: clean`]);
+
+		assert.equal(repo.git("log", "-1", "--format=%P", octopus).split(" ").length, 3);
+
+		const result = runBar([plan]);
+
+		assert.equal(result.status, 1, result.stdout + result.stderr);
+		assert.match(result.stdout, new RegExp(`merge commit ${short(octopus)}`));
+		assert.match(result.stdout, /two-parent merge/);
+	});
+});
