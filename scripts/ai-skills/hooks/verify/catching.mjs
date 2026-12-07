@@ -5,8 +5,9 @@
  * Says whether each new or changed test file fails on the base commit and
  * passes at head: `node catching.mjs <plan.md> [--base <ref>]`.
  *
- * It lists the test files (`testGlobs`) added, changed, or renamed between the
- * merge base of `--base` (default `origin/<defaultBranch>`) and HEAD, and runs
+ * It lists the `.test` and `.spec` files `testGlobs` matches that were added,
+ * changed, or renamed between the merge base of `--base` (default
+ * `origin/<defaultBranch>`) and HEAD, and runs
  * each one through `testFileCommand` with the file's path appended, once in a
  * base worktree and once in the working tree. A file that fails at head is
  * `fails-at-head`, one that then fails on base `catches`, and one that passes
@@ -24,11 +25,13 @@
  *
  * It prints one JSON object and exits 0 when every enforced file meets its
  * mode or none is enforced, 1 when an enforced file misses it, and 2 on a
- * usage or config error, which prints no JSON, or a blocked run with a file
- * enforced.
+ * usage, config, or git error, which prints no JSON, or a blocked run with a
+ * file enforced.
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+	appendFileSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -50,7 +53,13 @@ import { parseTasks, readPlanConfig } from "../plan/tasks.mjs";
 export const RUN_TIMEOUT_MS = 10 * 60 * 1000;
 
 const FALLBACK_BRANCH = "main";
-const RUNS_DIR = "prism-catching";
+const RUNS_DIR = ".prism-catching";
+const EXCLUDE_LINE = `/${RUNS_DIR}/`;
+/**
+ * The default `testGlobs` also match helpers and fixtures under `__tests__/`
+ * and `test/`, which would be enforced to fail or picked as a control.
+ */
+const TEST_FILE_NAME = /\.(test|spec)\.[^./]+$/;
 const SMALL_CATCH_LINE = /^(?:- )?proof fails on main:[ \t]*yes[ \t]*$/m;
 const SMALL_PRESERVE_LINE = /^(?:- )?preserves behavior:[ \t]*yes[ \t]*$/m;
 const UNSET_COMMAND_WHY =
@@ -75,8 +84,13 @@ const WANTED_OUTCOME = { catch: "catches", preserve: "passes-on-base" };
 
 /**
  * Adds a detached worktree at `ref` in a directory unique to this run under
- * `<git common dir>/prism-catching/`, with git hooks off, calls `run` with its
+ * `<repoRoot>/.prism-catching/`, with git hooks off, calls `run` with its
  * path, and removes it again whether `run` returned or threw.
+ *
+ * The directory sits inside the checkout, not under `.git/`, because
+ * jest-haste-map ignores every path containing `/.git/` and would find no
+ * test there. `info/exclude` keeps it out of `git status`, leaving the
+ * committed `.gitignore` alone.
  *
  * A failed cleanup prints one stderr line naming the leftover directory and
  * never replaces `run`'s result or error, because the caller's report is
@@ -90,8 +104,8 @@ const WANTED_OUTCOME = { catch: "catches", preserve: "passes-on-base" };
  * @returns {T}
  */
 export function withBaseWorktree(repoRoot, ref, run) {
-	const commonDir = path.resolve(repoRoot, runGit(repoRoot, ["rev-parse", "--git-common-dir"]));
-	const runsDir = path.join(commonDir, RUNS_DIR);
+	excludeRunsDir(repoRoot);
+	const runsDir = path.join(repoRoot, RUNS_DIR);
 	mkdirSync(runsDir, { recursive: true });
 	const runDir = mkdtempSync(path.join(runsDir, "run-"));
 	const noHooks = path.join(runDir, "no-hooks");
@@ -162,14 +176,23 @@ export function runCatching(planPath, options = {}) {
 		`origin/${typeof defaultBranch === "string" && defaultBranch ? defaultBranch : FALLBACK_BRANCH}`;
 	const mergeBase = runGit(root, ["merge-base", base, "HEAD"], { fallback: null });
 	if (mergeBase === null) return usage(`no merge base between "${base}" and HEAD.`);
-	const head = runGit(root, ["rev-parse", "HEAD"]);
 
 	const matchers = testGlobs.map(compileMatcher);
-	const isTest = (/** @type {string} */ file) => matchers.some((matches) => matches(file));
-	const listed = readChangedFiles(root, mergeBase, "HEAD")
-		.filter((change) => change.status !== "D" && isTest(change.path))
-		.map((change) => change.path)
-		.sort();
+	const isTest = (/** @type {string} */ file) =>
+		TEST_FILE_NAME.test(path.posix.basename(file)) && matchers.some((matches) => matches(file));
+	/** @type {string} */
+	let head;
+	/** @type {string[]} */
+	let listed;
+	try {
+		head = runGit(root, ["rev-parse", "HEAD"]);
+		listed = readChangedFiles(root, mergeBase, "HEAD")
+			.filter((change) => change.status !== "D" && isTest(change.path))
+			.map((change) => change.path)
+			.sort();
+	} catch (error) {
+		return usage(`git failed reading the diff: ${firstLine(messageOf(error))}`);
+	}
 
 	const enforcement = readEnforcement(planText, tasks, listed);
 	if (typeof enforcement === "string") return usage(enforcement);
@@ -194,7 +217,12 @@ export function runCatching(planPath, options = {}) {
 			: finish(frame, "n/a: not configured", null);
 	}
 
-	frame.control = pickControl(root, mergeBase, isTest);
+	try {
+		frame.control = pickControl(root, mergeBase, isTest);
+	} catch (error) {
+		return usage(`git failed picking the control: ${firstLine(messageOf(error))}`);
+	}
+
 	const control = frame.control;
 	const childEnv = { ...process.env };
 	// An inherited `NODE_TEST_CONTEXT` makes a nested `node --test` exit 0 on a failing file.
@@ -213,7 +241,7 @@ export function runCatching(planPath, options = {}) {
 				return `control ${control} ${controlRun.why ?? `exited ${controlRun.status}`} on base`;
 			}
 
-			const runs = new Map();
+			// Every file is copied before any runs, so a listed file importing another finds it.
 			for (const { file } of files) {
 				const target = path.join(treeDir, file);
 				mkdirSync(path.dirname(target), { recursive: true });
@@ -224,10 +252,9 @@ export function runCatching(planPath, options = {}) {
 						maxBuffer: 256 * 1024 * 1024,
 					})
 				);
-				runs.set(file, runSide(treeDir, file));
 			}
 
-			return runs;
+			return new Map(files.map(({ file }) => [file, runSide(treeDir, file)]));
 		});
 	} catch (error) {
 		baseRuns = `the base worktree failed: ${firstLine(messageOf(error))}`;
@@ -288,9 +315,11 @@ function readEnforcement(planText, tasks, listed) {
 
 	if (tasks.length === 0) {
 		const text = planText.replace(/<!--[\s\S]*?-->/g, "");
+		const catchAll = SMALL_CATCH_LINE.test(text);
+		const preserveAll = SMALL_PRESERVE_LINE.test(text);
 		for (const file of listed) {
-			if (SMALL_CATCH_LINE.test(text)) add(file, "catch");
-			if (SMALL_PRESERVE_LINE.test(text)) add(file, "preserve");
+			if (catchAll) add(file, "catch");
+			if (preserveAll) add(file, "preserve");
 		}
 	}
 
@@ -432,9 +461,29 @@ function removeRun(repoRoot, runDir, treeDir) {
 		if (!removed) execFileSync("git", ["worktree", "prune"], { cwd: repoRoot, stdio: "ignore" });
 	} catch {
 		process.stderr.write(
-			`catching: could not clean up ${runDir}; remove it with git worktree remove --force, then git worktree prune\n`
+			`catching: could not clean up ${runDir}; run git worktree remove --force ${treeDir}, delete ${runDir}, and run git worktree prune only if the remove failed\n`
 		);
 	}
+}
+
+/**
+ * Appends `/.prism-catching/` to the repo's `info/exclude` when no line holds
+ * it, creating the file when absent, so a run's directory stays out of
+ * `git status`.
+ *
+ * @param {string} repoRoot
+ */
+function excludeRunsDir(repoRoot) {
+	const excludePath = path.resolve(
+		repoRoot,
+		runGit(repoRoot, ["rev-parse", "--git-path", "info/exclude"])
+	);
+	const text = existsSync(excludePath) ? readFileSync(excludePath, "utf8") : "";
+	if (text.split(/\r?\n/).includes(EXCLUDE_LINE)) return;
+
+	mkdirSync(path.dirname(excludePath), { recursive: true });
+	const separator = text === "" || text.endsWith("\n") ? "" : "\n";
+	appendFileSync(excludePath, `${separator}${EXCLUDE_LINE}\n`);
 }
 
 /** @param {string} message */

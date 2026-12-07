@@ -16,6 +16,8 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
+	realpathSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -123,7 +125,7 @@ function writePlan(repo: string, text: string): string {
 
 type Mark = "proof fails on main: yes" | "preserves behavior: yes";
 
-function taskPlan(tasks: { files: string[]; mark?: Mark }[]): string {
+function taskPlan(tasks: { files: string[]; mark?: Mark; amended?: string[] }[]): string {
 	const sections = tasks.map((task, index) =>
 		[
 			`### T${index + 1}: Task ${index + 1}`,
@@ -132,6 +134,7 @@ function taskPlan(tasks: { files: string[]; mark?: Mark }[]): string {
 			"- proof: node --test",
 			...(task.mark ? [`- ${task.mark}`] : []),
 			"- depends on: none",
+			...(task.amended ?? []).map((file) => `- amended: ${file}: added in review`),
 			"",
 		].join("\n")
 	);
@@ -150,9 +153,10 @@ function outcomes(files: { file: string; outcome: string | null }[]): Record<str
 	return Object.fromEntries(files.map((entry) => [entry.file, entry.outcome]));
 }
 
+/** The registered worktrees under `<toplevel>/.prism-catching/`, where every run's base worktree sits. */
 function catchingEntries(repo: string): string[] {
-	const common = path.resolve(repo, git(repo, "rev-parse", "--git-common-dir").trim());
-	const prefix = path.join(common, "prism-catching") + path.sep;
+	const toplevel = git(repo, "rev-parse", "--show-toplevel").trim();
+	const prefix = path.join(toplevel, ".prism-catching") + path.sep;
 
 	return git(repo, "worktree", "list", "--porcelain")
 		.split("\n")
@@ -224,6 +228,80 @@ describe("outcomes", () => {
 		});
 	});
 
+	test("only .test and .spec files are listed or picked as the control, so a helper under __tests__/ is neither", () => {
+		const repo = createRepo(
+			{ ...CONTROL, "__tests__/fixtures.mjs": "export const fixture = 1;\n" },
+			{ "__tests__/helper.mjs": "export function helper() {}\n", "tests/pass.test.mjs": PASS }
+		);
+		const { output } = check(writePlan(repo, "# Plan\n"));
+
+		assert.equal(output.control, "tests/a-control.test.mjs");
+		assert.deepEqual(outcomes(output.files), { "tests/pass.test.mjs": "passes-on-base" });
+	});
+
+	test("every listed file is on base before any runs there, so one importing another listed file finds it", () => {
+		const repo = createRepo(CONTROL, {
+			"tests/a-user.test.mjs":
+				'import test from "node:test";\nimport assert from "node:assert";\nimport { shared } from "./b-shared.test.mjs";\ntest("user", () => { assert.equal(shared, 2); });\n',
+			"tests/b-shared.test.mjs":
+				'import test from "node:test";\nexport const shared = 2;\ntest("shared", () => {});\n',
+		});
+
+		assert.deepEqual(outcomes(check(writePlan(repo, "# Plan\n")).output.files), {
+			"tests/a-user.test.mjs": "passes-on-base",
+			"tests/b-shared.test.mjs": "passes-on-base",
+		});
+	});
+
+	test("a test file that hangs only on base is blocked and names the file", () => {
+		const repo = createRepo(
+			{ ...CONTROL, ...BASE_SOURCE },
+			{
+				...HEAD_SOURCE,
+				"tests/base-hang.test.mjs":
+					'import test from "node:test";\nimport { value } from "../src/value.mjs";\ntest("waits on base", () => (value === 1 ? new Promise((r) => setTimeout(r, 4000)) : undefined));\n',
+			}
+		);
+		const plan = writePlan(
+			repo,
+			taskPlan([{ files: ["tests/base-hang.test.mjs"], mark: "preserves behavior: yes" }])
+		);
+		const { code, output } = check(plan, { timeoutMs: 1000 });
+
+		assert.equal(code, 2);
+		assert.equal(output.result, "blocked");
+		assert.match(output.why ?? "", /tests\/base-hang\.test\.mjs ran past the 1000 ms timeout/);
+		assert.deepEqual(outcomes(output.files), { "tests/base-hang.test.mjs": "blocked" });
+		assert.deepEqual(catchingEntries(repo), []);
+	});
+
+	test("a renamed test file's old path is never the control", () => {
+		const repo = createRepo(
+			{ "tests/a-old.test.mjs": FAIL, "tests/b-control.test.mjs": PASS },
+			{ "tests/a-old.test.mjs": null, "tests/z-new.test.mjs": FAIL }
+		);
+		const { output } = check(writePlan(repo, "# Plan\n"));
+
+		assert.equal(output.control, "tests/b-control.test.mjs");
+		assert.equal(output.why, null);
+		assert.deepEqual(outcomes(output.files), { "tests/z-new.test.mjs": "fails-at-head" });
+	});
+
+	test("the default base is origin/<defaultBranch>, or origin/main when the config sets none", () => {
+		const named = createRepo(CONTROL, { "tests/pass.test.mjs": PASS }, { defaultBranch: "trunk" });
+		git(named, "update-ref", "refs/remotes/origin/trunk", "main");
+		const fallback = createRepo(CONTROL, { "tests/pass.test.mjs": PASS });
+		git(fallback, "update-ref", "refs/remotes/origin/main", "main");
+
+		for (const repo of [named, fallback]) {
+			const result = runCatching(writePlan(repo, "# Plan\n"), { command: COMMAND });
+
+			assert.ok(!("message" in result), "message" in result ? result.message : "");
+			assert.equal(result.output.base, git(repo, "rev-parse", "main").trim());
+			assert.deepEqual(outcomes(result.output.files), { "tests/pass.test.mjs": "passes-on-base" });
+		}
+	});
+
 	test("no new or changed test file runs nothing", () => {
 		const repo = createRepo(CONTROL, { "src/other.mjs": "export {};\n" });
 		const { code, output } = check(writePlan(repo, "# Plan\n"));
@@ -293,6 +371,53 @@ describe("enforcement", () => {
 		);
 
 		assert.equal(check(plan).code, 1);
+	});
+
+	test("a task's amended paths are enforced like its files", () => {
+		const repo = enforcedRepo();
+		const plan = writePlan(
+			repo,
+			taskPlan([
+				{ files: ["src/value.mjs"], amended: ["tests/pass.test.mjs"], mark: "proof fails on main: yes" },
+			])
+		);
+		const { code, output } = check(plan);
+
+		assert.equal(code, 1);
+		assert.equal(output.files.find((entry) => entry.file === "tests/pass.test.mjs")?.enforce, "catch");
+		assert.match(output.why ?? "", /tests\/pass\.test\.mjs is passes-on-base, not catches/);
+	});
+
+	test("a missed mode outranks an enforced file that is blocked", () => {
+		const repo = createRepo(CONTROL, {
+			"tests/hang.test.mjs": HANG_TEST,
+			"tests/pass.test.mjs": PASS,
+		});
+		const plan = writePlan(
+			repo,
+			taskPlan([
+				{ files: ["tests/hang.test.mjs"], mark: "preserves behavior: yes" },
+				{ files: ["tests/pass.test.mjs"], mark: "proof fails on main: yes" },
+			])
+		);
+		const { code, output } = check(plan, { timeoutMs: 1000 });
+
+		assert.equal(code, 1);
+		assert.equal(output.result, "fail");
+		assert.deepEqual(outcomes(output.files), {
+			"tests/hang.test.mjs": "blocked",
+			"tests/pass.test.mjs": "passes-on-base",
+		});
+	});
+
+	test("an unenforced file that is blocked reads pass with exit 0 and names the file", () => {
+		const repo = createRepo(CONTROL, { "tests/hang.test.mjs": HANG_TEST });
+		const { code, output } = check(writePlan(repo, "# Plan\n"), { timeoutMs: 1000 });
+
+		assert.equal(code, 0);
+		assert.equal(output.result, "pass");
+		assert.match(output.why ?? "", /tests\/hang\.test\.mjs/);
+		assert.deepEqual(outcomes(output.files), { "tests/hang.test.mjs": "blocked" });
 	});
 
 	test("an unenforced file never changes the exit code", () => {
@@ -418,6 +543,16 @@ describe("an unset testFileCommand", () => {
 		assert.match(result.output.why ?? "", /\.ai-skills\/config\.json/);
 	});
 
+	test("with no new or changed test file the result is no files, even with a file marked", () => {
+		const repo = createRepo(CONTROL, { "src/other.mjs": "export {};\n" });
+		const plan = writePlan(repo, "# Plan\n\nproof fails on main: yes\n");
+		const result = runCatching(plan, { base: "main" });
+
+		assert.ok(!("message" in result));
+		assert.equal(result.code, 0);
+		assert.equal(result.output.result, "n/a: no new or changed test files");
+	});
+
 	test("with nothing enforced the result is not configured", () => {
 		const repo = createRepo(CONTROL, { "tests/pass.test.mjs": PASS });
 		const result = runCatching(writePlan(repo, "# Plan\n"), { base: "main" });
@@ -442,6 +577,42 @@ describe("the base worktree", () => {
 		assert.match(output.why ?? "", /tests\/hang\.test\.mjs/);
 		assert.deepEqual(outcomes(output.files), { "tests/hang.test.mjs": "blocked" });
 		assert.deepEqual(catchingEntries(repo), []);
+	});
+
+	test("the worktree sits under the top level's .prism-catching/, which info/exclude alone keeps out of git status", () => {
+		const repo = createRepo(CONTROL, { "tests/pass.test.mjs": PASS });
+		rmSync(path.join(repo, ".git", "info"), { recursive: true, force: true });
+		const toplevel = git(repo, "rev-parse", "--show-toplevel").trim();
+		const statuses: string[] = [];
+
+		for (let run = 0; run < 2; run++) {
+			withBaseWorktree(repo, "HEAD", (treeDir) => {
+				assert.ok(
+					realpathSync(treeDir).startsWith(path.join(toplevel, ".prism-catching", "run-")),
+					treeDir
+				);
+				assert.ok(existsSync(path.join(treeDir, "tests", "pass.test.mjs")));
+				statuses.push(git(repo, "status", "--porcelain"));
+			});
+		}
+
+		assert.deepEqual(statuses, ["", ""]);
+		const exclude = readFileSync(path.join(repo, ".git", "info", "exclude"), "utf8");
+		assert.equal(exclude.split("\n").filter((line) => line === "/.prism-catching/").length, 1);
+		assert.equal(existsSync(path.join(repo, ".gitignore")), false);
+		assert.deepEqual(catchingEntries(repo), []);
+	});
+
+	test("an info/exclude without a trailing newline keeps its last line whole", () => {
+		const repo = createRepo(CONTROL, { "tests/pass.test.mjs": PASS });
+		writeFileSync(path.join(repo, ".git", "info", "exclude"), "*.log");
+
+		withBaseWorktree(repo, "HEAD", () => {});
+
+		assert.equal(
+			readFileSync(path.join(repo, ".git", "info", "exclude"), "utf8"),
+			"*.log\n/.prism-catching/\n"
+		);
 	});
 
 	test("a run leaves a staged and an unstaged change as it found them", () => {
