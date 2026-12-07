@@ -1175,21 +1175,23 @@ function removeDataHeredocBodies(command) {
 /**
  * The arguments of every segment after a literal `cd`, resolved against the
  * directory that `cd` moved to. This is the gate's second reading of a
- * command, beside the whole-command scan resolved against `cwd`.
+ * command, beside the whole-command scan resolved against `cwd`. After a
+ * leading `cd <dir> &&` it is the only reading (`resolveLeadingCdBase`).
  *
  * Only arguments, and only past the first `cd`. A command word is never the
  * file a segment writes, and resolved inside a routed directory every bare
  * word would match the route and fill the deny with paths like `src/tee`. A
  * flag contributes only the value after its `=`. A `cd` the hook cannot
  * resolve (`readCdMove`) leaves the last known directory in place, which
- * keeps this reading over-wide rather than empty.
+ * keeps this reading over-wide rather than empty. Redirect targets count as
+ * arguments, because one can precede the command word: `>src/x.ts printf x`.
  *
  * Only a `cd` at the top level moves the directory. One inside a
  * substitution or a nested shell string runs in a shell of its own.
  *
  * This reading leans on `walkSegments` to place each argument, which the
  * whole-command scan does not. A mis-split moves an argument to the wrong
- * directory here, and the `cwd` reading still has it. A command the walk
+ * directory here, and the `cwd` reading, where there is one, still has it. A command the walk
  * cannot read is not placed at all: every path it names resolves under every
  * directory a `cd` in its text names (`resolveArgumentsUnderEveryCd`).
  *
@@ -1229,7 +1231,7 @@ function readArgumentsAfterCd(command, cwd, dialect) {
 	let overflow = false;
 	/** @type {string[] | null} */
 	let current = null;
-	for (const { words: tokens, depth, substitutions } of walk.segments) {
+	for (const { words: tokens, depth, substitutions, redirects } of walk.segments) {
 		const move = readCdMove(tokens, substitutions, dialect);
 		if (move !== null) {
 			if (move.targets.length > 0 && depth === 0) {
@@ -1250,7 +1252,7 @@ function readArgumentsAfterCd(command, cwd, dialect) {
 			continue;
 		}
 
-		for (const arg of tokens.slice(1)) {
+		for (const arg of [...tokens.slice(1), ...redirects.map((redirect) => redirect.target)]) {
 			const value = arg.startsWith("-") ? arg.split("=").slice(1).join("=") : arg;
 			for (const run of scanPathShapedTokens(value)) {
 				for (const directory of current) {
@@ -2069,12 +2071,8 @@ async function resolveSpeedBumpPerRoot(cwdRoot, scopeId, targets, readEditText) 
  * `cd <dir> &&` and nothing after it can run unless that `cd` succeeded.
  * Returns null otherwise, and the caller keeps resolving against `cwd`.
  *
- * Every top-level operator after the `cd` is `&&`, a pipe, or a redirect.
- * Each of the following can run a write back in `cwd`, so each one returns
- * null: a `;`, `||`, `&`, newline, or paren; a redirect, assignment, or
- * substitution in the `cd` segment itself, which runs before the move; a
- * `popd`; a later `cd` the hook cannot place; a `cd` in a nested shell,
- * substitution, or `eval`; and a command the walk cannot read.
+ * Every shape that can run a write back in `cwd` returns null; the Write
+ * gate section of `hook-runtime.md` lists them.
  *
  * @param {string} command
  * @param {string} cwd
@@ -2108,10 +2106,16 @@ function resolveLeadingCdBase(command, cwd) {
 		return null;
 	}
 
+	// `argv` is what the shell runs, so it catches moves `readCdMove` cannot
+	// place: `FOO=1 cd <dir>`, `command -p cd`, and a sourced script.
 	const opening = walk.segments.find((segment) => segment.depth === 0);
-	for (const segment of walk.segments) {
-		const move = segment === opening ? null : readCdMove(segment.words, segment.substitutions, "posix");
-		if (segment.words.includes("popd") || (move !== null && (segment.depth > 0 || move.targets.length !== 1))) {
+	for (const segment of walk.segments.filter((segment) => segment !== opening)) {
+		const move = readCdMove(segment.words, segment.substitutions, "posix");
+		const head = path.basename(segment.argv[0] ?? "");
+		const changesDirectory =
+			move !== null || ["cd", "pushd", "popd", ".", "source"].includes(head) || segment.words.includes("popd");
+		const placed = move !== null && segment.depth === 0 && move.targets.length === 1;
+		if (changesDirectory && !placed) {
 			return null;
 		}
 	}
@@ -2121,10 +2125,8 @@ function resolveLeadingCdBase(command, cwd) {
 
 /**
  * The tokens of `unproven` that `readArgumentsAfterCd` does not place:
- * heredoc and here-string text, and the words of the substitutions the walk
- * lists before the first top-level segment. Command words and flag names
- * stay out, because resolved inside a routed directory they would match the
- * route and gate `cd src && make` on `src/make`.
+ * heredoc and here-string text, and the substitutions the walk lists before
+ * the first top-level segment. Command words stay out, as they do there.
  *
  * @param {string} command
  * @param {string[]} unproven
@@ -2133,10 +2135,10 @@ function resolveLeadingCdBase(command, cwd) {
 function listUnplacedTokens(command, unproven) {
 	const { segments } = walkCommand(command);
 	const opening = segments.findIndex((segment) => segment.depth === 0);
-	const texts = [
-		...segments.flatMap((segment) => segment.stdinTexts),
-		...segments.slice(0, opening).flatMap((segment) => segment.words.slice(1)),
-	];
+	const texts = segments.flatMap(({ stdinTexts, words, redirects }, i) => [
+		...stdinTexts,
+		...(i < opening ? [...words.slice(1), ...redirects.map((redirect) => redirect.target)] : []),
+	]);
 	const unplaced = new Set(texts.flatMap((text) => scanPathShapedTokens(text)));
 
 	return unproven.filter((token) => unplaced.has(token));
@@ -2150,13 +2152,9 @@ function listUnplacedTokens(command, unproven) {
  * to (`resolveArgumentsAfterCd`). Without that, `cd scripts && tee
  * hooks/x.mjs` resolves its target to `hooks/x.mjs`, which no route matches.
  *
- * A command that opens with `cd <dir> &&` and can run nothing without it
- * drops the working-directory reading (`resolveLeadingCdBase`). The arguments
- * after the `cd` keep their reading under `<dir>`, and the text that reading
- * never places resolves under `<dir>` too (`listUnplacedTokens`). Without
- * that, `cd <worktree> && tee src/x.ts` also gates on the session checkout's
- * `src/x.ts`, and the deny names that checkout's doc copies, which no read in
- * the worktree clears.
+ * A command that opens with `cd <dir> &&` and can run nothing without it reads
+ * only under `<dir>` (`resolveLeadingCdBase`), so `cd <worktree> && tee x`
+ * names that worktree's doc copies, not the session checkout's.
  *
  * A PowerShell command skips the proof and the heredoc cut, both of which
  * read POSIX syntax, so every path-shaped token it names is a candidate. The
@@ -2183,7 +2181,10 @@ function resolveShellCandidatePaths(cwd, call) {
 	}
 
 	const afterCd = readArgumentsAfterCd(normalized, cwd, call.dialect);
-	const base = call.dialect === "posix" ? resolveLeadingCdBase(normalized, cwd) : null;
+	// The separator rewrite turns `\cd` into `/cd` and `c\d` into `c/d`, both
+	// of which the shell runs as `cd`, so a command holding a `\` is not placed.
+	const base =
+		call.dialect === "posix" && !call.command.includes("\\") ? resolveLeadingCdBase(normalized, cwd) : null;
 	const ownPaths =
 		base === null
 			? unproven.map((target) => path.resolve(cwd, target))

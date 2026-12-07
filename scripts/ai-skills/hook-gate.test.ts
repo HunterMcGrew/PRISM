@@ -2050,6 +2050,15 @@ test("runPreToolUseArm: a write that can run without the leading cd still gates 
 			`cd ${B} && bash -c 'cd ..; tee src/index.ts'`,
 			`cd ${B} && tee src/index.ts; tee src/index.ts`,
 			`cd "$D" && tee src/index.ts`,
+			`cd ${B} && FOO=1 cd ${toShellPath(a)} && tee src/index.ts`,
+			`cd ${B} && command -p cd ${toShellPath(a)} && tee src/index.ts`,
+			`cd ${B} && \\cd ${toShellPath(a)} && tee src/index.ts`,
+			`cd ${B} && c\\d ${toShellPath(a)} && tee src/index.ts`,
+			`cd ${B} && . ./go.sh && tee src/index.ts`,
+			`cd ${B} && source ./go.sh && tee src/index.ts`,
+			`cd ${toShellPath(a)} && >src/index.ts printf x`,
+			`cd ${toShellPath(a)} && $(>src/index.ts)`,
+			`cd ${toShellPath(a)} && x=$(>src/index.ts)`,
 		];
 
 		for (const command of commands) {
