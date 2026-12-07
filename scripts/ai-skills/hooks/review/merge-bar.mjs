@@ -17,6 +17,14 @@
  * merge was committed with no hand edit. A conflict resolved by hand, an
  * octopus merge, or a merge of any other branch, fails. `defaultBranch` comes from `.ai-skills/config.json` as committed at
  * the reviewed sha, or is `main`.
+ *
+ * A line that is not a bare `clean` still passes when the architect's merge
+ * ruling, read through `readMergeRuling`, follows it and counts: a valid
+ * `merge` ruling with its quote, no escalation after the same line, a last
+ * line that is not a non-clean round 1, and a ruling sha that descends from
+ * the reviewed sha and that the head can reach. The walk then starts at the
+ * ruling sha, so a source commit after the ruling still fails, while
+ * `defaultBranch` is still read at the reviewed sha.
  * Exits 0 when the bar holds, 1 printing one reason per failure, and 2 on a
  * usage error, an unreadable plan or config, an unknown `--head`, no repo, or
  * a git call that fails.
@@ -27,11 +35,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { sectionBody } from "../plan/frontmatter.mjs";
-import { readReviewLines } from "./lines.mjs";
+import { readMergeRuling, readReviewLines } from "./lines.mjs";
 
 const SHORT_SHA_LENGTH = 8;
 
 const RERUN = "run another review round";
+
+const RERULE = `ask prism-architect for a new ruling or ${RERUN}`;
 
 const DEFAULT_BRANCH_FALLBACK = "main";
 
@@ -82,9 +92,9 @@ export function checkMergeBar(planPath, head = "HEAD") {
 	/** @type {string[]} */
 	const reasons = [];
 
-	if (last.verdict !== "clean") {
-		reasons.push(`the last review line reads "${last.line}", not a bare clean.`);
-	}
+	const verdictReason =
+		last.verdict === "clean" ? null : `the last review line reads "${last.line}", not a bare clean.`;
+	if (verdictReason !== null) reasons.push(verdictReason);
 
 	// The retro runs only on a stack's last part, so an earlier part merges without one.
 	const isEarlierPart = last.part !== null && last.part.k < last.part.m;
@@ -103,10 +113,27 @@ export function checkMergeBar(planPath, head = "HEAD") {
 		return reasons;
 	}
 
+	// A counted ruling replaces the verdict reason and moves the walk's start to its sha.
+	let start = reviewedSha;
+	let after = "the reviewed sha";
+	let remedy = RERUN;
+	const ruling = readMergeRuling(text);
+	if (ruling !== null) {
+		const judged = judgeRuling(repoRoot, ruling, last, reviewedSha, headSha, head);
+		if (typeof judged === "string") {
+			reasons.push(judged);
+		} else {
+			if (verdictReason !== null) reasons.splice(reasons.indexOf(verdictReason), 1);
+			start = judged.sha;
+			after = "the ruling's sha";
+			remedy = RERULE;
+		}
+	}
+
 	const planFolder = `${path.relative(repoRoot, planDir).replace(/\\/g, "/")}/`;
-	const log = git("log", "--reverse", "--format=%H%x00%P%x00%s", `${reviewedSha}..${headSha}`);
+	const log = git("log", "--reverse", "--format=%H%x00%P%x00%s", `${start}..${headSha}`);
 	if (log === null) {
-		throw new MergeBarError(`git log ${short(reviewedSha)}..${short(headSha)} failed.`);
+		throw new MergeBarError(`git log ${short(start)}..${short(headSha)} failed.`);
 	}
 
 	const entries = log.split("\n").filter(Boolean);
@@ -129,14 +156,14 @@ export function checkMergeBar(planPath, head = "HEAD") {
 			// git computes no remerge-diff for an octopus merge, so its result can't be checked.
 			if (mergedIn.length > 1) {
 				reasons.push(
-					`merge commit ${shortSha} "${subject}" merges ${mergedIn.length} branches; only a two-parent merge of ${defaultRef} is exempt; ${RERUN}.`
+					`merge commit ${shortSha} "${subject}" merges ${mergedIn.length} branches; only a two-parent merge of ${defaultRef} is exempt; ${remedy}.`
 				);
 				continue;
 			}
 
 			if (!mergedIn.every(isOnDefault)) {
 				reasons.push(
-					`merge commit ${shortSha} "${subject}" follows the reviewed sha and is not a merge of ${defaultRef}; ${RERUN}.`
+					`merge commit ${shortSha} "${subject}" follows ${after} and is not a merge of ${defaultRef}; ${remedy}.`
 				);
 				continue;
 			}
@@ -148,7 +175,7 @@ export function checkMergeBar(planPath, head = "HEAD") {
 
 			if (handEdits !== "") {
 				reasons.push(
-					`merge commit ${shortSha} "${subject}" differs from git's automatic merge of ${defaultRef}; ${RERUN}.`
+					`merge commit ${shortSha} "${subject}" differs from git's automatic merge of ${defaultRef}; ${remedy}.`
 				);
 			}
 
@@ -167,11 +194,53 @@ export function checkMergeBar(planPath, head = "HEAD") {
 		if (files.every((file) => file.startsWith(planFolder))) continue;
 
 		reasons.push(
-			`commit ${shortSha} "${subject}" changes files outside ${planFolder} after the reviewed sha; ${RERUN}.`
+			`commit ${shortSha} "${subject}" changes files outside ${planFolder} after ${after}; ${remedy}.`
 		);
 	}
 
 	return reasons;
+}
+
+/**
+ * Returns the resolved ruling sha when the architect's ruling counts, or the
+ * one reason it doesn't. A ruling after a non-clean round 1 never counts,
+ * because `REVIEW.md` owes a round 2 there and a ruling must not skip it.
+ *
+ * @param {string} repoRoot
+ * @param {import("./lines.mjs").MergeRuling} ruling
+ * @param {import("./lines.mjs").ReviewLine} last
+ * @param {string} reviewedSha
+ * @param {string} headSha
+ * @param {string} head
+ * @returns {{ sha: string } | string}
+ */
+function judgeRuling(repoRoot, ruling, last, reviewedSha, headSha, head) {
+	if (ruling.verdict === "escalate") {
+		return `the ruling at ${ruling.sha ?? "an unreadable sha"} escalates to the person; a person merges, or ${RERUN}.`;
+	}
+
+	if (ruling.problem !== null || ruling.sha === null) {
+		return `${ruling.problem ?? `the ruling "${ruling.line}" names no sha`}; ${RERULE}.`;
+	}
+
+	if (last.kind === "round" && last.round === 1 && !/^clean(?:, \d+ decisions?)?$/.test(last.verdict)) {
+		return `a ruling needs the final review round, and "${last.line}" owes a round 2; ${RERUN}.`;
+	}
+
+	const rulingSha = runGit(repoRoot, ["rev-parse", "--verify", "--quiet", `${ruling.sha}^{commit}`]);
+	if (rulingSha === null) {
+		return `ruling sha ${ruling.sha} names no commit in this repo; ${RERULE}.`;
+	}
+
+	if (!isAncestor(repoRoot, reviewedSha, rulingSha)) {
+		return `ruling sha ${ruling.sha} does not descend from reviewed sha ${last.sha}; ${RERULE}.`;
+	}
+
+	if (!isAncestor(repoRoot, rulingSha, headSha)) {
+		return `ruling sha ${ruling.sha} is not reachable from ${head}; ${RERULE}.`;
+	}
+
+	return { sha: rulingSha };
 }
 
 /**
