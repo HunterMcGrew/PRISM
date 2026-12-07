@@ -11,12 +11,13 @@ load: skill
 
 ## What goes in the PR body
 
-The PR description carries reasoning the diff can't show. File-level change details live in the GitHub diff; acceptance criteria live in the ticket tracker and the branch plan. The PR body should never duplicate either.
+The PR description carries reasoning the diff can't show. File-level change details live in the GitHub diff, and the body doesn't repeat them. Acceptance criteria live in the ticket tracker and the branch plan, and the body never copies a criterion's text: on a folder-plan branch, `## Evidence` carries each criterion's ID, kind, artifact, and result.
 
 ## Structure
 
 The canonical shape lives in `.prism/templates/pr-description.md`. Sections in order:
 
+- `## Evidence` — optional, written by the PR stage on a folder-plan branch from the plan folder's `evidence.md` and the criteria awaiting a person; delete the heading on a branch with no plan folder
 - `## Summary` — a BLUF scaled to the PR's size: one line for a small PR, a lead line plus a few bullets for a large one. The reviewer should know what they're walking into before the first heading scroll.
 - `## What did you do?` — concrete description of the change
 - `## Why did you do it?` — motivation or problem
@@ -26,13 +27,13 @@ The canonical shape lives in `.prism/templates/pr-description.md`. Sections in o
 - `## Ticket` — ${TICKET_PREFIX}-#### or ticket URL
 - `## Type of Change` and the pre-submit checklist — preserved from the base GitHub template
 
-**Why this order:** scanners read top-down. Summary orients. What / Why / How delivers narrative in the order a reviewer thinks — "what did you change, why did you change it, how did you change it." Don't reshuffle without a reason.
+**Why this order:** scanners read top-down. Evidence leads because it is what the review graded, so a reader sees the proof before the story of the change. Summary orients. What / Why / How delivers narrative in the order a reviewer thinks — "what did you change, why did you change it, how did you change it." Don't reshuffle without a reason.
 
 **Why optionality is placeholder text, not branching:** templates stay linear and scannable. `[Skip this section if the change is self-evident from the diff.]` teaches contributors what's expected and signals that empty sections are acceptable when honest.
 
 ## AC lives in the ticket tracker, not the PR body
 
-Acceptance criteria live in the ticket and the branch plan. The PR's `## Ticket` link points reviewers to the authoritative AC. Duplicating AC into the PR body creates a third copy that drifts the moment any of the three are edited.
+Acceptance criteria live in the ticket and the branch plan, and the PR's `## Ticket` link points reviewers to them. The body never copies a criterion's text, because a third copy drifts the moment any of the three is edited. On a folder-plan branch, `## Evidence` carries each criterion's ID, kind, artifact, and result, which is proof about the criteria rather than their words.
 
 ## File changes live in the diff, not the PR body
 
@@ -62,12 +63,12 @@ The PR body describes current scope — what's shipping right now — not the sc
 
 **Two enforcement moments:**
 
-- **The PR stage** — on a folder-plan branch, the sync step of `.prism/references/shipping-flow.md` rewrites the agent-owned sections before each push when the commits the push carries, or a scope change recorded in the Decisions of `spec.md` or `plan.md`, add something the body doesn't describe. Silent. Mentioned in the closing line (one line: "PR #N body synced to current scope").
+- **The PR stage** — on a folder-plan branch, the sync step of `.prism/references/shipping-flow.md` rewrites the agent-owned sections before each push when the commits the push carries, or a scope change recorded in the Decisions of `spec.md` or `plan.md`, add something the body doesn't describe, or when the push carries a change to `evidence.md`. Silent. Mentioned in the closing line (one line: "PR #N body synced to current scope").
 - **Clove** — on a flat-plan branch, in the shipping flow, when pushing to a branch with an existing PR and the plan's `## History` has new entries past the last PR-body write, rewrite the agent-owned sections before push. Silent. Mentioned in the two-path closing.
 
 **Section ownership:**
 
-- **Agent-owned** — the narrative sections generated from `.prism/templates/pr-description.md` (Summary, What did you do?, Why did you do it?, How did you achieve it?, Ticket, Type of Change, pre-submit checklist). Auto-sync rewrites these.
+- **Agent-owned** — `## Evidence` and the narrative sections generated from `.prism/templates/pr-description.md` (Summary, What did you do?, Why did you do it?, How did you achieve it?, Ticket, Type of Change, pre-submit checklist). Auto-sync rewrites these, and on a folder-plan branch it rewrites Evidence on every sync.
 - **User-owned** — `## Screenshots`, `## Notes`, and any section the agent didn't originate (reviewer callouts, deployment notes, ad-hoc context). The agent may seed initial content in Screenshots and Notes at first body creation, but never rewrites them on subsequent syncs — once the template places the heading, the content belongs to the user. Auto-sync preserves these verbatim. The screenshot-preservation bullet in Writing mechanics above is a specific case of this general rule.
 
 **Why "seed once, never rewrite":** the agent can't tell whether a Notes section was user-edited without tracking edit history it doesn't have. "Seed once, never rewrite" is the behavioral rule that keeps section ownership decidable without that tracking.
