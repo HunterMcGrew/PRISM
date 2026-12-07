@@ -13,7 +13,7 @@ child: A6
 2. The report gains a `## Pattern registry` section after `## Architect docs flagged`, with one row per entry: its `id`, `count`, and `baseline`, with `null` written as `timed out` for a count and `none` for a baseline. (Epic Requirement 11: each entry's count beside its baseline)
 3. The section flags an entry whose `exemplar` is `"missing"` and one whose `exemplar` is `"matches-own-pattern"`. It flags a timed-out entry (`timedOut: true`) as timed out, which is also why its exemplar reads `"unknown"`. (Epic Requirement 11: exemplar flags)
 4. The section names each entry whose `count` is `0` as a keep-or-retire call for the person, and says that retiring is a person's registry change, after which `ratchet.mjs --update` drops the id from the baseline. Zoe edits neither `.prism/patterns.json` nor `.prism/patterns-baseline.json`. The lane writes nothing to `.prism/audit-state.json`, and a `patterns`-only run leaves that file untouched, `lastRun`, `modes`, and `stats` included, because it classifies nothing the state tracks. (Epic Requirement 11 and Design: Proposers)
-5. When `.prism/patterns.json` is absent, the section says in one line that the repo has no registry. When it exists with an empty `entries` list, the line says the registry has no entries. The command prints an empty list in both cases, so Zoe tells them apart by whether the file exists. On any non-zero exit, such as exit 2 for a registry or baseline that does not parse, the section quotes the first line of the command's stderr as its one finding, and the rest of the audit runs. (A1's spec Requirements 1 and 6: an empty `entries` list is valid, and exit 2 on a malformed file)
+5. When `.prism/patterns.json` is absent, the section says in one line that the repo has no registry. When it exists with an empty `entries` list, the line says the registry has no entries. The command prints an empty list in both cases, so Zoe tells them apart by whether the file exists. On any non-zero exit, such as exit 2 for a registry or baseline that does not parse, the section quotes the command's stderr in full as its one finding, and the rest of the audit runs. A malformed registry prints a header line and then one line per problem, so the first line alone would drop the entry and field at fault, and the registry's size bounds the length. (A1's spec Requirements 1 and 6: an empty `entries` list is valid, and exit 2 on a malformed file)
 6. The Summary gains one line: the number of registry entries and how many are flagged. Every existing report section, verdict, and `.prism/audit-state.json` field keeps its current shape. (Epic Requirement 18)
 7. `.prism/architect/_toolkit/audit-workflow.md` documents the lane: a new Pattern registry lane section, the registry added to the list of audit surfaces, and the new section and Summary line in the report shape under Output format. It cites `pattern-ratchet.md` for the command's location and JSON shape instead of restating them. Every new claim is checked against the source. (A6 row: `audit-workflow.md`; `.prism/rules/architect-doc-verification.md`)
 8. Zoe's row in the Cadence-driven personas table of `.prism/architect/_toolkit/skills-ecosystem.md` names the registry lane, and the curated seed twin, `templates/install/.prism/architect/_toolkit/skills-ecosystem.md`, gets the same edit by hand in the same commit. (A6 row: Zoe's roster row)
@@ -36,10 +36,11 @@ child: A6
 **Skill, `.ai-skills/skills/prism-audit/shared.md`.** Three edits, each in a section that already exists, so the body grows by about two lines from its current 61 loaded lines:
 
 - Startup, Pick the mode: add `patterns` to the list, and count the lane in the full default.
-- Other surfaces: one bullet for the pattern registry. It gives the command, the row fields, the three flags, the zero-count call, the no-registry line, the stderr rule for a non-zero exit, and that Zoe edits neither registry file. The bullet sits beside the other read-only surfaces because the lane only reports, like ADRs and architect docs.
+- Other surfaces: one bullet for the pattern registry. It gives the command, the row fields, the three flags, the zero-count call, the no-registry and empty-registry lines, the stderr rule for a non-zero exit, and that Zoe edits neither registry file. The bullet sits beside the other read-only surfaces because the lane only reports, like ADRs and architect docs.
+- Gates: the line that ends "set `lastRun`" gains a clause that a `patterns`-only run sets nothing, so the file is untouched. Without it a run that follows Gates writes `lastRun` and breaks Requirement 4.
 - Report: add Pattern registry to the section list, after Architect docs flagged, and the entry and flag counts to Summary.
 
-The Gates section needs no change. The lane writes only into the report, which that section already lets Zoe write without asking.
+Gates needs no other change. The lane writes only into the report, which that section already lets Zoe write without asking.
 
 **Field mapping.** This is the contract A6 builds against, from A1's spec Requirement 6:
 
@@ -55,7 +56,7 @@ The Gates section needs no change. The lane writes only into the report, which t
 | `exemplar: "unknown"` | no separate flag, because the timed-out flag explains it |
 | `count: 0` | keep-or-retire call for the person |
 
-A retire is the person's registry edit. Removing an entry is a registry change the commit gate's ratchet check guards (A2, #652), then `ratchet.mjs --update` drops the id. The report says that in one clause, so the person knows the next step, and cites the gate's doc rather than restating its rule.
+A retire is the person's registry edit. Removing an entry is a registry change the commit gate's ratchet check guards (A2, #652), then `ratchet.mjs --update` drops the id. The report says that in one clause, so the person knows the next step. `audit-workflow.md` cites `hook-runtime.md`, Commit gate section, for the gate's rule rather than restating it, because A2 writes that rule there (epic Design: House rules).
 
 A difference between count and baseline gets no flag of its own. The two columns show it, and the full scan in verify and CI fails on it already.
 
@@ -74,6 +75,8 @@ A difference between count and baseline gets no flag of its own. The two columns
 - exit 0 with an empty `entries` list when there is no registry, and exit 2 on a malformed file;
 - the module path `patterns/ratchet.mjs` under the hook runtime, and that `HOOK_RUNTIME_FILES` delivers it;
 - the heading in `pattern-ratchet.md` that this lane's doc text cites.
+
+**Re-check once A2 (#652) merges.** A2 runs beside A6 in Group 2. If A6 merges first, its citation of `hook-runtime.md`, Commit gate section, points at a section that doesn't yet hold the ratchet check. Confirm the text is there once A2 merges, and fix the citation in a follow-up if A2 put it elsewhere.
 
 ## Affected systems
 
