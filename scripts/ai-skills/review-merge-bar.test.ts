@@ -626,3 +626,46 @@ test("fails an octopus merge even when every merged-in parent is on the default 
 		assert.match(result.stdout, /two-parent merge/);
 	});
 });
+
+test("passes with an unparseable config when no commit follows the reviewed sha", () => {
+	withRepo((repo) => {
+		const reviewed = startReviewedFeature(repo, { ".ai-skills/config.json": "{ not json\n" });
+		const plan = repo.writePlan([`- review round 1 at ${short(reviewed)}: clean`]);
+
+		const result = runBar([plan]);
+
+		assert.equal(result.status, 0, result.stdout + result.stderr);
+		assert.equal(result.stdout, "");
+	});
+});
+
+test("exits 2 when git show --remerge-diff fails on a merge", { skip: process.platform === "win32" }, () => {
+	withRepo((repo) => {
+		const reviewed = startReviewedFeature(repo);
+		landOnRemoteBranch(repo, "main", { "src/other.ts": "o\n" });
+		repo.git("merge", "-q", "--no-ff", "--no-edit", "main");
+		const merge = repo.git("rev-parse", "HEAD");
+		const plan = repo.writePlan([`- review round 1 at ${short(reviewed)}: clean`]);
+
+		const realGit = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+		const binDir = mkdtempSync(path.join(os.tmpdir(), "merge-bar-bin-"));
+		try {
+			const wrapper = path.join(binDir, "git");
+			writeFileSync(
+				wrapper,
+				`#!/bin/sh\ncase " $* " in *" --remerge-diff "*) exit 1;; esac\nexec "${realGit}" "$@"\n`,
+				{ mode: 0o755 }
+			);
+
+			const result = spawnSync(process.execPath, [SCRIPT, plan], {
+				encoding: "utf8",
+				env: { ...process.env, PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}` },
+			});
+
+			assert.equal(result.status, 2, result.stdout + result.stderr);
+			assert.match(result.stderr, new RegExp(`remerge-diff.*${short(merge)}`));
+		} finally {
+			rmSync(binDir, { recursive: true, force: true });
+		}
+	});
+});
