@@ -7,6 +7,8 @@ approved_by: auto
 approved_at: 2026-12-07
 ---
 
+> Closed: 2026-12-07
+
 ## Tasks
 
 Group 1: T1, T4
@@ -164,12 +166,19 @@ round 3: resolved 1
 ## Decisions
 
 - **Builds start only after A2 (#689) merges and `origin/main` is merged into the branch, as a session step before any bundle is dispatched.** The pages describe A2's gate and schema slot, A5's retro rung, and A6's audit lane, T5 drives A2's delivered check, and A6's `crossref-lint.ts` change lets a page name `.prism/patterns.json`. A2 (#689) merged as c20a8e80, A5 (#685) as c919da85, and A6 (#686) as 198398ee. The session runs `git fetch -q origin main && git merge origin/main` confirms `.ai-skills/config.schema.json` has `commands.properties.patterns`, and only then dispatches Group 1. A step inside T1 was rejected, because T4 and T6 share its group and could build before the merge.
+  - → no promotion needed (build ordering for this child only; A2, A5, and A6 have merged)
 - **`docs/parameterization.md`, `docs/what-prism-writes.md`, and `CHANGELOG.md` are shared with I2's B3 (#661) and B5 (#663).** B3 edits the first two and B5 the first and the last, so per the epic's merge-order rule the child that starts second waits for the other's merge and merges `origin/main` before its docs tasks. A3 expects to go first. Editing in parallel and resolving conflicts at merge was rejected, because two children rewording the same `commands.*` row would each pass review against a row the other changes.
+  - → no promotion needed (the epic spec's `## Merge order` already holds the rule; this entry only records that A3 goes first)
 - **`.prism/architect/onboarding.md` changes on this child, a scope change outside the epic's Affected systems, listed for the PR body.** Its init-bootstrapped seeding rule said `init` writes `commands` only when `package.json` scripts fill a slot, which the config fill makes false, and it didn't say `write-config` keeps an on-disk `commands.patterns` the answers omit (review round 1, Major). This PR causes the drift, so the fix lands before merge per `.prism/rules/followup-scope.md`. `prism-architect` gave `proceed with changes` (not intent-level). A post-merge follow-up was rejected because it would leave a known-wrong architect doc on main. `.ai-skills/skills/prism-onboard/shared.md` was checked and doesn't change.
+  - → promoted to .prism/architect/onboarding.md
 - **Review round 1's nit to name the `"patterns"` slot in a `PATTERNS_SLOT` constant is declined.** `prism-architect` declined it, because only `doctor.ts` compares the string and every other slot name is a literal, so one constant would stand alone.
+  - → no promotion needed (a declined review nit; the literal in `doctor.ts` shows the outcome)
 - **Scope changes the spec admitted, listed for the PR body:** `scripts/ai-skills/doctor.ts` and `scripts/ai-skills/doctor.test.ts` (the warning ignores the filled slot, REQ-14), `scripts/ai-skills/lib/onboarding-config.ts` and `scripts/ai-skills/onboarding-config.test.ts` (write-config keeps an omitted `patterns`, REQ-13), `scripts/ai-skills/onboard.test.ts` (its written-`commands` assert gains the slot), `docs/parameterization.md` (the config reference names the key), and `docs/ai-skills/iris.md` (the registry-resolve clause from A5's retro, REQ-9). Each is in spec.md's Affected systems and Decisions, admitted by fit review rounds 1 and 2.
+  - → no promotion needed (a scope record for the PR body; the write-config keep is in `.prism/architect/onboarding.md`, and the doctor rule is pinned by `doctor.test.ts` and described in `docs/adopt-prism.md`)
 - **`scripts/ai-skills/eject.test.ts` changes on this child, a scope change outside the epic's Affected systems, listed for the PR body beside the others above.** Its adopt-then-eject test deletes `hooks` and `gitHooks` from the written config and deep-equals the rest against the committed config, so the filled `commands.patterns` fails it whatever the fixture's `commands` holds. The change follows from the approved outcome, since the test exists to say eject keeps the keys the fill added. `prism-architect` gave a `proceed` (not intent-level), and the path was added to spec.md's Affected systems. Leaving the file out was rejected, because the build would then break a test no task may touch.
+  - → no promotion needed (a test-only scope change; `consumer-sync-flow.md` already says eject keeps the keys the fill added)
 - **One PR, not a stack.** The change spans about 37 files, but 11 are generated or curated mirrors of two docs and one rule, and the code tasks and the pages describe one behavior, a filled slot that the docs explain; a code-only first PR would ship a config key no page explains. `prism-architect` approved the one-PR cut, because neither a code-only nor a docs-only part has value on its own.
+  - → no promotion needed (the stack cut for this PR only)
 
 ## Verification
 
@@ -198,4 +207,4 @@ head: 421d0faa1d55bbb7535dcaf2f308296e2baeec53
 
 ## PR Readiness
 
-Retro:
+Retro: .prism/retros/prism-649/prism-656.md
