@@ -60,7 +60,7 @@ import {
 	resolveListedToolKind,
 	resolveToolKind,
 } from "./harnesses.mjs";
-import { containsSubstitution, walkSegments } from "./lib/segments.mjs";
+import { containsSubstitution, resolveDir, walkSegments } from "./lib/segments.mjs";
 import { REDIRECTS, tokenize } from "./lib/tokenize.mjs";
 import {
 	findWorktreeCopy,
@@ -341,19 +341,19 @@ function readPowerShellCdArguments(args, substitutions) {
 }
 
 /**
- * The most directories a PowerShell move set may hold. Each ambiguous move
- * can double the set, so without a limit a command of a few dozen moves
- * would outlast the hook's timeout, and a hook that times out denies nothing.
+ * The most directories a move set may hold. Each PowerShell move and each
+ * `cd` on one side of a pipeline can double the set, so without a limit a
+ * command of a few dozen moves would outlast the hook's timeout, and a hook
+ * that times out denies nothing.
  *
  * @type {number}
  */
 const MAX_CD_DIRECTORIES = 256;
 
 /**
- * The deny reason for a PowerShell command whose moves overflow
- * `MAX_CD_DIRECTORIES`. Past the limit the hook can no longer say where the
- * command's paths land, so it denies rather than guess, the same direction
- * the heredoc rule takes.
+ * The deny reason for a command whose moves overflow `MAX_CD_DIRECTORIES`.
+ * Past the limit the hook can no longer say where the command's paths land,
+ * so it denies rather than guess, the same direction the heredoc rule takes.
  *
  * @type {string}
  */
@@ -1176,7 +1176,8 @@ function removeDataHeredocBodies(command) {
  * The arguments of every segment after a literal `cd`, resolved against the
  * directory that `cd` moved to. This is the gate's second reading of a
  * command, beside the whole-command scan resolved against `cwd`. After a
- * leading `cd <dir> &&` it is the only reading (`resolveLeadingCdBase`).
+ * leading `cd <dir> &&` it replaces the `cwd` reading, unless a later step
+ * can go back to `cwd` (`resolveLeadingCdBase`).
  *
  * Only arguments, and only past the first `cd`. A command word is never the
  * file a segment writes, and resolved inside a routed directory every bare
@@ -1187,7 +1188,10 @@ function removeDataHeredocBodies(command) {
  * arguments, because one can precede the command word: `>src/x.ts printf x`.
  *
  * Only a `cd` at the top level moves the directory. One inside a
- * substitution or a nested shell string runs in a shell of its own.
+ * substitution or a nested shell string runs in a shell of its own. One on
+ * either side of a pipeline (`checkSegmentInPipeline`) adds its target to
+ * the directories before it, as a PowerShell move does, because bash runs it
+ * in a subshell and zsh runs the last side in the current shell.
  *
  * This reading leans on `walkSegments` to place each argument, which the
  * whole-command scan does not. A mis-split moves an argument to the wrong
@@ -1213,8 +1217,8 @@ export function resolveArgumentsAfterCd(command, cwd, dialect = "posix") {
 
 /**
  * `resolveArgumentsAfterCd` with the overflow flag the write gate needs:
- * `overflow` is true when a PowerShell command's moves pass
- * `MAX_CD_DIRECTORIES`, and its `paths` are then incomplete.
+ * `overflow` is true when a command's moves pass `MAX_CD_DIRECTORIES`, and
+ * its `paths` are then incomplete.
  *
  * @param {string} command
  * @param {string} cwd
@@ -1231,11 +1235,12 @@ function readArgumentsAfterCd(command, cwd, dialect) {
 	let overflow = false;
 	/** @type {string[] | null} */
 	let current = null;
-	for (const { words: tokens, depth, substitutions, redirects } of walk.segments) {
+	for (const segment of walk.segments) {
+		const { words: tokens, depth, substitutions, redirects } = segment;
 		const move = readCdMove(tokens, substitutions, dialect);
 		if (move !== null) {
 			if (move.targets.length > 0 && depth === 0) {
-				if (move.ambiguous) {
+				if (move.ambiguous || checkSegmentInPipeline(segment, walk.segments)) {
 					const added = addCdTargets(current ?? [cwd], move.targets);
 					overflow ||= added.overflow;
 					current = [...added.directories];
@@ -2071,12 +2076,13 @@ async function resolveSpeedBumpPerRoot(cwdRoot, scopeId, targets, readEditText) 
  * `cd <dir> &&` and nothing after it can run unless that `cd` succeeded.
  * Returns null otherwise, and the caller keeps resolving against `cwd`.
  *
- * Every shape that can run a write back in `cwd` returns null; the Write
- * gate section of `hook-runtime.md` lists them.
+ * `keepCwd` is true for a later step that can run a write back in `cwd`; the
+ * Write gate section of `hook-runtime.md` lists them. The text after the
+ * leading `cd` still runs under `base` first, so the caller reads both.
  *
  * @param {string} command
  * @param {string} cwd
- * @returns {string | null}
+ * @returns {{ base: string, keepCwd: boolean } | null}
  */
 function resolveLeadingCdBase(command, cwd) {
 	const walk = walkCommand(command);
@@ -2106,6 +2112,10 @@ function resolveLeadingCdBase(command, cwd) {
 		return null;
 	}
 
+	const base = path.resolve(cwd, target);
+	// Values are tried against every placed directory, not only the last,
+	// because a false match costs one extra read and a miss lets a write by.
+	const bases = [base];
 	// `argv` is what the shell runs, so it catches moves `readCdMove` cannot
 	// place: `FOO=1 cd <dir>`, `command -p cd`, and a sourced script.
 	const opening = walk.segments.find((segment) => segment.depth === 0);
@@ -2114,13 +2124,115 @@ function resolveLeadingCdBase(command, cwd) {
 		const head = path.basename(segment.argv[0] ?? "");
 		const changesDirectory =
 			move !== null || ["cd", "pushd", "popd", ".", "source"].includes(head) || segment.words.includes("popd");
-		const placed = move !== null && segment.depth === 0 && move.targets.length === 1;
-		if (changesDirectory && !placed) {
-			return null;
+		const placed =
+			move !== null &&
+			segment.depth === 0 &&
+			move.targets.length === 1 &&
+			!checkSegmentInPipeline(segment, walk.segments);
+		if ((changesDirectory && !placed) || checkStepCanReachCwd(segment, bases, cwd)) {
+			return { base, keepCwd: true };
+		}
+
+		if (placed) {
+			bases.push(path.resolve(bases[bases.length - 1], move.targets[0]));
 		}
 	}
 
-	return path.resolve(cwd, target);
+	return { base, keepCwd: false };
+}
+
+/**
+ * True when `segment` is one side of a pipeline (`|` or `|&`).
+ *
+ * A `cd` there is a move the hook cannot place: bash runs every side of a
+ * pipeline in a subshell, while zsh runs the last side in the current shell,
+ * so whether the directory changed depends on the shell and the position.
+ *
+ * @param {{ pipedFrom: unknown }} segment
+ * @param {{ pipedFrom: unknown }[]} segments
+ * @returns {boolean}
+ */
+function checkSegmentInPipeline(segment, segments) {
+	return segment.pipedFrom !== null || segments.some((other) => other.pipedFrom === segment);
+}
+
+/**
+ * True when a step after a leading `cd <base> &&` can run in `cwd`, or a
+ * directory above it, by a route other than a shell `cd` the walk places.
+ *
+ * Each check stands for a way back the walk does not follow: an expansion
+ * (`"$OLDPWD"`, `${X:-cd} -`) or a brace or glob command word (`{cd,-}`),
+ * which the shell rewrites before it runs; a `trap`, whose action runs later
+ * in the same shell; inline code that moves itself or a child it starts
+ * (`node -e`, `python -c`, an interpreter's heredoc), found by the words such
+ * a move needs; and a directory value (`env -C`, `git -C`, `--work-tree=`,
+ * `GIT_WORK_TREE=`, or a path inside inline code), found by where it resolves
+ * from any of `bases`, the leading `cd` target and each placed `cd` after it.
+ *
+ * @param {{ words: string[], argv: string[], assignments: string[], stdinTexts: string[] }} segment
+ * @param {string[]} bases
+ * @param {string} cwd
+ * @returns {boolean}
+ */
+function checkStepCanReachCwd(segment, bases, cwd) {
+	const heads = [segment.words[0] ?? "", segment.argv[0] ?? ""];
+	const args = segment.words.slice(1);
+	const texts = [...args, ...segment.stdinTexts];
+	if (
+		[...heads, ...texts].some((text) => /[$`]/.test(text)) ||
+		heads.some((word) => /[{*?[]/.test(word) && !["{", "[", "[["].includes(word)) ||
+		heads.some((word) => path.basename(word) === "trap") ||
+		texts.some((text) => /\b(?:cd|pushd|popd|f?chdir|cwd|OLDPWD)\b/i.test(text))
+	) {
+		return true;
+	}
+
+	// Inline code names a directory inside a string or a list, so each piece
+	// between quotes, spaces, and punctuation is read as a value too.
+	const pieces = [...segment.words, ...segment.assignments, ...segment.stdinTexts].flatMap((text) => [
+		text,
+		...text.split(/[\s"'`,;()[\]{}]+/),
+	]);
+
+	return pieces.some((piece) =>
+		readDirectoryValues(piece).some((value) =>
+			bases.some((base) => {
+				// `resolveDir` reads `~user` as null, and the shell expands it to a
+				// home the gate can't place, which can hold the session checkout.
+				const resolved = resolveDir(value, base);
+				if (resolved === null) {
+					return value.startsWith("~");
+				}
+
+				const relative = path.relative(resolved, cwd);
+				return relative.split(path.sep)[0] !== ".." && !path.isAbsolute(relative);
+			})
+		)
+	);
+}
+
+/**
+ * Every reading of a word that could name a directory: the word itself, the
+ * value after its first `=`, and the tail after each letter of a short-flag
+ * word, because `-C<dir>` and `-xzC<dir>` attach the value. Values come back as written,
+ * for `resolveDir` to read.
+ *
+ * @param {string} word
+ * @returns {string[]}
+ */
+function readDirectoryValues(word) {
+	const values = [word];
+	if (word.includes("=")) {
+		values.push(word.slice(word.indexOf("=") + 1));
+	}
+
+	if (/^-[^-]/.test(word)) {
+		for (let i = 1; i < word.length && /[A-Za-z]/.test(word[i]); i += 1) {
+			values.push(word.slice(i + 1));
+		}
+	}
+
+	return values.filter((value) => value.length > 0);
 }
 
 /**
@@ -2155,12 +2267,13 @@ function listUnplacedTokens(command, unproven) {
  * A command that opens with `cd <dir> &&` and can run nothing without it reads
  * only under `<dir>` (`resolveLeadingCdBase`), so `cd <worktree> && tee x`
  * names that worktree's doc copies, not the session checkout's.
+ * A later step that can go back to `cwd` adds the `cwd` reading beside it.
  *
  * A PowerShell command skips the proof and the heredoc cut, both of which
  * read POSIX syntax, so every path-shaped token it names is a candidate. The
  * `cd` additions, read in the call's dialect, only add candidates, so they
- * can never clear one. `overflow` is true when a PowerShell command's moves
- * pass `MAX_CD_DIRECTORIES`, and the caller denies on it.
+ * can never clear one. `overflow` is true when a command's moves pass
+ * `MAX_CD_DIRECTORIES`, and the caller denies on it.
  *
  * @param {string} cwd
  * @param {{ command: string, dialect: "posix" | "powershell" } | null} call
@@ -2183,12 +2296,14 @@ function resolveShellCandidatePaths(cwd, call) {
 	const afterCd = readArgumentsAfterCd(normalized, cwd, call.dialect);
 	// The separator rewrite turns `\cd` into `/cd` and `c\d` into `c/d`, both
 	// of which the shell runs as `cd`, so a command holding a `\` is not placed.
-	const base =
+	const leading =
 		call.dialect === "posix" && !call.command.includes("\\") ? resolveLeadingCdBase(normalized, cwd) : null;
-	const ownPaths =
-		base === null
-			? unproven.map((target) => path.resolve(cwd, target))
-			: listUnplacedTokens(normalized, unproven).map((target) => path.resolve(base, target));
+	const cwdPaths = leading === null || leading.keepCwd ? unproven.map((target) => path.resolve(cwd, target)) : [];
+	const basePaths =
+		leading === null
+			? []
+			: listUnplacedTokens(normalized, unproven).map((target) => path.resolve(leading.base, target));
+	const ownPaths = [...cwdPaths, ...basePaths];
 
 	return {
 		paths: [...new Set([...ownPaths, ...afterCd.paths])],
