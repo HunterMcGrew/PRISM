@@ -9,9 +9,11 @@
  * changed, or renamed between the merge base of `--base` (default
  * `origin/<defaultBranch>`) and HEAD, and runs
  * each one through `testFileCommand` with the file's path appended, once in a
- * base worktree and once in the working tree. A file that fails at head is
- * `fails-at-head`, one that then fails on base `catches`, and one that passes
- * on base `passes-on-base`. A side with no exit code, or one past the per-run
+ * base worktree and once in the working tree. Every changed `testGlobs` match,
+ * helpers and fixtures included, is copied into the base worktree at its head
+ * version first, so a new test that imports one finds it there. A file that
+ * fails at head is `fails-at-head`, one that then fails on base `catches`, and
+ * one that passes on base `passes-on-base`. A side with no exit code, or one past the per-run
  * timeout, makes the file `blocked`.
  *
  * A task marked `proof fails on main: yes` enforces `catch` on the test files
@@ -178,18 +180,22 @@ export function runCatching(planPath, options = {}) {
 	if (mergeBase === null) return usage(`no merge base between "${base}" and HEAD.`);
 
 	const matchers = testGlobs.map(compileMatcher);
+	const matchesGlobs = (/** @type {string} */ file) => matchers.some((matches) => matches(file));
 	const isTest = (/** @type {string} */ file) =>
-		TEST_FILE_NAME.test(path.posix.basename(file)) && matchers.some((matches) => matches(file));
+		TEST_FILE_NAME.test(path.posix.basename(file)) && matchesGlobs(file);
 	/** @type {string} */
 	let head;
+	/** @type {string[]} */
+	let copied;
 	/** @type {string[]} */
 	let listed;
 	try {
 		head = runGit(root, ["rev-parse", "HEAD"]);
-		listed = readChangedFiles(root, mergeBase, "HEAD")
-			.filter((change) => change.status !== "D" && isTest(change.path))
+		copied = readChangedFiles(root, mergeBase, "HEAD")
+			.filter((change) => change.status !== "D" && matchesGlobs(change.path))
 			.map((change) => change.path)
 			.sort();
+		listed = copied.filter(isTest);
 	} catch (error) {
 		return usage(`git failed reading the diff: ${firstLine(messageOf(error))}`);
 	}
@@ -241,8 +247,9 @@ export function runCatching(planPath, options = {}) {
 				return `control ${control} ${controlRun.why ?? `exited ${controlRun.status}`} on base`;
 			}
 
-			// Every file is copied before any runs, so a listed file importing another finds it.
-			for (const { file } of files) {
+			// Every changed glob match, helpers and fixtures included, is copied before
+			// any file runs, so a listed file finds what it imports at its head version.
+			for (const file of copied) {
 				const target = path.join(treeDir, file);
 				mkdirSync(path.dirname(target), { recursive: true });
 				writeFileSync(

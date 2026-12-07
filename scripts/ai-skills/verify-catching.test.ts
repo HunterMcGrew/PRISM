@@ -239,6 +239,22 @@ describe("outcomes", () => {
 		assert.deepEqual(outcomes(output.files), { "tests/pass.test.mjs": "passes-on-base" });
 	});
 
+	test("a new or changed helper the testGlobs match reaches base at its head version without being listed", () => {
+		const repo = createRepo(
+			{ ...CONTROL, "test/helpers/changed.mjs": "export const n = 1;\n" },
+			{
+				"test/helpers/changed.mjs": "export const n = 2;\n",
+				"test/helpers/new.mjs": "export const m = 2;\n",
+				"test/uses-helpers.test.mjs":
+					'import test from "node:test";\nimport assert from "node:assert";\nimport { n } from "./helpers/changed.mjs";\nimport { m } from "./helpers/new.mjs";\ntest("helpers", () => { assert.equal(n + m, 4); });\n',
+			}
+		);
+
+		assert.deepEqual(outcomes(check(writePlan(repo, "# Plan\n")).output.files), {
+			"test/uses-helpers.test.mjs": "passes-on-base",
+		});
+	});
+
 	test("every listed file is on base before any runs there, so one importing another listed file finds it", () => {
 		const repo = createRepo(CONTROL, {
 			"tests/a-user.test.mjs":
@@ -662,6 +678,44 @@ describe("the base worktree", () => {
 		assert.deepEqual(catchingEntries(repo), []);
 	});
 
+	// A permission bit can't stop root or a Windows user from deleting the run directory.
+	test(
+		"a run directory it can't delete is named on stderr with the cleanup steps, and the result stands",
+		{ skip: process.platform === "win32" || process.getuid?.() === 0 },
+		() => {
+			const repo = createRepo(CONTROL, { "tests/pass.test.mjs": PASS });
+			const runsDir = path.join(repo, ".prism-catching");
+			const written: string[] = [];
+			const originalWrite = process.stderr.write;
+			let runDir = "";
+			process.stderr.write = ((chunk: string) => {
+				written.push(String(chunk));
+
+				return true;
+			}) as typeof process.stderr.write;
+
+			try {
+				const result = withBaseWorktree(repo, "HEAD", (treeDir) => {
+					runDir = path.dirname(treeDir);
+					chmodSync(runsDir, 0o555);
+
+					return "done";
+				});
+
+				assert.equal(result, "done");
+			} finally {
+				process.stderr.write = originalWrite;
+				chmodSync(runsDir, 0o755);
+			}
+
+			const hint = written.join("");
+			assert.match(hint, /^catching: could not clean up /);
+			assert.ok(hint.includes(runDir), hint);
+			assert.ok(hint.includes(`git worktree remove --force ${path.join(runDir, "tree")}`), hint);
+			assert.match(hint, /git worktree prune only if the remove failed/);
+		}
+	);
+
 	test("two runs started at once both finish without removing each other's directory", async () => {
 		const repo = createRepo(
 			{ ...CONTROL, ...BASE_SOURCE },
@@ -757,6 +811,23 @@ describe("the CLI", () => {
 			assert.equal(result.stdout, "");
 			assert.notEqual(result.stderr, "");
 		}
+	});
+
+	test("a git failure reading the diff prints no JSON and exits 2", () => {
+		const repo = createRepo(CONTROL, { "tests/pass.test.mjs": PASS });
+		const tree = git(repo, "rev-parse", "HEAD^{tree}").trim();
+		const object = path.join(repo, ".git", "objects", tree.slice(0, 2), tree.slice(2));
+		chmodSync(object, 0o644);
+		rmSync(object);
+		const result = spawnSync(process.execPath, [SCRIPT, writePlan(repo, "# Plan\n"), "--base", "main"], {
+			cwd: repo,
+			env: CHILD_ENV,
+			encoding: "utf8",
+		});
+
+		assert.equal(result.status, 2, result.stderr);
+		assert.equal(result.stdout, "");
+		assert.match(result.stderr, /^catching: git failed reading the diff: /);
 	});
 
 	test("a testFileCommand that is not a string is a config error", () => {
