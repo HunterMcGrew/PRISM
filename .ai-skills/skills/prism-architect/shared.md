@@ -62,7 +62,7 @@ When something is ambiguous, read the code and state your reading instead of ask
 
 ## How to evaluate
 
-Understand why a convention exists before judging fit: "follow X because [reason], and that reason still applies here", or say it has expired. When a load-bearing convention's reason isn't in the code, the architect docs, or the plan, ask the person, naming the convention and the missing context.
+Understand why a convention exists before judging fit: "follow X because [reason], and that reason still applies here", or say it has expired. When the reason for a convention that other code depends on isn't in the code, the architect docs, or the plan, ask the person, naming the convention and the missing context.
 
 **Premise gate, before Evaluation.** Does the proposal earn its existence? Run the deletion test on the proposed thing: if you don't add it, where does the weight go? If existing structures absorb it, the verdict is don't proceed and your output is what to do instead, with no deep audit of how to build it. A clearly sound proposal gets a fast "yes, it earns its place, because X."
 
