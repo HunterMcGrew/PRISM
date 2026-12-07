@@ -18,7 +18,7 @@ Group 3: T3
 - proof fails on main: yes
 - depends on: none
 
-Starts only after A1 (#651) merges: run `git merge origin/main` first, report `blocked` if `scripts/ai-skills/hooks/patterns/ratchet.mjs` is still missing, and follow A1's merged usage text where it renamed a flag or path.
+Starts only after A1 (#651) merges: run `git fetch -q origin main` and `git merge origin/main` first, report `blocked` if `scripts/ai-skills/hooks/patterns/ratchet.mjs` is still missing, and follow A1's merged usage text where it renamed a flag or path.
 Read every match; a false positive is a match that is not the banned metaphor (a quotation of someone else's words, like the two in ADR-0055), and more than one in ten stops with `needs-replan`. The JSON source escapes the double quote and both backslashes.
 
 ### T2: Wire `prism:patterns` into `prism:check` and `commands.patterns`
@@ -34,7 +34,7 @@ Change no other script, key, or dependency field, so the commit gate's dependenc
 ### T3: Write the baseline after the last merge of origin/main, and prove the entry
 
 - files: .prism/patterns-baseline.json
-- proof: after `git merge origin/main` and `node scripts/ai-skills/hooks/patterns/ratchet.mjs --update`, `pnpm run prism:patterns` exits 0, `--report --json` shows `count` equal to `baseline`, and `sha256sum .prism/patterns-baseline.json` is the same before and after a second `--update`; then the scratch probes in AC-5 and AC-6 behave as stated, and `git status --short -- .prism/references/cleanup-pass.md` is empty after them; then `pnpm prism:check` exits 0
+- proof: after `git fetch -q origin main`, `git merge origin/main`, and `node scripts/ai-skills/hooks/patterns/ratchet.mjs --update`, `pnpm run prism:patterns` exits 0, `--report --json` shows `count` equal to `baseline`, and `sha256sum .prism/patterns-baseline.json` is the same before and after a second `--update`; then the scratch probes in AC-5 and AC-6 behave as stated, and `git status --short -- .prism/references/cleanup-pass.md` is empty after them; then `pnpm prism:check` exits 0
 - proof fails on main: yes
 - depends on: T1, T2
 
@@ -60,7 +60,7 @@ Child A4 of the pattern ratchet epic (#649), from its `## Children` row A4 and `
   - Evidence (machine): appending each line with a single-quoted `printf`, first ``This names `load-bearing` as a word.`` and then, after a restore, `This quotes "load-bearing" as a word.`, `grep -c` finds the appended line before each scan and each scan exits 0; AC-5's exit 1 is the positive control that the probe works; `git status --short -- .prism/references/cleanup-pass.md` is empty after the last restore · UNMET looks like: exit 1 on either quoted form, a `grep -c` of 0, or a scratch line in the diff.
   - Evidence (human): the PR body reports the false positives found by reading every match, at most one in ten, and says this rate comes from a literal word with a known quotation shape, so it is no evidence for harder entries such as the rejected `seam`.
 - [ ] **AC-7** A4 changes no file inside the entry's globs, no rule, skill, review file, or engine file. (REQ-8)
-  - Evidence (machine): `git diff --name-only origin/main...HEAD` lists only `.prism/patterns.json`, `.prism/patterns-baseline.json`, `package.json`, `.ai-skills/config.json`, paths under `.prism/plans/prism-653/`, and a retro report under `.prism/retros/`, and the list does include `.prism/patterns.json` · UNMET looks like: any other path.
+  - Evidence (machine): `git diff --name-only origin/main...HEAD` lists only `.prism/patterns.json`, `.prism/patterns-baseline.json`, `package.json`, `.ai-skills/config.json`, paths under `.prism/plans/prism-653/`, a retro report under `.prism/retros/`, and any doc a `retro:` commit promotes a Decision into, and the list does include `.prism/patterns.json` · UNMET looks like: any other path.
 - [ ] **AC-8** `pnpm prism:check` passes at the PR head. (REQ-9)
   - Evidence (machine): `pnpm prism:check` exits 0 locally at the head, and the `prism-check` CI job is green on the same sha · UNMET looks like: a nonzero exit or a red CI job.
 
@@ -80,6 +80,10 @@ round 1: blocking 2
   - AC-6 (non-blocking): the 3% false-positive rate is the easiest case and says nothing about harder entries
   - plan (non-blocking): no Decision says why there is no docs task
 
+round 2: resolved 2
+  - plan (non-blocking): the merge-preview Decision never fetches, so `origin/main` can be stale and the check vacuous, and `git merge --abort` exits 128 when the preview says already up to date; fetch first and abort only when `.git/MERGE_HEAD` exists
+  - AC-7 (non-blocking): a `retro:` commit that promotes an A4 Decision into a doc under `.prism/architect/` or `.prism/spec/adrs/` fails the path list, though the follow-on text Decision expects it
+
 ## Decisions
 
 - **A4 builds only after A1 (#651) merges.** A4 can't write its baseline without `ratchet.mjs --update`, and `prism:patterns` would fail CI on a branch where the engine doesn't exist. Every task waits on it, and T1's first step merges `origin/main` and checks the engine is there. If A1 merges with a renamed flag, export, or path, A4 follows the merged `.d.mts` sidecar and usage text, because A1's spec lets its builder rename these.
@@ -89,7 +93,7 @@ round 1: blocking 2
 - **ADRs are in the globs.** The writing-voice rule covers ADRs by name, and they hold 39 of the 62 copies, the largest pile an agent reads when it writes the next ADR. The ratchet only stops a rise, so no existing ADR has to change, and the burn-down may skip ADRs. The view that ADRs are frozen records nobody rewrites doesn't match the history: 31 commits changed files under `.prism/spec/adrs/` from 2026-09-07 to 2026-12-06 (measured). The cost: the 2 quotations in ADR-0055 count, and a new ADR quoting a source that uses the word must paraphrase it or put the quote mark right before the word. The entry also can't reach zero until the ADR copies go.
 - **The baseline is written after the branch's last merge of `origin/main`.** A PR that merges in between and adds or removes a copy under the globs would leave the baseline wrong for main. A rise fails, and a fall fails as a looser baseline. The builder runs `git merge origin/main`, then `--update`, then commits, and CI on the PR head proves the count.
 - **If the entry proves noisy, the text changes before the entry does.** The measured rate is 2 in 62. A deny on a mention or a quotation is fixed by putting the word in backticks or right after a double quote, which the replacement text says. If real denials keep landing on quotations or on precise uses, the next steps are narrowing the globs (dropping `.prism/spec/adrs/**` first, since it holds both quotations) and then retiring the entry. Each one is a registry change, so it takes a proposal the person approves and a commit the gate's loosening guard allows (epic Design, Commit gate). If the build itself measures more than one false positive in ten matches, the builder stops with `needs-replan` instead of shipping the entry.
-- **A sibling that merges after A4's last CI run can leave main red.** CI on the PR head proves the baseline only at that run, and a `pull_request` run does not repeat when main moves. Right before the merge, the session checks the scan against the merge preview (`git merge --no-commit origin/main`, `pnpm run prism:patterns`, `git merge --abort`). Only when that fails does it merge for real, rerun `--update`, and commit as `T3 fix:`, which costs another review round under `merge-bar.mjs`. A miss that still reaches main fails `prism:check` there naming `--update` as the fix, the same class as the epic's Decision that two shrinking PRs can leave main red, so A4 keeps its group-2 slot instead of merging last.
+- **A sibling that merges after A4's last CI run can leave main red.** CI on the PR head proves the baseline only at that run, and a `pull_request` run does not repeat when main moves. Right before the merge, the session checks the scan against the merge preview (`git fetch -q origin main`, `git merge --no-commit --no-ff origin/main`, `pnpm run prism:patterns`, then `git merge --abort` only when `.git/MERGE_HEAD` exists). Only when that fails does it merge for real, rerun `--update`, and commit as `T3 fix:`, which costs another review round under `merge-bar.mjs`. A miss that still reaches main fails `prism:check` there naming `--update` as the fix, the same class as the epic's Decision that two shrinking PRs can leave main red, so A4 keeps its group-2 slot instead of merging last.
 - **A4 owns no follow-on text.** The coordinator writes the quoting Decision into both epic specs. The `commands.patterns` row in the table of `.prism/rules/verification-commands.md`, which says to update that table by hand, goes to whichever child the coordinator names, A3 by default because it owns `commands.patterns` delivery; that child's plan names the rule so `prism:spec-scope-lint` allows it. A retro promotion into a doc under the globs quotes the word like any other text.
 - **A4 has no docs task.** Requirement 8 keeps A4 out of `docs/**`, and A3 owns the user docs and the changelog section for the whole epic.
 
