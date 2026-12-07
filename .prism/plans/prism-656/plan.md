@@ -148,6 +148,13 @@ round 1: blocking 2
   - T6 (non-blocking): the paragraph under the command map says `prism init` proposes every slot from `package.json` scripts, which `commands.patterns` breaks; fold a clause into T6
   - T6, T7 (non-blocking): `pnpm prism:build` chains the test suite and was not run; narrow to `build.ts` and `build.ts --check`, and give T7 a grep that the paragraph keeps its eject sentence and hooks keys
   - plan (non-blocking): .prism/architect/onboarding.md says `init` writes `commands` only when `package.json` fills a slot; outside Affected systems, so a follow-up PR or a prism-architect scope verdict
+round 2: blocking 1
+  - T1 (blocking): "a config that already holds every key is not written" in scripts/ai-skills/config-defaults.test.ts is the same byte-for-byte trap round 1 found in adopt.test.ts and update.test.ts: its hand-formatted fixture has no `commands`, so the fill adds `commands.patterns` and rewrites the file, and the behavior-change line lets a build set `added` to the new key and drop the bytes assert. A scratch copy with only the fill added fails it with 9 other cases in that file. Name it beside the other two, add `"commands": { "patterns": "" }` to its fixture, and keep `added` at `[]` and the bytes assert
+  - T1 (non-blocking): with only T1 built, scripts/ai-skills/init.test.ts (2 cases) and scripts/ai-skills/onboard.test.ts (1) fail until T2 and T3 land, so say so in T1, or a builder that runs the wider suite returns `needs-replan` on unlisted files; scripts/ai-skills/eject.test.ts has two adopt-then-eject tests that fail, not one, and the note should cover both
+  - T7 (non-blocking): the first-contact step of .prism/architect/_toolkit/consumer-sync-flow.md says `init` prints one line per slot it wrote or one line saying none was proposed, which T3 makes untrue; correct that sentence in the canonical and the seed copy in the same task, since a diverged architect-doc claim is Major at review
+  - T6 (non-blocking): the seed copy's intro says `prism doctor` warns while no slot is set, which T4 makes untrue once every config holds the filled slot; correct it beside the `prism init` sentence
+  - T10 (non-blocking): CHANGELOG.md ships in the npm tarball, and .prism/architect/_toolkit/npm-packaging.md requires its links to be absolute `https://github.com/HunterMcGrew/PRISM/blob/main/` URLs; no manifest route loads that doc for CHANGELOG.md and the proof passes a relative link, so name the absolute URL and grep for it
+  - plan (non-blocking): the build-order Decision says A2 is open, but #689 merged as c20a8e80 on 2026-12-06 at 23:46 Central; the merge-before-Group-1 step still applies
 
 ## Decisions
 
