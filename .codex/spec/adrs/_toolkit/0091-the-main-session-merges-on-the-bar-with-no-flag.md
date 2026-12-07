@@ -7,6 +7,8 @@ Date: 2026-12-06
 
 > Amends [ADR-0078](./0078-main-session-holds-merge-authority-and-the-conductor-is-retired.md) and [ADR-0087](./0087-one-review-replaces-the-pr-reviewer-and-labels.md).
 
+> Amended by [ADR-0092](./0092-the-architect-rules-what-review-leaves-open.md): the bar still fails on a last review line that is not a bare `clean` and on a source commit after the reviewed sha, but a recorded `prism-architect` merge ruling now settles those cases, and a person merges only when he escalates.
+
 ## Context
 
 ADR-0078 gave the main session merge authority behind `features.mainSessionMayMerge`, a config key that was absent by default, so a consumer kept the human merge gate unless it set the key by hand. ADR-0087 kept the flag and changed the bar it guarded to a `clean` last review line and green CI. The bar later moved into `merge-bar.mjs`, which also checks that the review still holds at the PR head and that the retro's `Retro:` line is filled.

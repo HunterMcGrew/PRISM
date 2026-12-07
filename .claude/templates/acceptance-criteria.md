@@ -132,8 +132,9 @@ When an agent discovers during implementation that an AC item can't be met as wr
 ```
 
 **Rules:**
-- Agents propose, humans accept or reject
-- Status starts as `proposed` — agent must ask the human before proceeding
+- Agents propose, and `prism-architect` accepts or rejects. The session records his ruling in Status with a sub-bullet quoting him
+- One that changes what the criterion promises at the intent level, or that he escalates, goes to the person instead
+- Status starts as `proposed`, and the affected behavior is built only after an accepted ruling, because a silently rewritten criterion moves the goalpost
 - Accepted adjustments replace the original AC item
 - Rejected adjustments are kept for audit trail with `rejected` status
 

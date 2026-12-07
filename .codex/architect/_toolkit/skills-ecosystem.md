@@ -126,7 +126,7 @@ A quick approach question goes to `prism-architect`, which needs no plan folder.
 1. **Plan is source of truth** — read the plan before starting work. Check `## Decisions` before removing or changing any logic. See ADR-0001.
 2. **Templates are canonical** — reference `.prism/templates/`, never duplicate template content in skill files. See ADR-0004.
 3. **Append-only history** — on a flat plan, never delete entries from `## History`. Include the branch name.
-4. **AC adjustments are proposals** — agents propose, humans decide. Status starts as `proposed`.
+4. **AC adjustments are proposals** — agents propose and `prism-architect` accepts or rejects, and the person decides one that changes what the criterion promises at the intent level or that he escalates. Status starts as `proposed`.
 5. **Ticket type drives workflow** — detect the type, recommend the right next skill.
 6. **Ask before introducing dependencies** — no new packages without user approval.
 7. **Follow existing patterns** — read the codebase before writing. Match what's already there.
