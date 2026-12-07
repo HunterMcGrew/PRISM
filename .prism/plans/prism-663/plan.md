@@ -7,6 +7,8 @@ approved_by: auto
 approved_at: 2026-12-07
 ---
 
+> Closed: 2026-12-07
+
 ## Acceptance Criteria
 
 Child B5 of the I2 epic (#650), from its `## Children` B5 row and `spec.md`. Each criterion cites the spec requirement it grades as `(REQ-n)`.
@@ -186,12 +188,19 @@ round 4: resolved 3
 ## Decisions
 
 - **B5 ships as one PR.** `prism-architect` reversed his round-1 stack cut after challenge round 2, for three reasons. No rule scopes a criterion to a part, so Part 1's review would grade AC-9 and AC-11 to AC-13 unmet and could never reach a bare `clean`, as prism-630's stack needed Hunter to merge both parts by hand. One PR keeps the checks and the sweep in one squash, so `main` never drops the stop-and-explain check-in before the checks that replace it land. And the separate policy review assumed a human code-review tier the trust model doesn't have. The two-part stack lost on those grounds. The reversal is listed in the PR body so Hunter can veto it, and a follow-up issue should let a criterion name the part that grades it.
+  - → no promotion needed (this ticket's stack call; the general gap, a criterion that can name the part grading it, is a follow-up listed in the retro report)
 - **The Q18 sweep covers every copy of the removed sentences, including `templates/install/AGENTS.md.tmpl`.** Its line 93 still holds the autonomous-bug-fixing "One exception" sentence, and `.prism/rules/core-principles.md` says a removal sweeps every reference across docs, rules, and templates, so T6 lists it. This follows from the approved outcome, so it is a scope change recorded here rather than a new fit review; `spec.md`'s Affected systems doesn't name the file yet, so `prism-spec` adds its exact path before approval. Leaving it lost because a fresh install would then still tell agents to stop and explain.
+  - → no promotion needed (the sweep-every-reference rule already lives in `.prism/rules/core-principles.md`)
 - **Mirror tasks regenerate with `pnpm exec tsx scripts/ai-skills/build.ts`, and the whole-tree `build.ts --check` runs once, in T12.** T5 to T10 build side by side in one worktree, and `build.ts --check` reads every source, so one bundle's in-flight edit would fail another's proof. `pnpm prism:build` is never a proof or a step, because it also runs the whole test suite and rewrites every bundle's mirrors. Keeping the check in each task and excusing another bundle's failure lost, because a proof that a builder may wave off proves nothing.
+  - → no promotion needed (a build tactic for parallel bundles in one worktree; T12's proof shows it)
 - **`REVIEW.md` keeps citing the General section of `.prism/rules/code-standards.md` for the dependency heads-up.** That departs from the epic's sweep text and stays correct, because General still holds the new-dependency approval bullet after T6 removes its stop-and-explain bullet (fit review round 1). Dropping the citation lost because the heads-up would then name no rule behind it.
+  - → no promotion needed (`REVIEW.md` itself carries the citation)
 - **Scope changes since the intent, all from fit review round 1:** the Re-running marker-change bullet in `prism-verify` is rewritten for risk-path moves (REQ-13); `addCatchingRow` skips `blocked` and null enforced files (REQ-18); both plan-only re-run bullets run `missing` and kind-changed criteria (REQ-19); and `prism-verify`'s frontmatter description names `evidence.md` (REQ-20). The same stale description in `docs/personas.md` and `.prism/architect/_toolkit/skills-ecosystem.md`, and the missing `testFileCommand` in steps 3 and 5 of the Workflow order in `.prism/architect/_toolkit/onboarding.md`, go to a follow-up PR to PRISM-661 off `main`, because they are B3's leftovers in files B5 doesn't otherwise touch.
+  - → no promotion needed (the shipped changes are in the diff and PR body; the leftovers go to the PRISM-661 follow-up)
 - **The first runnable group has five writers, so the session sends them in batches of at most three.** T1, T2, T6, T7, and T8 have no dependencies, and `.prism/rules/workflow.md` caps writers at three at once, each on files no other writer touches; the five tasks' file lists don't overlap, so any split works. Raising the cap lost because it is a workflow rule, not this ticket's call.
+  - → no promotion needed (`.prism/rules/workflow.md` already caps writers at three)
 - **`CHANGELOG.md` is shared with I1's A7 (#657), which hasn't started.** Per the epic's Files shared with I1 rule, whichever child starts second waits for the other's merge. Default path: B5 builds now and A7 waits for B5's merge; if A7 merges first, B5 merges `origin/main` before T12.
+  - → no promotion needed (a one-time merge-order wait; the PR body names the #697 overlap)
 
 ## Verification
 
@@ -218,3 +227,7 @@ head: 87278f3fa8761c985747cfa13a91d53f114de7cf
 
 - review round 1 at 42f05558: 0 critical, 1 major, 2 minor, 1 nit
 - review round 2 at 5aad6c7d: clean
+
+## PR Readiness
+
+Retro: .prism/retros/prism-650/prism-663.md
