@@ -169,6 +169,8 @@ At close, add a verdict line under each entry: "→ promoted to <path>" or "→ 
 
 - **Ship as one PR, no stack.** The change passes the 10-file threshold, but 10 of its 21 files are build copies of `hook-runtime.md` and `pattern-ratchet.md`, and T1-T4 and T6 have no value until T4 wires the check into the commit gate, so it falls under the exception for parts with no value on their own. T5 (the `commands.patterns` slot) has no reader yet and stays in, since a separate two-file PR adds a review cycle and gains no parallelism. T2's dependency on A1 (#651, PR #678) is epic merge order, not a stack cut. prism-architect verdict, 2026-12-06: one PR; list this cut in the PR body so the person can veto it.
   - → no promotion needed (a one-time PR cut for this ticket, and the record does not refute it: the change shipped as one PR)
+- **Hunter ordered a confirming review round past the two-round cap: "Record and merge, and do the same for any later PR in this exact situation".** Round 2's Major was fixed in 9608c091 after the last allowed round, so no review had read the fix and the merge bar failed. A fresh review then read 3beb0075..e8015b1e, the fix, the plan and retro commits, and the merge of `origin/main`, checked the changed sentence against `countEachEntry`, ran the gate against the real registry, and found nothing. `review/record.mjs` refuses a round past 2, so the round 3 line is written by hand, as on PR 680. Round 2's open Minor, the missing manifest route from `commit-gate/checks.mjs` to `pattern-ratchet.md`, stays a follow-up PR off `main`.
+  - → no promotion needed (a ruling on this PR; PRISM-683 adds the general rule for what review leaves open)
 
 ## Verification
 
@@ -194,6 +196,7 @@ head: 9608c091
 <!-- One line per review round, "- review round <n> at <sha>[ (part <k> of <m>)]: <verdict>", written by review/record.mjs per REVIEW.md. -->
 - review round 1 at b69773df: clean
 - review round 2 at 3beb0075: 0 critical, 1 major, 1 minor, 0 nit
+- review round 3 at e8015b1e: clean
 
 ## PR Readiness
 
