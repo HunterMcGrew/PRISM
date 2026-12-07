@@ -772,6 +772,68 @@ test("fails a ruling whose sha the head can't reach", () => {
 	});
 });
 
+test("fails a ruling whose sha names no commit in the repo", () => {
+	withRepo(({ commit, writePlan }) => {
+		const head = commit("T1: Add a", { "src/a.ts": "a\n" });
+		const plan = writePlan([`- review round 2 at ${short(head)}: ${OPEN_CRITICAL}`, ...ruling("deadbeef")]);
+
+		const result = runBar([plan]);
+
+		assert.equal(result.status, 1);
+		assert.match(result.stdout, /not a bare clean/);
+		assert.match(result.stdout, /ruling sha deadbeef names no commit in this repo/);
+	});
+});
+
+test("fails a ruling whose sha does not descend from the reviewed sha", () => {
+	withRepo(({ commit, writePlan }) => {
+		const before = commit("T1: Add a", { "src/a.ts": "a\n" });
+		const reviewed = commit("T2: Add b", { "src/b.ts": "b\n" });
+		const plan = writePlan([`- review round 2 at ${short(reviewed)}: ${OPEN_CRITICAL}`, ...ruling(before)]);
+
+		const result = runBar([plan]);
+
+		assert.equal(result.status, 1);
+		assert.match(result.stdout, /not a bare clean/);
+		assert.match(
+			result.stdout,
+			new RegExp(`ruling sha ${short(before)} does not descend from reviewed sha ${short(reviewed)}`)
+		);
+	});
+});
+
+test("fails a merge ruling written after an escalation that carries trailing text", () => {
+	withRepo(({ commit, writePlan }) => {
+		const head = commit("T1: Add a", { "src/a.ts": "a\n" });
+		const plan = writePlan([
+			`- review round 2 at ${short(head)}: ${OPEN_CRITICAL}`,
+			`- architect ruling at ${short(head)}: escalate — intent-level`,
+			...ruling(head),
+		]);
+
+		const result = runBar([plan]);
+
+		assert.equal(result.status, 1);
+		assert.match(result.stdout, /escalates to the person/);
+	});
+});
+
+test("sends a malformed escalation to the person, not back to the architect", () => {
+	withRepo(({ commit, writePlan }) => {
+		const head = commit("T1: Add a", { "src/a.ts": "a\n" });
+		const plan = writePlan([
+			`- review round 2 at ${short(head)}: ${OPEN_CRITICAL}`,
+			`- architect ruling at ${short(head)}: ESCALATE`,
+		]);
+
+		const result = runBar([plan]);
+
+		assert.equal(result.status, 1);
+		assert.match(result.stdout, /escalates to the person; a person merges/);
+		assert.doesNotMatch(result.stdout, /new ruling/);
+	});
+});
+
 test("passes a clean line that carries a decision once a ruling follows it", () => {
 	withRepo(({ commit, writePlan }) => {
 		const head = commit("T1: Add a", { "src/a.ts": "a\n" });

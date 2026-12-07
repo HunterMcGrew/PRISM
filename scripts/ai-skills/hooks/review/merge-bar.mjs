@@ -215,8 +215,10 @@ export function checkMergeBar(planPath, head = "HEAD") {
  * @returns {{ sha: string } | string}
  */
 function judgeRuling(repoRoot, ruling, last, reviewedSha, headSha, head) {
+	// A malformed escalation still holds, so its reason sends it to the person and never back for a ruling.
 	if (ruling.verdict === "escalate") {
-		return `the ruling at ${ruling.sha ?? "an unreadable sha"} escalates to the person; a person merges, or ${RERUN}.`;
+		const named = ruling.sha === null ? `"${ruling.line}"` : `at ${ruling.sha}`;
+		return `the ruling ${named} escalates to the person; a person merges, or ${RERUN}.`;
 	}
 
 	if (ruling.problem !== null || ruling.sha === null) {
