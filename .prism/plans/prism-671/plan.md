@@ -33,7 +33,22 @@ behavior change: a write after a leading `cd <worktree> &&` gates only on the wo
 
 ## Verification
 
-<!-- What was run to prove the work, and what it showed. -->
+verdict: done
+base: 1b968cf0
+head: b8b90c9a
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.mIBotBLdI4/typecheck.log |
+| test | pass | /tmp/tmp.mIBotBLdI4/test.log |
+| lint | pass | /tmp/tmp.mIBotBLdI4/lint.log |
+| format | n/a: not configured | none: no command configured |
+| build | pass | /tmp/tmp.mIBotBLdI4/build.log |
+| spec | pass | /tmp/tmp.mIBotBLdI4/spec.log |
+
+### Failures
+
+- none
 
 ## Review
 
