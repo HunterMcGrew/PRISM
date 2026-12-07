@@ -35,16 +35,16 @@ behavior change: a write after a leading `cd <worktree> &&` gates only on the wo
 
 verdict: done
 base: 1b968cf0
-head: b8b90c9a
+head: ed6e42e7
 
 | check | result | evidence |
 | --- | --- | --- |
-| typecheck | pass | /tmp/tmp.mIBotBLdI4/typecheck.log |
-| test | pass | /tmp/tmp.mIBotBLdI4/test.log |
-| lint | pass | /tmp/tmp.mIBotBLdI4/lint.log |
+| typecheck | pass | /tmp/tmp.fMnQRObWMi/typecheck.log |
+| test | pass | /tmp/tmp.fMnQRObWMi/test.log |
+| lint | pass | /tmp/tmp.fMnQRObWMi/lint.log |
 | format | n/a: not configured | none: no command configured |
-| build | pass | /tmp/tmp.mIBotBLdI4/build.log |
-| spec | pass | /tmp/tmp.mIBotBLdI4/spec.log |
+| build | pass | /tmp/tmp.fMnQRObWMi/build.log |
+| spec | pass | /tmp/tmp.fMnQRObWMi/spec.log |
 
 ### Failures
 
