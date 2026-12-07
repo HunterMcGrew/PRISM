@@ -54,4 +54,4 @@ ADRs 0048 to 0056, 0061, 0066, and 0069 describe conductor behavior or its deliv
 - [ADR-0061](./0061-sol-merge-authority.md) and [ADR-0066](./0066-sol-merge-hidden-config-capability.md), the merge authority and flag this decision moves
 - [ADR-0011](./0011-eric-never-approves-prs.md), the default the flag gates an exception to
 - `.prism/rules/git-conventions.md` § Who merges
-- `docs/parameterization.md` § Feature flags
+- `docs/parameterization.md` § Feature flags (removed by ADR-0091)
