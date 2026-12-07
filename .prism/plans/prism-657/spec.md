@@ -189,3 +189,8 @@ round 1: proceed with changes
   - Affected systems and Design (Ren's close): add Ren's burn-down route to his row in `closing-messages.md`, which is the one table of close routes, and the burn-down clause to his row in `skills-ecosystem.md` and his entry in `docs/personas.md`, after A6 and A3 merge; list the three paths and the install template in part 1
   - Design (Where the detail lives) and Requirement 10: `refactor-workflow.md` is a leaf charged in full (92 of Ren's 142 lines), so every line it gains counts; set a ceiling the plan proves, 175 recommended, and widen the allowlist reason to name the registry and burn-down shapes
   - Decisions (ADR-0055): agreed; the PRD's ASSUMPTION-3 line holds the phrase, so a quote around the one word stays accurate
+round 2: proceed
+  - Every round 1 sub-bullet is answered. Requirement 5's `git grep -o -P` is right: at 6737c3e4 it reads 62, equal to the engine and baseline, where `-c` reads 60
+  - For the plan, Decisions (build order): A6 (PR #686) merged at 198398ee after this revision, with the same 3 copies in `audit-workflow.md` and the baseline still 62, so the plan's copy records A6 as merged, part 1 waits only on A3, and the cleanup parts wait on A2, A3, and B5
+  - For the plan, Requirement 9: `closing-messages.md` also names Ren's close route in its cadence-persona prose (the "Ren hands a candidate" line), so that line gains the burn-down route beside his table row
+  - For the plan, Options (engine flag): `refactor-workflow.md` names two more causes of a per-file mismatch beside the `m`, `s`, and `u` flags: `git grep -o` prints nothing for a zero-width match, and a git pathspec `**/` matches zero directories where `compileMatcher` needs one
