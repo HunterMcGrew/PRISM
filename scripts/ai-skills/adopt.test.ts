@@ -785,9 +785,14 @@ test("runAdopt fills the absent hooks.commitCleanupPass and hooks.pushVerificati
 
 		const summary = await runAdopt({ prismSourceRoot, consumerRepoRoot });
 
-		assert.deepEqual(summary.update.configFill.added, ["hooks.commitCleanupPass", "hooks.pushVerification"]);
+		assert.deepEqual(summary.update.configFill.added, [
+			"hooks.commitCleanupPass",
+			"hooks.pushVerification",
+			"commands.patterns",
+		]);
 		const config = JSON.parse(await readFile(consumerRepoRoot, ".ai-skills/config.json")) as Record<string, unknown>;
 		assert.deepEqual(config.hooks, { commitCleanupPass: true, pushVerification: true });
+		assert.deepEqual(config.commands, { patterns: "node .claude/hooks/patterns/ratchet.mjs" });
 		assert.equal(config.project, CONSUMER_CONFIG_JSON.project);
 		assert.equal("gitHooks" in config, false, "a repo with no formatter or linter gets no gitHooks block");
 	});
@@ -836,6 +841,7 @@ test("prism adopt keeps a set false and a custom gitHooks.prePush, adds only the
 			[
 				"prism:adopt: added hooks.commitCleanupPass to .ai-skills/config.json",
 				"prism:adopt: added gitHooks.preCommit to .ai-skills/config.json",
+				"prism:adopt: added commands.patterns to .ai-skills/config.json",
 			]
 		);
 	});
@@ -846,7 +852,11 @@ test("runAdopt leaves a config that already holds every default key byte-for-byt
 		await writeFile(installSeedRoot, "rules/some-rule.md", "# Rule\n");
 		await scaffoldConsumerAndSkills({ prismSourceRoot, consumerRepoRoot });
 		const before = `${JSON.stringify(
-			{ ...CONSUMER_CONFIG_JSON, hooks: { commitCleanupPass: true, pushVerification: false } },
+			{
+				...CONSUMER_CONFIG_JSON,
+				hooks: { commitCleanupPass: true, pushVerification: false },
+				commands: { patterns: "" },
+			},
 			null,
 			"  "
 		)}\n`;
@@ -867,7 +877,11 @@ test("runAdopt --dry-run reports the config keys it would add and leaves the con
 
 		const summary = await runAdopt({ prismSourceRoot, consumerRepoRoot, dryRun: true });
 
-		assert.deepEqual(summary.update.configFill.added, ["hooks.commitCleanupPass", "hooks.pushVerification"]);
+		assert.deepEqual(summary.update.configFill.added, [
+			"hooks.commitCleanupPass",
+			"hooks.pushVerification",
+			"commands.patterns",
+		]);
 		assert.equal(await readFile(consumerRepoRoot, ".ai-skills/config.json"), before);
 	});
 });
