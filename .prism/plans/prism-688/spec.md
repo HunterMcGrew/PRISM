@@ -176,3 +176,10 @@ scripts/ai-skills/spec-scope-lint.ts
 docs/workflow.md
 CHANGELOG.md
 ```
+
+## Fit review
+
+round 1: proceed with changes
+  - Design, The PROPOSAL entry, and Affected systems: the spec invents a Decision variant but names no home for its format, so `.prism/architect/_toolkit/plan-authoring.md`'s Decisions row ("on a folder plan, scope changes, open questions, and bug root causes confirmed mid-ticket only") turns false the day the first proposal lands; add a `### Proposal Decision variant` beside the open-question variant in `.prism/rules/branch-plan.md` (a `load: paths` rule, so no always-on words) holding both entry shapes, the fenced draft, and that it blocks no task; widen that plan-authoring.md row to name it; have `followup-scope.md` cite `branch-plan.md` for the shape instead of spelling it; add both paths and their copies to Affected systems
+  - Design, The PROPOSAL entry: "or the epic's `spec.md` for an epic" reads as covering an epic child, which has its own `plan.md`; say the child's `plan.md` holds it, and the epic's `spec.md` only for a proposal found before any child plan exists
+  - Design, Other files, `spec-editing.md`: its `## Scope` list omits `.ai-skills/skills/**` and `scripts/ai-skills/**`, which the manifest routes to it and the moved section names; add both in the same edit so the section and the doc's own scope agree
