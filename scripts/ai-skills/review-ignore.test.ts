@@ -4,6 +4,7 @@
  * which paths the default leaves reviewable.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import {
@@ -177,4 +178,14 @@ test("an absolute or dot-segmented path to a never-reviewed file is caught once 
 		isNeverReviewed(normalizeReviewPath("./src/../REVIEW.md", "/repo/root"), lists),
 		true
 	);
+});
+
+test("this repo's reviewIgnore names every operational path", () => {
+	const config = JSON.parse(
+		readFileSync(new URL("../../.ai-skills/config.json", import.meta.url), "utf8")
+	) as { reviewIgnore: string[] };
+
+	for (const pattern of OPERATIONAL_PRISM_PATHS) {
+		assert.ok(config.reviewIgnore.includes(pattern), `missing ${pattern}`);
+	}
 });
