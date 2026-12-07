@@ -4,6 +4,7 @@ export interface Task {
 	files: string[];
 	proof: string | null;
 	proofFailsOnMain: boolean;
+	preservesBehavior: boolean;
 	dependsOn: string[];
 	behaviorChange: string | null;
 	amended: { path: string; why: string }[];
