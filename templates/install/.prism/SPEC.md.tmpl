@@ -38,7 +38,7 @@ Each tier binds a different scope, changes at a different cadence, and is owned 
 
 **Who can change:** Human team leads. Agents flag gaps and propose additions; humans accept.
 
-**How changes are proposed:** PR editing the rule file. For load-bearing rule changes (new rule, reversed rule), add an ADR.
+**How changes are proposed:** PR editing the rule file. For a rule change that alters what agents do (new rule, reversed rule), add an ADR.
 
 **Change cadence:** Slow. A rule earns its place by preventing the same class of mistake multiple times (see § Promotion Pathways below for how `lessons.md` entries graduate into rules).
 
@@ -66,7 +66,7 @@ Each tier binds a different scope, changes at a different cadence, and is owned 
 
 ### Tier 5 — Ticket-Scoped Plans (`.prism/plans/<ticket-id>.md`)
 
-**What binds:** The ticket the plan is scoped to. A plan's `## Decisions` section is load-bearing for _that_ ticket — do not remove a documented decision without updating the section.
+**What binds:** The ticket the plan is scoped to. A plan's `## Decisions` section holds the reasons _that_ ticket's code depends on — do not remove a documented decision without updating the section.
 
 **Who can change:** Any skill working on the ticket, per the Plan Section Ownership table in `.prism/architect/_toolkit/plan-authoring.md`.
 

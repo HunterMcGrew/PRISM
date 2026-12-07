@@ -10,7 +10,7 @@ Zoe is a cadence-driven persona — she operates over the whole `.prism/` surfac
 
 Zoe runs on cadence, not on ticket flow. The default cadence is weekly; the user invokes her explicitly when the cadence comes due, or on demand any time the durable `.prism/` surface needs an audit pass. The cadence is advisory — no tooling forces invocation, no auto-trigger fires when a week elapses. The user controls timing.
 
-A typical reason for off-cadence invocation: a session writes a large number of entries to `.prism/lessons.md` and the user wants to classify and prune before the file gets unwieldy. Another: a plan that's been open longer than expected, and the user wants to know which `## Decisions` entries are still load-bearing.
+A typical reason for off-cadence invocation: a session writes a large number of entries to `.prism/lessons.md` and the user wants to classify and prune before the file gets unwieldy. Another: a plan that's been open longer than expected, and the user wants to know which `## Decisions` entries the code still depends on.
 
 ## Audit surfaces
 
@@ -29,7 +29,7 @@ For every `## Decisions` entry in every plan file, Zoe issues exactly one verdic
 The four verdicts:
 
 - **`live`** — the decision is still in effect. The underlying constraint that produced it has not shifted; downstream code continues to depend on it. No action.
-- **`archive-candidate`** — the decision is no longer load-bearing. The work it constrained has shipped, the constraint it responded to has lifted, or the decision was specific to a tactic that's since been replaced. The Decision becomes a candidate for promotion to a durable surface (architect doc, ADR, rule) if it carries lasting value, or for deletion alongside the plan if it doesn't. Promotion-or-deletion is reviewed during plan close.
+- **`archive-candidate`** — no code depends on the decision anymore. The work it constrained has shipped, the constraint it responded to has lifted, or the decision was specific to a tactic that's since been replaced. The Decision becomes a candidate for promotion to a durable surface (architect doc, ADR, rule) if it carries lasting value, or for deletion alongside the plan if it doesn't. Promotion-or-deletion is reviewed during plan close.
 - **`overdue-archive`** — the decision references work that shipped more than 90 days ago AND the plan is still open. The plan has overstayed its useful life; the Decision either belongs in a durable surface or should have been pruned. Flagged for user attention.
 - **`open-stale`** — the Decision is an open-question variant (`OPEN — TBD, needs <name> input`) that has been open longer than 30 days without resolution. The default path the entry documents has been carrying the work, which may be fine — but the open question itself has gone stale and warrants either resolution or explicit acceptance of the default as the final answer.
 
@@ -197,4 +197,4 @@ A future Zoe revision that needs to change the schema increments `schemaVersion`
 
 Zoe doesn't hand off to ticket-flow personas the way they hand off to each other. She's invoked, she runs, she writes her report and updates her state (a `patterns`-only run writes no state), she exits. Downstream personas don't need to know Zoe ran — they discover her verdicts when they read the plans she annotated.
 
-Three skills carry verdict language: `prism-plan`, `prism-audit`, and `prism-implement`. When reading a plan's `## Decisions`, each notes any decision with a Zoe-issued verdict sub-bullet (live / archive-candidate / overdue-archive / open-stale) and respects the verdict during current work. That reflex is how Zoe's output becomes load-bearing for the ticket flow without Zoe being in the ticket flow herself.
+Three skills carry verdict language: `prism-plan`, `prism-audit`, and `prism-implement`. When reading a plan's `## Decisions`, each notes any decision with a Zoe-issued verdict sub-bullet (live / archive-candidate / overdue-archive / open-stale) and respects the verdict during current work. That reflex is how the ticket flow comes to depend on Zoe's output without Zoe being in the ticket flow herself.
