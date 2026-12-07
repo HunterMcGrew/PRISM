@@ -174,6 +174,12 @@ round 3: blocking 3
   - T11 (blocking): the `testFileCommand` row is reworded to add a risk-path task, and the proof greps that row only for `risk`, so a row cut to "The command a risk-path task uses." passes the grep half (exit 0) while losing the two markers it adds beside and the `blocked` consequence; grep the row for `proof fails on main`, `preserves behavior`, and `blocked` too
   - plan (non-blocking): round 2's T5 finding is fixed (the section-scoped keys are all on base, and dropping one fails), the stack is reverted to one PR with no Part lines, T8 and T9 exit 1 on base, and `build.ts --check` runs only in T12; the first wave bundles T1, T2, T6, T7, and T8, five writers against the workflow rule's three, so the session dispatches them in two waves
   - T1, T3, T4 (non-blocking): each proof still passes on base (T1 and T4 `ℹ pass 29`, `ℹ fail 0`; T3 `ℹ pass 50`, `ℹ fail 0`), as expected before their new cases exist; T2 and T5 to T12 exit 1 on base; 12 proofs ran, none skipped, and none changed the tree
+round 4: resolved 3
+  - T7 (non-blocking): round 3's finding is fixed; exactly one line of `prism-implement`'s `shared.md` holds "returns `needs-replan`" (line 27 on base), and the proof greps that line for all three cases; on copies, the intended edit passes the grep half (exit 0) and a bullet cut to "A build that proves the plan wrong returns `needs-replan`." fails it (exit 1)
+  - T8 (non-blocking): round 3's finding is fixed; on copies, the intended `REVIEW.md` and `docs/workflow.md` edits pass the grep half (exit 0), a heads-up line without its `code-standards.md` citation fails it (exit 1), and a workflow bullet without "as a scope change instead" fails it (exit 1)
+  - T11 (non-blocking): round 3's finding is fixed; the base `testFileCommand` row already holds `proof fails on main`, `preserves behavior`, and `blocked`, so a row cut to "The command a risk-path task uses." fails the grep half (exit 1) and the intended edit passes it (exit 0)
+  - plan (non-blocking): the line-scoped greps in T6, T7, T9, and T10 each key on a line that holds the anchor phrase on base, and every twin the proofs `cmp` is byte-identical on base, so a correct build can pass them
+  - T1, T3, T4 (non-blocking): each proof still passes on base (T1 and T4 `ℹ pass 29`, `ℹ fail 0`; T3 `ℹ pass 50`, `ℹ fail 0`), as expected before their new cases exist; T2 and T5 to T12 exit 1 on base; 12 proofs ran, none skipped, and none changed the tree
 
 ## Decisions
 
