@@ -1,0 +1,67 @@
+---
+title: Write gate reads literal cd forms and git -C values it skips today
+ticket: https://github.com/HunterMcGrew/PRISM/issues/692
+stage: plan
+status: draft
+---
+
+## Tasks
+
+Group 1: T1
+
+### T1: Segment exposes commandWords, the words with redirects removed
+
+- files: scripts/ai-skills/hooks/lib/segments.mjs, scripts/ai-skills/hooks/lib/segments.d.mts, scripts/ai-skills/hook-segments.test.ts
+- proof: node --test --test-name-pattern=commandWords scripts/ai-skills/hook-segments.test.ts, where every new case's name contains `commandWords` → with base `segments.mjs` each new case fails, and at head `fail 0` with `pass` of at least 1; then the whole file at head prints `fail 0`
+- proof fails on main: yes
+- depends on: none
+
+`commandWords` keeps assignments and wrappers, and drops only redirect operators, their targets, and an fd digit before one, because `FOO=1 cd <dir>` must stay a move the gate can't place.
+
+### T2: Write gate reads the three cd forms, symlinked values, and directory-value bases
+
+- files: scripts/ai-skills/hooks/hook.mjs, scripts/ai-skills/hook-gate.test.ts, scripts/ai-skills/hook-gate-read-credit.test.ts
+- proof: node --test --test-name-pattern="literal cd form|directory value|symlinked value" scripts/ai-skills/hook-gate.test.ts scripts/ai-skills/hook-gate-read-credit.test.ts, where every new case's name contains one of those phrases → with base `hook.mjs` every new case fails except the `make -C src` pin and the REQ-7 no-credit pins, which pass on both, and at head `fail 0`; then the three files `hook-gate.test.ts`, `hook-gate-read-credit.test.ts`, and `hook-segments.test.ts` at head print `fail 0`
+- proof fails on main: yes
+- depends on: T1
+
+Write the REQ-7 to REQ-9 cases from `spec.md` first: create both AC-4 symlinks (to the session root, to a session subdirectory) as directory junctions on Windows and skip with a logged reason on EPERM, and pair the `make -C src` pin (only `src/make` routed) with `make -C src target.ts` and `src/target.ts` routed, which denies only once value bases exist.
+Extract argument placement from `readArgumentsAfterCd` into one helper the value-base scan shares, so no command word or flag name resolves under a base, and keep `checkSegmentWritesNoFile` on `words`, not `commandWords`.
+
+### T3: Write gate section of hook-runtime.md names the new shapes and the narrowed gaps
+
+- files: .prism/architect/_toolkit/hook-runtime.md, .claude/architect/_toolkit/hook-runtime.md, .codex/architect/_toolkit/hook-runtime.md, .cursor/architect/_toolkit/hook-runtime.md, templates/install/.prism/architect/_toolkit/hook-runtime.md
+- proof: the AC-7 probes in intent.md: grep for `cd -- `, `2>/dev/null`, `{ cd`, and `symlink` in `.prism/architect/_toolkit/hook-runtime.md` each print a line in the Write gate section, and grep for `cd "$DIR"` still prints the gap line; then `diff` of the `.prism/` copy against each of the four mirrors prints nothing
+- depends on: T2
+
+Copy the fourth-gap text from the Doc paragraph in `spec.md` verbatim, and check every other new claim against `hook.mjs` as T2 left it.
+Edit only the `.prism/` copy, and let `pnpm prism:build` regenerate the four mirrors.
+
+## Challenge
+
+round 1: blocking 3
+  - T2 (blocking, major): REQ-5's value scan reads every segment's stdin texts and quoted words as base candidates, so a data-reader heredoc body or a `--body` string that names an existing directory becomes a base, and the command's own words then resolve under it, such as `gh pr comment 12 --body-file - <<'EOF'` with `scripts/ai-skills` in the body gating on `scripts/ai-skills/pr`. The write gate section of hook-runtime.md exempts those bodies from candidates so a PR comment never gates, and no REQ-8 case pins it. Decide whether data-reader stdin and prose feed value bases, and add a case; this is a derived reading of spec.md, not a run
+  - T1 (blocking): the proof names no expected output and passes on the pre-change tree: `node --test scripts/ai-skills/hook-segments.test.ts` exits 0 with `ℹ pass 61` and `ℹ fail 0`, and the task carries `proof fails on main: yes` with no gotcha saying why
+  - T2 (blocking): same shape: the three-file proof exits 0 with `ℹ pass 247` and `ℹ fail 0` on the pre-change tree, and it names no expected output; name the new cases (`--test-name-pattern`) and the `fail` count they give before the change
+  - T3 (non-blocking): the proof opens with `pnpm prism:build`, which ends in the test runner, so it was not run; narrow it to the grep probes plus a mirror diff
+  - T2 (non-blocking): the symlink cases run on the windows-latest CI leg and no existing case in hook-gate.test.ts creates a symlink; say to create a directory symlink or junction and what skips on EPERM
+  - T3 (non-blocking): the fourth-gap text says a directory gates through `<dir>/<arg>`, but an absolute spelling such as `rm -rf /abs/repo/src` resolves to itself and stays ungated, so the quoted sentence is a diverged claim under architect-doc-verification.md
+  - plan (non-blocking): the Decision that only `cd -- <dir>` earns read credit narrows intent.md's Proposed outcome and its Security surface paragraph, and the directory delete now gating is a behavior change no Decision lists; both belong on the PR body's veto list
+  - T2 (non-blocking): the scan stats every piece of every word and stdin text on the hook's synchronous path, so a long heredoc costs thousands of `statSync` calls; cap it or skip bodies the data-reader cut already drops
+
+## Decisions
+
+- **Directory values become bases, in any checkout.** Any existing directory a command names becomes a base for its argument words and redirect targets, across every segment, because counting it as reaching `cwd` only re-adds the `cwd` reading and can't place `git -C <A>/src checkout -- index.ts` on `<A>/src/index.ts`. No root test is needed, because `resolveGateRoots` already judges each path against its own root and the session root. The intent scoped the fix to the session checkout, so this widening to other checkouts (it also gates `cd <B> && git -C src checkout -- index.ts` under B's routes) is a scope change listed for the person's veto. Cost, from replaying 2,859 recorded Bash calls on 2026-12-07: about 26 gain a one-time doc read, 18 from session-checkout routes and 8 from another checkout's, mostly piped greps naming a routed directory. Fallback if that proves too costly: count only session-checkout directories, which removes the 8.
+- **Read credit is earned by `cd -- <dir>` only.** The intent's Proposed outcome says all three `cd` forms earn credit. `cd <dir> 2>/dev/null && cat` and `{ cd <dir> } && cat` earn none, because `>`, `{`, and `}` fall outside `SHELL_READ_SAFE_CHARACTERS` and the credit arm stops before it reads a `cd`. Widening that class was rejected, because the class is kept raw on purpose and the deny message already prescribes an absolute `cat` that needs no `cd`. This narrows the intent's Proposed outcome and its Security surface paragraph, so it goes on the PR body's veto list.
+- **Deleting or moving a directory can now gate.** A side effect of directory-value bases: `rm -rf src` with `src/**` routed denies, because the operand `src` also resolves under itself as `src/src`. A directory above a deeper route still passes. The intent doesn't name this behavior change, so it goes on the PR body's veto list.
+- **The no-leading-`cd` cause, corrected.** The intent said `git -C <subdir>` with no leading `cd` passes because only `cwd` or above counts as reaching it. In fact `resolveLeadingCdBase` returns null without a leading `cd`, so `checkStepCanReachCwd` never runs and nothing resolves operands under a `-C` value. The directory-value base covers both forms.
+- **Value bases come from the command line, never from a heredoc or here-string body.** Challenge round 1 found that a PR-comment body naming `scripts/ai-skills` would make `gh pr comment 12` gate on `scripts/ai-skills/pr`. prism-architect ruled, not intent-level: a base places only the command's argument words and redirect targets, which a body never moves, so a body-derived base adds only false catches. Skipping every body was chosen over reusing the data-reader cut, because it is simpler and just as safe. Quoted words still split into pieces, because inline code (`node -e "process.chdir('src'); ..."`) names its directory inside a string, so a `--body "..."` string naming an existing directory can still cost one doc read. Value paths are reduced to unique values before `statSync`, and no cap is set, because a cap would drop a base silently and let a write through.
+- **PROPOSAL — Shell walk: read cd --, -L, and -P as moves into the target.** https://github.com/HunterMcGrew/PRISM/issues/705. `changeDir` in `lib/segments.mjs` reads `cd -- <dir>` as a move into a directory named `--`. The write gate doesn't read that tracked directory, but the commit gate and the git gates do, so the fix belongs to those gates.
+
+## Verification
+
+## Review
+
+## PR Readiness
+
+Retro:
