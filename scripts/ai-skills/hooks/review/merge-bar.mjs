@@ -9,13 +9,16 @@
  * The bar holds when that line reads a bare `clean`, the `Retro:` line under
  * `## PR Readiness` is filled (unless the line marks a stack part before the
  * last), its sha is the head or an ancestor of it, and every commit after the
- * sha is exempt: its subject begins `retro:`, every file it changes sits under
- * the plan's folder, or it changes no files. A merge commit after the sha is
- * never exempt, because a clean refresh and a conflict resolution that changed
- * code look the same from here.
+ * sha is exempt: it is already on `origin/<defaultBranch>`, its subject begins
+ * `retro:`, every file it changes sits under the plan's folder, or it changes
+ * no files. A merge commit after the sha is exempt only when every parent but
+ * the first is on `origin/<defaultBranch>` and `git show --remerge-diff`
+ * prints nothing for it, which means git's automatic merge was committed with
+ * no hand edit. A conflict resolved by hand, or a merge of any other branch,
+ * fails. `defaultBranch` comes from `.ai-skills/config.json`, or is `main`.
  * Exits 0 when the bar holds, 1 printing one reason per failure, and 2 on a
- * usage error, an unreadable plan, an unknown `--head`, no repo, or a git call
- * that fails.
+ * usage error, an unreadable plan or config, an unknown `--head`, no repo, or
+ * a git call that fails.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
@@ -28,6 +31,8 @@ import { readReviewLines } from "./lines.mjs";
 const SHORT_SHA_LENGTH = 8;
 
 const RERUN = "run another review round";
+
+const DEFAULT_BRANCH_FALLBACK = "main";
 
 const RETRO_LINE = /^>?\s*Retro:/;
 
@@ -101,12 +106,41 @@ export function checkMergeBar(planPath, head = "HEAD") {
 		throw new MergeBarError(`git log ${short(reviewedSha)}..${short(headSha)} failed.`);
 	}
 
-	for (const entry of log.split("\n").filter(Boolean)) {
+	const entries = log.split("\n").filter(Boolean);
+	if (entries.length === 0) return reasons;
+
+	const defaultRef = `origin/${readDefaultBranch(repoRoot)}`;
+	const defaultSha = git("rev-parse", "--verify", "--quiet", `${defaultRef}^{commit}`);
+	const isOnDefault = (/** @type {string} */ sha) =>
+		defaultSha !== null && isAncestor(repoRoot, sha, defaultSha);
+
+	for (const entry of entries) {
 		const [sha = "", parents = "", subject = ""] = entry.split("\0");
 		const shortSha = short(sha);
 
-		if (parents.trim().split(/\s+/).length > 1) {
-			reasons.push(`merge commit ${shortSha} "${subject}" follows the reviewed sha; ${RERUN}.`);
+		// A commit already on the default branch reached it through its own PR.
+		if (isOnDefault(sha)) continue;
+
+		const mergedIn = parents.trim().split(/\s+/).slice(1);
+		if (mergedIn.length > 0) {
+			if (!mergedIn.every(isOnDefault)) {
+				reasons.push(
+					`merge commit ${shortSha} "${subject}" follows the reviewed sha and is not a merge of ${defaultRef}; ${RERUN}.`
+				);
+				continue;
+			}
+
+			const handEdits = git("show", "--remerge-diff", "--format=", sha);
+			if (handEdits === null) {
+				throw new MergeBarError(`git show --remerge-diff failed for commit ${shortSha} "${subject}".`);
+			}
+
+			if (handEdits !== "") {
+				reasons.push(
+					`merge commit ${shortSha} "${subject}" differs from git's automatic merge of ${defaultRef}; ${RERUN}.`
+				);
+			}
+
 			continue;
 		}
 
@@ -143,6 +177,28 @@ function retroValue(text) {
 		.at(-1);
 
 	return last === undefined ? "" : last.replace(RETRO_LINE, "").trim();
+}
+
+/**
+ * Returns `defaultBranch` from the repo's `.ai-skills/config.json`, or `main`
+ * when the file or the key is absent, as the pre-push git hook reads it.
+ *
+ * @param {string} repoRoot
+ * @returns {string}
+ */
+function readDefaultBranch(repoRoot) {
+	const configPath = path.join(repoRoot, ".ai-skills", "config.json");
+	if (!existsSync(configPath)) return DEFAULT_BRANCH_FALLBACK;
+
+	try {
+		const config = JSON.parse(readFileSync(configPath, "utf8"));
+
+		return typeof config?.defaultBranch === "string" ? config.defaultBranch : DEFAULT_BRANCH_FALLBACK;
+	} catch (error) {
+		throw new MergeBarError(
+			`cannot read ${configPath}: ${error instanceof Error ? error.message : String(error)}`
+		);
+	}
 }
 
 /**
