@@ -28,6 +28,12 @@ PRISM uses semantic versioning; this file tracks evolution by phase and epic, mo
 - A hook with no command, no globs, or only `!` globs skips with a notice and exits 0. The hooks still match their globs when a commit runs with `GIT_LITERAL_PATHSPECS=1` set, as PRISM's own commit script does.
 - The agent's push gate skips `commands.lint` or `commands.format` only when PRISM's pre-push hook runs that same lint command, or its pre-commit hook that same format command, so a broader lint command still runs at push.
 
+### The main session merges on the review bar, with no flag
+
+- **`features.mainSessionMayMerge` is removed, and the main session now merges in your repo too.** After `prism update`, the main session may flip a PR ready and squash-merge it once the merge bar holds at the PR head and CI is green on that head, whether or not your config ever set the flag. Before, a config without the flag left every merge to a person. The rule is "Who merges" in `.prism/rules/git-conventions.md`, and ADR-0091 records why.
+- A person still merges when the bar fails: a source commit after the last review round, or a Critical or Major still open after review round 2. A reviewer or subagent never merges, and approving a PR stays yours. Branch protection you set on GitHub is untouched.
+- A `features.mainSessionMayMerge` key left in `.ai-skills/config.json` still validates, and nothing reads it, so you can delete it or leave it.
+
 ---
 
 ## [1.0.0] — 2026-11-28

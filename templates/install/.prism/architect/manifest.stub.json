@@ -60,6 +60,8 @@
 		"_toolkit/cross-reference-checks.md"
 	],
 	".prism/.sync-manifest.json": "_toolkit/consumer-sync-flow.md",
+	".prism/patterns.json": "_toolkit/pattern-ratchet.md",
+	".prism/patterns-baseline.json": "_toolkit/pattern-ratchet.md",
 	".ai-skills/definitions/**": "_toolkit/install-layout.md",
 	"docs/": "_toolkit/documentation.md",
 	"docs/content/dev/architecture/": "_toolkit/architecture-doc-shape.md",
