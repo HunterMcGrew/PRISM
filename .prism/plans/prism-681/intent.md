@@ -12,10 +12,10 @@ size: small
 
 `scripts/ai-skills/hooks/review/merge-bar.mjs` walks every commit in `<reviewed sha>..<head>`, and it fails the bar on two kinds of commit there that nobody changed after review:
 
-- **Any merge commit**, whatever it brought in. The script cannot tell a clean refresh from a hand-resolved conflict, so it fails both (`review-runtime.md` § review/merge-bar.mjs).
+- **Any merge commit**, whatever it brought in. The script cannot tell a clean refresh from a hand-resolved conflict, so it fails both (`review-runtime.md`, review/merge-bar.mjs section).
 - **Every commit the merge brought in from `main`.** Those are other PRs' squash commits, so they change files outside the plan folder and fail the non-exempt test.
 
-Many PRs run in parallel, so `main` moves often, and merging `origin/main` into a reviewed branch is how CI runs on the combined code. So nearly every reviewed PR is sent to a person, which defeats the main session's merge authority under `git-conventions.md` § Who merges.
+Many PRs run in parallel, so `main` moves often, and merging `origin/main` into a reviewed branch is how CI runs on the combined code. So nearly every reviewed PR is sent to a person, which defeats the main session's merge authority under `git-conventions.md`, Who merges section.
 
 Seen on PR #675: merge `bb20c198` brought in main commit `1d6c11ab`, and the bar printed `commit 1d6c11ab ... changes files outside .prism/plans/prism-670/ after the reviewed sha` and `merge commit bb20c198 ... follows the reviewed sha`. `git show --remerge-diff bb20c198` prints no diff, so that merge kept git's automatic result.
 
@@ -27,7 +27,7 @@ The direction is Hunter's ruling of 2026-12-06.
 - **What that merge brought in is ignored.** A commit after the reviewed sha that is already an ancestor of `origin/<defaultBranch>` is not judged, because it reached `main` through its own PR.
 - **Everything else still fails as today.** A merge with a non-empty remerge-diff (conflicts resolved by hand, or edits made during the merge) fails. So does a merge of any branch other than the default branch, a merge when `origin/<defaultBranch>` does not resolve, and any non-merge commit after the reviewed sha that changes files outside the plan folder and is not a `retro:` commit.
 - **The default branch** is `defaultBranch` from `.ai-skills/config.json` at the repo root, or `main` when the key or the file is absent, as the pre-push git hook reads it. The remote is `origin`.
-- **The docs that state the bar** describe the exception: the `merge-bar.mjs` header, `review-runtime.md` § review/merge-bar.mjs, "Who merges" in `git-conventions.md` (source and install template), and the `merge-bar.mjs` row in `docs/what-prism-writes.md`, which says the script reads only the plan and local git.
+- **The docs that state the bar** describe the exception: the `merge-bar.mjs` header, `review-runtime.md`, review/merge-bar.mjs section, "Who merges" in `git-conventions.md` (source and install template), and the `merge-bar.mjs` row in `docs/what-prism-writes.md`, which says the script reads only the plan and local git.
 
 ## Approach
 
@@ -45,7 +45,7 @@ Unknown: none — `--remerge-diff` runs on the local git (2.56.1), and it printe
 
 ## Security surface
 
-The bar decides whether an agent may squash-merge to the default branch without a person. This change widens what passes by one case. The risk is code changed during a merge that the review never read. The remerge-diff check exists to catch that, and it compares the recorded merge against git's own automatic remerge of the same parents, so a hand edit, a resolved conflict, or an `-s ours` result shows as a diff. Commits are skipped only when they are already on `origin/<defaultBranch>`, which only reaches there through its own PR, so code that bypasses review on the branch is not skipped. The ref is local, so a person or agent could move `refs/remotes/origin/<defaultBranch>` by hand to widen the skip. That is the same trust level as the commit gate's closed-plan read in `hook-runtime.md` § Commit gate. Required CI and branch protection still apply. No input handling, endpoint, or secret changes.
+The bar decides whether an agent may squash-merge to the default branch without a person. This change widens what passes by one case. The risk is code changed during a merge that the review never read. The remerge-diff check exists to catch that, and it compares the recorded merge against git's own automatic remerge of the same parents, so a hand edit, a resolved conflict, or an `-s ours` result shows as a diff. Commits are skipped only when they are already on `origin/<defaultBranch>`, which only reaches there through its own PR, so code that bypasses review on the branch is not skipped. The ref is local, so a person or agent could move `refs/remotes/origin/<defaultBranch>` by hand to widen the skip. That is the same trust level as the commit gate's closed-plan read in `hook-runtime.md`, Commit gate section. Required CI and branch protection still apply. No input handling, endpoint, or secret changes.
 
 ## Design
 
