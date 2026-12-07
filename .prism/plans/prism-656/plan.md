@@ -2,7 +2,9 @@
 title: Ship the pattern ratchet to adopting repos
 ticket: https://github.com/HunterMcGrew/PRISM/issues/656
 stage: plan
-status: draft
+status: approved
+approved_by: auto
+approved_at: 2026-12-07
 ---
 
 ## Tasks
