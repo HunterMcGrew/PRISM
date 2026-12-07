@@ -2,7 +2,7 @@
 
 The ledger Ren (`prism-refactor-scout`) keeps under `.prism/refactor/`: the shape of each file in it, and why the ledger works the way it does. How a run proceeds lives in the skill source at `.ai-skills/skills/prism-refactor-scout/`. Zoe's cadence audit of `.prism/` is [`audit-workflow.md`](./audit-workflow.md), the doc this one is modeled on.
 
-A manifest route sends `.prism/refactor/**` here, so on a host with the write gate a run reads this doc before its first write to the ledger.
+A manifest route sends `.prism/refactor/**` here, so on a host with the write gate a run reads this doc before its first write to the ledger. A new install's `manifest.json` carries the route, and an existing install adds it by hand, because `prism update` never rewrites that file.
 
 ## Layout
 
@@ -43,7 +43,7 @@ Three surfaces answer one question three ways, so a fix to one leaves two wrong.
 
 The frontmatter holds one unquoted `key: value` line per field, so a person can edit it by hand and a check can match a whole line.
 
-- **`status`** is `open`, `declined`, or `promoted`.
+- **`status`** is `open`, `declined`, or `promoted`. A run leaves any other value untouched and names the file in the report.
 - **`copies`** is the number of copies under `## Copies` at the last scanned commit. A copy whose file or symbol is gone is dropped.
 - **`first_seen`** is the date the candidate opened.
 - **`declined_at`, `declined_copies`, and `decline_reason`** appear once the candidate is declined.
@@ -54,7 +54,7 @@ The frontmatter holds one unquoted `key: value` line per field, so a person can 
 ## Status
 
 - **`open`.** A candidate that falls below its threshold stays `open` and is reported as below threshold.
-- **`declined`.** A person declines by setting `status: declined` and a `decline_reason` in the file, or by asking Ren during a run. Ren writes `declined_at` and `declined_copies`, or fills whichever is missing after a hand edit. A run never changes a declined status or its reason, because the decline is a person's ruling. It reports a declined candidate only when `copies` rises above `declined_copies`, with both counts. Reopening is the person setting `status: open`.
+- **`declined`.** A person declines by setting `status: declined` and a `decline_reason` in the file, or by asking Ren during a run. Ren writes `declined_at` and `declined_copies`, today's date and the current count, or fills whichever is missing after a hand edit. A run never changes a declined status or its reason, because the decline is a person's ruling. It reports a declined candidate only when `copies` rises above `declined_copies`, with both counts. Reopening is the person setting `status: open`.
 - **`promoted`.** Once an intent under `.prism/plans/` cites the candidate's path, the run sets `status: promoted` and `promoted_to`. Ren's handoff passes that path to `prism-architect` and then `prism-intent`, so it lands in the intent with no change to either. A tracker ticket for an unpicked candidate would hold the `open` state in a second place that drifts from this one.
 
 ## index.json
@@ -81,7 +81,7 @@ The index is a cache. Each run rebuilds `files` from the candidate files, and wh
 
 The header gives the scan mode and its reason, the range as <last 8>..<S 8> or a full scan as full at <S 8> (the first 8 characters of each sha), written as plain text with no backticks because a check matches the phrase literally, and the ref the run used, including when a failed fetch left it unrefreshed. The sections follow, each a heading:
 
-- **Scanned:** the files read because they changed, or because a candidate that lists a changed file lists them.
+- **Scanned:** the files read because they changed, or because a candidate that lists a changed file lists them. A full scan lists every file it read.
 - **Searched:** the files an incremental run read after searching S for copies of a new concept in unchanged files.
 - **New**, **Grown**, **Declined and grown**, **Below threshold**, and **Promoted**.
 
