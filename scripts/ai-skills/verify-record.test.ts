@@ -923,6 +923,34 @@ test("a plan-only commit that moves a risk-path file into or out of an unmarked 
 	}
 });
 
+test("a plan-only commit that takes the plan from no tasks to tasks, or back, carries no test row", () => {
+	const task = unmarkedTask("a.test.ts");
+	const edits: [string, (text: string) => string][] = [
+		["", (text) => text.replace("## Notes\n\n", `## Notes\n\n${task}`)],
+		[task, (text) => text.replace(task, "")],
+	];
+
+	for (const [notes, edit] of edits) {
+		const repo = verifiedRepo(notes);
+
+		writeFileSync(repo.planPath, edit(readFileSync(repo.planPath, "utf8")));
+		const head = repo.commit("plan: change whether the plan has tasks");
+
+		const refused = run(SCRIPT, [repo.planPath, writeJson(withCarriedCatching(head))]);
+
+		assert.equal(refused.status, 2, `${notes === "" ? "add" : "remove"} tasks: ${refused.stderr}`);
+		assert.match(refused.stderr, /marker/);
+
+		const fresh = run(SCRIPT, [repo.planPath, writeJson(repoReport(head, { catching: catchingAt(head) }))]);
+
+		assert.equal(fresh.status, 0, fresh.stderr);
+		const rows = readRows(repo.evidencePath);
+
+		assert.equal(rows["AC-1"]?.result, "missing");
+		assert.equal(rows["AC-2"]?.note, "carried");
+	}
+});
+
 test("the carry reads the repo's testGlobs, so a file they match is never a risk-path file", () => {
 	const repo = makeRepo(CRITERIA_PLAN(unmarkedTask("a.test.ts")));
 
@@ -1000,6 +1028,39 @@ test("a catching file with a risk list refuses a report with no test row or an u
 	]);
 
 	assert.equal(ran.status, 0, ran.stderr);
+});
+
+test("a catching file with a risk list accepts a test row of pass, fail, or n/a: blocked, and refuses any other n/a", () => {
+	const repo = makeRepo(CRITERIA_PLAN());
+	const catching = catchingAt(repo.first, { risk: ["lib/x.mjs"] });
+	const lint = { check: "lint", result: "pass", evidence: "/tmp/verify/lint.log" };
+	const planBefore = readFileSync(repo.planPath, "utf8");
+
+	for (const result of ["n/a: skipped", "n/a: no tests"]) {
+		const refused = run(SCRIPT, [
+			repo.planPath,
+			writeJson(repoReport(repo.first, { catching, rows: [lint, { check: "test", result, evidence: "config" }] })),
+		]);
+
+		assert.equal(refused.status, 2, `${result}: ${refused.stderr}`);
+		assert.match(refused.stderr, new RegExp(`reads the test row ${result}`));
+		assert.match(refused.stderr, /blocked: test:/);
+		assert.equal(readFileSync(repo.planPath, "utf8"), planBefore);
+		assert.equal(existsSync(repo.evidencePath), false);
+	}
+
+	const failed = run(SCRIPT, [
+		repo.planPath,
+		writeJson(
+			repoReport(repo.first, {
+				catching,
+				rows: [lint, { check: "test", result: "fail", evidence: "/tmp/t.log" }],
+				failures: [{ check: "test", file: "a.test.ts" }],
+			})
+		),
+	]);
+
+	assert.equal(failed.status, 0, failed.stderr);
 });
 
 test("an empty risk list, or a catching file with none, needs no test row", () => {

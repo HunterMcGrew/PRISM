@@ -41,7 +41,7 @@ import { fileURLToPath } from "node:url";
 import { resolveTestGlobs } from "../commit-gate/test-guard.mjs";
 import { runGit } from "../commit-gate/tree.mjs";
 import { resolveRiskPaths } from "../plan/stop-paths.mjs";
-import { readPlanConfig } from "../plan/tasks.mjs";
+import { parseTasks, readPlanConfig } from "../plan/tasks.mjs";
 import { readMarkers } from "./catching.mjs";
 import {
 	checkReport,
@@ -69,6 +69,9 @@ const BLOCKED_PROBLEM_PREFIX = "verdict is blocked:";
 const CATCHING_CHECK = "catching";
 
 const TEST_CHECK = "test";
+
+/** The `test` row results that show the suite ran, or that a blocked verdict owns why it didn't. */
+const RISK_TEST_RESULTS = new Set(["pass", "fail", "n/a: blocked"]);
 
 /**
  * A listed `test` record's result by its catching outcome, for a file
@@ -408,9 +411,9 @@ function deriveTestRecords(records, criteria, output) {
  * a well-formed machine criterion of the same kind, it isn't `missing`, its
  * path artifact still names a file, and the report holds no record for it. A
  * `test` row carries only when the report names no catching file and the
- * plan's enforcement markers are unchanged, because the catching output
- * decides every test record. `refusal` says why a carried `catching` row
- * can't stand, and is null when it can.
+ * plan's enforcement markers, and whether it has tasks, are unchanged,
+ * because the catching output decides every test record. `refusal` says why
+ * a carried `catching` row can't stand, and is null when it can.
  *
  * @param {string} planPath
  * @param {string} planText
@@ -543,8 +546,8 @@ function composeRecord(planPath, planText, value) {
 }
 
 /**
- * Refuses a report whose `test` row is absent or reads `n/a: not configured`
- * while the catching output lists risk-path changes.
+ * Refuses a report whose `test` row is absent or reads anything but `pass`,
+ * `fail`, or `n/a: blocked` while the catching output lists risk-path changes.
  *
  * A risk-path change is checked by the whole suite, so a run that never ran
  * it can't read as done. A catching file with no `risk`, an older one or an
@@ -560,10 +563,10 @@ function refuseUnrunTestRow(report, output) {
 
 	const row = report.rows.find((entry) => entry.check === TEST_CHECK);
 
-	if (row !== undefined && row.result !== "n/a: not configured") return;
+	if (row !== undefined && RISK_TEST_RESULTS.has(row.result)) return;
 
 	throw new ReportShapeError(
-		`the catching file lists risk-path changes (${risk.join(", ")}), and the report ${row === undefined ? "has no test row" : "reads the test row n/a: not configured"}; record the test row n/a: blocked with a blocked: test: entry naming commands.test, and set the verdict to blocked.`
+		`the catching file lists risk-path changes (${risk.join(", ")}), and the report ${row === undefined ? "has no test row" : `reads the test row ${row.result}`}; record the test row n/a: blocked with a blocked: test: entry naming commands.test, and set the verdict to blocked.`
 	);
 }
 
@@ -726,9 +729,12 @@ function readCatchingFiles(output) {
  */
 function matchMarkers(oldPlan, planText, riskSet, testGlobs) {
 	try {
+		// catching.mjs adds `catch *` to a plan with no tasks when the diff changes a risk-path file,
+		// so gaining or losing tasks changes enforcement even when the plan's own markers don't.
 		return (
+			parseTasks(oldPlan).length > 0 === parseTasks(planText).length > 0 &&
 			JSON.stringify(readMarkers(oldPlan, riskSet, testGlobs)) ===
-			JSON.stringify(readMarkers(planText, riskSet, testGlobs))
+				JSON.stringify(readMarkers(planText, riskSet, testGlobs))
 		);
 	} catch {
 		return false;
