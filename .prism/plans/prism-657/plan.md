@@ -213,6 +213,8 @@ round 2: blocking 2
   - T8 (non-blocking): checked on a scratch copy of ADR-0055 and ADR-0045: a rewrite per the ADR-0055 Decision prints synonym count 0 and exactly 2 `"load-bearing` from the quoted check, and `core`, `Key`, and a backticked copy each fail. The deny list still misses common twins such as "important", "fundamental", and "linchpin"; add them or leave them to the review's human read
   - T1 (non-blocking): the T1 test checks the planted regex against `src/` and `registry/src/` only. Also assert it matches nothing in the planted `registry/patterns.json` text, because the step 9 registry is a tracked file at S that Requirement 3's "no file that is not a copy" test reads
   - T7 (non-blocking): the scratch repo's `origin` is the absolute path `$WORK/origin.git`, so a rerun restores the copy back to `$WORK` itself, never runs from the copy's own path. Say so in the rerun gotcha
+round 3: resolved 2
+  - T3 (non-blocking): the new `concept` grep already prints 5 in `.ai-skills/skills/prism-refactor-scout/shared.md` on main, so it can't fail when the rule that a proposal's `id` is the candidate's `concept` is left out. Step 8's `"id": "$ID"` check, which T7 runs, is what binds the rule, so drop the grep or replace it with a phrase only the new rule holds
 
 ## Decisions
 
