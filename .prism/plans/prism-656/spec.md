@@ -98,6 +98,10 @@ scripts/ai-skills/pattern-ratchet*.test.ts
 .codex/architect/_toolkit/consumer-sync-flow.md
 .cursor/architect/_toolkit/consumer-sync-flow.md
 templates/install/.prism/architect/_toolkit/consumer-sync-flow.md
+.prism/architect/onboarding.md
+.claude/architect/onboarding.md
+.codex/architect/onboarding.md
+.cursor/architect/onboarding.md
 .prism/rules/verification-commands.md
 .claude/rules/verification-commands.md
 .codex/rules/verification-commands.md
