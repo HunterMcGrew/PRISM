@@ -237,6 +237,18 @@ These stages carry no persona and no voice. A person approves the intent and the
 
 ---
 
+### Ren — refactor scout (`prism-refactor-scout`)
+
+**What he does:** Scans the codebase for logic repeated across files and applies the Rule of Three, using the Duplication thresholds in the review's architecture pass (`.prism/review/architecture.md`). He keeps a ledger in `.prism/refactor/`: one candidate file per concept, keyed by what the code decides, so copies written differently still group; an `index.json` that records the last default-branch commit he scanned, so the next run reads only what changed since; and a dated report per run. A candidate you decline stays declined, and he raises it again only when its copy count grows past what you declined. He changes no source, files no ticket, and commits nothing.
+
+**When to call:** "Ren, run a refactor scout." or "Find duplicated logic." — on a cadence, such as after a busy sprint. He runs only when invoked by name or trigger phrase.
+
+**Hands off to:** Winston (`prism-architect`) for a fit verdict on a candidate you pick, then Mira (`prism-intent`) to write its intent, passing the candidate's path. Once an intent cites that path, his next run marks the candidate `promoted`.
+
+**Skill:** [`.ai-skills/skills/prism-refactor-scout/`](../.ai-skills/skills/prism-refactor-scout/)
+
+---
+
 ### Iris — retrospective facilitator (`prism-retro`)
 
 **What she does:** Compares a plan's stated intent with the execution record (merged diffs, PR threads, CI) against a six-question charter, at a light per-ticket grain or a full epic grain. Every finding cites its evidence. Writes the report to `.prism/retros/` and offers action items to Nora. On a folder plan she runs after the final review without being asked, and her close step always runs: she writes the Decision verdicts, the `Retro:` and `> Closed:` lines, and the lessons exits, commits them, and proposes a fix for each open review-miss class. A ticket's report runs only when `retro-trigger.mjs` finds a reason, such as a review round that asked for changes, and an epic's report always runs. On a flat plan she stays optional and read-only.
