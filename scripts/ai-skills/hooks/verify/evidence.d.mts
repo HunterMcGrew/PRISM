@@ -9,6 +9,8 @@ export interface Criterion {
 	problem: string | null;
 }
 
+export type MachineCriterion = Criterion & { evidenceClass: "machine"; kind: EvidenceKind; evidence: string };
+
 export interface EvidenceRow {
 	criterion: string;
 	kind: EvidenceKind | "invalid";
@@ -17,6 +19,10 @@ export interface EvidenceRow {
 	result: "pass" | "fail" | "weak" | "missing";
 	note: string;
 }
+
+export const NOTE_LIMIT: number;
+
+export const HTTPS_URL: RegExp;
 
 export class EvidenceShapeError extends Error {}
 
@@ -29,3 +35,5 @@ export function composeEvidence(planFolder: string, criteria: Criterion[], repor
 export function parseEvidence(text: string): { head: string; rows: EvidenceRow[] };
 
 export function writeEvidence(planFolder: string, report: unknown): string;
+
+export function isMachineCriterion(criterion: Criterion): criterion is MachineCriterion;

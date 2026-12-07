@@ -19,15 +19,17 @@
  * script derives the `catching` row and each listed `test` record's result
  * from it. Without it, the report's rows hold a `catching` row carried from
  * the last run, accepted only when every path changed since the old
- * `evidence.md`'s `head:` sits in the plan folder and the plan's enforcement
- * markers are unchanged. The carry reads local git.
+ * `evidence.md`'s `head:` sits in the plan folder, the plan's enforcement
+ * markers are unchanged, and its result matches the `catching` row the plan's
+ * current `## Verification` holds. The carry reads local git.
  *
- * Both files are composed and checked before either is written, `evidence.md`
- * first. Exits 0 when written, and 2 writing nothing on a usage error, an
- * unreadable file, invalid JSON, a shape error, a refused record or carry, a
- * `checkReport` problem other than `verdict is blocked:`, or a file it cannot
- * write. A `blocked` report is written, and `check-report.mjs` is what fails
- * it.
+ * Both files are composed and checked before either is written, then
+ * `evidence.md` is written first. Exits 0 when written, and 2 on a usage
+ * error, an unreadable file, invalid JSON, a shape error, a refused record or
+ * carry, a `checkReport` problem other than `verdict is blocked:`, or a file
+ * it cannot write. Every refusal writes nothing. A failed `plan.md` write
+ * leaves the `evidence.md` already written, and the next run rewrites both.
+ * A `blocked` report is written, and `check-report.mjs` is what fails it.
  */
 import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -35,8 +37,20 @@ import { fileURLToPath } from "node:url";
 
 import { runGit } from "../commit-gate/tree.mjs";
 import { readMarkers } from "./catching.mjs";
-import { checkReport, matchesHeaderOrSeparator } from "./check-report.mjs";
-import { composeEvidence, parseEvidence, readCriteria } from "./evidence.mjs";
+import {
+	checkReport,
+	extractVerificationSection,
+	matchesHeaderOrSeparator,
+	parseSection,
+} from "./check-report.mjs";
+import {
+	HTTPS_URL,
+	NOTE_LIMIT,
+	composeEvidence,
+	isMachineCriterion,
+	parseEvidence,
+	readCriteria,
+} from "./evidence.mjs";
 
 const SHA_PATTERN = /^[0-9a-f]{7,40}$/;
 
@@ -47,10 +61,6 @@ const HEADING = "## Verification";
 const BLOCKED_PROBLEM_PREFIX = "verdict is blocked:";
 
 const CATCHING_CHECK = "catching";
-
-const NOTE_LIMIT = 200;
-
-const HTTPS_URL = /^https:\/\/\S+$/;
 
 /**
  * A listed `test` record's result by its catching outcome, for a file
@@ -282,7 +292,15 @@ function addCatchingRow(report, output, catchingPath) {
 				(file.enforce === "catch" && file.outcome !== "catches") ||
 				(file.enforce === "preserve" && file.outcome !== "passes-on-base");
 
-			if (missed) failures.push({ check: CATCHING_CHECK, file: file.file });
+			if (!missed) continue;
+
+			if (/[\s|]/.test(file.file)) {
+				throw new ReportShapeError(
+					`catching.mjs lists ${JSON.stringify(file.file)} as a missed file, and a Failures line can't hold a path with whitespace or a |; rename the test file and run catching.mjs again.`
+				);
+			}
+
+			failures.push({ check: CATCHING_CHECK, file: file.file });
 		}
 	} else if (output.result === "pass" || (typeof output.result === "string" && /^n\/a: \S/.test(output.result))) {
 		result = output.result;
@@ -317,7 +335,7 @@ function addCatchingRow(report, output, catchingPath) {
 function deriveTestRecords(records, criteria, output) {
 	const testIds = new Set(
 		criteria
-			.filter((criterion) => criterion.problem === null && criterion.evidenceClass === "machine" && criterion.kind === "test")
+			.filter((criterion) => criterion.problem === null && isMachineCriterion(criterion) && criterion.kind === "test")
 			.map((criterion) => criterion.id)
 	);
 	/** @type {Map<unknown, CatchingFile>} */
@@ -354,7 +372,8 @@ function deriveTestRecords(records, criteria, output) {
 			return { ...record, artifact: "none", result: "missing", note: toNote(output?.why ?? "blocked") };
 		}
 
-		const results = TEST_RESULTS[/** @type {string} */ (file.outcome)];
+		const outcome = /** @type {string} */ (file.outcome);
+		const results = Object.hasOwn(TEST_RESULTS, outcome) ? TEST_RESULTS[outcome] : undefined;
 
 		if (!results) {
 			throw new ReportShapeError(`the catching outcome ${JSON.stringify(file.outcome)} for ${file.file} is not one catching.mjs writes.`);
@@ -413,7 +432,7 @@ function readCarry(planPath, planText, criteria, report) {
 
 	if (root === null) return carryNothing("the plan is in no git repo", true);
 
-	const changed = runGit(root, ["diff", "--name-only", "-z", old.head, report.head], {
+	const changed = runGit(root, ["diff", "--name-only", "--no-renames", "-z", old.head, report.head], {
 		fallback: null,
 		trim: false,
 	});
@@ -434,13 +453,7 @@ function readCarry(planPath, planText, criteria, report) {
 	/** @type {Map<string, string>} */
 	const kinds = new Map(
 		criteria
-			.filter(
-				(criterion) =>
-					criterion.problem === null &&
-					criterion.evidenceClass === "machine" &&
-					criterion.kind !== null &&
-					criterion.evidence !== null
-			)
+			.filter((criterion) => criterion.problem === null && isMachineCriterion(criterion))
 			.map((criterion) => [criterion.id, /** @type {string} */ (criterion.kind)])
 	);
 	const recorded = new Set(report.records.map((record) => record.criterion));
@@ -485,10 +498,14 @@ function composeRecord(planPath, planText, value) {
 			: readCatchingFile(readFileSync(catchingPath, "utf8"), catchingPath, shaped.head);
 	const carry = readCarry(planPath, planText, criteria, shaped);
 
-	if (catchingPath === undefined && carry.refusal !== null) {
-		throw new ReportShapeError(
-			`the report carries its catching row, but ${carry.refusal}; run catching.mjs at this head and name its output as catching.`
-		);
+	if (catchingPath === undefined) {
+		const refusal = carry.refusal ?? refuseCarriedCatchingRow(planText, shaped);
+
+		if (refusal !== null) {
+			throw new ReportShapeError(
+				`the report carries its catching row, but ${refusal}; run catching.mjs at this head and name its output as catching.`
+			);
+		}
 	}
 
 	const report = validateVerifyReport(
@@ -504,6 +521,30 @@ function composeRecord(planPath, planText, value) {
 		newText: replaceVerificationSection(planText, composeVerificationSection(report)),
 		evidenceText: composeEvidence(planFolder, criteria, { head: report.head, records }),
 	};
+}
+
+/**
+ * Why the report's carried `catching` row can't stand against the row the
+ * plan's current `## Verification` holds, or null when the results match. The
+ * carry rule says the proof is unchanged, so a different result is a row the
+ * last run never wrote.
+ *
+ * @param {string} planText
+ * @param {VerifyReport} report
+ * @returns {string | null}
+ */
+function refuseCarriedCatchingRow(planText, report) {
+	const carried = report.rows.find((row) => row.check === CATCHING_CHECK);
+	const section = extractVerificationSection(planText);
+	const recorded = section === null ? undefined : parseSection(section).rows.find((row) => row.check === CATCHING_CHECK);
+
+	if (recorded === undefined) return "the plan's ## Verification holds no catching row to carry";
+
+	if (carried?.result !== recorded.result) {
+		return `its result ${JSON.stringify(carried?.result)} is not the catching row's ${JSON.stringify(recorded.result)} in the plan's ## Verification`;
+	}
+
+	return null;
 }
 
 /**
@@ -654,9 +695,14 @@ function isRegularFile(file) {
 	}
 }
 
-/** @param {unknown} value */
+/**
+ * The value as one line with no `|`, because the text lands in a table cell
+ * or a `blocked:` line, where either would break what the readers parse.
+ *
+ * @param {unknown} value
+ */
 function toOneLine(value) {
-	return String(value).replace(/\s+/g, " ").trim();
+	return String(value).replace(/\|/g, "/").replace(/\s+/g, " ").trim();
 }
 
 /** @param {unknown} value */

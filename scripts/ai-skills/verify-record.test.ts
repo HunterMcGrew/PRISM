@@ -452,6 +452,47 @@ test("a blocked catching file under a done verdict is refused", () => {
 	assert.equal(readFileSync(planPath, "utf8"), PLAN_WITH_SECTION);
 });
 
+test("a | in the catching why becomes / in the blocked line and in a blocked test record's note", () => {
+	const repo = makeRepo(CRITERIA_PLAN());
+	const report = writeJson(
+		repoReport(repo.first, {
+			verdict: "blocked",
+			catching: catchingAt(repo.first, {
+				result: "blocked",
+				why: "a.test.ts timed out | killed",
+				files: [{ file: "a.test.ts", enforce: "catch", outcome: "blocked" }],
+			}),
+			records: [{ criterion: "AC-1", artifact: "a.test.ts" }],
+		})
+	);
+
+	const result = run(SCRIPT, [repo.planPath, report]);
+
+	assert.equal(result.status, 0, result.stderr);
+	assert.ok(readFileSync(repo.planPath, "utf8").includes("\nblocked: catching: a.test.ts timed out / killed\n"));
+	assert.equal(readRows(repo.evidencePath)["AC-1"]?.note, "a.test.ts timed out / killed");
+});
+
+test("a missed file whose path holds whitespace is refused naming catching.mjs, and the plan is unchanged", () => {
+	const { planPath, reportPath } = makeScratch(
+		PLAN_WITH_SECTION,
+		{ ...DONE_REPORT, rows: [{ check: "lint", result: "pass", evidence: "/tmp/l.log" }], failures: [] },
+		{
+			...CATCHING_PASS,
+			result: "fail",
+			why: "my tests/a.test.ts passes on base",
+			files: [{ file: "my tests/a.test.ts", enforce: "catch", outcome: "passes-on-base" }],
+		}
+	);
+
+	const result = run(SCRIPT, [planPath, reportPath]);
+
+	assert.equal(result.status, 2, result.stderr);
+	assert.match(result.stderr, /catching\.mjs/);
+	assert.match(result.stderr, /my tests\/a\.test\.ts/);
+	assert.equal(readFileSync(planPath, "utf8"), PLAN_WITH_SECTION);
+});
+
 test("an n/a catching result is recorded as given", () => {
 	const { planPath, reportPath, catchingPath } = makeScratch(PLAN_WITH_SECTION, DONE_REPORT, {
 		...CATCHING_PASS,
@@ -702,6 +743,63 @@ test("after a change outside the plan folder nothing carries, and a carried catc
 
 	assert.equal(rows["AC-1"]?.result, "missing");
 	assert.equal(rows["AC-2"]?.result, "missing");
+});
+
+test("a source file moved into the plan folder counts as a change outside it, so nothing carries", () => {
+	const repo = verifiedRepo();
+
+	repo.git("mv", "src/a.ts", ".prism/plans/x/a.ts");
+	const head = repo.commit("T1: move the source into the plan folder");
+
+	const refused = run(SCRIPT, [repo.planPath, writeJson(withCarriedCatching(head))]);
+
+	assert.equal(refused.status, 2, refused.stderr);
+	assert.match(refused.stderr, /src\/a\.ts/);
+});
+
+test("a carried catching row must match the row the plan holds, so a pass over an earlier fail is refused", () => {
+	const repo = makeRepo(CRITERIA_PLAN());
+	const failure = { check: "catching", file: "a.test.ts" };
+	const first = run(SCRIPT, [
+		repo.planPath,
+		writeJson(
+			repoReport(repo.first, {
+				catching: catchingAt(repo.first, {
+					result: "fail",
+					why: "a.test.ts passes on base",
+					files: [{ file: "a.test.ts", enforce: "catch", outcome: "passes-on-base" }],
+				}),
+			})
+		),
+	]);
+
+	assert.equal(first.status, 0, first.stderr);
+	repo.commit("plan: record verification");
+	writeFileSync(repo.planPath, readFileSync(repo.planPath, "utf8").replace("## Notes\n", "## Notes\n\nA note.\n"));
+	const head = repo.commit("plan: add a note");
+	const planBefore = readFileSync(repo.planPath, "utf8");
+
+	const refused = run(SCRIPT, [repo.planPath, writeJson(withCarriedCatching(head))]);
+
+	assert.equal(refused.status, 2, refused.stderr);
+	assert.match(refused.stderr, /catching row/);
+	assert.equal(readFileSync(repo.planPath, "utf8"), planBefore);
+
+	const carried = run(SCRIPT, [
+		repo.planPath,
+		writeJson(
+			withCarriedCatching(head, {
+				rows: [
+					{ check: "lint", result: "pass", evidence: "/tmp/verify/lint.log" },
+					{ ...CARRIED_CATCHING_ROW, result: "fail" },
+				],
+				failures: [failure],
+			})
+		),
+	]);
+
+	assert.equal(carried.status, 0, carried.stderr);
+	assert.match(readFileSync(repo.planPath, "utf8"), /\| catching \| fail \|/);
 });
 
 test("a row whose criterion changed kind does not carry", () => {

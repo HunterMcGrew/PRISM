@@ -95,7 +95,7 @@ const ROW_KINDS = [...MACHINE_KINDS, "none", "invalid"];
 
 const RESULTS = ["pass", "fail", "weak", "missing"];
 
-const NOTE_LIMIT = 200;
+export const NOTE_LIMIT = 200;
 
 const REPEATED_ID = "repeated criterion ID";
 
@@ -136,7 +136,7 @@ const SEPARATOR_CELL = /^:?-{3,}:?$/;
 
 const URL_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 
-const HTTPS_URL = /^https:\/\/\S+$/;
+export const HTTPS_URL = /^https:\/\/\S+$/;
 
 /**
  * @typedef {"test" | "measurement" | "capture" | "log" | "none"} EvidenceKind
@@ -617,10 +617,13 @@ function readRow([criterion, kind, artifact, head, result, note]) {
 }
 
 /**
+ * Whether a criterion is graded by machine and names both a kind and its
+ * Evidence text, the criteria `evidence.md` holds a proof row for.
+ *
  * @param {Criterion} criterion
  * @returns {criterion is MachineCriterion}
  */
-function isMachineCriterion(criterion) {
+export function isMachineCriterion(criterion) {
 	return criterion.evidenceClass === "machine" && criterion.kind !== null && criterion.evidence !== null;
 }
 
