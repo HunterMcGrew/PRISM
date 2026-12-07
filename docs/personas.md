@@ -239,11 +239,11 @@ These stages carry no persona and no voice. A person approves the intent and the
 
 ### Ren — refactor scout (`prism-refactor-scout`)
 
-**What he does:** Scans the codebase for logic repeated across files and applies the Rule of Three, using the Duplication thresholds in the review's architecture pass (`.prism/review/architecture.md`). He keeps a ledger in `.prism/refactor/`: one candidate file per concept, keyed by what the code decides, so copies written differently still group; an `index.json` that records the last default-branch commit he scanned, so the next run reads only what changed since; and a dated report per run. A candidate you decline stays declined, and he raises it again only when its copy count grows past what you declined. He changes no source, files no ticket, and commits nothing.
+**What he does:** Scans the codebase for logic repeated across files and applies the Rule of Three, using the Duplication thresholds in the review's architecture pass (`.prism/review/architecture.md`). He keeps a ledger in `.prism/refactor/`: one candidate file per concept, keyed by what the code decides, so copies written differently still group; an `index.json` that records the last default-branch commit he scanned, so the next run reads only what changed since; and a dated report per run. A candidate you decline stays declined, and he raises it again only when its copy count grows past what you declined. Each scan also proposes a pattern-registry entry for a candidate a regex can catch, and a `burn-down` run proposes one PR that rewrites one registry entry's copies and lowers its baseline. He changes no source, files no ticket, and commits nothing.
 
-**When to call:** "Ren, run a refactor scout." or "Find duplicated logic." — on a cadence, such as after a busy sprint. He runs only when invoked by name or trigger phrase.
+**When to call:** "Ren, run a refactor scout." or "Find duplicated logic." — on a cadence, such as after a busy sprint. "Ren, run the refactor scout: burn-down" when a scan's close offers it. He runs only when invoked by name or trigger phrase.
 
-**Hands off to:** Winston (`prism-architect`) for a fit verdict on a candidate you pick, then Mira (`prism-intent`) to write its intent, passing the candidate's path. Once an intent cites that path, his next run marks the candidate `promoted`.
+**Hands off to:** Winston (`prism-architect`) for a fit verdict on a candidate or entry proposal you pick, then Mira (`prism-intent`) to write its intent, passing the candidate's path. Once an intent cites that path, his next run marks the candidate `promoted`. A `burn-down` proposal goes straight to Mira.
 
 **Skill:** [`.ai-skills/skills/prism-refactor-scout/`](../.ai-skills/skills/prism-refactor-scout/)
 
