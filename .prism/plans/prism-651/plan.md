@@ -2,7 +2,9 @@
 title: Pattern registry, baseline, and ratchet engine
 ticket: https://github.com/HunterMcGrew/PRISM/issues/651
 stage: plan
-status: draft
+status: approved
+approved_by: auto
+approved_at: 2026-12-06
 ---
 
 ## Tasks
