@@ -40,11 +40,11 @@ Child B5 of the I2 epic (#650), from its `## Children` B5 row and `spec.md`. Eac
 
 ## Tasks
 
+Part 1 of 2: T1-T5, T9, T11
+Part 2 of 2: T6-T8, T10, T12
+
 Group 1: T1
 Group 2: T2
-Group 3: T5, T7
-Group 4: T6
-Group 5: T8
 
 ### T1: Add the risk set and its matcher to `stop-paths.mjs`
 
@@ -58,7 +58,7 @@ Group 5: T8
 ### T2: Describe `riskPaths` and `testFileCommand` in the schema and set PRISM's `riskPaths`
 
 - files: .ai-skills/config.schema.json, .ai-skills/config.json, scripts/ai-skills/config-risk-paths-key.test.ts
-- proof: pnpm exec tsx --test scripts/ai-skills/config-risk-paths-key.test.ts scripts/ai-skills/config-defaults.test.ts
+- proof: test -f scripts/ai-skills/config-risk-paths-key.test.ts && pnpm exec tsx --test scripts/ai-skills/config-risk-paths-key.test.ts && pnpm exec tsx --test scripts/ai-skills/config-defaults.test.ts
 - proof fails on main: yes
 - depends on: none
 
@@ -86,23 +86,23 @@ A catching file with no `risk` key, an older one or an `error` file, reads as an
 ### T5: Teach `prism-verify` the risk `test` row and the corrected re-run rules
 
 - files: .ai-skills/skills/prism-verify/shared.md, .ai-skills/skills/prism-verify/frontmatter.yml, .claude/skills/prism-verify/SKILL.md, .cursor/skills/prism-verify/SKILL.md, .claude/agents/prism-verify.md, .codex/agents/prism-verify.toml
-- proof: f=.ai-skills/skills/prism-verify/shared.md && ! grep -Fq 'change on an unmarked task leaves the markers alone' "$f" && grep -Fq '"risk"' "$f" && grep -Fq 'unmarked task' "$f" && test "$(grep -c 'missing' "$f")" -ge 2 && grep -q 'evidence.md' .ai-skills/skills/prism-verify/frontmatter.yml && grep -q 'evidence.md' .claude/agents/prism-verify.md .codex/agents/prism-verify.toml && pnpm exec tsx scripts/ai-skills/build.ts --check && pnpm exec tsx --test scripts/ai-skills/skill-loaded-lines.test.ts
-- depends on: none
+- proof: f=.ai-skills/skills/prism-verify/shared.md && ! grep -Fq 'change on an unmarked task leaves the markers alone' "$f" && grep -Fq 'risk' "$f" && grep -Fq 'unmarked task' "$f" && test "$(grep -c 'missing' "$f")" -ge 3 && grep -q 'evidence.md' .ai-skills/skills/prism-verify/frontmatter.yml && grep '^description' .claude/agents/prism-verify.md | grep -Fq 'evidence.md' && pnpm exec tsx scripts/ai-skills/build.ts --check && pnpm exec tsx --test scripts/ai-skills/skill-loaded-lines.test.ts
+- depends on: T3, T4
 
 Rewrite the existing Re-running bullets in place; the skill loads 100 of 120 lines, and the `test` row note belongs beside the `verdict` bullet that already reads `catching.json`.
 
 ### T6: Remove the stop-and-explain check-in from the rules and `AGENTS.md`
 
-- files: .prism/rules/core-principles.md, .claude/rules/core-principles.md, .codex/rules/core-principles.md, .cursor/rules/core-principles.mdc, templates/install/.prism/rules/core-principles.md, .prism/rules/autonomous-bug-fixing.md, .claude/rules/autonomous-bug-fixing.md, .codex/rules/autonomous-bug-fixing.md, .cursor/rules/autonomous-bug-fixing.mdc, templates/install/.prism/rules/autonomous-bug-fixing.md, .prism/rules/code-standards.md, .claude/rules/code-standards.md, .codex/rules/code-standards.md, .cursor/rules/code-standards.mdc, templates/install/.prism/rules/code-standards.md, AGENTS.md
-- proof: ! git grep -nF -e 'when the fix touches a public API' -e 'Stop and explain before changing' -- .prism/rules .claude/rules .codex/rules .cursor/rules templates/install/.prism/rules AGENTS.md && grep -Fq 'adding a dependency' .prism/rules/core-principles.md && grep -Fq 'Do not introduce new dependencies without approval' .prism/rules/code-standards.md && for r in core-principles autonomous-bug-fixing code-standards; do cmp ".prism/rules/$r.md" "templates/install/.prism/rules/$r.md" || exit 1; done && pnpm exec tsx scripts/ai-skills/build.ts --check && pnpm exec tsx -e 'import("./scripts/ai-skills/rule-budget.ts").then(async (m) => { if ((await m.measureAlwaysOnRules(".prism/rules")).total >= 4991) process.exit(1) })'
+- files: .prism/rules/core-principles.md, .claude/rules/core-principles.md, .codex/rules/core-principles.md, .cursor/rules/core-principles.mdc, templates/install/.prism/rules/core-principles.md, .prism/rules/autonomous-bug-fixing.md, .claude/rules/autonomous-bug-fixing.md, .codex/rules/autonomous-bug-fixing.md, .cursor/rules/autonomous-bug-fixing.mdc, templates/install/.prism/rules/autonomous-bug-fixing.md, .prism/rules/code-standards.md, .claude/rules/code-standards.md, .codex/rules/code-standards.md, .cursor/rules/code-standards.mdc, templates/install/.prism/rules/code-standards.md, AGENTS.md, templates/install/AGENTS.md.tmpl
+- proof: ! git grep -nF -e 'when the fix touches a public API' -e 'Stop and explain before changing' -e 'if the fix touches a public API' -- .prism/rules .claude/rules .codex/rules .cursor/rules templates/install/.prism/rules AGENTS.md templates/install/AGENTS.md.tmpl && grep -Fq 'adding a dependency' .prism/rules/core-principles.md && grep -Fq 'Do not introduce new dependencies without approval' .prism/rules/code-standards.md && for r in core-principles autonomous-bug-fixing code-standards; do cmp ".prism/rules/$r.md" "templates/install/.prism/rules/$r.md" || exit 1; done && pnpm exec tsx scripts/ai-skills/build.ts --check && pnpm exec tsx -e 'import("./scripts/ai-skills/rule-budget.ts").then(async (m) => { if ((await m.measureAlwaysOnRules(".prism/rules")).total >= 4991) process.exit(1) })'
 - depends on: none
 
-The `core-principles.md` bullet keeps "adding a dependency" and its blast-radius reason; edit only `.prism/rules/` and regenerate the rest with `pnpm prism:build`.
+The `core-principles.md` bullet keeps "adding a dependency" and its blast-radius reason. Edit only `.prism/rules/` and regenerate the rest with `pnpm exec tsx scripts/ai-skills/build.ts`, not `pnpm prism:build`, which also runs the whole test suite and rewrites every bundle's mirrors. `templates/install/AGENTS.md.tmpl` is hand-edited: its "One exception" sentence goes, per the Q18 sweep Decision below.
 
 ### T7: Drop the public-API and shared-type stops from `prism-implement` and `prism-architect`
 
 - files: .ai-skills/skills/prism-implement/shared.md, .claude/skills/prism-implement/SKILL.md, .cursor/skills/prism-implement/SKILL.md, .claude/agents/prism-implement.md, .codex/agents/prism-implement.toml, .ai-skills/skills/prism-architect/shared.md, .claude/skills/prism-architect/SKILL.md, .cursor/skills/prism-architect/SKILL.md, .claude/agents/prism-architect.md, .codex/agents/prism-architect.toml
-- proof: ! grep -Fq 'public API or shared type' .ai-skills/skills/prism-implement/shared.md && grep -Fq 'needs-replan' .ai-skills/skills/prism-implement/shared.md && ! grep -Fq 'redesigning a public interface or shared type' .ai-skills/skills/prism-architect/shared.md && ! grep -Fq 'changes the blast radius' .ai-skills/skills/prism-architect/shared.md && grep '^- \*\*Dispatched' .ai-skills/skills/prism-architect/shared.md | grep -Fq 'call for' && pnpm exec tsx scripts/ai-skills/build.ts --check && pnpm exec tsx --test scripts/ai-skills/skill-loaded-lines.test.ts && pnpm prism:patterns
+- proof: ! grep -Fq 'public API or shared type' .ai-skills/skills/prism-implement/shared.md && grep -Fq 'needs-replan' .ai-skills/skills/prism-implement/shared.md && ! grep -Fq 'redesigning a public interface or shared type' .ai-skills/skills/prism-architect/shared.md && ! grep -Fq 'changes the blast radius' .ai-skills/skills/prism-architect/shared.md && d="$(grep '^- \*\*Dispatched' .ai-skills/skills/prism-architect/shared.md)" && for k in 'call for' 'an acceptance criterion' 'Affected systems' 'a dependency'; do printf '%s' "$d" | grep -Fq "$k" || exit 1; done && pnpm exec tsx scripts/ai-skills/build.ts --check && pnpm exec tsx --test scripts/ai-skills/skill-loaded-lines.test.ts && pnpm prism:patterns
 - depends on: none
 
 The Dispatched intent-level list keeps a shared type and a public API only where the approved intent doesn't call for the change; leave the existing bare "load-bearing convention" line alone, because the baseline counts it.
@@ -110,7 +110,7 @@ The Dispatched intent-level list keeps a shared type and a public API only where
 ### T8: Narrow the review pause to a dependency and destructive git
 
 - files: REVIEW.md, templates/install/REVIEW.md, docs/workflow.md
-- proof: ! grep -Fq 'changes a shared type or a public API' REVIEW.md && grep -Fq 'one of two things' REVIEW.md && grep -Fq 'code-standards.md' REVIEW.md && grep -Fq 'needs destructive git' REVIEW.md && cmp REVIEW.md templates/install/REVIEW.md && ! grep -Fq 'change a shared type or public API' docs/workflow.md && grep -Fq 'add a dependency' docs/workflow.md && pnpm prism:crossref-lint
+- proof: ! grep -Fq 'changes a shared type or a public API' REVIEW.md && grep -Fq 'one of two things' REVIEW.md && grep -Fq 'code-standards.md' REVIEW.md && grep -Fq 'needs destructive git' REVIEW.md && grep -Fq 'adds a dependency' REVIEW.md && cmp REVIEW.md templates/install/REVIEW.md && ! grep -Fq 'change a shared type or public API' docs/workflow.md && grep -Fq 'add a dependency' docs/workflow.md && grep -Fq 'destructive git' docs/workflow.md && pnpm prism:crossref-lint
 - depends on: none
 
 The sentence after the list keeps only the dependency's heads-up and still cites the General section of `code-standards.md`, per the Decision below.
@@ -126,7 +126,7 @@ Walk every changed claim against `catching.mjs` and `record.mjs` per `.prism/rul
 ### T10: Document the risk-path matcher and the new control in `plan-chain-scripts.md`
 
 - files: .prism/architect/_toolkit/plan-chain-scripts.md, .claude/architect/_toolkit/plan-chain-scripts.md, .codex/architect/_toolkit/plan-chain-scripts.md, .cursor/architect/_toolkit/plan-chain-scripts.md, templates/install/.prism/architect/_toolkit/plan-chain-scripts.md
-- proof: f=.prism/architect/_toolkit/plan-chain-scripts.md && grep -Fq 'matchRiskPath' "$f" && grep -Fq 'resolveRiskPaths' "$f" && ! grep -Fq 'shared type, or public API behind it' "$f" && cmp "$f" templates/install/.prism/architect/_toolkit/plan-chain-scripts.md && pnpm exec tsx scripts/ai-skills/build.ts --check && pnpm prism:crossref-lint
+- proof: f=.prism/architect/_toolkit/plan-chain-scripts.md && grep -Fq 'matchRiskPath' "$f" && grep -Fq 'resolveRiskPaths' "$f" && ! grep -Fq 'shared type, or public API behind it' "$f" && grep -Fq 'exact-line' "$f" && grep -Fq 'dependency pause' "$f" && grep -Fq 'risk-path checks' "$f" && cmp "$f" templates/install/.prism/architect/_toolkit/plan-chain-scripts.md && pnpm exec tsx scripts/ai-skills/build.ts --check && pnpm prism:crossref-lint
 - depends on: T1, T3
 
 The Stop paths section's last paragraph names the control as `prism-spec`'s exact-line rule, the review's dependency pause, and verify's risk-path checks over `stopPaths.contract`.
@@ -162,7 +162,9 @@ round 1: blocking 3
 
 ## Decisions
 
-- **B5 ships as one PR.** It crosses the 10-file and 500-line lines, but generated mirrors are most of its files, and the epic's merge order puts the Q18 sweep in the same PR as the risk checks, or in the last part of a stack, so no state of `main` drops the check-in before its replacement lands. A two-part stack lost because its first part, the checks alone, would cost a second review and merge cycle to save reviewing about a dozen lines of rule text.
+- **B5 ships as a two-part stack: Part 1 the risk checks (T1-T5, T9, T11), Part 2 the Q18 sweep and the changelog (T6, T7, T8, T10, T12).** `prism-architect` approved the cut after challenge round 1, for three reasons: Part 1 works alone and is about 20 hand-edited files; the sweep goes last so no state of `main` drops the check-in before the checks that replace it exist, which the epic's Merge order allows as "last part of a stack"; and the policy change gets its own small review. AC-9 and AC-11 to AC-14 are graded in full on Part 2, because T10, the sweep, the rule budget, and the changelog land there. The cut and this verdict are listed in each part's PR body, so Hunter can veto it. One PR lost because it buries a dozen lines of policy change inside a diff that is mostly generated mirrors and runtime code.
+- **The Q18 sweep covers every copy of the removed sentences, including `templates/install/AGENTS.md.tmpl`.** Its line 93 still holds the autonomous-bug-fixing "One exception" sentence, and `.prism/rules/core-principles.md` says a removal sweeps every reference across docs, rules, and templates, so T6 lists it. This follows from the approved outcome, so it is a scope change recorded here rather than a new fit review; `spec.md`'s Affected systems doesn't name the file yet, so `prism-spec` adds its exact path before approval. Leaving it lost because a fresh install would then still tell agents to stop and explain.
+- **Bundles that share one worktree never use `pnpm prism:build` as a proof or a step.** It runs the whole test suite and rewrites every bundle's generated mirrors, so one bundle's half-edited source would fail or overwrite another's. `pnpm exec tsx scripts/ai-skills/build.ts` regenerates, and `build.ts --check` stays the proof.
 - **`REVIEW.md` keeps citing the General section of `.prism/rules/code-standards.md` for the dependency heads-up.** That departs from the epic's sweep text and stays correct, because General still holds the new-dependency approval bullet after T6 removes its stop-and-explain bullet (fit review round 1). Dropping the citation lost because the heads-up would then name no rule behind it.
 - **Scope changes since the intent, all from fit review round 1:** the Re-running marker-change bullet in `prism-verify` is rewritten for risk-path moves (REQ-13); `addCatchingRow` skips `blocked` and null enforced files (REQ-18); both plan-only re-run bullets run `missing` and kind-changed criteria (REQ-19); and `prism-verify`'s frontmatter description names `evidence.md` (REQ-20). The same stale description in `docs/personas.md` and `.prism/architect/_toolkit/skills-ecosystem.md`, and the missing `testFileCommand` in steps 3 and 5 of the Workflow order in `.prism/architect/_toolkit/onboarding.md`, go to a follow-up PR to PRISM-661 off `main`, because they are B3's leftovers in files B5 doesn't otherwise touch.
 - **`CHANGELOG.md` is shared with I1's A7 (#657), which hasn't started.** Per the epic's Files shared with I1 rule, whichever child starts second waits for the other's merge. Default path: B5 builds now and A7 waits for B5's merge; if A7 merges first, B5 merges `origin/main` before T12.
