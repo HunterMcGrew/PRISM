@@ -377,14 +377,33 @@ const MAX_CD_DIRECTORIES = 256;
 const MAX_VALUE_PATHS = 65_536;
 
 /**
- * The deny reason for a command whose moves overflow `MAX_CD_DIRECTORIES`.
- * Past the limit the hook can no longer say where the command's paths land,
- * so it denies rather than guess, the same direction the heredoc rule takes.
+ * The most directory values the walk reads: each value a segment names times
+ * each directory placed when it is read. Each segment's count is checked
+ * before its values are resolved, and every probe waits for the walk's end,
+ * because piped moves place up to `MAX_CD_DIRECTORIES` directories
+ * and a long shell-fed heredoc names thousands of values, and their product
+ * held in memory outlasts the hook's timeout or exhausts its heap. A command
+ * past it gets the same overflow deny. On a 2026-12-07 measurement a reading
+ * cost about 0.7 µs to resolve and probe, so the cap spends about 0.2 s, and a
+ * shell-fed heredoc with no moves, at about 12 readings a line, reaches it
+ * only past 20,000 lines.
+ *
+ * @type {number}
+ */
+const MAX_VALUE_READINGS = 262_144;
+
+/**
+ * The deny reason for a command whose moves pass `MAX_CD_DIRECTORIES` or
+ * whose directory values pass `MAX_VALUE_READINGS` or `MAX_VALUE_PATHS`.
+ * Past a limit the hook can no longer say where the command's paths land, so
+ * it denies rather than guess, the same direction the heredoc rule takes.
+ * Splitting the command is the remedy, because it fits a command with no
+ * moves as well as one with many.
  *
  * @type {string}
  */
-const CD_OVERFLOW_DENY_REASON =
-	"too many directory changes in one command to place its paths; split the moves across calls, or name the target by a repo-relative or absolute path.";
+const OVERFLOW_DENY_REASON =
+	"too many directory changes in one command to place its paths, or too many directory values; split the command across calls with fewer of each in every call.";
 
 /**
  * The directories a shell may be in after an ambiguous move: every one it may
@@ -1256,8 +1275,10 @@ export function resolveArgumentsAfterCd(command, cwd, dialect = "posix") {
  * count, and never from stdin text the walk does not parse or a redirect
  * target, because neither moves the command's own arguments. A `cd` segment
  * adds none, because its target is already placed and `cd src && make` must
- * not gate on `src/make`. The paths the bases add are capped at
- * `MAX_VALUE_PATHS`, and `overflow` is true past it.
+ * not gate on `src/make`. The values read against placed directories are
+ * capped at `MAX_VALUE_READINGS`, checked per segment before its values are
+ * resolved, and the paths the bases add at `MAX_VALUE_PATHS`. `overflow` is true past
+ * either.
  *
  * @param {string} command
  * @param {string} cwd
@@ -1277,6 +1298,7 @@ function readArgumentsAfterCd(command, cwd, dialect, readValues = false) {
 	let current = null;
 	const placed = new Set([cwd]);
 	const valueSpellings = new Set();
+	let valueReadings = 0;
 	const valueTokens = new Set();
 	for (const segment of walk.segments) {
 		const { depth, substitutions } = segment;
@@ -1311,7 +1333,13 @@ function readArgumentsAfterCd(command, cwd, dialect, readValues = false) {
 				}
 			}
 
-			for (const value of readValueCandidates([...segment.wordsWithoutRedirects, ...segment.assignments])) {
+			const values = readValueCandidates([...segment.wordsWithoutRedirects, ...segment.assignments]);
+			valueReadings += values.length * placed.size;
+			if (valueReadings > MAX_VALUE_READINGS) {
+				return { paths: resolved, overflow: true };
+			}
+
+			for (const value of values) {
 				for (const directory of placed) {
 					const spelled = resolveDir(value, directory);
 					if (spelled !== null) {
@@ -1332,7 +1360,7 @@ function readArgumentsAfterCd(command, cwd, dialect, readValues = false) {
 		}
 	}
 
-	const valueDirectories = valueSpellings.size === 0 ? [] : readValueDirectories(valueSpellings, placed, cwd);
+	const valueDirectories = valueSpellings.size === 0 ? [] : readValueDirectories(valueSpellings, cwd);
 	if (valueDirectories.length * valueTokens.size > MAX_VALUE_PATHS) {
 		return { paths: resolved, overflow: true };
 	}
@@ -1348,7 +1376,11 @@ function readArgumentsAfterCd(command, cwd, dialect, readValues = false) {
 
 /**
  * The directory-value bases among `spellings`: each one that is an existing
- * directory and is not `cwd` or a placed directory, with duplicates removed.
+ * directory and is not `cwd`, with duplicates removed.
+ *
+ * A directory a move placed still becomes a base, because a later move can
+ * leave it: in `cd src; cd ..; git -C src checkout -- index.ts` the arguments
+ * sit in `cwd`, and only the base places them under `src`.
  *
  * Realpaths are used only to compare and remove duplicates, so a base keeps
  * the spelling it was written in. Under a `cwd` reached through a symlink,
@@ -1359,12 +1391,11 @@ function readArgumentsAfterCd(command, cwd, dialect, readValues = false) {
  * session checkout's routes.
  *
  * @param {Set<string>} spellings
- * @param {Set<string>} placed
  * @param {string} cwd
  * @returns {string[]}
  */
-function readValueDirectories(spellings, placed, cwd) {
-	const seen = new Set([...placed].map((directory) => readExistingRealpath(directory) ?? directory));
+function readValueDirectories(spellings, cwd) {
+	const seen = new Set([readExistingRealpath(cwd) ?? cwd]);
 	const ancestors = listRealAncestors(cwd);
 	const bases = [];
 	for (const spelled of spellings) {
@@ -2045,7 +2076,7 @@ export async function runPreToolUseArm(tool, spec, rawStdin) {
 		const shellCandidates =
 			kind === "shell" ? resolveShellCandidatePaths(cwd, call) : null;
 		if (shellCandidates?.overflow) {
-			const envelope = spec.emitDeny(CD_OVERFLOW_DENY_REASON);
+			const envelope = spec.emitDeny(OVERFLOW_DENY_REASON);
 			return envelope === null ? null : JSON.stringify(envelope);
 		}
 
@@ -2501,7 +2532,8 @@ function listUnplacedTokens(command, unproven) {
  * read POSIX syntax, so every path-shaped token it names is a candidate. The
  * `cd` additions, read in the call's dialect, only add candidates, so they
  * can never clear one. `overflow` is true when a command's moves pass
- * `MAX_CD_DIRECTORIES`, and the caller denies on it.
+ * `MAX_CD_DIRECTORIES` or its directory values pass `MAX_VALUE_READINGS` or
+ * `MAX_VALUE_PATHS`, and the caller denies on it.
  *
  * @param {string} cwd
  * @param {{ command: string, dialect: "posix" | "powershell" } | null} call

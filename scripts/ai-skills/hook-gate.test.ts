@@ -125,6 +125,9 @@ function architectPrefix(repoRoot: string): string {
 	return `${toShellPath(path.join(repoRoot, ".prism", "architect"))}/`;
 }
 
+/** The part of the deny reason every overflow shares, whether moves or directory values passed the limit. */
+const OVERFLOW_DENY_TEXT = "too many directory changes in one command to place its paths";
+
 // --- Adapter-level payload handling ---
 
 test("runPostToolUseArm: PRISM_HOOK_DISABLE=1 returns null even with a matching doc", async () => {
@@ -2595,7 +2598,51 @@ test("runPreToolUseArm: directory-value base keeps the spelling of a working dir
 	});
 });
 
-test("runPreToolUseArm: directory-value base past the directory limit denies outright", async () => {
+test("runPreToolUseArm: directory-value base names a directory a move placed earlier, so a value back in it still places the arguments", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedManifestAndDoc(repoRoot, { "src/index.ts": GATE_DOC }, GATE_DOC, "Index constraints.");
+		await fs.mkdir(path.join(repoRoot, "src"), { recursive: true });
+		await fs.mkdir(path.join(repoRoot, "other"), { recursive: true });
+
+		for (const command of [
+			"cd src; cd ..; git -C src checkout -- index.ts",
+			"cd src && ls && cd .. && git -C src checkout -- index.ts",
+			"cd src && cd ../other && git -C ../src checkout -- index.ts",
+		]) {
+			const reason = denyReason(await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(repoRoot, command)));
+			assert.ok(reason?.includes("`src/index.ts`"), `${command}: expected src/index.ts to gate, got ${reason}`);
+		}
+	});
+});
+
+test("runPreToolUseArm: symlinked directory value outside a working directory reached through a symlink gates in the session's spelling", async (t) => {
+	await withTempRepo(async (temporaryRoot) => {
+		const realRepo = path.join(temporaryRoot, "real", "repo");
+		await seedGateRepo(realRepo);
+		await fs.mkdir(path.join(realRepo, "src"), { recursive: true });
+		await fs.mkdir(path.join(realRepo, "sub"), { recursive: true });
+		const linkedParent = path.join(temporaryRoot, "linked");
+		const valueLink = path.join(temporaryRoot, "to-src");
+		if (!(await linkDirectory(t, path.join(temporaryRoot, "real"), linkedParent))) {
+			return;
+		}
+
+		if (!(await linkDirectory(t, path.join(realRepo, "src"), valueLink))) {
+			return;
+		}
+
+		const linkedRepo = path.join(linkedParent, "repo");
+		const command = `git -C ${toShellPath(valueLink)} checkout -- index.ts`;
+
+		const reason = denyReason(
+			await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(path.join(linkedRepo, "sub"), command))
+		);
+		assert.ok(reason?.includes(architectPrefix(linkedRepo)), `expected the linked spelling, got ${reason}`);
+		assert.ok(!reason?.includes(architectPrefix(realRepo)), `named the real spelling: ${reason}`);
+	});
+});
+
+test("runPreToolUseArm: directory-value base past the value-path cap denies outright", async () => {
 	await withTempRepo(async (repoRoot) => {
 		await seedGateRepo(repoRoot);
 		const lines = [];
@@ -2610,6 +2657,20 @@ test("runPreToolUseArm: directory-value base past the directory limit denies out
 			reason?.includes("too many directory changes in one command to place its paths"),
 			`expected the overflow deny, got ${reason}`
 		);
+		assert.ok(reason?.includes("directory values"), `the reason names directory values: ${reason}`);
+		assert.ok(!reason?.includes("split the moves"), `a command with no moves gets no move remedy: ${reason}`);
+	});
+});
+
+test("runPreToolUseArm: directory-value readings past the value-reading cap deny outright, before any directory is probed", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+		const moves = ["a", "b", "c", "d", "e", "f", "g", "h"].map((name) => `true | cd ${name}`).join(" && ");
+		const lines = Array.from({ length: 128 }, (_, i) => `tar -C d${i} -xf x${i}.tar`);
+		const command = `${moves} && bash <<'EOF'\n${lines.join("\n")}\nEOF`;
+
+		const reason = denyReason(await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(repoRoot, command)));
+		assert.ok(reason?.includes(OVERFLOW_DENY_TEXT), `expected the overflow deny, got ${reason}`);
 	});
 });
 
