@@ -129,6 +129,16 @@ Child A2 of the pattern ratchet epic (#649), from its `## Children` row A2 and `
 
 <!-- One line per challenge round: "round <n>: clean", "round <n>: resolved <count>", "round <n>: blocking <count>", or, from a confirm round only, "round <n>: carried <count>". -->
 
+round 1: blocking 2
+  - T1 (blocking): the proof passes on the unchanged tree despite `proof fails on main: yes`; run from the worktree root, `commit-gate-tree.test.ts` gives exit 0 and `pass 12 fail 0`, because the new cases don't exist yet; put the new runGit cases in a new test file listed under files so the proof fails on main
+  - T4 (blocking): same defect; `commit-gate.test.ts` plus `commit-gate-checks.test.ts` give exit 0 and `pass 109 fail 0` on the unchanged tree; put the ratchet CLI cases in a new file such as scripts/ai-skills/commit-gate-ratchet-cli.test.ts (it matches the `commit-gate*.test.ts` Affected systems glob) and list it
+  - T3 (non-blocking): the 13-entry case exercises the 200 ms floor only when the file is modified (present at HEAD and in the would-be tree), which makes 26 count calls and a first share of 192 ms; an added file makes 13 calls and a 384 ms share, so a floor-less build would pass; say "modified file" in the Budget proofs line, and note that 13 healthy children inside 200 ms each is timing-sensitive on a loaded Windows runner
+  - T2, T3, T4 (non-blocking): T3's files omit scripts/ai-skills/hooks/commit-gate/checks.d.mts, and T2 never says it exports RATCHET_BUDGET_MS and RATCHET_MIN_SHARE_MS, which T3's test imports, so T3 could hit an unlisted file; also only T1 and T2 run `pnpm run prism:check-types`, though tsconfig.hooks.json checks every hooks `.mjs`; name the two exports in T2 and add check-types to the T3 and T4 proofs
+  - AC-3 and AC-12 (non-blocking): the git shim counts spawns only, so "starts no counting child" is not observed (it is a node child); have the test build the context before putting the shim on PATH so only calls inside RATCHET_CHECK.run count, and have the shim record stdin so "the uncovered blob SHA is never requested" is checkable; both are skipped on Windows
+  - T6 (non-blocking): AC-15's positive control (`git diff --name-only origin/main` listing the gate files) is not in the proof, and the proof diffs against the tip of origin/main, which already differs from the branch's merge base, so a later main change to package.json or pnpm-lock.yaml would fail it; use `origin/main...HEAD` and add the positive control
+  - T3 (non-blocking): the would-be-symlink case in AC-7 needs `git update-index --cacheinfo 120000,<sha>,<path>` or a skip, because Windows git checks out symlinks as plain files without core.symlinks
+  - T2 (non-blocking): AC-4's `<entry> <field>: <message>` is undefined for a file-level problem, where A1's entry and field are both null (invalid JSON), and A1's message already starts with the entry; say to omit the null parts and not repeat the label
+
 ## Decisions
 
 <!--
