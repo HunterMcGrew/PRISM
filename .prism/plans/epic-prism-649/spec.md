@@ -5,6 +5,8 @@ stage: spec
 status: draft
 ---
 
+> Closed: 2026-12-07
+
 ## Requirements
 
 1. Each repo has at most one pattern registry, `.prism/patterns.json`. An entry holds an `id`, a detector (`regex`, optional `flags`, `globs`, optional `lintRule`), a `replacement`, an `exemplar` path, and a `reason`. A malformed entry fails validation with a message naming its `id` and the field that is wrong or missing. (Proposed outcome: registry)
@@ -210,20 +212,35 @@ After the last child merges, the npm package is published by hand, per `docs/pub
 ## Decisions
 
 - **Open question 1 is settled on its default: the gate never edits files, and CI fails on a looser baseline.** A hook that rewrites the baseline during a commit changes what the agent staged without the agent seeing it. The gate passes a fall silently, so the looser-baseline failure is the only note.
+  - → promoted to `.prism/architect/_toolkit/pattern-ratchet.md`, under Commit gate (A fall is silent) and Commands (the full scan's looser-baseline failure names `--update`)
 - **Two PRs that shrink the same entry can leave main red.** Each lowers the same baseline line to the same value, git merges them cleanly, and the second merge leaves the baseline one count looser than the code. The failure names `ratchet.mjs --update` as the fix. Downgrading the looser-baseline check to a warning was rejected, because a baseline that drifts loose lets a later rise in an ungated commit pass CI.
+  - → promoted to `.prism/architect/_toolkit/pattern-ratchet.md`, under Commands (the `--update` merge note now names two branches lowering one entry, and why a looser baseline fails rather than warns)
 - **Open question 2 is settled on its default: `lintRule` is recorded and never run.** Running a linter from the gate would tie PRISM to that linter or need a new package.
+  - → promoted to `.prism/architect/_toolkit/pattern-ratchet.md`, under Files (`lintRule` is checked to be a string and never run)
 - **Open question 3 is settled on its default: JSON at `.prism/patterns.json`, with the baseline at `.prism/patterns-baseline.json`.** The hooks are plain Node and PRISM's config is already JSON. "Validates against a schema" is met by the engine's validator, because the runtime has no JSON Schema library and adding one is a new package.
+  - → promoted to `.prism/architect/_toolkit/pattern-ratchet.md`, under Files and Validation (both paths, and the engine's own validator in place of a schema library)
 - **The gate counts per changed file, comparing a file git reads as a rename with its source.** This follows Hunter's Q20 ruling and matches ESLint's per-file bulk suppressions. The cost is that moving a copy into another file is denied, and the remedy is to fix the moved copy. A heavily edited rename reads as a new file, and the remedy is to commit the pure rename first.
+  - → promoted to `.prism/architect/_toolkit/pattern-ratchet.md`, under Commit gate (counting each changed file, the rename bullet, and the pure-rename remedy)
 - **The gate judges with HEAD's registry and checks the would-be one.** A commit can't loosen the rules it is judged by. A malformed registry can't land, and an existing malformed one doesn't block the commit that fixes it. A commit that removes an entry or changes its detector needs a named task listing `.prism/patterns.json`, or carries only the registry and baseline with no plan, so a loosened entry and the copies it stops catching can't land together.
+  - → promoted to `.prism/architect/_toolkit/pattern-ratchet.md`, under Commit gate (the judge is HEAD's registry, and the malformed-file and loosening denies)
 - **The gate denies a raised baseline count unless the same commit adds the entry or changes its detector.** The per-file check already stops a rise in a gated commit. This check stops a hand edit from hiding a rise that came in through an ungated commit.
+  - → promoted to `.prism/architect/_toolkit/pattern-ratchet.md`, under Commit gate (the deny for a baseline count raised by hand)
 - **A timed-out entry fails open in the gate and fails closed in the full scan.** The gate fails open on its own errors, so a bad regex can't block every agent commit, and CI then catches what the gate skipped.
+  - → promoted to `.prism/architect/_toolkit/pattern-ratchet.md`, under Commit gate (Failing open) and Commands (the full scan fails an entry that times out)
 - **A1 adds the engine to `HOOK_RUNTIME_FILES`.** A2's commit gate imports it, and a delivered gate that imports an undelivered module would crash at load in a consumer. Listing the module with the engine means no merge on main leaves that gap.
+  - → promoted to `.prism/architect/_toolkit/hook-runtime.md`, under Hook runtime (the Delivery path paragraph lists the ratchet engine under `patterns/` with the runtime files)
 - **No child edits a `load: always` rule.** The always-on set measures 4,993 of its 5,000 words at this branch's head (`measureAlwaysOnRules` in `scripts/ai-skills/rule-budget.ts`), and #641's routing line is expected to take it to about 4,998, a figure not yet measured. Agents learn the ratchet from the deny message, the skills, and the architect docs. A child spec that finds it must touch an always-on rule cuts at least as many words from that rule in the same commit, and `pnpm prism:build` fails otherwise.
+  - → no promotion needed (a constraint on this epic's children; the always-on ceiling already lives in `writing-a-rule.md` and the build's word-budget check, and no child merge changed a `load: always` rule)
 - **`prism-retro` loads 117 of its 120 lines, so A5 reshapes its existing step 2 instead of adding steps.** The 117 already counts `.prism/templates/retro-report.md`, so a line A5 adds to that template spends the same 3 lines of room. Proposal detail goes in `lesson-promotion.md`, which the skill doesn't tell a run to read. An `OVER_CAP_ALLOWLIST` entry is the fallback, with its reason.
+  - → no promotion needed (a budget call for A5 alone; `skill-loaded-lines.test.ts` enforces the cap, and A5 kept the skill at 117 loaded lines)
 - **A2 merges before I2's B5 edits the config schema.** B5 is in I2's last group and starts after A2's merge, and I2's spec says the same. Every other file both epics need follows one rule, the child that starts second waits for the other's merge, and `## Merge order` lists each shared file.
+  - → no promotion needed (a merge-order call between two epics, and it held: A2 merged at `c20a8e80` before B5 at `ea5d9103`)
 - **Each consumer gets `commands.patterns` through the config fill, whether or not it has a registry.** With no registry the slot is a passing row, and the scan starts with the team's first entry with no second config step. Writing the slot only when the first entry lands was rejected, because nothing runs at that moment to write it.
+  - → promoted to `.prism/architect/_toolkit/consumer-sync-flow.md`, under The config fill (`commands.patterns` written as the delivered ratchet's full scan, kept whatever it holds)
 - **Ren's burn-down runs each cleanup PR as a small ticket whose intent is the proposal the person approves.** That follows the trust model: one approval per PR, and the ratchet and CI do the rest. A7's spec confirms or replaces this default.
+  - → promoted to `.prism/architect/_toolkit/refactor-workflow.md`, under Burn-down (one small intent per cleanup PR, holding the `burn-down: <id>` line)
 - **Once A4 (#653) merges, write `load-bearing` inside A4's globs only in backticks or right after a double quote.** A4's ratchet entry fails a new bare copy of the phrase and reads those two forms as a quotation. A child that removes an existing copy inside those globs runs `ratchet.mjs --update` and lists `.prism/patterns-baseline.json` in its spec's Affected systems, so the baseline shrinks with the removal, and a second child that needs the baseline waits for the first one's merge. The known copies sit in files a child of either epic edits: 3 in A6's `audit-workflow.md`, 1 in `.prism/rules/pr-description.md`, which I2's B4 edits, and 1 in the `prism-architect` skill, which I2's B5 edits. Each count is for the source file, and the build repeats it in that file's generated copies. A3 owns the `commands.patterns` row in `.prism/rules/verification-commands.md`, and no other child edits that row, so A3's spec lists that file in its Affected systems. Children run in parallel, so without this rule two children editing the same baseline or row collide, and a new bare copy fails CI only after A4 lands.
+  - → promoted to `.prism/patterns.json`, in the `load-bearing-metaphor` entry's replacement (the backtick and double-quote forms); the baseline-coordination half needs no home, because A7's burn-down took the baseline to 0
 
 ## Fit review
 
@@ -236,3 +253,7 @@ round 1: proceed with changes
   - Options considered (schema library): config-schema-validate.ts is hand-written, not a library; reword the rejection
   - Requirement 14: cover exemplar paths and skip symlink blobs
 round 2: proceed
+
+## Retro
+
+Retro: `.prism/retros/prism-649/2026-12-07-prism-649.md`
