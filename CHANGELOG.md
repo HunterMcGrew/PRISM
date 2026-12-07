@@ -6,6 +6,12 @@ PRISM uses semantic versioning; this file tracks evolution by phase and epic, mo
 
 ## [Unreleased]
 
+### Found work goes ahead or becomes a proposal, without asking
+
+- **After `prism update`, a session files out-of-scope work it finds as a `proposal`-labeled tracker issue, with no yes from you.** The issue body holds a draft intent, the PR body lists it with its link, and the run never stops for it. Nothing is built from it until you approve its intent, and `prism-intent` removes the label then. Filing one creates only that issue: it edits, closes, assigns, or links no other issue, and never creates the label.
+- **A repo without the `proposal` label gets the proposal in the plan instead.** The session records it as a `PROPOSAL` entry in the plan's `## Decisions`, holding the draft intent, and the PR body lists it and says how to add the label. On GitHub, add it once with `gh label create proposal`, and later proposals are filed as issues. A repo with no reachable tracker works the same way.
+- Found work that serves the approved outcome and stays close to the ticket's scope folds into the open PR, or after merge goes in a follow-up PR with no new ticket, without asking, and the PR body lists each one. Work that only improves nearby code counts as out of scope however small, and becomes a proposal or a `## Cleanup Items` entry. See [`followup-scope.md`](https://github.com/HunterMcGrew/PRISM/blob/main/templates/install/.prism/rules/followup-scope.md).
+
 ### Review grades acceptance criteria from recorded proof, not from reading the code
 
 - **After `prism update`, verify writes `evidence.md` beside a plan folder's `plan.md`, and review grades each machine-checked criterion from it.** One `verify/record.mjs` call writes `## Verification` and `evidence.md`, or neither, and the verify commit stages both. Each row names the criterion, its proof kind, the artifact, the commit the proof ran at, and a result of `pass`, `fail`, `weak`, or `missing`. A criterion is met only on a `pass` row. `fail`, `weak`, `missing`, and a record written at a different head than the one reviewed all grade unmet, and the review never reads the code to change a grade a row sets. A plan folder verified before this has no `evidence.md` and is graded as before, until its next verify run writes the file.
