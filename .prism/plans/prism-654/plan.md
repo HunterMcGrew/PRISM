@@ -14,7 +14,7 @@ Group 3: T3, after T1 and T2
 ### T1: Put the registry rung first in the retro's review-miss step
 
 - files: .ai-skills/skills/prism-retro/shared.md, .claude/skills/prism-retro/SKILL.md, .cursor/skills/prism-retro/SKILL.md, .claude/agents/prism-retro.md, .codex/agents/prism-retro.toml
-- proof: `grep -n 'patterns.json' .ai-skills/skills/prism-retro/shared.md` prints exactly one line, numbered `2.`, that also holds `#N`, `/pull/N`, `lower-cased`, `ratchet.mjs --update`, `then a hook or lint rule, then an architect-doc rule, then a`, `{"class":"<class>","resolved":"YYYY-MM-DD","fix":"<path>"}`, `Review-miss classes`, and `With no person present`; `npx --no-install tsx -e 'import {measureSkillLoad} from "./scripts/ai-skills/lib/skill-loaded-lines.ts"; console.log(JSON.stringify(measureSkillLoad(process.cwd(),"prism-retro")))'` prints `"bodyLines":35` and `"files":[".prism/templates/retro-report.md"]`
+- proof: `grep -n 'patterns.json' .ai-skills/skills/prism-retro/shared.md` prints exactly one line, numbered `2.`, and piping `grep 'patterns.json' .ai-skills/skills/prism-retro/shared.md` to `grep -cF '<s>'` prints 1 for each of `#N`, `/pull/N`, `lower-cased`, `ratchet.mjs --update`, `then a hook or lint rule, then an architect-doc rule, then a`, `{"class":"<class>","resolved":"YYYY-MM-DD","fix":"<path>"}`, `retro-report.md`, and `With no person present`; `npx --no-install tsx -e 'import {measureSkillLoad} from "./scripts/ai-skills/lib/skill-loaded-lines.ts"; console.log(JSON.stringify(measureSkillLoad(process.cwd(),"prism-retro")))'` prints `"bodyLines":35` and `"files":[".prism/templates/retro-report.md"]`
 - proof fails on main: yes
 - depends on: none
 
@@ -24,7 +24,7 @@ Check `ratchet.mjs --update` against A1's engine as merged, and regenerate the p
 ### T2: Describe the registry proposal in both report grains
 
 - files: .prism/templates/retro-report.md, .claude/templates/retro-report.md, .codex/templates/retro-report.md, .cursor/templates/retro-report.md, templates/install/.prism/templates/retro-report.md
-- proof: `grep -c 'exemplar' .prism/templates/retro-report.md` prints 2, `for f in id regex flags globs lintRule replacement exemplar reason; do grep 'exemplar' .prism/templates/retro-report.md | grep -c "\`$f\`"; done` prints 2 eight times, `grep -c 'no open class' .prism/templates/retro-report.md` prints 2, `wc -l < .prism/templates/retro-report.md` prints 82, and `grep -c '^## ' .prism/templates/retro-report.md` prints the same number as `git show origin/main:.prism/templates/retro-report.md | grep -c '^## '`
+- proof: `grep -c 'exemplar' .prism/templates/retro-report.md` prints 2, `for f in id regex flags globs lintRule replacement exemplar reason; do grep 'exemplar' .prism/templates/retro-report.md | grep -c "\`$f\`"; done` prints 2 eight times, `grep -c 'no open class' .prism/templates/retro-report.md`, `grep -c 'reconcile.mjs --classes' .prism/templates/retro-report.md`, and `grep -c 'resolve row appended' .prism/templates/retro-report.md` each print 2, `wc -l < .prism/templates/retro-report.md` prints 82, and `grep -c '^## ' .prism/templates/retro-report.md` prints the same number as `git show origin/main:.prism/templates/retro-report.md | grep -c '^## '`
 - proof fails on main: yes
 - depends on: T1
 
@@ -74,6 +74,13 @@ round 1: blocking 1
   - T2 (non-blocking): the proof counts `exemplar` hits but never checks that each hit's line names all eight field names, which AC-3 requires; add a grep per field name
   - plan (non-blocking): the proposal shape lives only in the report template, and step 2 runs with no report when `retro-trigger.mjs` exits 1, so a class opened by earlier PRs' rows has no stated shape on that run; have step 2 point at the template's `## Review-miss classes` text
   - T1 (non-blocking): step 2 asserts `ratchet.mjs --update`, but A1 (#651) is open and `pattern-ratchet.md` and `scripts/ai-skills/hooks/patterns` do not exist yet, so only T3's gotcha tells the builder to check the flag; add the same check to T1
+round 2: resolved 1
+  - T1 (non-blocking): the proof's list of strings the step-2 line must hold is read by eye, and `Review-miss classes` and `With no person present` already hold on main, so the pointer to the template's `## Review-miss classes` shape can be dropped and the proof still passes; add a `grep -c` per string and one token only the pointer carries
+  - T2 (non-blocking): the proof cannot fail if a builder drops the placeholder's existing half (`reconcile.mjs --classes`, `resolve row appended`), because only `no open class` and the line count are checked; add a `grep -c` for each, as T1 does for step 2
+  - T1, T3 (non-blocking): `pnpm --config.verify-deps-before-run=false prism:crossref-lint` exits 127 in this worktree with `sh: line 1: tsx: command not found`, because it has no `node_modules` (`npx --no-install tsx` works only by resolving the main checkout's); the `prism:build` and `prism:check` steps fail the same way until the builder runs an install, so `blocked` is the likely first report
+  - T3 (non-blocking): `pnpm --config.verify-deps-before-run=false prism:check` is an aggregate proof and was not run; AC-9 grades it, so keep it and let the single-purpose `prism:crossref-lint` carry the seed-link check
+  - plan (non-blocking): nothing in the task graph holds T1 or T2 until A1 (#651) merges; the prerequisite sits in T3's gotcha and a Decision, and `origin/main` at 1d6c11ab has no `scripts/ai-skills/hooks/patterns`, so a build that starts at approval cannot check `ratchet.mjs --update` or build the seed link; have the epic's merge order or the session hold dispatch until A1 lands
+  - plan (non-blocking): `docs/ai-skills/iris.md` says Iris "logs it resolved only when a person approves", which is no longer true for a registry proposal, whose resolve row the follow-up appends; the spec calls that doc unchanged, so record in a Decision that A3 owns correcting the sentence
 
 ## Decisions
 
@@ -85,6 +92,7 @@ round 1: blocking 1
 - **The build starts only after A1 (#651) merges and `origin/main` is merged into the branch.** The seed copy of `lesson-promotion.md` links `./pattern-ratchet.md`, and crossref-lint's install relative-link pass fails it until A1's seed copy exists. A backticked path lost because the doc's other cross-references are relative links.
 - **Step 2 points a registry proposal at the template's `## Review-miss classes` shape.** The close step also runs with no report when `retro-trigger.mjs` exits 1, and the template is the only place a run learns the proposal's fields, so the pointer keeps the shape on that run. The template is already the skill's one counted file, so the pointer costs no measured line; restating the fields in step 2 lost because it would copy the template.
 - **The skill-load proof runs through `tsx`, not plain `node --test`.** The test imports `lib/skill-loaded-lines` without an extension, which plain node can't resolve, and `run-tests.ts` runs tests through tsx. The spec's Measurement paragraph still names `node --test`; the plan's command is the one to run.
+- **`docs/ai-skills/iris.md` stays as it is.** Its line that Iris logs a class resolved only when a person approves remains true, because approval is still required and the follow-up adds a second condition. Editing it here lost because the epic gives the user docs to A3 (#656), and the line isn't wrong.
 
 ## Verification
 
