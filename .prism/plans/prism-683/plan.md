@@ -119,7 +119,7 @@ Set each page's `last_updated` to the day of the edit.
 ### T12: CHANGELOG entry, then the full check
 
 - files: CHANGELOG.md
-- proof: awk '/^## \[Unreleased\]/{f=1;next} /^## \[/{f=0} f' CHANGELOG.md | grep -qi 'prism-architect' && pnpm prism:check
+- proof: awk '/^## \[Unreleased\]/{f=1;next} /^## \[/{f=0} f' CHANGELOG.md | grep -qi 'architect ruling' && pnpm prism:check
 - depends on: T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T13
 
 The entry says a consumer's session merges on a recorded architect ruling after `prism update`, and that a fit review past round 3 closes on his ruling.
@@ -143,6 +143,9 @@ round 1: blocking 1
   - T4 (non-blocking): the proof pins only three of the five unchanged Advancing stop items, and misses "an approval" and the architect's intent-level question. In Who merges it pins nothing but `prism-architect`, so dropping "A reviewer or subagent never merges" or the flat-plan clause passes
   - T9 (non-blocking): the proof greps `architect ruling` and `every scope change` independently, but AC-8 asks for one line that lists rulings with the scope changes
   - plan (non-blocking): the branch is 5 commits behind `origin/main`, and PRISM-662 already changed `REVIEW.md`, `shipping-flow.md`, `docs/workflow.md`, and the PR template there. PR #690 (PRISM-681) shows CONFLICTING. The first bundle waits on both merges, per the plan's first Decision
+round 2: resolved 1
+  - T12 (non-blocking): the proof's Unreleased grep for `prism-architect` passes on any other ticket's entry that names the skill, such as PRISM-663's edit to the `prism-architect` skill, so it can't show this entry exists; grep a phrase only this entry carries, such as `architect ruling`
+  - plan (non-blocking): PR #690 (PRISM-681) is still OPEN and CONFLICTING, its head now 3c92df15 rather than b58d5f3d, so T3 and T4 still wait on it per the first Decision
 
 ## Decisions
 
