@@ -67,7 +67,8 @@ const HELPER_TEST =
 const SLOW_TEST =
 	'import test from "node:test";\nimport assert from "node:assert";\nimport { value } from "../src/value.mjs";\ntest("value is 2", async () => { await new Promise((r) => setTimeout(r, 400)); assert.equal(value, 2); });\n';
 // Exits on its own a few seconds past the short timeout, because the timeout
-// kill reaches only the shell and would leave a `node --test` that never ends.
+// kill reaches only the process the shell runs, and the per-file test process
+// that `node --test` starts would otherwise never end.
 const HANG_TEST =
 	'import test from "node:test";\ntest("hangs", () => new Promise((r) => setTimeout(r, 4000)));\n';
 
@@ -253,6 +254,43 @@ describe("outcomes", () => {
 		assert.deepEqual(outcomes(check(writePlan(repo, "# Plan\n")).output.files), {
 			"test/uses-helpers.test.mjs": "passes-on-base",
 		});
+	});
+
+	// Windows has no executable bit for git to keep.
+	test(
+		"an executable fixture the testGlobs match reaches base still executable",
+		{ skip: process.platform === "win32" },
+		() => {
+			const repo = createRepo(CONTROL, {
+				"test/uses-fixture.test.mjs":
+					'import test from "node:test";\nimport { execFileSync } from "node:child_process";\nimport { fileURLToPath } from "node:url";\ntest("fixture runs", () => { execFileSync(fileURLToPath(new URL("./fixtures/run.sh", import.meta.url))); });\n',
+			});
+			write(repo, "test/fixtures/run.sh", "#!/bin/sh\nexit 0\n");
+			chmodSync(path.join(repo, "test", "fixtures", "run.sh"), 0o755);
+			git(repo, "add", "-A");
+			git(repo, "commit", "-q", "-m", "Fixture");
+
+			assert.deepEqual(outcomes(check(writePlan(repo, "# Plan\n")).output.files), {
+				"test/uses-fixture.test.mjs": "passes-on-base",
+			});
+		}
+	);
+
+	test("a submodule entry under a test folder doesn't stop the base side", () => {
+		const repo = createRepo(CONTROL, { "tests/pass.test.mjs": PASS });
+		// A submodule's commit lives in another repo, so this one doesn't hold it.
+		const missing = "1".repeat(40);
+		git(repo, "update-index", "--add", "--cacheinfo", `160000,${missing},test/vendor`);
+		git(repo, "commit", "-q", "-m", "Submodule entry");
+		const plan = writePlan(
+			repo,
+			taskPlan([{ files: ["tests/pass.test.mjs"], mark: "preserves behavior: yes" }])
+		);
+		const { code, output } = check(plan);
+
+		assert.equal(code, 0, output.why ?? "");
+		assert.equal(output.result, "pass");
+		assert.deepEqual(outcomes(output.files), { "tests/pass.test.mjs": "passes-on-base" });
 	});
 
 	test("every listed file is on base before any runs there, so one importing another listed file finds it", () => {
@@ -676,6 +714,10 @@ describe("the base worktree", () => {
 
 		assert.equal(existsSync(marker), false);
 		assert.deepEqual(catchingEntries(repo), []);
+
+		check(writePlan(repo, "# Plan\n"));
+
+		assert.equal(existsSync(marker), false, "the head checkout into the base worktree ran a hook");
 	});
 
 	// A permission bit can't stop root or a Windows user from deleting the run directory.
@@ -688,11 +730,11 @@ describe("the base worktree", () => {
 			const written: string[] = [];
 			const originalWrite = process.stderr.write;
 			let runDir = "";
-			process.stderr.write = ((chunk: string) => {
+			process.stderr.write = (chunk: string) => {
 				written.push(String(chunk));
 
 				return true;
-			}) as typeof process.stderr.write;
+			};
 
 			try {
 				const result = withBaseWorktree(repo, "HEAD", (treeDir) => {

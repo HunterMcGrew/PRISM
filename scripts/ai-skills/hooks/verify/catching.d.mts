@@ -22,7 +22,7 @@ export const RUN_TIMEOUT_MS: number;
 export function withBaseWorktree<T>(
 	repoRoot: string,
 	ref: string,
-	run: (treeDir: string) => T
+	run: (treeDir: string, noHooks: string) => T
 ): T;
 
 export function runCatching(

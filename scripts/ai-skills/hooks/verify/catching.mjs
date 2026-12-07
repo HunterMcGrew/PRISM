@@ -10,11 +10,11 @@
  * `origin/<defaultBranch>`) and HEAD, and runs
  * each one through `testFileCommand` with the file's path appended, once in a
  * base worktree and once in the working tree. Every changed `testGlobs` match,
- * helpers and fixtures included, is copied into the base worktree at its head
- * version first, so a new test that imports one finds it there. A file that
- * fails at head is `fails-at-head`, one that then fails on base `catches`, and
- * one that passes on base `passes-on-base`. A side with no exit code, or one past the per-run
- * timeout, makes the file `blocked`.
+ * helpers and fixtures included, is checked out into the base worktree at its
+ * head version first, so a new test that imports one finds it there. A file that
+ * fails at head is `fails-at-head` whatever base did. Otherwise a side with no
+ * exit code, or one past the per-run timeout, makes the file `blocked`, a file
+ * that fails on base `catches`, and one that passes there `passes-on-base`.
  *
  * A task marked `proof fails on main: yes` enforces `catch` on the test files
  * it lists, and one marked `preserves behavior: yes` enforces `preserve`. A
@@ -27,8 +27,10 @@
  *
  * It prints one JSON object and exits 0 when every enforced file meets its
  * mode or none is enforced, 1 when an enforced file misses it, and 2 on a
- * usage, config, or git error, which prints no JSON, or a blocked run with a
- * file enforced.
+ * usage or config error or a git error reading HEAD, the diff, or the control,
+ * none of which prints JSON, or on a blocked run with a file enforced. A base
+ * worktree that can't be set up prints JSON, reading `blocked` with a file
+ * enforced and `pass` without.
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -39,7 +41,6 @@ import {
 	readFileSync,
 	realpathSync,
 	rmSync,
-	writeFileSync,
 } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -87,7 +88,8 @@ const WANTED_OUTCOME = { catch: "catches", preserve: "passes-on-base" };
 /**
  * Adds a detached worktree at `ref` in a directory unique to this run under
  * `<repoRoot>/.prism-catching/`, with git hooks off, calls `run` with its
- * path, and removes it again whether `run` returned or threw.
+ * path and the empty hooks directory, and removes it again whether `run`
+ * returned or threw.
  *
  * The directory sits inside the checkout, not under `.git/`, because
  * jest-haste-map ignores every path containing `/.git/` and would find no
@@ -102,7 +104,7 @@ const WANTED_OUTCOME = { catch: "catches", preserve: "passes-on-base" };
  * @template T
  * @param {string} repoRoot
  * @param {string} ref
- * @param {(treeDir: string) => T} run
+ * @param {(treeDir: string, noHooks: string) => T} run
  * @returns {T}
  */
 export function withBaseWorktree(repoRoot, ref, run) {
@@ -121,7 +123,7 @@ export function withBaseWorktree(repoRoot, ref, run) {
 			{ cwd: repoRoot, stdio: ["ignore", "ignore", "pipe"] }
 		);
 
-		return run(treeDir);
+		return run(treeDir, noHooks);
 	} finally {
 		removeRun(repoRoot, runDir, treeDir);
 	}
@@ -239,7 +241,7 @@ export function runCatching(planPath, options = {}) {
 	/** @type {Map<string, SideRun> | string} */
 	let baseRuns;
 	try {
-		baseRuns = withBaseWorktree(root, mergeBase, (treeDir) => {
+		baseRuns = withBaseWorktree(root, mergeBase, (treeDir, noHooks) => {
 			if (control === null) return "no unchanged test file on base to run as a control";
 
 			const controlRun = runSide(treeDir, control);
@@ -247,19 +249,22 @@ export function runCatching(planPath, options = {}) {
 				return `control ${control} ${controlRun.why ?? `exited ${controlRun.status}`} on base`;
 			}
 
-			// Every changed glob match, helpers and fixtures included, is copied before
-			// any file runs, so a listed file finds what it imports at its head version.
-			for (const file of copied) {
-				const target = path.join(treeDir, file);
-				mkdirSync(path.dirname(target), { recursive: true });
-				writeFileSync(
-					target,
-					execFileSync("git", ["show", `HEAD:${file}`], {
-						cwd: root,
-						maxBuffer: 256 * 1024 * 1024,
-					})
-				);
-			}
+			// Every changed glob match, helpers and fixtures included, is checked out
+			// before any file runs, so a listed file finds what it imports as head has
+			// it, file mode, symlink, and checkout filters included.
+			execFileSync(
+				"git",
+				[
+					"--literal-pathspecs",
+					"-c",
+					`core.hooksPath=${noHooks}`,
+					"checkout",
+					head,
+					"--pathspec-from-file=-",
+					"--pathspec-file-nul",
+				],
+				{ cwd: treeDir, input: copied.join("\0"), stdio: ["pipe", "ignore", "pipe"] }
+			);
 
 			return new Map(files.map(({ file }) => [file, runSide(treeDir, file)]));
 		});
