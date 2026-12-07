@@ -7,6 +7,8 @@ approved_by: auto
 approved_at: 2026-12-06
 ---
 
+> Closed: 2026-12-06
+
 <!--
 Copy this file to .prism/plans/<ticket>/plan.md as is, then fill each section. Only a script changes status.
 
@@ -164,27 +166,49 @@ At close, add a verdict line under each entry: "→ promoted to <path>" or "→ 
 -->
 
 - **`index.json` is rebuilt by the skill.** Its file map is rebuilt from the candidate files each run. `last_scanned_sha` is the commit the run scanned, written only when the run finishes, and a lost index means a full scan. `prism-architect` adopted open question 1 with this change, because a sha written early would skip files a failed run never read; a runtime script was rejected because it needs `HOOK_RUNTIME_FILES` delivery, a sidecar, and tests for a file only Ren reads.
+  - → promoted to .prism/architect/_toolkit/refactor-workflow.md
 - **A run scans the `origin/<defaultBranch>` tip.** It fetches, resolves the tip to S, lists changes with `git diff --name-only <last>..S`, reads with `git show S:<path>`, and tests reachability with `git merge-base --is-ancestor`. `prism-architect` adopted open question 2 with this change, because a squash-merged branch's sha leaves the history and the working tree isn't the commit being recorded.
+  - → promoted to .prism/architect/_toolkit/refactor-workflow.md
 - **Ren's state lives in `.prism/refactor/`.** The convention sentence in `skills-ecosystem.md` is amended, `refactor-workflow.md` is the paired doc in the shape of `audit-workflow.md`, and a manifest route sends `.prism/refactor/**` to it. `prism-architect` adopted open question 3; `.prism/ren-state.json` lost because the index only makes sense beside the candidates it is rebuilt from.
+  - → promoted to .prism/architect/_toolkit/refactor-workflow.md
 - **ADR-0090 records the return.** It partly supersedes ADR-0079, with a note on ADR-0079 in the ADR-0085 style, and amends ADR-0037, whose "operates over `.prism/`" and "dedicated state file" would otherwise contradict Ren; superseding ADR-0037 lost because its axis still stands.
+  - → promoted to ADR-0090
 - **`OPERATIONAL_PRISM_PATHS` gains `.prism/refactor/reports/**`.** The intent says the new path won't disturb the ownership-glob comparison, but that test filters every `.prism/` entry, so it does.
+  - → promoted to .prism/architect/_toolkit/review-runtime.md
 - **Candidate files and `index.json` stay reviewable**, as approved in the intent, because they make claims about the code that can be wrong.
+  - → promoted to ADR-0090
 - **The `skill-routing.md` addition is one 5-word line**, at 4,993 of 5,000 always-on words, which leaves 2 words of slack. No other line changes. A main merge that grows the always-on rules before this one lands is a new scope question for `prism-architect`.
+  - → no promotion needed (the rule-budget test holds the word count and the routing line sits in skill-routing.md; the 4,993 figure was wrong, the head measures 4,998)
 - **The skill cites `refactor-workflow.md`, so the shapes live in one place, and the two together aim for 120 loaded lines.** An overage gets an `OVER_CAP_ALLOWLIST` entry with its reason rather than a cut that moves the shapes back into the skill. Zoe's body alone loads 61 lines, and Ren's skill plus the doc carry more procedure than that.
+  - → no promotion needed (the allowlist entry in skill-loaded-lines.test.ts holds the reason, and skill-authoring.md already allows a reasoned overage)
 - **`crossref-lint.ts` treats `.prism/refactor/` as a lazy artifact.** The new paths are cited before any run creates them, and the state-file pattern there only matches `.prism/<name>-state.json`, the convention Ren leaves.
+  - → no promotion needed (crossref-lint.ts and its negative test hold it)
 - **An incremental run searches S for a new concept's copies in unchanged files**, and reports those reads under Searched. Reading only changed files and their candidates can't find a twin whose other copy sits in an untouched file no candidate lists. `prism-architect` confirmed this in the fit review, and the PR body lists it as a scope change.
+  - → promoted to .prism/architect/_toolkit/refactor-workflow.md
 - **A full scan fans out to read-only subagents by top-level directory**, because the first run reads the whole tree.
+  - → promoted to ADR-0090
 - **The scan skips PRISM and host directories, tests, fixtures, docs, config, lockfiles, and binaries.** Copies there are usually deliberate or not logic.
+  - → promoted to .ai-skills/skills/prism-refactor-scout/shared.md
 - **Promotion is found by the candidate's path in an intent.** Ren's handoff passes the path, so `prism-intent` is unchanged; sending a pick to Nora's backlog lost because a tracker ticket would hold the ledger's `open` state in a second place that drifts.
+  - → promoted to .prism/architect/_toolkit/refactor-workflow.md
 - **A repeat report on the same date gets a numeric suffix**, so each run keeps its record.
+  - → promoted to .prism/architect/_toolkit/refactor-workflow.md
 - **The fixture lives at `scripts/ai-skills/__fixtures__/refactor-scout/`** with `expected.md`, a run recipe, and a test, after the challenge fixture.
+  - → no promotion needed (expected.md and the fixture test carry the location)
 - **`docs/workflow.md` gains a Ren row** beside Zoe's, which follows from adding Ren to the roster docs.
+  - → no promotion needed (the Ren row in docs/workflow.md is the change itself)
 - **One PR, no stack.** No part has value alone: the ignore default without Ren ignores a folder nothing writes.
+  - → no promotion needed (a delivery call for this ticket; the PR body lists it)
 - **The human criteria's evidence is committed as `run-record.md` beside the fixture.** T10 records each recipe step's result in `scripts/ai-skills/__fixtures__/refactor-scout/run-record.md`, inside the spec's fixture glob, so the review grades AC-1 to AC-5 and AC-7 against a committed record and the task's commit marks it done. Reporting only in the PR body lost because a run with nothing to commit can never complete its task.
+  - → no promotion needed (a fixture convention for this ticket, held by run-record.md and expected.md)
 - **The cap entry is planned before the measurement.** T6 adds the `OVER_CAP_ALLOWLIST` entry because Ren's body plus `refactor-workflow.md` is expected to pass 120 lines. If T5 measures 120 or fewer, T6 returns `needs-replan` instead, because the ratchet fails an entry for a skill under the cap; leaving T6 out lost because an overage would then fail the build with no task to absorb it.
+  - → no promotion needed (the entry in skill-loaded-lines.test.ts is the outcome; T5 measured over 120, so T6 ran as planned)
 - **The report's range is plain text, with no backticks.** T10's first run found Ren copying the doc's code span around the sha, so the recipe's literal `full at <S8>` grep missed every full scan; fixing the doc won over loosening the recipe, because any reader or check that matches the phrase hits the same miss, and the skill stays unchanged because it reads the shapes from the doc.
+  - → promoted to .prism/architect/_toolkit/refactor-workflow.md
 - **`CONTEXT.md`'s cadence-persona definition matches the amended axis.** Review round 1 found its glossary line still says cadence personas work over the whole `.prism/` surface with a dedicated state file, which ADR-0090's amendment of ADR-0037 made stale; `prism-architect` gave `proceed` and the spec's Affected systems gained `CONTEXT.md`, because the branch that caused the drift should fix it rather than leave it for a follow-up.
+  - → promoted to CONTEXT.md
 - **T10's run record is self-attested.** The proof checks its shape, non-empty evidence and a `Skill sha:` that resolves, not that a run happened, and the review grades the evidence against `expected.md`. A mechanical check lost because it would need a recorded transcript format nothing else uses.
+  - → no promotion needed (a limit of this ticket's proof; the record's Skill sha is the last skill commit, so it still describes the shipped skill)
 
 ## Verification
 
@@ -215,4 +239,4 @@ head: c2f98e19
 
 <!-- The retro's close step always runs and fills the Retro line with the report's path, or with `none — no trigger` when retro-trigger.mjs finds no trigger and no report runs. -->
 
-Retro:
+Retro: .prism/retros/per-pr/prism-641.md
