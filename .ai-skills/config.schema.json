@@ -278,7 +278,7 @@
 		"riskPaths": {
 			"type": "array",
 			"items": { "type": "string" },
-			"description": "Paths whose change makes verify enforce a task's new or changed tests to catch on the base commit, or to keep passing on it when the task is marked `preserves behavior: yes`. `stopPaths.contract` is always added. Unset takes the default: hook directories (`hooks/**`, `.githooks/**`, `.husky/**`) and directories named `shared`, `common`, `utils`, or `util`, at the root and at any depth, so a React app's `src/hooks/` matches. A list that is set replaces the default, and `[]` turns it off. Patterns use the `stopPaths` syntax: braces are a config error, and matching ignores case. A match never sends a plan to a person.",
+			"description": "Paths whose change makes verify enforce a task's new or changed tests to catch on the base commit, or to keep passing on it when the task is marked `preserves behavior: yes`. `stopPaths.contract` is always added. Unset takes the default: directories named `hooks`, `shared`, `common`, `utils`, or `util`, at the root and at any depth, so a React app's `src/hooks/` matches, plus `.githooks/**` and `.husky/**` at the root only. A list that is set replaces the default, and `[]` turns it off. Patterns use the `stopPaths` syntax: braces are a config error, and matching ignores case. A match never sends a plan to a person.",
 			"examples": [["src/lib/**", "packages/core/**"]]
 		},
 		"reviewIgnore": {
