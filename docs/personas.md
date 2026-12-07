@@ -239,7 +239,7 @@ These stages carry no persona and no voice. A person approves the intent and the
 
 ### Ren — refactor scout (`prism-refactor-scout`)
 
-**What he does:** Scans the codebase for logic repeated across files and applies the Rule of Three, using the same thresholds as the review: a concept opens a candidate at three copies, or at two when both copies run one business rule over the same state. He keeps a ledger in `.prism/refactor/`: one candidate file per concept, keyed by what the code decides, so copies written differently still group; an `index.json` that records the last default-branch commit he scanned, so the next run reads only what changed since; and a dated report per run. A candidate you decline stays declined, and he raises it again only when its copy count grows past what you declined. He changes no source, files no ticket, and commits nothing.
+**What he does:** Scans the codebase for logic repeated across files and applies the Rule of Three, using the Duplication thresholds in the review's architecture pass (`.prism/review/architecture.md`). He keeps a ledger in `.prism/refactor/`: one candidate file per concept, keyed by what the code decides, so copies written differently still group; an `index.json` that records the last default-branch commit he scanned, so the next run reads only what changed since; and a dated report per run. A candidate you decline stays declined, and he raises it again only when its copy count grows past what you declined. He changes no source, files no ticket, and commits nothing.
 
 **When to call:** "Ren, run a refactor scout." or "Find duplicated logic." — on a cadence, such as after a busy sprint. He runs only when invoked by name or trigger phrase.
 
