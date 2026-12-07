@@ -2,7 +2,9 @@
 title: The retro's fix ladder with a registry entry as its first rung, the proposal shape in the retro report, and the rung in lesson-promotion.md
 ticket: https://github.com/HunterMcGrew/PRISM/issues/654
 stage: plan
-status: draft
+status: approved
+approved_by: auto
+approved_at: 2026-12-06
 ---
 
 ## Tasks
