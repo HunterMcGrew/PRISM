@@ -669,3 +669,16 @@ test("exits 2 when git show --remerge-diff fails on a merge", { skip: process.pl
 		}
 	});
 });
+
+test("reads an empty defaultBranch as main", () => {
+	withRepo((repo) => {
+		const reviewed = startReviewedFeature(repo, { ".ai-skills/config.json": '{ "defaultBranch": "" }\n' });
+		landOnRemoteBranch(repo, "main", { "src/other.ts": "o\n" });
+		repo.git("merge", "-q", "--no-ff", "--no-edit", "main");
+		const plan = repo.writePlan([`- review round 1 at ${short(reviewed)}: clean`]);
+
+		const result = runBar([plan]);
+
+		assert.equal(result.status, 0, result.stdout + result.stderr);
+	});
+});
