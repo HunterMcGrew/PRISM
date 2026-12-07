@@ -2,8 +2,8 @@
 // A copy carrying this line is PRISM's own and is replaced in place; one without it
 // is the consumer's own file and is backed up to `.bak` before being replaced.
 /**
- * The commit gate's config, size, and stops checks, and the context every
- * check reads.
+ * The commit gate's config, size, stops, and ratchet checks, and the context
+ * every check reads.
  *
  * Each check returns null to pass or `{ reason, remedy }` to deny, with a
  * one-line remedy. The gate never judges a commit's subject: any message
@@ -23,8 +23,10 @@
  * weakened-tests check lives in `test-guard.mjs`. The size check runs only on
  * a folder-plan branch whose intent, read from the would-be tree, says
  * `size: small`, and judges the diff from the merge base with
- * `origin/<defaultBranch>` to that tree through `plan/size.mjs`. The entry
- * point runs config, size, weakened tests, and stops in that order.
+ * `origin/<defaultBranch>` to that tree through `plan/size.mjs`. The ratchet
+ * check runs on every branch and judges the commit against the pattern
+ * registry at HEAD, through `patterns/ratchet.mjs`. The entry point runs five
+ * checks: config, size, weakened tests, stops, and ratchet, in that order.
  *
  * `loadContext` reads `.ai-skills/config.json` before it looks for a plan,
  * because the plan lookup needs `ticketPrefix` and a plan skipped on a config
@@ -47,6 +49,9 @@
  *   having no plan and skips the stop-path and weakened-test checks
  * - a small branch with no `origin/<defaultBranch>` ref has no base to measure
  *   from, so the size check passes it
+ * - the ratchet check judges with HEAD's registry, so a commit that adds an
+ *   entry and copies of its pattern together passes, and those copies are
+ *   grandfathered into the entry's first baseline
  * - a branch can still read its own Closed line: renaming or removing the
  *   `origin` remote sends the closure read to HEAD, and pointing
  *   `refs/remotes/origin/<defaultBranch>` at HEAD makes HEAD's copy the one read
@@ -63,6 +68,8 @@ import {
 } from "../plan/size.mjs";
 import {
 	BASELINE_PATH,
+	countFiles,
+	entryCoversPath,
 	parseBaseline,
 	parseRegistry,
 	REGISTRY_PATH,
@@ -188,6 +195,7 @@ export const RATCHET_BUDGET_MS = 5_000;
 /** The least time a ratchet git read or count call gets, which leaves `node` room to start. */
 export const RATCHET_MIN_SHARE_MS = 200;
 const RATCHET_FIELDS = "regex, flags, or globs";
+const REGULAR_FILE_MODES = ["100644", "100755"];
 
 export const CONFIG_CHECK = { name: "config", run: checkConfig };
 export const SIZE_CHECK = { name: "size", run: checkSize };
@@ -547,7 +555,171 @@ function judgeRatchet(ctx, deadline) {
 		};
 	}
 
-	return null;
+	return judgeRises(ctx, head.registry.entries, deadline);
+}
+
+/**
+ * Counts each HEAD entry in each changed file it covers, at HEAD and in the
+ * would-be tree, and denies any rise. A rename is compared with its source at
+ * HEAD, an added file starts at 0, and a would-be side that is deleted, a
+ * symlink, or a submodule is left out, so it never rises.
+ *
+ * @param {Context} ctx
+ * @param {import("../patterns/ratchet.mjs").PatternEntry[]} entries
+ * @param {number} deadline
+ * @returns {CheckResult | null}
+ */
+function judgeRises(ctx, entries, deadline) {
+	const changes = readRatchetChanges(ctx, deadline).filter(
+		(change) =>
+			REGULAR_FILE_MODES.includes(change.nextMode) &&
+			entries.some((entry) => entryCoversPath(entry, change.nextPath))
+	);
+	if (changes.length === 0) return null;
+
+	const headSides = changes.filter(
+		(change) =>
+			change.headPath !== null &&
+			REGULAR_FILE_MODES.includes(change.headMode) &&
+			entries.some((entry) => entryCoversPath(entry, /** @type {string} */ (change.headPath)))
+	);
+	const shas = [...new Set([...changes.map((c) => c.nextSha), ...headSides.map((c) => c.headSha)])];
+	const blobs = readBlobs(ctx.repoRoot, shas, deadline);
+	const textOf = new Map(shas.map((sha, i) => [sha, blobs[i] ?? ""]));
+	const headFiles = headSides.map((c) => ({ path: /** @type {string} */ (c.headPath), text: textOf.get(c.headSha) ?? "" }));
+	const nextFiles = changes.map((c) => ({ path: c.nextPath, text: textOf.get(c.nextSha) ?? "" }));
+
+	const { counts, timedOut } = countEachEntry(ctx.repoRoot, entries, headFiles, nextFiles, deadline);
+	if (timedOut.length > 0) {
+		warnRatchet(`timed out counting ${timedOut.join(", ")} inside its ${RATCHET_BUDGET_MS} ms budget, so ${timedOut.length === 1 ? "that entry is" : "those entries are"} skipped`);
+	}
+
+	/** @type {string[]} */
+	const rises = [];
+	/** @type {Set<import("../patterns/ratchet.mjs").PatternEntry>} */
+	const risen = new Set();
+	let added = false;
+	for (const change of changes) {
+		for (const entry of entries) {
+			const counted = counts.get(entry.id);
+			if (!counted) continue;
+
+			const before = change.headPath === null ? 0 : (counted.head[change.headPath] ?? 0);
+			const after = counted.next[change.nextPath] ?? 0;
+			if (after <= before) continue;
+
+			rises.push(`${change.nextPath}: ${entry.id} ${before} -> ${after}`);
+			risen.add(entry);
+			added ||= change.headPath === null;
+		}
+	}
+	if (rises.length === 0) return null;
+
+	const fixes = [...risen].map(
+		(entry) => `${entry.id}: ${entry.replacement} Exemplar: ${entry.exemplar}. Why: ${entry.reason}`
+	);
+	const rename = added
+		? " If a new file is a renamed copy of another, commit the pure rename first, then the edit."
+		: "";
+
+	return {
+		reason: `The commit raises a pattern count the ratchet holds: ${rises.join("; ")}.`,
+		remedy: `Remove the new copies. ${fixes.join(" ")}${rename}`,
+	};
+}
+
+/**
+ * The commit's changed files as git reads them with rename detection, from a
+ * raw diff of HEAD against the would-be index. `headPath` is null for an added
+ * file and the source for a rename.
+ *
+ * @param {Context} ctx
+ * @param {number} deadline
+ * @returns {{ headPath: string | null, headMode: string, headSha: string, nextPath: string, nextMode: string, nextSha: string }[]}
+ */
+function readRatchetChanges(ctx, deadline) {
+	// `--raw` abbreviates blob SHAs without `--no-abbrev`, and a short SHA can be
+	// ambiguous when the blobs are read by name.
+	const output = runGit(
+		ctx.repoRoot,
+		["diff", "--cached", "--raw", "--no-abbrev", "-M", "-z", "HEAD"],
+		{
+			env: { GIT_INDEX_FILE: ctx.index.indexFile },
+			trim: false,
+			timeoutMs: ratchetGitTimeout(deadline),
+		}
+	);
+	const fields = output.split("\0");
+	const changes = [];
+	for (let i = 0; i < fields.length; i++) {
+		if (!fields[i].startsWith(":")) continue;
+
+		const [headMode, nextMode, headSha, nextSha, status] = fields[i].slice(1).split(" ");
+		const paired = status.startsWith("R") || status.startsWith("C");
+		const from = fields[++i];
+		const to = paired ? fields[++i] : from;
+		changes.push({
+			headPath: status === "A" ? null : from,
+			headMode,
+			headSha,
+			nextPath: to,
+			nextMode,
+			nextSha,
+		});
+	}
+
+	return changes;
+}
+
+/**
+ * Counts each entry once over the HEAD files and once over the would-be files,
+ * each call under its share of the time left: the larger of an even share over
+ * the calls still to make and `RATCHET_MIN_SHARE_MS`, capped at the time left.
+ * A side that covers no file makes no call and takes no share. Once less than
+ * `RATCHET_MIN_SHARE_MS` is left, every remaining entry is timed out without a
+ * call, because `countFiles` throws on a budget under 1 ms. An entry that
+ * times out on either side has no counts.
+ *
+ * @param {string} root
+ * @param {import("../patterns/ratchet.mjs").PatternEntry[]} entries
+ * @param {{ path: string, text: string }[]} headFiles
+ * @param {{ path: string, text: string }[]} nextFiles
+ * @param {number} deadline
+ */
+function countEachEntry(root, entries, headFiles, nextFiles, deadline) {
+	const calls = entries.flatMap((entry) =>
+		/** @type {const} */ (["head", "next"])
+			.filter((side) =>
+				(side === "head" ? headFiles : nextFiles).some((file) => entryCoversPath(entry, file.path))
+			)
+			.map((side) => ({ entry, side, files: side === "head" ? headFiles : nextFiles }))
+	);
+	/** @type {Map<string, { head: Record<string, number>, next: Record<string, number> }>} */
+	const counts = new Map(entries.map((entry) => [entry.id, { head: {}, next: {} }]));
+	/** @type {Set<string>} */
+	const timedOut = new Set();
+	for (const [i, { entry, side, files }] of calls.entries()) {
+		if (timedOut.has(entry.id)) continue;
+
+		const left = Math.floor(deadline - performance.now());
+		if (left < RATCHET_MIN_SHARE_MS) {
+			timedOut.add(entry.id);
+			continue;
+		}
+
+		const callsLeft = calls.slice(i).filter((call) => !timedOut.has(call.entry.id)).length;
+		const share = Math.min(left, Math.max(Math.floor(left / callsLeft), RATCHET_MIN_SHARE_MS));
+		const result = countFiles([entry], files, { root, timeoutMs: share });
+		const counted = counts.get(entry.id);
+		if (result.timedOut.length > 0) {
+			timedOut.add(entry.id);
+		} else if (counted) {
+			counted[side] = result.counts[entry.id] ?? {};
+		}
+	}
+	for (const id of timedOut) counts.delete(id);
+
+	return { counts, timedOut: [...timedOut] };
 }
 
 /**
