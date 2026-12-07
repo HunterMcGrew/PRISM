@@ -241,24 +241,6 @@ round 3: resolved 2
 
 ## Verification
 
-verdict: done
-base: f85edf95
-head: f4174fc9
-
-| check | result | evidence |
-| --- | --- | --- |
-| typecheck | pass | /tmp/tmp.yqtL1GNLxf/typecheck.log |
-| lint | pass | /tmp/tmp.yqtL1GNLxf/lint.log |
-| test | pass | /tmp/tmp.yqtL1GNLxf/test.log |
-| build | pass | /tmp/tmp.yqtL1GNLxf/build.log |
-| format | n/a: not configured | - |
-| patterns | pass | /tmp/tmp.yqtL1GNLxf/patterns.log |
-| spec | pass | /tmp/tmp.yqtL1GNLxf/spec.log |
-
-### Failures
-
-- none
-
 ## Review
 
 - review round 1 at b91f5780 (part 1 of 3): 0 critical, 1 major, 3 minor, 3 nit
