@@ -611,3 +611,11 @@ Lessons that were once active in `.prism/lessons.md` and have been archived by Z
 **How to apply:** a fixture that spawns a process with `timeout` and then removes the directory it ran in passes `maxRetries`/`retryDelay` to `fs.rm`; a bare `fs.rm` is a flake waiting for the CI Windows leg.
 
 **Archived:** 2026-12-07 — `prism-retro` lessons exits for PRISM-656: dated 2026-09-07, and no plan, rule, ADR, or architect doc cited it in the 90 days since.
+
+## Under `shell: true`, a missing command is never `ENOENT` — the shell reports it as its own exit status
+
+**Why:** 2026-09-07 (issue #488) — the push gate's fail-open path was specified on `result.error` carrying `ENOENT`, and the test row for a nonexistent lint command expected an allow. Under `spawnSync(cmd, { shell: true })` the shell starts fine and the miss is the shell's own exit: `127` on every POSIX shell, `1` plus `is not recognized as an internal or external command` on `cmd.exe` — not `9009`, which is only what `%ERRORLEVEL%` shows interactively. The first smoke run denied instead of allowing.
+
+**How to apply:** when a spec says "spawn error" for a `shell: true` command, read it as "the shell's not-found report" and detect that on `status` and `stderr`; keep the `result.error` branch for `ETIMEDOUT`, which `spawnSync` does report.
+
+**Archived:** 2026-12-07 — `prism-retro` lessons exits for PRISM-688: dated 2026-09-07, and no plan, rule, ADR, or architect doc cited it in the 90 days since.

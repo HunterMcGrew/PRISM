@@ -58,7 +58,7 @@ Logic a plan's `## Decisions` explains is read before it is removed, and stays u
 
 **Advancing.** An approved intent sets the goal: every stage done, the draft PR reviewed and retro'd, and CI green. Each finished stage starts the next from the resume table without asking. After every push, run `node scripts/ai-skills/hooks/plan/watch-ci.mjs <pr>` in the background; on exit 1, fix and push again at most 3 times, then list it on the PR, as with exit 8 (timeout) and exit 3 (unreadable PR). The run stops only at an approval, an environment `blocked` that outlasts its re-dispatches, a second `needs-replan` on one task, a question `prism-architect` finds intent-level that blocks the build or changes a later part or PR, its `don't proceed` on work a task depends on, or its escalated ruling, asked alone, never inside an approval. Review findings never stop it: what review can't fix goes in the PR body, and merging follows `Who merges` in `git-conventions.md`.
 
-**Scope changes.** A change that follows from the approved outcome goes ahead as a `## Decisions` entry. Anything else gets a `prism-architect` fit verdict first, and `prism-implement` holds the detail. Every scope change since the intent is listed at each stop and in the PR body, so the person can still veto one.
+**Scope changes.** A change that follows from the approved outcome goes ahead as a `## Decisions` entry, and out-of-scope found work becomes a proposal per `followup-scope.md`, which never stops the run. Anything else gets a `prism-architect` fit verdict first, and `prism-implement` holds the detail. Every scope change since the intent is listed at each stop and in the PR body, so the person can still veto one.
 
 **Build report.** A standard ticket's implement and docs stages end with this report.
 
@@ -368,32 +368,32 @@ load: always
 
 # Follow-up Scope
 
-Work found after a ticket is underway rarely earns its own ticket. Pick the vehicle first, and when a new ticket is warranted, give it a scope sharp enough to act on.
+Found work close to scope goes ahead, and the rest becomes a proposal the person approves.
 
-**Why:** a ticket per small correction inflates counts and adds a branch, a backlog entry, and a review cycle the work doesn't earn, while a vague follow-up ("clean up X someday") is dead weight nobody can finish.
+**Why:** a ticket per small correction adds a branch and a review cycle the work doesn't earn, while folding in work the outcome doesn't need widens the run step by step.
 
-## Choosing the vehicle: fold-in, follow-up PR, or new ticket
+## Choosing the vehicle
 
 | Situation | Action |
 | --- | --- |
-| **Pre-merge**, same scope as the active ticket | Fold into the active PR |
-| **Post-merge**, small and same scope | A follow-up PR off `main`, no new ticket |
-| **Scope splits**: other personas, other systems, or too big for the original | New ticket |
+| **Pre-merge**, close to scope | Fold into the active PR |
+| **Post-merge**, close to scope | A follow-up PR off `main`, no new ticket |
+| **Out of scope** | A proposal |
 
-Same scope or split turns on file overlap, the same thread of thought, a size one focused PR can carry, and the same owning persona. Default to fold-in or a follow-up PR, and recommend a new ticket only when at least two of those point to a split.
+Work is close to scope when it serves the approved outcome and at most one of these points to a split: file overlap, thread of thought, a size one PR carries, and owning persona. Take either vehicle without asking, and list each in the PR body. Work that only improves nearby code is out of scope however small, and becomes a proposal or a `## Cleanup Items` entry.
 
 ## Follow-up PR conventions
 
 - **Branch:** `<username>/prism-NNNN-followup-<short-slug>`, per [`git-conventions.md`](./git-conventions.md) § Branch Naming.
 - **PR body opener:** "Follow-up to PRISM-NNNN. No new ticket per `.prism/rules/followup-scope.md`."
 
+## Proposals
+
+A proposal is one new tracker issue (`ticketSystem`) labeled `proposal`, its body the draft intent. Filing it needs no yes, touches no other issue, and never stops the run. Record it as a `PROPOSAL` Decision, shaped per [`branch-plan.md`](./branch-plan.md), for the PR body's list. With no reachable tracker or label, nothing is filed: the `PROPOSAL` Decision holds the draft intent, and the PR body says how to add the label. `prism-intent` removes the label on approval.
+
 ## Scope-fit gate
 
-A new follow-up ticket addresses one fix or feature, cites the decision or review comment that produced it, has a done condition a cold reader can check, and names the kind of work it is (implementation, debugging, design, docs). Nora asks the user to narrow a scope that fails any of these before filing it.
-
-## Spec content never rides an unrelated ticket
-
-A canonical rule, a skill body under `.ai-skills/skills/**`, `REVIEW.md`, or a `.prism/review/*.md` pass file never changes on a ticket whose plan never names it, outside its bookkeeping sections, unless a `## Decisions` entry names the path and the reason. `pnpm prism:spec-scope-lint` enforces it in `pnpm prism:check`, and its source holds the bookkeeping list.
+A new ticket or proposal addresses one fix or feature, cites the finding that produced it, has a done condition a cold reader can check, and names its kind of work (implementation, debugging, design, docs). Narrow one that fails any before filing it.
 
 ---
 
