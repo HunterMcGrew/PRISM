@@ -356,7 +356,7 @@ for (const [kind, loosen] of LOOSENINGS) {
 		assert.ok(result);
 		assert.match(result.reason, /no-legacy-fetch/);
 		assert.match(result.remedy, /task/);
-		assert.doesNotMatch(result.remedy, /only \.prism\/patterns\.json/);
+		assert.doesNotMatch(result.remedy, /patterns-baseline\.json|alone/);
 	});
 
 	test(`a commit that ${kind} beside another path is denied on a branch with no plan`, () => {
@@ -369,7 +369,7 @@ for (const [kind, loosen] of LOOSENINGS) {
 		assert.ok(result);
 		assert.match(result.reason, /no-legacy-fetch/);
 		assert.match(result.remedy, /\.prism\/patterns\.json and \.prism\/patterns-baseline\.json/);
-		assert.doesNotMatch(result.remedy, /T<n>|named task/);
+		assert.doesNotMatch(result.remedy, /under the task/);
 	});
 }
 
