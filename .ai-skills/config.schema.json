@@ -208,16 +208,6 @@
 				}
 			}
 		},
-		"features": {
-			"type": "object",
-			"description": "Feature flags. Capabilities that are off by default; not surfaced during init or onboarding. Set manually after install.",
-			"properties": {
-				"mainSessionMayMerge": {
-					"type": "boolean",
-					"description": "When true, the main session may squash-merge a PR once the plan's last review line reads `clean` and CI is green on the head. Absent or false by default — merge remains a human action. Never mentioned in init or onboarding output."
-				}
-			}
-		},
 		"hooks": {
 			"type": "object",
 			"description": "Git gates run by the hook runtime on the hosts that receive it. `prism init` writes both booleans as `true`, and `prism onboard write-config`, `prism adopt`, and `prism update` add one that is absent and never change one that is set. Set a boolean to `false` to turn its gate off. An absent key reads as off at runtime.",
