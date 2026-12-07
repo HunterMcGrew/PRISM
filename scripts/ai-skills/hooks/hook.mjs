@@ -341,19 +341,19 @@ function readPowerShellCdArguments(args, substitutions) {
 }
 
 /**
- * The most directories a PowerShell move set may hold. Each ambiguous move
- * can double the set, so without a limit a command of a few dozen moves
- * would outlast the hook's timeout, and a hook that times out denies nothing.
+ * The most directories a move set may hold. Each PowerShell move and each
+ * `cd` on one side of a pipeline can double the set, so without a limit a
+ * command of a few dozen moves would outlast the hook's timeout, and a hook
+ * that times out denies nothing.
  *
  * @type {number}
  */
 const MAX_CD_DIRECTORIES = 256;
 
 /**
- * The deny reason for a PowerShell command whose moves overflow
- * `MAX_CD_DIRECTORIES`. Past the limit the hook can no longer say where the
- * command's paths land, so it denies rather than guess, the same direction
- * the heredoc rule takes.
+ * The deny reason for a command whose moves overflow `MAX_CD_DIRECTORIES`.
+ * Past the limit the hook can no longer say where the command's paths land,
+ * so it denies rather than guess, the same direction the heredoc rule takes.
  *
  * @type {string}
  */
@@ -1188,8 +1188,10 @@ function removeDataHeredocBodies(command) {
  * arguments, because one can precede the command word: `>src/x.ts printf x`.
  *
  * Only a `cd` at the top level moves the directory. One inside a
- * substitution or a nested shell string runs in a shell of its own, and one
- * on either side of a pipeline (`checkSegmentInPipeline`) is not placed.
+ * substitution or a nested shell string runs in a shell of its own. One on
+ * either side of a pipeline (`checkSegmentInPipeline`) adds its target to
+ * the directories before it, as a PowerShell move does, because bash runs it
+ * in a subshell and zsh runs the last side in the current shell.
  *
  * This reading leans on `walkSegments` to place each argument, which the
  * whole-command scan does not. A mis-split moves an argument to the wrong
@@ -1215,8 +1217,8 @@ export function resolveArgumentsAfterCd(command, cwd, dialect = "posix") {
 
 /**
  * `resolveArgumentsAfterCd` with the overflow flag the write gate needs:
- * `overflow` is true when a PowerShell command's moves pass
- * `MAX_CD_DIRECTORIES`, and its `paths` are then incomplete.
+ * `overflow` is true when a command's moves pass `MAX_CD_DIRECTORIES`, and
+ * its `paths` are then incomplete.
  *
  * @param {string} command
  * @param {string} cwd
@@ -1237,8 +1239,8 @@ function readArgumentsAfterCd(command, cwd, dialect) {
 		const { words: tokens, depth, substitutions, redirects } = segment;
 		const move = readCdMove(tokens, substitutions, dialect);
 		if (move !== null) {
-			if (move.targets.length > 0 && depth === 0 && !checkSegmentInPipeline(segment, walk.segments)) {
-				if (move.ambiguous) {
+			if (move.targets.length > 0 && depth === 0) {
+				if (move.ambiguous || checkSegmentInPipeline(segment, walk.segments)) {
 					const added = addCdTargets(current ?? [cwd], move.targets);
 					overflow ||= added.overflow;
 					current = [...added.directories];
@@ -2270,8 +2272,8 @@ function listUnplacedTokens(command, unproven) {
  * A PowerShell command skips the proof and the heredoc cut, both of which
  * read POSIX syntax, so every path-shaped token it names is a candidate. The
  * `cd` additions, read in the call's dialect, only add candidates, so they
- * can never clear one. `overflow` is true when a PowerShell command's moves
- * pass `MAX_CD_DIRECTORIES`, and the caller denies on it.
+ * can never clear one. `overflow` is true when a command's moves pass
+ * `MAX_CD_DIRECTORIES`, and the caller denies on it.
  *
  * @param {string} cwd
  * @param {{ command: string, dialect: "posix" | "powershell" } | null} call

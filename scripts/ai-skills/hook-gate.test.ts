@@ -2203,6 +2203,62 @@ test("runPreToolUseArm: a cd that is one side of a pipeline keeps the session ch
 	});
 });
 
+test("runPreToolUseArm: a cd that ends a pipeline places the arguments after it under its target", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+		const command = "true | cd src && tee index.ts";
+
+		assert.ok(
+			denyReason(await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(repoRoot, command)))?.includes(
+				GATE_DOC
+			),
+			"zsh runs the last side of a pipeline in the current shell, so tee can write src/index.ts"
+		);
+
+		await runPostToolUseArm(
+			"claude",
+			HARNESSES.claude,
+			shellPayload(repoRoot, `cat ${architectPrefix(repoRoot)}${GATE_DOC}`)
+		);
+		assert.equal(await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(repoRoot, command)), null);
+	});
+});
+
+test("runPreToolUseArm: a piped cd after a leading cd gates under the directory before it and under its target", async () => {
+	await withTempRepo(async (temporaryRoot) => {
+		const b = path.join(temporaryRoot, "B");
+		await seedManifestAndDoc(b, { "index.ts": GATE_DOC, "A/src/**": "_toolkit/piped.md" }, GATE_DOC, "Root file.");
+		await fs.writeFile(path.join(b, ".prism", "architect", "_toolkit", "piped.md"), "Piped target.");
+		const payload = shellPayload(temporaryRoot, `cd ${toShellPath(b)} && true | cd A/src && tee index.ts`);
+		const first = denyReason(await runPreToolUseArm("claude", HARNESSES.claude, payload));
+
+		assert.ok(first?.includes(GATE_DOC), `B/index.ts gates: ${first}`);
+
+		await runPostToolUseArm(
+			"claude",
+			HARNESSES.claude,
+			shellPayload(temporaryRoot, `cat ${architectPrefix(b)}${GATE_DOC}`)
+		);
+		const second = denyReason(await runPreToolUseArm("claude", HARNESSES.claude, payload));
+
+		assert.ok(second?.includes("_toolkit/piped.md"), `B/A/src/index.ts still gates: ${second}`);
+	});
+});
+
+test("runPreToolUseArm: a POSIX command whose piped cds overflow the directory limit is denied", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+		const moves = ["a", "b", "c", "d", "e", "f", "g", "h", "i"].map((name) => `true | cd ${name}`).join(" && ");
+
+		assert.ok(
+			denyReason(
+				await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(repoRoot, `${moves} && tee index.ts`))
+			)?.includes("too many directory changes in one command to place its paths"),
+			"nine piped cds pass the limit"
+		);
+	});
+});
+
 test("runPreToolUseArm: a directory value naming a later placed cd's own directory reads only under the leading cd", async () => {
 	await withTempRepo(async (temporaryRoot) => {
 		const { a, b } = await seedSiblingCheckouts(temporaryRoot);
