@@ -7,6 +7,8 @@ approved_by: auto
 approved_at: 2026-12-06
 ---
 
+> Closed: 2026-12-07
+
 ## Tasks
 
 Bundle groups (from `node scripts/ai-skills/hooks/plan/bundles.mjs .prism/plans/prism-683/plan.md`):
@@ -155,10 +157,15 @@ round 3: clean
 ## Decisions
 
 - **The build waits for PRISM-681 to merge, then merges `origin/main` before the first bundle.** T3 sits on 681's rewritten commit walk and T4 rewrites the Who merges paragraph 681 changes, per the spec's first Decision; starting on main now means redoing both by hand.
+  - → no promotion needed (build sequencing for this branch only; PRISM-681 merged and the branch took it in at db232771)
 - **Ships as one PR, not a stack.** The change passes the 10-file split threshold, but `prism-architect` rejected a T1 / T2-T12 stack because the rule, ADR, and skill edits cover both rulings and must come out word-neutral together, so a first part would ship half-rewritten rule text; list this in the PR body so the person can veto it.
+  - → no promotion needed (the stack cut for this ticket only, with the architect's verdict listed in the PR body for veto)
 - **T10 also edits `.ai-skills/definitions/seed-curation.json`, outside the spec's Affected systems.** The ADR the approved outcome asks for needs an `excluded` entry beside 0091's, as every numbered toolkit ADR has, or the build mirrors it into the consumer seed and `build.ts --check` fails on a clean checkout; the spec's Affected systems gains the exact path rather than a widened glob, because only this one file changes.
+  - → no promotion needed (the rule already lives in ADR-0064's Decision: every toolkit ADR is listed in `excluded[]`, and a new one is born excluded)
 - **The AC-6 retro-trigger test is its own task with no `proof fails on main` line.** It passes on the base by design, so inside T2 the catching check would read it `passes-on-base`; `preserves behavior: yes` lost because this branch's task parser predates that field and would reject the plan until the build merges `origin/main`.
+  - → no promotion needed (a workaround for this branch's task parser, which predated `preserves behavior:`)
 - **`.ai-skills/config.json` gains `"testFileCommand": "pnpm exec tsx --test"`, outside the task list.** Verify's catching check runs each catch-enforced test file through that command, and with it unset the check is `blocked` on T1 to T3, which carry `proof fails on main: yes`. `prism-architect`'s fit verdict: "Setting PRISM's own `testFileCommand` is an environment fix that lets verify record catching evidence on the T1-T3 proofs. It changes no intent, AC, or approach, so it proceeds as a Decision and isn't asked." PRISM-650 child B3 (#661) owns how consumers set this key and may replace the value.
+  - → no promotion needed (the config value is its own record, and PRISM-650 child B3 (#661) owns how consumers set the key)
 
 ## Verification
 
@@ -191,4 +198,4 @@ head: cff2f5ab
 
 <!-- The retro's close step always runs and fills the Retro line with the report's path, or with `none — no trigger` when retro-trigger.mjs finds no trigger and no report runs. -->
 
-Retro:
+Retro: .prism/retros/per-pr/prism-683.md

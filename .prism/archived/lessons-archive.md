@@ -603,3 +603,11 @@ Lessons that were once active in `.prism/lessons.md` and have been archived by Z
 **How to apply:** When an AC's evidence is a command with an asserted result, execute it — against the tree, or reasoned against the plan's own tasks — before the plan ships. A grep meant to match code must account for argv-array invocation style: a shell command written as prose never appears as a joined string in `execFile` calls.
 
 **Archived:** 2026-12-05 — `prism-retro` lessons exits for PRISM-623: dated 2026-07-22, and no plan, rule, ADR, or architect doc cited it in the 90 days since.
+
+## A `spawnSync` child killed on timeout can hold its cwd open on Windows past the call's return
+
+**Why:** 2026-09-07 (issue #488) — the git-gates test fixture removed its temp repo right after the timeout case and hit `EBUSY: resource busy or locked, rmdir` about one run in three on Windows; the killed `node -e "setTimeout(…)"` child had not released the directory yet.
+
+**How to apply:** a fixture that spawns a process with `timeout` and then removes the directory it ran in passes `maxRetries`/`retryDelay` to `fs.rm`; a bare `fs.rm` is a flake waiting for the CI Windows leg.
+
+**Archived:** 2026-12-07 — `prism-retro` lessons exits for PRISM-683: dated 2026-09-07, and no plan, rule, ADR, or architect doc cited it in the 90 days since.
