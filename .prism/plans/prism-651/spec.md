@@ -102,3 +102,4 @@ round 1: proceed with changes
   - Requirement 6 and Design section (Counting): a timed-out entry reports `count: null` and an `exemplar` state of `"unknown"` in `--report --json`, because A6 builds on that shape in parallel
   - Design section (Counting): the child is this module run through `process.execPath` on its own realpath with a reserved argument, and `spawnSync` gets a 256 MB `maxBuffer` as `runGit` does
   - Options considered and Design section (Validation rules): cite plan-chain-scripts.md's Tasks and subjects section for rejecting backslashes, and its Stop paths section only for braces
+round 2: proceed
