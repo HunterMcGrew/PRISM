@@ -1,0 +1,492 @@
+// @prism-hook-runtime — PRISM delivers this file into a consumer's `.claude/hooks/`.
+// A copy carrying this line is PRISM's own and is replaced in place; one without it
+// is the consumer's own file and is backed up to `.bak` before being replaced.
+/**
+ * Says whether each new or changed test file fails on the base commit and
+ * passes at head: `node catching.mjs <plan.md> [--base <ref>]`.
+ *
+ * It lists the test files (`testGlobs`) added, changed, or renamed between the
+ * merge base of `--base` (default `origin/<defaultBranch>`) and HEAD, and runs
+ * each one through `testFileCommand` with the file's path appended, once in a
+ * base worktree and once in the working tree. A file that fails at head is
+ * `fails-at-head`, one that then fails on base `catches`, and one that passes
+ * on base `passes-on-base`. A side with no exit code, or one past the per-run
+ * timeout, makes the file `blocked`.
+ *
+ * A task marked `proof fails on main: yes` enforces `catch` on the test files
+ * it lists, and one marked `preserves behavior: yes` enforces `preserve`. A
+ * plan with no tasks enforces every listed file through either line on its
+ * own, outside HTML comments. Every other file is reported, never enforced.
+ *
+ * Before any listed file runs on base, the first unchanged test file the merge
+ * base holds runs there as a control, so a base checkout that can't run tests
+ * at all never reads as catching.
+ *
+ * It prints one JSON object and exits 0 when every enforced file meets its
+ * mode or none is enforced, 1 when an enforced file misses it, and 2 on a
+ * usage or config error, which prints no JSON, or a blocked run with a file
+ * enforced.
+ */
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { resolveTestGlobs } from "../commit-gate/test-guard.mjs";
+import { runGit } from "../commit-gate/tree.mjs";
+import { quoteForShell } from "../lib/command.mjs";
+import { compileMatcher } from "../lib/match.mjs";
+import { readChangedFiles } from "../plan/size.mjs";
+import { parseTasks, readPlanConfig } from "../plan/tasks.mjs";
+
+/** Long enough for a slow suite, short enough that one hung file can't hold verify. */
+export const RUN_TIMEOUT_MS = 10 * 60 * 1000;
+
+const FALLBACK_BRANCH = "main";
+const RUNS_DIR = "prism-catching";
+const SMALL_CATCH_LINE = /^(?:- )?proof fails on main:[ \t]*yes[ \t]*$/m;
+const SMALL_PRESERVE_LINE = /^(?:- )?preserves behavior:[ \t]*yes[ \t]*$/m;
+const UNSET_COMMAND_WHY =
+	"testFileCommand is not set in .ai-skills/config.json, so no test file can run";
+/** @type {Record<"catch" | "preserve", "catches" | "passes-on-base">} */
+const WANTED_OUTCOME = { catch: "catches", preserve: "passes-on-base" };
+
+/**
+ * @typedef {"catch" | "preserve"} Enforce
+ * @typedef {"catches" | "passes-on-base" | "fails-at-head" | "blocked"} Outcome
+ * @typedef {{ file: string, enforce: Enforce | null, outcome: Outcome | null }} CatchingFile
+ * @typedef {{
+ *   base: string,
+ *   head: string,
+ *   result: string,
+ *   why: string | null,
+ *   control: string | null,
+ *   files: CatchingFile[],
+ * }} CatchingOutput
+ * @typedef {{ status: number | null, why: string | null }} SideRun
+ */
+
+/**
+ * Adds a detached worktree at `ref` in a directory unique to this run under
+ * `<git common dir>/prism-catching/`, with git hooks off, calls `run` with its
+ * path, and removes it again whether `run` returned or threw.
+ *
+ * A failed cleanup prints one stderr line naming the leftover directory and
+ * never replaces `run`'s result or error, because the caller's report is
+ * still true. `git worktree prune` runs only after a failed remove, since it
+ * clears every stale registration in the repo, not only this run's.
+ *
+ * @template T
+ * @param {string} repoRoot
+ * @param {string} ref
+ * @param {(treeDir: string) => T} run
+ * @returns {T}
+ */
+export function withBaseWorktree(repoRoot, ref, run) {
+	const commonDir = path.resolve(repoRoot, runGit(repoRoot, ["rev-parse", "--git-common-dir"]));
+	const runsDir = path.join(commonDir, RUNS_DIR);
+	mkdirSync(runsDir, { recursive: true });
+	const runDir = mkdtempSync(path.join(runsDir, "run-"));
+	const noHooks = path.join(runDir, "no-hooks");
+	const treeDir = path.join(runDir, "tree");
+
+	try {
+		mkdirSync(noHooks);
+		execFileSync(
+			"git",
+			["-c", `core.hooksPath=${noHooks}`, "worktree", "add", "--quiet", "--detach", treeDir, ref],
+			{ cwd: repoRoot, stdio: ["ignore", "ignore", "pipe"] }
+		);
+
+		return run(treeDir);
+	} finally {
+		removeRun(repoRoot, runDir, treeDir);
+	}
+}
+
+/**
+ * Runs the whole check for a plan and returns the report with its exit code,
+ * or a message with exit 2 on a usage or config error. `command` replaces the
+ * config's `testFileCommand` when given, and `timeoutMs` the fixed per-run
+ * timeout, so tests can pass their own.
+ *
+ * @param {string} planPath
+ * @param {{ base?: string, command?: string, timeoutMs?: number }} [options]
+ * @returns {{ code: 0 | 1 | 2, output: CatchingOutput } | { code: 2, message: string }}
+ */
+export function runCatching(planPath, options = {}) {
+	const timeoutMs = options.timeoutMs ?? RUN_TIMEOUT_MS;
+
+	let planText;
+	try {
+		planText = readFileSync(planPath, "utf8");
+	} catch (error) {
+		return usage(`cannot read ${planPath}: ${messageOf(error)}`);
+	}
+
+	const root = runGit(path.dirname(realpathSync(planPath)), ["rev-parse", "--show-toplevel"], {
+		fallback: null,
+	});
+	if (root === null) return usage(`${planPath} is not inside a git repo.`);
+
+	/** @type {Record<string, unknown> | null} */
+	let config;
+	/** @type {string[]} */
+	let testGlobs;
+	/** @type {import("../plan/tasks.mjs").Task[]} */
+	let tasks;
+	try {
+		config = readPlanConfig(root);
+		testGlobs = resolveTestGlobs(config);
+		tasks = parseTasks(planText);
+	} catch (error) {
+		return usage(messageOf(error));
+	}
+
+	const configured = config?.["testFileCommand"];
+	if (configured !== undefined && typeof configured !== "string") {
+		return usage(`testFileCommand is ${JSON.stringify(configured)}, which is not a string.`);
+	}
+	const command = options.command ?? (configured || null);
+
+	const defaultBranch = config?.["defaultBranch"];
+	const base =
+		options.base ??
+		`origin/${typeof defaultBranch === "string" && defaultBranch ? defaultBranch : FALLBACK_BRANCH}`;
+	const mergeBase = runGit(root, ["merge-base", base, "HEAD"], { fallback: null });
+	if (mergeBase === null) return usage(`no merge base between "${base}" and HEAD.`);
+	const head = runGit(root, ["rev-parse", "HEAD"]);
+
+	const matchers = testGlobs.map(compileMatcher);
+	const isTest = (/** @type {string} */ file) => matchers.some((matches) => matches(file));
+	const listed = readChangedFiles(root, mergeBase, "HEAD")
+		.filter((change) => change.status !== "D" && isTest(change.path))
+		.map((change) => change.path)
+		.sort();
+
+	const enforcement = readEnforcement(planText, tasks, listed);
+	if (typeof enforcement === "string") return usage(enforcement);
+
+	/** @type {CatchingFile[]} */
+	const files = listed.map((file) => ({
+		file,
+		enforce: enforcement.get(file) ?? null,
+		outcome: null,
+	}));
+	const anyEnforced = files.some((entry) => entry.enforce !== null);
+	/** @type {Omit<CatchingOutput, "result" | "why">} */
+	const frame = { base: mergeBase, head, control: null, files };
+
+	if (files.length === 0) {
+		return finish(frame, "n/a: no new or changed test files", null);
+	}
+
+	if (command === null) {
+		return anyEnforced
+			? finish(frame, "blocked", UNSET_COMMAND_WHY)
+			: finish(frame, "n/a: not configured", null);
+	}
+
+	frame.control = pickControl(root, mergeBase, isTest);
+	const control = frame.control;
+	const childEnv = { ...process.env };
+	// An inherited `NODE_TEST_CONTEXT` makes a nested `node --test` exit 0 on a failing file.
+	delete childEnv["NODE_TEST_CONTEXT"];
+	const runSide = (/** @type {string} */ cwd, /** @type {string} */ file) =>
+		runTestFile(command, cwd, file, timeoutMs, childEnv);
+
+	/** @type {Map<string, SideRun> | string} */
+	let baseRuns;
+	try {
+		baseRuns = withBaseWorktree(root, mergeBase, (treeDir) => {
+			if (control === null) return "no unchanged test file on base to run as a control";
+
+			const controlRun = runSide(treeDir, control);
+			if (controlRun.status !== 0) {
+				return `control ${control} ${controlRun.why ?? `exited ${controlRun.status}`} on base`;
+			}
+
+			const runs = new Map();
+			for (const { file } of files) {
+				const target = path.join(treeDir, file);
+				mkdirSync(path.dirname(target), { recursive: true });
+				writeFileSync(
+					target,
+					execFileSync("git", ["show", `HEAD:${file}`], {
+						cwd: root,
+						maxBuffer: 256 * 1024 * 1024,
+					})
+				);
+				runs.set(file, runSide(treeDir, file));
+			}
+
+			return runs;
+		});
+	} catch (error) {
+		baseRuns = `the base worktree failed: ${firstLine(messageOf(error))}`;
+	}
+
+	if (typeof baseRuns === "string") {
+		return anyEnforced ? finish(frame, "blocked", baseRuns) : finish(frame, "pass", baseRuns);
+	}
+
+	/** @type {string[]} */
+	const blockedWhy = [];
+	for (const entry of files) {
+		const baseRun = /** @type {SideRun} */ (baseRuns.get(entry.file));
+		const headRun = runSide(root, entry.file);
+		entry.outcome = judge(baseRun, headRun);
+		if (entry.outcome === "blocked") {
+			blockedWhy.push(`${entry.file} ${headRun.why ?? baseRun.why}`);
+		}
+	}
+
+	/** @type {string[]} */
+	const misses = [];
+	for (const { file, enforce, outcome } of files) {
+		if (enforce !== null && outcome !== "blocked" && outcome !== WANTED_OUTCOME[enforce]) {
+			misses.push(`${file} is ${outcome}, not ${WANTED_OUTCOME[enforce]}`);
+		}
+	}
+	if (misses.length > 0) return finish(frame, "fail", misses.join("; "));
+
+	const enforcedBlocked = files.some((entry) => entry.enforce !== null && entry.outcome === "blocked");
+
+	return finish(
+		frame,
+		enforcedBlocked ? "blocked" : "pass",
+		blockedWhy.length > 0 ? blockedWhy.join("; ") : null
+	);
+}
+
+// --- Private utilities ---
+
+/**
+ * Maps each listed test file to the mode a plan enforces on it, or returns a
+ * usage message for a file both modes reach.
+ *
+ * @param {string} planText
+ * @param {import("../plan/tasks.mjs").Task[]} tasks
+ * @param {string[]} listed
+ * @returns {Map<string, Enforce> | string}
+ */
+function readEnforcement(planText, tasks, listed) {
+	/** @type {Map<string, Set<Enforce>>} */
+	const modes = new Map();
+	const add = (/** @type {string} */ file, /** @type {Enforce} */ mode) => {
+		if (!listed.includes(file)) return;
+		if (!modes.has(file)) modes.set(file, new Set());
+		modes.get(file)?.add(mode);
+	};
+
+	if (tasks.length === 0) {
+		const text = planText.replace(/<!--[\s\S]*?-->/g, "");
+		for (const file of listed) {
+			if (SMALL_CATCH_LINE.test(text)) add(file, "catch");
+			if (SMALL_PRESERVE_LINE.test(text)) add(file, "preserve");
+		}
+	}
+
+	for (const task of tasks) {
+		const taskFiles = [...task.files, ...task.amended.map((entry) => entry.path)];
+		for (const file of taskFiles) {
+			if (task.proofFailsOnMain) add(file, "catch");
+			if (task.preservesBehavior) add(file, "preserve");
+		}
+	}
+
+	/** @type {Map<string, Enforce>} */
+	const enforcement = new Map();
+	for (const [file, set] of modes) {
+		if (set.size > 1) {
+			return `${file} is marked both to catch and to preserve behavior, and one file can't fail and pass on base.`;
+		}
+		enforcement.set(file, /** @type {Enforce} */ ([...set][0]));
+	}
+
+	return enforcement;
+}
+
+/**
+ * The first test file, in sorted path order, that the merge base's tree holds
+ * and the diff to HEAD doesn't touch, renames' old paths included.
+ *
+ * @param {string} root
+ * @param {string} mergeBase
+ * @param {(file: string) => boolean} isTest
+ * @returns {string | null}
+ */
+function pickControl(root, mergeBase, isTest) {
+	const touched = new Set(
+		runGit(root, ["diff", "--name-only", "--no-renames", "-z", mergeBase, "HEAD"], {
+			trim: false,
+		})
+			.split("\0")
+			.filter(Boolean)
+	);
+	const candidates = runGit(root, ["ls-tree", "-r", "--name-only", "-z", mergeBase], {
+		trim: false,
+	})
+		.split("\0")
+		.filter((file) => file && isTest(file) && !touched.has(file))
+		.sort();
+
+	return candidates[0] ?? null;
+}
+
+/**
+ * Runs one test file with its output dropped, so only the JSON reaches stdout,
+ * and with no pipe a chatty suite could overflow.
+ *
+ * @param {string} command
+ * @param {string} cwd
+ * @param {string} file
+ * @param {number} timeoutMs
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {SideRun}
+ */
+function runTestFile(command, cwd, file, timeoutMs, env) {
+	const result = spawnSync(`${command} ${quoteForShell(file)}`, {
+		cwd,
+		env,
+		shell: true,
+		stdio: "ignore",
+		timeout: timeoutMs,
+		killSignal: "SIGKILL",
+	});
+
+	if (result.error && /** @type {NodeJS.ErrnoException} */ (result.error).code === "ETIMEDOUT") {
+		return { status: null, why: `ran past the ${timeoutMs} ms timeout and was killed` };
+	}
+	if (result.status === null) {
+		return {
+			status: null,
+			why: result.error
+				? `could not run: ${result.error.message}`
+				: `produced no exit code (signal ${result.signal})`,
+		};
+	}
+
+	return { status: result.status, why: null };
+}
+
+/**
+ * @param {SideRun} baseRun
+ * @param {SideRun} headRun
+ * @returns {Outcome}
+ */
+function judge(baseRun, headRun) {
+	if (headRun.status === null) return "blocked";
+	if (headRun.status !== 0) return "fails-at-head";
+	if (baseRun.status === null) return "blocked";
+
+	return baseRun.status === 0 ? "passes-on-base" : "catches";
+}
+
+/**
+ * @param {Omit<CatchingOutput, "result" | "why">} frame
+ * @param {string} result
+ * @param {string | null} why
+ * @returns {{ code: 0 | 1 | 2, output: CatchingOutput }}
+ */
+function finish(frame, result, why) {
+	const code = result === "fail" ? 1 : result === "blocked" ? 2 : 0;
+
+	return {
+		code,
+		output: {
+			base: frame.base,
+			head: frame.head,
+			result,
+			why,
+			control: frame.control,
+			files: frame.files,
+		},
+	};
+}
+
+/**
+ * Removes the run's worktree, then its directory, pruning only when the
+ * remove failed, and names a directory it could not clear on stderr.
+ *
+ * @param {string} repoRoot
+ * @param {string} runDir
+ * @param {string} treeDir
+ */
+function removeRun(repoRoot, runDir, treeDir) {
+	const removed =
+		spawnSync("git", ["worktree", "remove", "--force", treeDir], {
+			cwd: repoRoot,
+			stdio: "ignore",
+		}).status === 0;
+
+	try {
+		rmSync(runDir, { recursive: true, force: true });
+		if (!removed) execFileSync("git", ["worktree", "prune"], { cwd: repoRoot, stdio: "ignore" });
+	} catch {
+		process.stderr.write(
+			`catching: could not clean up ${runDir}; remove it with git worktree remove --force, then git worktree prune\n`
+		);
+	}
+}
+
+/** @param {string} message */
+function usage(message) {
+	return { code: /** @type {const} */ (2), message: `catching: ${message}` };
+}
+
+/** @param {unknown} error */
+function messageOf(error) {
+	return error instanceof Error ? error.message : String(error);
+}
+
+/** @param {string} text */
+function firstLine(text) {
+	return text.split("\n")[0] ?? text;
+}
+
+/** @param {string[]} argv */
+function runCli(argv) {
+	/** @type {string | undefined} */
+	let planPath;
+	/** @type {string | undefined} */
+	let base;
+
+	for (let index = 0; index < argv.length; index++) {
+		const arg = argv[index];
+		if (arg === "--base") {
+			base = argv[++index];
+			if (base === undefined) return reportUsageError("--base needs a ref.");
+		} else if (arg?.startsWith("-") || planPath !== undefined) {
+			return reportUsageError(`unexpected argument "${arg}".`);
+		} else {
+			planPath = arg;
+		}
+	}
+	if (planPath === undefined) return reportUsageError("usage: catching.mjs <plan.md> [--base <ref>]");
+
+	const result = runCatching(planPath, base === undefined ? {} : { base });
+	if ("message" in result) return reportUsageError(result.message.replace(/^catching: /, ""));
+
+	process.stdout.write(`${JSON.stringify(result.output, null, 2)}\n`);
+	process.exitCode = result.code;
+}
+
+/** @param {string} message */
+function reportUsageError(message) {
+	process.stderr.write(`catching: ${message}\n`);
+	process.exitCode = 2;
+}
+
+const isEntryModule =
+	process.argv[1] !== undefined &&
+	realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isEntryModule) runCli(process.argv.slice(2));
