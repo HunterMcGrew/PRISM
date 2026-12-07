@@ -23,11 +23,15 @@
  *   the plan folder is written `.prism/plans/<folder>/<file>`. An absolute
  *   path, a `..` segment, and any backslash are refused, so a temp-directory
  *   log can't be recorded and Windows can't resolve `..\x` outside the repo.
+ *   A path whose first segment is `.git`, in any case, is refused, because
+ *   git never commits that directory, so no reviewer could open the file.
  *   A path on a `pass`, `fail`, or `weak` row must name a regular file under
- *   the repo root when the file is written. The root is the first directory
- *   above the plan folder holding `.git`, as a file or a directory, because a
- *   worktree's `.git` is a file. With no `.git` above the plan folder,
- *   composing throws only when a path needs that check. A URL is not checked.
+ *   the repo root when the file is written, with symlinks resolved, so a
+ *   link in the repo can't stand in for a file outside it. The root is the
+ *   first directory above the plan folder holding `.git`, as a file or a
+ *   directory, because a worktree's `.git` is a file. With no `.git` above
+ *   the plan folder, composing throws only when a path needs that check. A
+ *   URL is not checked.
  * - `head` is the commit the row's proof ran at, which differs from the
  *   `head:` line for a carried record. A row the writer fills takes the
  *   report's head. Every sha matches 7 to 40 lower-case hex characters once
@@ -76,7 +80,7 @@
  * `prism-intent` owns the fix. The list of criteria awaiting a person reads
  * each criterion's `humanEvidence`, never its top-level kind and evidence.
  */
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { sectionBody } from "../plan/frontmatter.mjs";
@@ -143,6 +147,7 @@ const HTTPS_URL = /^https:\/\/\S+$/;
  *   humanEvidence: { kind: EvidenceKind, evidence: string }[],
  *   problem: string | null,
  * }} Criterion
+ * @typedef {Criterion & { evidenceClass: "machine", kind: EvidenceKind, evidence: string }} MachineCriterion
  * @typedef {{
  *   criterion: string,
  *   kind: EvidenceKind | "invalid",
@@ -255,10 +260,8 @@ export function composeEvidence(planFolder, criteria, report) {
 	}
 
 	const problemIds = new Set(criteria.filter((criterion) => criterion.problem !== null).map((criterion) => criterion.id));
-	/** @type {Map<string, Criterion>} */
-	const machineCriteria = new Map(
-		criteria.filter((criterion) => criterion.evidenceClass === "machine").map((criterion) => [criterion.id, criterion])
-	);
+	/** @type {Map<string, MachineCriterion>} */
+	const machineCriteria = new Map(criteria.filter(isMachineCriterion).map((criterion) => [criterion.id, criterion]));
 	/** @type {Map<string, EvidenceRow>} */
 	const recorded = new Map();
 	const repo = { root: /** @type {string | null | undefined} */ (undefined) };
@@ -286,11 +289,11 @@ export function composeEvidence(planFolder, criteria, report) {
 
 		if (criterion.problem !== null) {
 			rows.push({ criterion: criterion.id, kind: "invalid", artifact: "none", head, result: "missing", note: criterion.problem });
-		} else if (criterion.evidenceClass === "machine") {
+		} else if (isMachineCriterion(criterion)) {
 			rows.push(
 				recorded.get(criterion.id) ?? {
 					criterion: criterion.id,
-					kind: /** @type {EvidenceKind} */ (criterion.kind),
+					kind: criterion.kind,
 					artifact: "none",
 					head,
 					result: "missing",
@@ -326,8 +329,12 @@ export function composeEvidence(planFolder, criteria, report) {
  * Reads `evidence.md` text into its `head:` value and its rows.
  *
  * The comment, blank lines, and the table's header and separator rows are
- * skipped. Any other line that is not a well-formed row, and a row that
- * breaks the rules in this module's header, throws.
+ * skipped. It throws on a second `head:` line or none, a line that is not a
+ * six-cell row, and a criterion with more than one row. A row throws when its
+ * criterion is not an ID, its kind, result, or head is malformed, its artifact
+ * is empty, or it breaks the `missing`, `invalid`, or kind-`none` rule. Notes
+ * and artifact paths are not checked here, because composing checks them
+ * before the file is written.
  *
  * @param {string} text
  * @returns {{ head: string, rows: EvidenceRow[] }}
@@ -452,7 +459,7 @@ function readEvidenceLine(line) {
  * criterion.
  *
  * @param {Record<string, unknown>} record
- * @param {Map<string, Criterion>} machineCriteria
+ * @param {Map<string, MachineCriterion>} machineCriteria
  * @param {string} planFolder
  * @param {{ root: string | null | undefined }} repo
  * @returns {EvidenceRow}
@@ -497,7 +504,7 @@ function readRecord(record, machineCriteria, planFolder, repo) {
 
 	return {
 		criterion: criterion.id,
-		kind: /** @type {EvidenceKind} */ (criterion.kind),
+		kind: criterion.kind,
 		artifact,
 		head: requireSha(record.head, `${criterion.id} head`),
 		result: /** @type {EvidenceRow["result"]} */ (result),
@@ -533,6 +540,10 @@ function checkArtifact(artifact, id, planFolder, repo) {
 		throw new EvidenceShapeError(`${id} artifact ${artifact} has a .. segment; write it relative to the repo root.`);
 	}
 
+	if (path.posix.normalize(artifact).split("/")[0]?.toLowerCase() === ".git") {
+		throw new EvidenceShapeError(`${id} artifact ${artifact} sits inside .git, which git never commits.`);
+	}
+
 	if (repo.root === undefined) repo.root = findRepoRoot(planFolder);
 
 	if (repo.root === null) {
@@ -544,6 +555,10 @@ function checkArtifact(artifact, id, planFolder, repo) {
 	const target = path.join(repo.root, ...artifact.split("/"));
 
 	if (!existsSync(target)) throw new EvidenceShapeError(`${id} artifact ${artifact} names no file.`);
+
+	if (!realpathSync(target).startsWith(realpathSync(repo.root) + path.sep)) {
+		throw new EvidenceShapeError(`${id} artifact ${artifact} resolves outside the repo root through a symlink.`);
+	}
 
 	if (!statSync(target).isFile()) throw new EvidenceShapeError(`${id} artifact ${artifact} is not a regular file.`);
 }
@@ -587,6 +602,14 @@ function readRow([criterion, kind, artifact, head, result, note]) {
 		result: /** @type {EvidenceRow["result"]} */ (result),
 		note,
 	};
+}
+
+/**
+ * @param {Criterion} criterion
+ * @returns {criterion is MachineCriterion}
+ */
+function isMachineCriterion(criterion) {
+	return criterion.evidenceClass === "machine" && criterion.kind !== null && criterion.evidence !== null;
 }
 
 /** @param {string[]} cells */

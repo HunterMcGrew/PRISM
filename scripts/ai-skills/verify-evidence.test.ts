@@ -8,7 +8,7 @@
  * `.prism/plans/<folder>/<file>`.
  */
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
@@ -21,6 +21,7 @@ import {
 	readCriteria,
 	writeEvidence,
 } from "./hooks/verify/evidence.mjs";
+import { collectPlanFolderViolations } from "./plan-folder-citations";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES = path.join(HERE, "__fixtures__", "evidence");
@@ -724,6 +725,34 @@ test("a directory artifact on a pass row is refused", () => {
 	assertRefused(planFolder, oneRecordReport({ artifact: "proof" }), /not a regular file/);
 });
 
+test("a symlink inside the repo whose target sits outside it is refused, and one whose target sits inside is accepted", (t) => {
+	const { root, planFolder } = makeIntentFolderRepo();
+	const outside = path.join(makeTempRoot(), "outside.log");
+	writeFileSync(outside, "outside the repo\n");
+
+	try {
+		symlinkSync(outside, path.join(root, "proof", "escape.log"));
+		symlinkSync(path.join(root, "proof", "ac-1.log"), path.join(root, "proof", "inside.log"));
+	} catch {
+		t.skip("symlinks are not available on this host");
+		return;
+	}
+
+	assertRefused(planFolder, oneRecordReport({ artifact: "proof/escape.log" }), /AC-1.*outside the repo/);
+
+	writeEvidence(planFolder, oneRecordReport({ artifact: "proof/inside.log" }));
+
+	assert.equal(parseEvidence(readFileSync(evidencePath(planFolder), "utf8")).rows[0]?.artifact, "proof/inside.log");
+});
+
+test("a path artifact inside .git is refused, spelled with a leading ./ included", () => {
+	const { root, planFolder } = makeIntentFolderRepo();
+	writeRepoFile(root, ".git/config");
+
+	assertRefused(planFolder, oneRecordReport({ artifact: ".git/config" }), /AC-1.*\.git/);
+	assertRefused(planFolder, oneRecordReport({ artifact: "./.git/config" }), /AC-1.*\.git/);
+});
+
 test("a .git file counts as the repo root, as in a worktree", () => {
 	const { planFolder } = makeIntentFolderRepo("file");
 
@@ -802,4 +831,20 @@ test("a bad sha on a record or on the report is refused", () => {
 
 	assertRefused(planFolder, oneRecordReport({ artifact: "proof/ac-1.log", head: "abc" }), /head/);
 	assertRefused(planFolder, { head: "ABCDEF1234", records: [] }, /head/);
+});
+
+// --- The plan-folder citation lint ---
+
+test("composed evidence.md text, problem rows included, passes the plan-folder citation lint", () => {
+	const intentFolder = makeIntentFolderRepo();
+	const malformed = makeRepo("malformed");
+
+	writeEvidence(intentFolder.planFolder, intentFolderReport());
+	writeEvidence(malformed.planFolder, { head: HEAD, records: [] });
+
+	for (const { planFolder } of [intentFolder, malformed]) {
+		const file = evidencePath(planFolder);
+
+		assert.deepEqual(collectPlanFolderViolations(readFileSync(file, "utf8"), file), []);
+	}
 });
