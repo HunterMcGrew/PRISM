@@ -172,6 +172,24 @@ round 3: resolved 1
 
 ## Verification
 
+verdict: done
+base: 796aa24527e75dbdb5ca5be3e16415d591918e13
+head: f9147d17c2738691813e8caa728777260154ed69
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.wocd888Hx4/typecheck.log |
+| lint | pass | /tmp/tmp.wocd888Hx4/lint.log |
+| test | pass | /tmp/tmp.wocd888Hx4/test.log |
+| build | pass | /tmp/tmp.wocd888Hx4/build.log |
+| format | n/a: not configured | commands.format is empty |
+| patterns | pass | /tmp/tmp.wocd888Hx4/patterns.log |
+| spec | pass | /tmp/tmp.wocd888Hx4/spec.log |
+
+### Failures
+
+- none
+
 ## Review
 
 ## PR Readiness
