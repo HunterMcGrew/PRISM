@@ -67,7 +67,7 @@ The general rule for future skills: a shared input gets one researching owner; d
 
 `prism-legal` is the worked precedent for any future skill operating in a high-liability domain (legal, medical, financial-advice). The "not legal advice" disclaimer is encoded at three structural points, not one:
 
-- A dedicated `## Disclaimer` section placed first in the skill body, before any procedure — placement signals that the rest of the skill depends on it, not that it is decorative.
+- A dedicated `## Disclaimer` section placed first in the skill body, before any procedure — placement signals that it governs every output the skill emits, not that it is decorative.
 - An artifact-level rule: every output the skill emits leads with the disclaimer as its first line, whether shown in chat or saved to a file. No artifact bypasses it.
 - A missing-context path in the policy — not just "this isn't advice" but "I don't have the context to draft well; get counsel." The output is marked assumption-based and closes with a counsel recommendation.
 
