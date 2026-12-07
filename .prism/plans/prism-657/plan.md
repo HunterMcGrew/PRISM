@@ -7,6 +7,8 @@ approved_by: auto
 approved_at: 2026-12-07
 ---
 
+> Closed: 2026-12-07
+
 ## Tasks
 
 Part 1 of 3: T1-T7
@@ -221,41 +223,60 @@ round 3: resolved 2
 ## Decisions
 
 - **Scope change: the first burn-down rides A7.** The A7 row names the skill, `refactor-workflow.md`, and the docs; the cleanup adds the source files in T8 to T15, their mirrors, `CONTEXT.md`, and the baseline. The person kept the cleanup in 1.0 and issue #657's done-when asks A7 for a cleanup PR, and `prism-architect` found it follows from the approved outcome at fit review round 1. A separate small ticket lost because the done-when asks this child to show it. Listed here and in the PR body so the person can still veto it.
+  - → no promotion needed (one ticket's scope call, listed in the PR bodies)
 - **Ship as a stack of three PRs, approved by `prism-architect` at fit review round 1.** Part 1 (T1 to T7) is the skill, `refactor-workflow.md`, Ren's rows, the fixture, the allowlist, and the docs; part 2 (T8 to T12) is the cleanup outside the ADRs plus `CONTEXT.md`; part 3 (T13 to T16) is the ADRs. Each part is past the 10-file mark once mirrors count and has value alone, and parts 2 and 3 each write the baseline, so they merge one after the other in that order. A two-part cut lost because part 3's review checks REQ-15 (quotations stay quotations, no ADR's meaning changes), a different lens from part 2's.
   - Winston's verdict: the cut is approved in the proposed order, each coined-term rename stays inside one part, and the two-part fallback is dropped. The PR body lists the cut and this verdict so the person can veto it.
+  - → no promotion needed (this ticket's shipping cut, and all three parts are open or merged)
 - **`CONTEXT.md`: rewrite both copies, don't grow the globs.** Agreed by `prism-architect` at fit review round 1. Line 110 restates `.prism/SPEC.md`'s Tier 5 line and line 180 restates `audit-workflow.md`'s `archive-candidate` line, both rewritten in T9, so leaving the glossary would make it disagree with the docs it summarizes. Adding `CONTEXT.md` to the globs lost because it changes the detector, which needs a person's approval and the loosening guard for one file nobody has added a copy to.
+  - → no promotion needed (the rewrite landed and the entry's globs stayed as they were)
 - **ADR-0055's quotations move the quote mark to the word.** The two quotations of the Phase D PRD's phrase become: the PRD calls the partition key its most "load-bearing" Phase D design decision, with the straight double quote right before the word, which the entry's lookbehind reads as a quotation. Rewording the quotation lost because it would misquote the source.
+  - → no promotion needed (applied in ADR-0055's own text, and the lookbehind that reads it is the registry entry's)
 - **The baseline is written once per cleanup PR, after its last merge of `origin/main`.** A PR merged in between that changes a copy would leave the baseline wrong for main. The builder runs `git merge origin/main`, then `ratchet.mjs --update`, then commits `.prism/patterns-baseline.json` alone (T12, T16). The plan stage does not merge `origin/main`; each part's build does, before its first task.
+  - → promoted to .prism/architect/_toolkit/refactor-workflow.md
 - **No always-on rule holds a copy.** `accessibility.md` and `design-governance.md` load on paths and `pr-description.md` per skill, so the cleanup can't grow the always-on set; T12 and T16 still record the `measureAlwaysOnRules` totals as proof. Each rewrite keeps its sentence on its own line, so no skill's loaded-line count changes except Ren's in part 1.
+  - → no promotion needed (a fact about this cleanup's files, proved by T12 and T16)
 - **Build order: part 1 waits for A3 (#656); parts 2 and 3 wait for A3 (#656) and I2's B5 (#663).** A6 (PR #686) merged at 198398ee with the same 3 copies in `audit-workflow.md` and the baseline still 62, and A2 (#652, PR #689) merged at c20a8e80 with the gate that judges baseline edits and its edit to `commit-gate/tree.mjs`, so neither gates anything now; each part's first merge of `origin/main` picks A2 up. A3 creates `docs/pattern-ratchet.md` and the epic's `CHANGELOG.md` section, which T6 adds to; B5 edits the `prism-architect` skill (1 copy) and `CHANGELOG.md`. Starting part 1 before A3 lost because T6 would have no file to add to.
+  - → no promotion needed (sequencing; A3 and B5 merged before the parts that needed them)
 - **The inventory is a snapshot; recount after each merge of `origin/main`.** A sibling that fixes its own copies lowers the baseline in its own PR. Before the cleanup tasks, the builder runs the copy counter over each task's sources: a source with no copy left is left untouched and named in the build report, and a copy in a file no task lists is `needs-replan`. Re-listing files at plan time lost because B5 may land after this plan is approved.
+  - → no promotion needed (a build tactic for this cleanup; a burn-down counts at run time)
 - **The fixture plants its new tree under `registry/`, beside `src/`.** Steps 8 to 11 copy it into the scratch repo after step 1, as step 4 commits after step 1, so step 1's two-candidate check and the `src/` walk in the test stay as they are. Adding the copies to `src/` lost because step 1 would then find a third candidate.
+  - → no promotion needed (the fixture's own layout, described in its test's header comment)
 - **`## Registry proposals` covers every candidate the run read at its threshold, whatever its status, and a declined one gets a `declined` line and no proposal.** This is Requirement 1 as written ("the run read"), so an incremental run lists only the candidates it read; proposing an entry for a declined candidate would override the person's call, and Requirement 4's registered-id case is already a reason outside Requirement 3's two tests. Listing only `open` candidates lost because a declined one at threshold would then vanish from the section Requirement 1 says covers it.
+  - → promoted to .ai-skills/skills/prism-refactor-scout/shared.md
 - **Requirement 4 reads the registry at S (`git show S:.prism/patterns.json`), and the fixture commits and pushes it.** Ren scans S, so an entry only in a working tree is not yet on the default branch and should not stop a proposal there. Reading the working tree, the engine's tree, lost because an uncommitted local entry would hide a proposal main never gets; the burn-down pass still counts the working tree, as Requirement 5 says.
+  - → promoted to .prism/architect/_toolkit/refactor-workflow.md
 - **Ren's engine path follows the spec: `.claude/hooks/patterns/ratchet.mjs`, else `scripts/ai-skills/hooks/patterns/ratchet.mjs`.** The `HOOK_RUNTIME_DIR` token renders one path per layout and would also work, but the spec's two-path fallback is approved and lets the fixture's scratch repo run the PRISM-layout copy.
+  - → promoted to .prism/architect/_toolkit/refactor-workflow.md
 
 - **Ren's per-file `git grep` writes each glob as `:(glob)<glob>`.** Found while building T2: with a plain pathspec git's `*` matches across `/`, so `src/*.ts` also hits `src/x/b.ts` and over-counts against the engine's `compileMatcher`; `:(glob)` keeps `*` inside one directory. It follows from the approved outcome (counts that agree with the engine) and adds no line; `:(glob)` still lets `src/**/*.ts` match `src/a.ts`, which `compileMatcher` does not, so that case stays a mismatch cause the doc names.
+  - → promoted to .prism/architect/_toolkit/refactor-workflow.md
 - **A report section holds no heading of its own.** T7's step 10 failed twice because Ren nested a `### Proposal:` subheading under `## Burn-down`, and a check reads a section only up to the next heading (the recipe's `section` helper). The fix is to the doc, not the check, as in PRISM-641: the `none` line in `refactor-workflow.md`'s Report section is reworded in place to say so, adding no line (Ren stays at 174 of 175), as a `T2 fix` commit before T7 reruns all 11 steps.
+  - → promoted to .prism/architect/_toolkit/refactor-workflow.md
 - **The burn-down section prints the entry's id, count, and baseline on one line, and HEAD and S as 8-character shas even when equal.** Review round 1 found step 10 could not catch wrong counts or a missing S, because HEAD equalled S. Its stronger checks need a defined shape, so the Burn-down wording in `refactor-workflow.md` and the skill says both, in place with no added line. This is AC-3 as written ("the HEAD commit beside S"), and a rerun showed Ren read "beside S" as context and printed only HEAD.
+  - → promoted to .prism/architect/_toolkit/refactor-workflow.md
 - **A candidate's `## Copies` lists only files with a match at S, and the exemplar is the file that defines and exports the shared function.** T7's step 8 failed twice: once with the exemplar listed under Copies with a note, once with a caller of `formatPrice` picked as exemplar, both of which AC-1 lists as UNMET. `prism-architect` gave `proceed with changes`: the doc was underspecified for an outcome the intent already defines. The same two sentences go into `refactor-workflow.md` and the skill in place, Ren stays at or below 175 loaded lines, and T7 reruns in full; another twice-failing step for a reason this doesn't cover goes to the person.
+  - → promoted to .prism/architect/_toolkit/refactor-workflow.md
 - **Scope change: part 2 corrects A7's CHANGELOG cadence line.** Part 1's review round 2 (#697) found `CHANGELOG.md`'s Ren line offers `burn-down` for every entry above 0, while `refactor-workflow.md`'s cadence text offers it only for entries with no burn-down in flight. The line is this ticket's own, and the edit changes no behavior and touches no spec content, so it rides part 2 (T11) rather than its own follow-up PR. `prism-architect` found it follows from the approved outcome. Listed in the PR body so the person can still veto it.
+  - → no promotion needed (a one-line fix to this ticket's own CHANGELOG entry)
+- **Part 3 takes `origin/main` with `-s ours` after part 2 squash-merged, under Hunter's ruling "Record and merge, and cover later hand-resolved main merges too (Recommended)".** Main's tree after PR 700 equals part 2's head b3761475, which part 3 already contains, so merge 866757eb keeps part 3's tree unchanged. A plain merge conflicts on the baseline, because part 2 wrote 39 and part 3 wrote 0 over the same line. A fresh review confirmed both trees match, the diff against main holds only part 3's changes, and the ratchet matches its baseline, so its round 2 line is written by hand.
+  - → no promotion needed (a ruling on this PR; rebasing was rejected because it would orphan the reviewed shas the review lines name)
 
 ## Verification
 
 verdict: done
-base: ea5d9103c4ca6c233880ee048ffc6aa2d11057a0
-head: be1c32c0da4a1686f5af57aafbb8fc2014e76db0
+base: b37614753de942a22c412be5c650bf50eb4e3356
+head: 3d0ba39a06a7cf5d6bb9ba616cf5373642f55a85
 
 | check | result | evidence |
 | --- | --- | --- |
-| typecheck | pass | /tmp/claude-1000/verify-657-vROf/typecheck.log |
-| lint | pass | /tmp/claude-1000/verify-657-vROf/lint.log |
-| test | pass | /tmp/claude-1000/verify-657-vROf/test.log |
-| build | pass | /tmp/claude-1000/verify-657-vROf/build.log |
-| format | n/a: not configured | .ai-skills/config.json |
-| patterns | pass | /tmp/claude-1000/verify-657-vROf/patterns.log |
-| spec | pass | /tmp/claude-1000/verify-657-vROf/spec.log |
-| catching | n/a: no new or changed test files | /tmp/claude-1000/verify-657-vROf/catching.json |
+| typecheck | pass | /tmp/claude-1000/verify-657p3.gY68/typecheck.log |
+| lint | pass | /tmp/claude-1000/verify-657p3.gY68/lint.log |
+| test | pass | /tmp/claude-1000/verify-657p3.gY68/test.log |
+| build | pass | /tmp/claude-1000/verify-657p3.gY68/build.log |
+| format | n/a: not configured | commands.format is empty in .ai-skills/config.json |
+| patterns | pass | /tmp/claude-1000/verify-657p3.gY68/patterns.log |
+| spec | pass | /tmp/claude-1000/verify-657p3.gY68/spec.log |
+| catching | n/a: no new or changed test files | /tmp/claude-1000/verify-657p3.gY68/catching.json |
 
 ### Failures
 
@@ -267,7 +288,9 @@ head: be1c32c0da4a1686f5af57aafbb8fc2014e76db0
 - review round 2 at 182d9b3a (part 1 of 3): clean
 - review round 1 at 920a161b (part 2 of 3): clean
 - review round 2 at 00cb2737 (part 2 of 3): clean
+- review round 1 at 1d4171a0 (part 3 of 3): clean
+- review round 2 at 866757eb (part 3 of 3): clean
 
 ## PR Readiness
 
-Retro:
+Retro: .prism/retros/prism-649/prism-657.md

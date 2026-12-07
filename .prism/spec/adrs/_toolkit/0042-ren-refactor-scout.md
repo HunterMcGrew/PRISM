@@ -10,7 +10,7 @@ Superseded-by: 0079
 
 ## Context
 
-Phase 2 shipped Atlas as one-shot configurator; Phase 2.5 shipped Theo as the architect-doc walker. Both walk the codebase, but with different lenses — Theo names what's load-bearing; neither persona spots what's structurally weak.
+Phase 2 shipped Atlas as one-shot configurator; Phase 2.5 shipped Theo as the architect-doc walker. Both walk the codebase, but with different lenses — Theo names what other code depends on; neither persona spots what's structurally weak.
 
 Teams accumulate refactor candidates that no current persona surfaces: shallow modules that fail the deletion test, pass-through abstractions with one caller, premature generic shapes, leaky seams, untested public interfaces, dead code. Without a persona to hunt for them proactively, the friction stays implicit — engineers feel it without naming it.
 
@@ -37,7 +37,7 @@ Ren's workflow is an 8-phase micro-file step machine (mirroring Theo's pattern f
 
 Different lens, different output shape, different cognitive posture from Theo:
 
-- **Different lens.** Theo: "what's load-bearing here?" Ren: "what's structurally weak here?" Same codebase walk, opposite questions.
+- **Different lens.** Theo: "what depends on this?" Ren: "what's structurally weak here?" Same codebase walk, opposite questions.
 - **Different output shape.** Theo writes architect docs (documentation). Ren writes refactor plans (action items for Clove/Winston).
 - **Different cognitive posture.** Theo names shape without grading; Ren grades structural weakness explicitly via the strength badge taxonomy.
 
