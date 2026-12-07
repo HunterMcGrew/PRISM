@@ -99,6 +99,11 @@
 			"routing": "named-only"
 		},
 		{
+			"id": "prism-refactor-scout",
+			"persona": "Ren",
+			"routing": "named-only"
+		},
+		{
 			"id": "prism-strategy",
 			"persona": "Vera",
 			"routing": "auto"

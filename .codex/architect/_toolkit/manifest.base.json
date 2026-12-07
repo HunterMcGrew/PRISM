@@ -45,6 +45,7 @@
 		"_toolkit/closing-messages.md"
 	],
 	".ai-skills/skills/prism-audit/**": "_toolkit/worktree-hygiene.md",
+	".ai-skills/skills/prism-refactor-scout/**": "_toolkit/refactor-workflow.md",
 	"scripts/ai-skills/**": [
 		"_toolkit/spec-editing.md",
 		"_toolkit/skills-ecosystem.md"
@@ -60,6 +61,7 @@
 		"_toolkit/worktree-hygiene.md"
 	],
 	".prism/audits/**": "_toolkit/audit-workflow.md",
+	".prism/refactor/**": "_toolkit/refactor-workflow.md",
 	".prism/custom/**": "_toolkit/install-layout.md",
 	".prism/.sync-manifest.json": "_toolkit/consumer-sync-flow.md",
 	"scripts/ai-skills/build.ts": "_toolkit/install-layout.md",

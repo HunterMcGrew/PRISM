@@ -4,6 +4,7 @@
  * which paths the default leaves reviewable.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import {
@@ -20,6 +21,7 @@ const OPERATIONAL_PRISM_PATHS = [
 	".prism/lessons.md",
 	".prism/retros/**",
 	".prism/audits/**",
+	".prism/refactor/reports/**",
 	".prism/metrics/**",
 ];
 
@@ -76,6 +78,7 @@ test("an absent reviewIgnore returns both defaults", () => {
 const NEVER_REVIEWED = [
 	".prism/plans/prism-1/plan.md",
 	".prism/lessons.md",
+	".prism/refactor/reports/x.md",
 	".prism/spec/adrs/_toolkit/0001-x.md",
 	".prism/architect/_toolkit/hook-runtime.md",
 	".prism/rules/workflow.md",
@@ -92,6 +95,8 @@ const REVIEWABLE = [
 	".prism/architect/manifest.json",
 	".prism/review/stack/react.md",
 	".prism/custom/rules/x.md",
+	".prism/refactor/candidates/x.md",
+	".prism/refactor/index.json",
 	".claude/skills/acme-x/SKILL.md",
 	".claude/agents/acme.md",
 	"src/index.ts",
@@ -173,4 +178,14 @@ test("an absolute or dot-segmented path to a never-reviewed file is caught once 
 		isNeverReviewed(normalizeReviewPath("./src/../REVIEW.md", "/repo/root"), lists),
 		true
 	);
+});
+
+test("this repo's reviewIgnore names every operational path", () => {
+	const config = JSON.parse(
+		readFileSync(new URL("../../.ai-skills/config.json", import.meta.url), "utf8")
+	) as { reviewIgnore: string[] };
+
+	for (const pattern of OPERATIONAL_PRISM_PATHS) {
+		assert.ok(config.reviewIgnore.includes(pattern), `missing ${pattern}`);
+	}
 });

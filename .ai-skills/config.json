@@ -30,6 +30,7 @@
 		".prism/lessons.md",
 		".prism/retros/**",
 		".prism/audits/**",
+		".prism/refactor/reports/**",
 		".prism/metrics/**",
 		".claude/rules/**",
 		".claude/architect/**",
