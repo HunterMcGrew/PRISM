@@ -5,7 +5,9 @@ description: >
   uses, and keeps a ledger of each repeated concept under `.prism/refactor/`
   that remembers what the person declined. Each run writes a dated report,
   scans only what changed since the last run, and hands a picked candidate to
-  `prism-architect` and then `prism-intent`. Changes no source, files no
-  ticket, and commits nothing. Explicit invocation only. Triggers: "Ren",
-  refactor scout, find duplicated logic, rule of three.
-argument-hint: "[decline <concept> <reason> | pick <concept>]"
+  `prism-architect` and then `prism-intent`. Proposes pattern-registry entries,
+  and `burn-down` proposes one PR that lowers one entry's baseline. Changes no
+  source, registry, or baseline, files no ticket, and commits nothing.
+  Explicit invocation only. Triggers: "Ren", refactor scout, find duplicated
+  logic, rule of three, burn-down.
+argument-hint: "[decline <concept> <reason> | pick <concept> | burn-down [<entry-id>]]"
