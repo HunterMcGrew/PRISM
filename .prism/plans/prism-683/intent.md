@@ -2,7 +2,9 @@
 title: Let the architect's ruling close small calls during a run
 ticket: https://github.com/HunterMcGrew/PRISM/issues/683
 stage: intent
-status: draft
+status: approved
+approved_by: Hunter McGrew
+approved_at: 2026-12-06
 size: standard
 ---
 
