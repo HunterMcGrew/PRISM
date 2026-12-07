@@ -11,12 +11,9 @@ approved_at: 2026-12-06
 
 Bundle groups (from `node scripts/ai-skills/hooks/plan/bundles.mjs .prism/plans/prism-683/plan.md`):
 
-Group 1: T1
-Group 2: T2
-Group 3: T4
-Group 4: T6
-Group 5: T7
-Group 6: T10
+Group 1: T8
+Group 2: T10
+Group 3: T11
 
 ### T1: Accept `proceed by architect` as a fit-review verdict
 
@@ -87,9 +84,11 @@ The decision-item paragraph says the architect escalates a change to one of the 
 ### T8: Architect docs: the ruling reader, the bar's ruling path, and the fit-review verdict
 
 - files: .prism/architect/_toolkit/review-runtime.md, .claude/architect/_toolkit/review-runtime.md, .codex/architect/_toolkit/review-runtime.md, .cursor/architect/_toolkit/review-runtime.md, templates/install/.prism/architect/_toolkit/review-runtime.md, .prism/architect/_toolkit/plan-chain-scripts.md, .claude/architect/_toolkit/plan-chain-scripts.md, .codex/architect/_toolkit/plan-chain-scripts.md, .cursor/architect/_toolkit/plan-chain-scripts.md, templates/install/.prism/architect/_toolkit/plan-chain-scripts.md
-- proof: grep -qF 'readMergeRuling' .prism/architect/_toolkit/review-runtime.md && grep -qF 'architect ruling at' .prism/architect/_toolkit/review-runtime.md && ! grep -qF 'waits on a person rather than a fix' .prism/architect/_toolkit/review-runtime.md && grep -qF 'proceed by architect' .prism/architect/_toolkit/plan-chain-scripts.md && ! grep -qF "any later line is the person's ruling" .prism/architect/_toolkit/plan-chain-scripts.md && pnpm exec tsx scripts/ai-skills/build.ts --check
+- proof: grep -qF 'readMergeRuling' .prism/architect/_toolkit/review-runtime.md && grep -qF 'architect ruling at' .prism/architect/_toolkit/review-runtime.md && ! grep -qF 'waits on a person rather than a fix' .prism/architect/_toolkit/review-runtime.md && grep -qF 'proceed by architect' .prism/architect/_toolkit/plan-chain-scripts.md && ! grep -qF "any later line is the person's ruling" .prism/architect/_toolkit/plan-chain-scripts.md && ! grep -F 'numbered 3 or below' .prism/architect/_toolkit/plan-chain-scripts.md | grep -vqF 'proceed by architect' && ! grep -F 'The verdict is a bare' .prism/architect/_toolkit/review-runtime.md | grep -vqi 'ruling' && pnpm exec tsx scripts/ai-skills/build.ts --check
 - proof fails on main: yes
 - depends on: T1, T3
+- amended: .prism/architect/_toolkit/plan-chain-scripts.md: the proof now checks the Auto-approval condition bullet line by line, so a bullet still saying only `proceed` numbered 3 or below passes fails
+- amended: .prism/architect/_toolkit/review-runtime.md: the proof now fails while the merge-bar bullet "The verdict is a bare `clean`" stays without the ruling path
 
 Walk every changed claim against the source T1 to T3 wrote, per `.prism/rules/architect-doc-verification.md`, because these docs load as fact on every later edit to the scripts.
 
@@ -102,10 +101,11 @@ Walk every changed claim against the source T1 to T3 wrote, per `.prism/rules/ar
 
 ### T10: ADR-0092 records the architect's rulings and amends ADR-0091
 
-- files: .prism/spec/adrs/_toolkit/0092-the-architect-rules-what-review-leaves-open.md, .claude/spec/adrs/_toolkit/0092-the-architect-rules-what-review-leaves-open.md, .codex/spec/adrs/_toolkit/0092-the-architect-rules-what-review-leaves-open.md, .cursor/spec/adrs/_toolkit/0092-the-architect-rules-what-review-leaves-open.md, .prism/spec/adrs/_toolkit/0091-the-main-session-merges-on-the-bar-with-no-flag.md, .claude/spec/adrs/_toolkit/0091-the-main-session-merges-on-the-bar-with-no-flag.md, .codex/spec/adrs/_toolkit/0091-the-main-session-merges-on-the-bar-with-no-flag.md, .cursor/spec/adrs/_toolkit/0091-the-main-session-merges-on-the-bar-with-no-flag.md, .prism/spec/adrs/_toolkit/README.md, .claude/spec/adrs/_toolkit/README.md, .codex/spec/adrs/_toolkit/README.md, .cursor/spec/adrs/_toolkit/README.md
-- proof: test -f .prism/spec/adrs/_toolkit/0092-the-architect-rules-what-review-leaves-open.md && grep -q '^> Amended by' .prism/spec/adrs/_toolkit/0091-the-main-session-merges-on-the-bar-with-no-flag.md && grep -qF '0092' .prism/spec/adrs/_toolkit/README.md && pnpm exec tsx scripts/ai-skills/build.ts --check
+- files: .prism/spec/adrs/_toolkit/0092-the-architect-rules-what-review-leaves-open.md, .claude/spec/adrs/_toolkit/0092-the-architect-rules-what-review-leaves-open.md, .codex/spec/adrs/_toolkit/0092-the-architect-rules-what-review-leaves-open.md, .cursor/spec/adrs/_toolkit/0092-the-architect-rules-what-review-leaves-open.md, .prism/spec/adrs/_toolkit/0091-the-main-session-merges-on-the-bar-with-no-flag.md, .claude/spec/adrs/_toolkit/0091-the-main-session-merges-on-the-bar-with-no-flag.md, .codex/spec/adrs/_toolkit/0091-the-main-session-merges-on-the-bar-with-no-flag.md, .cursor/spec/adrs/_toolkit/0091-the-main-session-merges-on-the-bar-with-no-flag.md, .prism/spec/adrs/_toolkit/README.md, .claude/spec/adrs/_toolkit/README.md, .codex/spec/adrs/_toolkit/README.md, .cursor/spec/adrs/_toolkit/README.md, .ai-skills/definitions/seed-curation.json
+- proof: test -f .prism/spec/adrs/_toolkit/0092-the-architect-rules-what-review-leaves-open.md && grep -q '^> Amended by' .prism/spec/adrs/_toolkit/0091-the-main-session-merges-on-the-bar-with-no-flag.md && grep -qF '0092' .prism/spec/adrs/_toolkit/README.md && grep -qF '0092-the-architect-rules-what-review-leaves-open' .ai-skills/definitions/seed-curation.json && test ! -e templates/install/.prism/spec/adrs/_toolkit/0092-the-architect-rules-what-review-leaves-open.md && pnpm exec tsx scripts/ai-skills/build.ts --check
 - proof fails on main: yes
 - depends on: none
+- amended: .ai-skills/definitions/seed-curation.json: every numbered toolkit ADR is `excluded` there because none ships to consumers, and without an entry for 0092 the build mirrors it into `templates/install/` and `build.ts --check` fails on seed drift
 
 If `origin/main` holds an ADR numbered 0092 when this task runs, return `needs-replan`, because the file paths above carry the number.
 
@@ -148,11 +148,15 @@ round 1: blocking 1
 round 2: resolved 1
   - T12 (non-blocking): the proof's Unreleased grep for `prism-architect` passes on any other ticket's entry that names the skill, such as PRISM-663's edit to the `prism-architect` skill, so it can't show this entry exists; grep a phrase only this entry carries, such as `architect ruling`
   - plan (non-blocking): PR #690 (PRISM-681) is still OPEN and CONFLICTING, its head now 3c92df15 rather than b58d5f3d, so T3 and T4 still wait on it per the first Decision
+round 3: clean
+  - T10 (non-blocking): the proof can't fail on the edit the amendment exists for. With 0092 mirrored into templates/install and no `excluded` entry, `pnpm exec tsx scripts/ai-skills/build.ts --check` exits 0 (`prism:check passed. Generated outputs are in sync.`), so the ADR could ship to consumers unnoticed. Add `grep -qF '0092-the-architect-rules-what-review-leaves-open' .ai-skills/definitions/seed-curation.json`; the builder must also delete the generated `templates/install/.prism/spec/adrs/_toolkit/0092-...` copy once the entry exists, because build.ts reports `seed contains excluded file` for it
+  - T8 (non-blocking): the proof pins `proceed by architect` anywhere in the plan-chain doc, so the Auto-approval condition bullet ("or `proceed` numbered 3 or below") can stay unchanged and pass. In the review-runtime doc it pins only the old verdict-paragraph phrase, so the merge-bar bullet "The verdict is a bare `clean`" (matching "only a bare `clean` meets the merge bar") can stay too. Pin each with a line-scoped grep
 
 ## Decisions
 
 - **The build waits for PRISM-681 to merge, then merges `origin/main` before the first bundle.** T3 sits on 681's rewritten commit walk and T4 rewrites the Who merges paragraph 681 changes, per the spec's first Decision; starting on main now means redoing both by hand.
 - **Ships as one PR, not a stack.** The change passes the 10-file split threshold, but `prism-architect` rejected a T1 / T2-T12 stack because the rule, ADR, and skill edits cover both rulings and must come out word-neutral together, so a first part would ship half-rewritten rule text; list this in the PR body so the person can veto it.
+- **T10 also edits `.ai-skills/definitions/seed-curation.json`, outside the spec's Affected systems.** The ADR the approved outcome asks for needs an `excluded` entry beside 0091's, as every numbered toolkit ADR has, or the build mirrors it into the consumer seed and `build.ts --check` fails on a clean checkout; the spec's Affected systems gains the exact path rather than a widened glob, because only this one file changes.
 - **The AC-6 retro-trigger test is its own task with no `proof fails on main` line.** It passes on the base by design, so inside T2 the catching check would read it `passes-on-base`; `preserves behavior: yes` lost because this branch's task parser predates that field and would reject the plan until the build merges `origin/main`.
 
 ## Verification
