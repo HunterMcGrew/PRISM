@@ -242,6 +242,27 @@ round 3: resolved 2
 
 ## Verification
 
+verdict: done
+base: ea5d9103
+head: f89623f86b38519109e3135a91be4bcadc8b5cae
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.0DC9pfLhi8/typecheck.log |
+| lint | pass | /tmp/tmp.0DC9pfLhi8/lint.log |
+| test | fail | /tmp/tmp.0DC9pfLhi8/test.log |
+| build | fail | /tmp/tmp.0DC9pfLhi8/build.log |
+| format | n/a: not configured | none |
+| patterns | pass | /tmp/tmp.0DC9pfLhi8/patterns.log |
+| spec | fail | /tmp/tmp.0DC9pfLhi8/spec.log |
+| catching | n/a: no new or changed test files | /tmp/tmp.0DC9pfLhi8/catching.json |
+
+### Failures
+
+- test: .prism/plans/prism-657/plan.md:241
+- build: .prism/plans/prism-657/plan.md:241
+- spec: .prism/plans/prism-657/plan.md:241
+
 ## Review
 
 - review round 1 at b91f5780 (part 1 of 3): 0 critical, 1 major, 3 minor, 3 nit
