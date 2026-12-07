@@ -1,0 +1,71 @@
+---
+title: Zoe's pattern registry lane in the audit
+ticket: https://github.com/HunterMcGrew/PRISM/issues/655
+stage: plan
+status: draft
+---
+
+## Tasks
+
+Group 1: T1
+Group 2: T2
+
+### T1: Add the pattern registry lane to prism-audit
+
+- files: .ai-skills/skills/prism-audit/shared.md, .ai-skills/skills/prism-audit/frontmatter.yml, .claude/skills/prism-audit/SKILL.md, .cursor/skills/prism-audit/SKILL.md, .claude/agents/prism-audit.md, .codex/agents/prism-audit.toml
+- proof: in .ai-skills/skills/prism-audit/shared.md, grep -c prints at least 1 for each of `patterns/ratchet.mjs --report --json`, `keep-or-retire`, `Pattern registry`, `matches-own-pattern`, and `patterns`-only, and still prints at least 1 for each existing mode (`plans only`, `lessons only`, `ADR review`, `architect drift`, `worktrees`) and report section (`Summary`, `Plans`, `Lessons`, `ADRs flagged`, `Architect docs flagged`, `Worktrees`, `Deferred`); `grep -c '"matches-own-pattern"' scripts/ai-skills/hooks/patterns/ratchet.mjs` and `grep -c 'patterns/ratchet.mjs' scripts/ai-skills/update.ts` each print at least 1; then `pnpm exec tsx --test scripts/ai-skills/skill-loaded-lines.test.ts` and `pnpm exec tsx scripts/ai-skills/build.ts --check` exit 0
+- proof fails on main: yes
+- depends on: none
+
+Spell the command `node ${HOOK_RUNTIME_DIR}/patterns/ratchet.mjs --report --json` so the token renders per layout, and put the Gates clause on the existing "set `lastRun`" line so a `patterns`-only run writes nothing to `.prism/audit-state.json`.
+The two A1 greps confirm the contract landed on main before the lane is built against it; on a miss, stop with `blocked` and name A1 (#651).
+
+### T2: Document the lane in audit-workflow.md and Zoe's roster row
+
+- files: .prism/architect/_toolkit/audit-workflow.md, .claude/architect/_toolkit/audit-workflow.md, .codex/architect/_toolkit/audit-workflow.md, .cursor/architect/_toolkit/audit-workflow.md, templates/install/.prism/architect/_toolkit/audit-workflow.md, .prism/architect/_toolkit/skills-ecosystem.md, .claude/architect/_toolkit/skills-ecosystem.md, .codex/architect/_toolkit/skills-ecosystem.md, .cursor/architect/_toolkit/skills-ecosystem.md, templates/install/.prism/architect/_toolkit/skills-ecosystem.md
+- proof: in .prism/architect/_toolkit/audit-workflow.md and its seed copy, grep -c prints at least 1 for each of `## Pattern registry lane`, `## Pattern registry`, `pattern-ratchet.md`, and `Commit gate`, and 0 for `four surfaces`, while each existing surface (`.prism/plans/`, `.prism/lessons.md`, `.prism/spec/adrs/`, `.prism/architect/`) and the Output format sections (`## Plans`, `## Lessons`, `## ADRs flagged for review`, `## Architect docs flagged for drift`, `## Deferred`) still print at least 1; in .prism/architect/_toolkit/skills-ecosystem.md and its seed twin, the `prism-audit` row holds `.prism/patterns.json` and still holds `audit-state.json` and `worktree`; then `pnpm exec tsx scripts/ai-skills/build.ts --check`, `pnpm run prism:crossref-lint`, and `pnpm run prism:ship-closure` exit 0
+- proof fails on main: yes
+- depends on: T1
+
+The seed copy of audit-workflow.md is mirrored by the build, so it names no `pnpm prism:*` script and no PRISM ticket ID; skills-ecosystem.md's seed twin is curated, so its row gets the same words by hand.
+Cite `pattern-ratchet.md`, Commands section, for the command paths and JSON shape, and `hook-runtime.md`, Commit gate section, for what a retire commit needs; restate neither.
+
+## Acceptance Criteria
+
+Child A6 of the pattern ratchet epic (#649), from its `## Children` row A6 and `spec.md`. Each criterion cites the spec requirement it grades as `(REQ-n)`. The skill is prose an agent follows, so each behavioral criterion's run evidence is a human walk of a `patterns` audit in a scratch repo, backed by machine checks on the skill text.
+
+**Background:** a scratch git repo with PRISM installed holds a registry whose entries cover each state: one at zero matches, one with a missing exemplar, one whose exemplar matches its own regex, one with a catastrophic regex, and one with no baseline count.
+
+- [ ] **AC-1** When the person runs Zoe's audit, in full or in `patterns` mode, Then the report holds a Pattern registry section after the architect-docs section with one row per entry showing its count beside its baseline, `timed out` for a timed-out count and `none` for a missing baseline. (REQ-1, REQ-2)
+  - Evidence (human): run the audit in the Background repo and read the report → five rows with those values · UNMET looks like: no section, a missing entry, or a raw `null` in a row. Evidence (machine): T1's greps.
+- [ ] **AC-2** When the audit runs, Then the report flags the missing exemplar, the exemplar that matches its own pattern, and the timed-out entry, and flags nothing on the healthy rows. (REQ-3)
+  - Evidence (human): the same run → exactly three flags on those three entries · UNMET looks like: a flag missing, or a flag on the zero-count or no-baseline row.
+- [ ] **AC-3** When the audit runs, Then the zero-count entry is named as a keep-or-retire call that says retiring is the person's registry change followed by `--update`, and afterward `.prism/patterns.json` and `.prism/patterns-baseline.json` are byte-identical to before, and a `patterns`-only run leaves `.prism/audit-state.json` byte-identical too. (REQ-4)
+  - Evidence (human): hash the three files before and after a `patterns`-only run → equal hashes and the call present · UNMET looks like: a changed hash, a new `modes` value, or a moved `lastRun`.
+- [ ] **AC-4** Given the registry file removed, When the audit runs, Then the section says the repo has no registry; given `"entries": []`, Then it says the registry has no entries; given a registry with an unknown key, Then the section quotes the command's full error, naming the entry and field, and every other report section is still written. (REQ-5)
+  - Evidence (human): three runs, one per case → the three distinct texts and a complete report each time · UNMET looks like: the same line for both empty cases, only the error's header line, or an aborted audit.
+- [ ] **AC-5** The report's Summary gains one line with the entry and flag counts, and every existing report section, verdict name, and `.prism/audit-state.json` field in the skill keeps its current wording. (REQ-6)
+  - Evidence (machine): T1's greps for the existing modes and sections, and `git diff origin/main -- .ai-skills/skills/prism-audit/shared.md` shows no removed line naming a verdict, a section, or a state field · UNMET looks like: a removed or renamed one.
+- [ ] **AC-6** `audit-workflow.md` documents the lane in its own section, lists the registry among the surfaces without a count, adds the section and Summary line to the report shape, and cites `pattern-ratchet.md` for the command and JSON shape, with every new claim matching the source. (REQ-7)
+  - Evidence (machine): T2's greps, which fail on main. Evidence (human): the review's source-verification pass finds no diverged or missing claim.
+- [ ] **AC-7** Zoe's roster row names the registry lane in both `skills-ecosystem.md` and its seed twin, and keeps what it said before. (REQ-8)
+  - Evidence (machine): T2's row greps on both files · UNMET looks like: the twin missing the lane, or the row losing `audit-state.json` or the worktrees lane.
+- [ ] **AC-8** The `prism-audit` description and argument hint name the lane, the description stays under 1,000 characters, and the skill stays under 120 loaded lines with no allowlist entry. (REQ-9)
+  - Evidence (machine): `pnpm exec tsx --test scripts/ai-skills/skill-loaded-lines.test.ts` and `pnpm exec tsx scripts/ai-skills/build.ts --check` exit 0, and `grep -c prism-audit scripts/ai-skills/skill-loaded-lines.test.ts` prints 0 · UNMET looks like: a failing test, a cap error, or a new allowlist line.
+- [ ] **AC-9** No `load: always` rule changes. (REQ-10)
+  - Evidence (machine): `git diff --name-only origin/main` lists no `.prism/rules/` file.
+
+## Challenge
+
+## Decisions
+
+- **The build starts after A1 (#651) merges and this branch merges `origin/main`.** A6 builds against A1's spec, and T1's proof checks that the engine and its `--report --json` shape are on the branch, so a build started early stops at `blocked` instead of documenting a command that isn't there.
+- **If A6 merges before A2 (#652), its citation of `hook-runtime.md`, Commit gate section, points at a section that doesn't yet describe the ratchet check.** Default: merge anyway, and once A2 merges, confirm the cited text exists and fix the citation in a follow-up PR if A2 put it elsewhere. Waiting for A2 was rejected because the lane's report works without that text and Group 2 is meant to run in parallel.
+
+## Verification
+
+## Review
+
+## PR Readiness
+
+Retro:
