@@ -91,3 +91,11 @@ templates/install/.prism/architect/_toolkit/audit-workflow.md
 .cursor/architect/_toolkit/skills-ecosystem.md
 templates/install/.prism/architect/_toolkit/skills-ecosystem.md
 ```
+
+## Fit review
+
+round 1: proceed with changes
+  - Requirement 5 and Design, Field mapping section: an empty `entries` list does not mean there is no registry; A1 accepts `"entries": []`, so Zoe checks whether `.prism/patterns.json` exists and writes "no registry" only when it is absent, otherwise "the registry has no entries"
+  - Options considered: issue #655 asks that the baseline is trending down, and the spec never weighs it; add it as an option and decide (recommend rejecting: the baseline file's git history holds the trend and the done-when doesn't require it)
+  - Requirement 4 and Design, Architect doc section: say what a `patterns`-only run does to `.prism/audit-state.json`, which has a `modes` array and a `stats` block; recommend it leaves the file untouched, and the lane section says so
+  - Design, Field mapping section (count 0) and the new Pattern registry lane section: say where a "retire" goes; removing an entry is a registry change A2's gate guards (a named task listing `.prism/patterns.json`, or a commit holding only the registry and baseline), then `--update` drops the id
