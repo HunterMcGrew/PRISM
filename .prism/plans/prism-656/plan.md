@@ -140,6 +140,15 @@ Child A3 of the pattern ratchet epic (#649), from its `## Children` row A3 and `
 ## Challenge
 
 <!-- One line per challenge round: "round <n>: clean", "round <n>: resolved <count>", "round <n>: blocking <count>", or, from a confirm round only, "round <n>: carried <count>". -->
+round 1: blocking 2
+  - T1 (blocking): the behavior-change line adds `commands.patterns` to every `added` deep-equal, but the "leaves a config that already holds every default key byte-for-byte alone" tests in scripts/ai-skills/adopt.test.ts and scripts/ai-skills/update.test.ts also assert the bytes, so a build either drops that assert or edits the fixture; name both tests and give each fixture a `commands.patterns` of `""`, keeping `added` empty and the bytes equal
+  - T9 (blocking): the reworded `commands.*` row in docs/parameterization.md has a proof that only checks the new text, so dropping the row's existing keys and its not-configured sentence still passes; add greps that the row keeps them
+  - plan (non-blocking): the AC Evidence tags are bare `machine` and `human`, and AC-7, AC-8, and AC-10 ask a person to read prose, which the acceptance-criteria template on main now rejects; retag with kinds
+  - T4, T6 (non-blocking): the merge-main-and-check-schema step lives only in T1, so Group 1's T4 and T6 can build before A2 merges and beside T1's merge; make it a step before any bundle, and A6 has merged since the build-order Decision was written
+  - plan (non-blocking): I2's B3 (#661) also edits docs/parameterization.md and docs/what-prism-writes.md, and B5 (#663) docs/parameterization.md and CHANGELOG.md; the build-order Decision names neither, so record which child goes first
+  - T6 (non-blocking): the paragraph under the command map says `prism init` proposes every slot from `package.json` scripts, which `commands.patterns` breaks; fold a clause into T6
+  - T6, T7 (non-blocking): `pnpm prism:build` chains the test suite and was not run; narrow to `build.ts` and `build.ts --check`, and give T7 a grep that the paragraph keeps its eject sentence and hooks keys
+  - plan (non-blocking): .prism/architect/onboarding.md says `init` writes `commands` only when `package.json` fills a slot; outside Affected systems, so a follow-up PR or a prism-architect scope verdict
 
 ## Decisions
 
