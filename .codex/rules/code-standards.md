@@ -7,7 +7,6 @@ Universal standards for all code in this repository. Language-specific rules liv
 - Do not introduce formatting-only changes.
 - Do not remove pre-existing comments in code you are not otherwise modifying.
 - Propose large architectural changes instead of executing them.
-- Stop and explain before changing public APIs, shared types, or shared utilities.
 - Follow existing repository patterns, and read before writing.
 - Do not introduce new dependencies without approval.
 - Avoid premature abstraction: three similar lines beat one speculative helper.
