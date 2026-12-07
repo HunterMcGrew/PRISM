@@ -84,3 +84,11 @@ templates/install/.prism/architect/manifest.stub.json
 .cursor/architect/_toolkit/manifest.base.json
 templates/install/.prism/architect/_toolkit/manifest.base.json
 ```
+
+## Fit review
+
+round 1: proceed with changes
+  - Design section (Delivery) and Affected systems: A1 adds one clause to hook-runtime.md's Delivery path paragraph naming `patterns/` and pattern-ratchet.md, lists it with the `node <file>` modules, adds hook-runtime.md's 5 copies (seed copy hand-edited, it is curated), and records the move from A2's row as a Decision
+  - Requirement 6 and Design section (Counting): a timed-out entry reports `count: null` and an `exemplar` state of `"unknown"` in `--report --json`, because A6 builds on that shape in parallel
+  - Design section (Counting): the child is this module run through `process.execPath` on its own realpath with a reserved argument, and `spawnSync` gets a 256 MB `maxBuffer` as `runGit` does
+  - Options considered and Design section (Validation rules): cite plan-chain-scripts.md's Tasks and subjects section for rejecting backslashes, and its Stop paths section only for braces
