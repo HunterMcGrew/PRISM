@@ -169,7 +169,22 @@ At close, add a verdict line under each entry: "→ promoted to <path>" or "→ 
 
 ## Verification
 
-<!-- What was run to prove the work, and what it showed. -->
+verdict: done
+base: d062af51
+head: 04858c16
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.CCu8QN2Sig/check-types.log |
+| test | pass | /tmp/tmp.CCu8QN2Sig/test.log |
+| lint | pass | /tmp/tmp.CCu8QN2Sig/crossref-lint.log |
+| format | n/a: not configured | none |
+| build | pass | /tmp/tmp.CCu8QN2Sig/build.log |
+| spec | pass | /tmp/tmp.CCu8QN2Sig/spec.log |
+
+### Failures
+
+- none
 
 ## Review
 
