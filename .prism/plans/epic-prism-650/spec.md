@@ -1,0 +1,321 @@
+---
+title: Trust evidence over code review
+ticket: https://github.com/HunterMcGrew/PRISM/issues/650
+stage: spec
+status: draft
+---
+
+## Requirements
+
+1. Every acceptance criterion's Evidence line names one proof kind: a catching test, a before-and-after measurement, a captured screenshot or video, or a log. A `human` Evidence line names a captured artifact and never someone reading the code. (Proposed outcome 1; B2a)
+2. One module writes `evidence.md` in the plan folder: one record per machine-checkable criterion, holding the criterion ID, the proof kind, the artifact, the head commit, and the result. A criterion with no proof yet gets a `missing` record, never a passing one, and a second write at the same head leaves one record per criterion. (Proposed outcome 2, open question 1; B2b, B3)
+3. A catching-test check runs each new or changed test file on the base commit and at head. It fails only for a test file in a task marked `proof fails on main: yes`, or in a bug fix. Every other new test is reported and never fails verify. (Proposed outcome 3, Q19; B1, B3)
+4. A test that fails on base only because the code it imports doesn't exist yet counts as catching. (Open question 2; B1)
+5. The catching-test check leaves the working tree and the index as it found them, and its tests prove it. (Constraints, Regression surface "The working tree"; B1)
+6. Verify runs the catching-test check and writes the evidence records on every run, and re-runs carry unchanged records the way they carry unchanged check rows. (Proposed outcome 2 and 3; B3)
+7. Review grades each machine criterion from its evidence record, so missing, stale, failing, or weak evidence grades unmet whatever the code looks like. (Proposed outcome 4; B4)
+8. The PR body opens with the evidence table, and the body sync keeps every section a person added. (Proposed outcome 4, Regression surface "PR bodies"; B4)
+9. A `riskPaths` key in `.ai-skills/config.json`, with built-in defaults a repo can replace, names the risky areas. It uses the matcher `stopPaths` uses, and it never stops plan auto-approval. (Proposed outcome 5, open question 3; B5)
+10. On a change that touches a risk path, verify enforces the catching-test check on that change's new tests whatever the task's marker says, and runs the full test suite. (Proposed outcome 5; B5)
+11. The stop-and-explain check-in for public APIs, shared types, and shared utilities comes out of every copy that holds it, as the Q18 sweep under Design lists. The dependency proposal and the destructive-git pause stay, and the Stop paths section of `plan-chain-scripts.md` names the control that now stands behind its exemption. This change lands in the same child as the checks in requirements 9 and 10. (Proposed outcome 6, Q18, open question 4, Security surface; B5)
+12. A plan whose tasks are unmarked, and whose diff touches no risk path, passes verify exactly as before. A verify test on an unmarked fixture plan proves it. (Regression surface "Verify results")
+13. A plan folder verified before verify writes evidence keeps being graded the old way, and its next verify run writes the file. (Regression surface "Review grades")
+14. An evidence record holds at most a short one-line excerpt of any log, and the evidence commit goes through the existing secrets gate. (Security surface "Logs in committed records")
+15. The always-on rule set doesn't grow. B5's rewrite removes words from it, and no other child edits a `load: always` rule. (Constraints)
+16. No child adds a package. (Constraints)
+
+## Options considered
+
+- **Verify produces the proof and review consumes it, with the record format fixed first** — chosen. It is the intent's Approach, and a format fixed before the writer and the reader are built stops B3 and B4 from building against two different shapes.
+- **A human review tier for risky changes** — rejected. Hunter ruled it out on 2026-12-06, because it puts the most expensive check on the critical path.
+- **Mutation testing to measure a test's worth** — rejected. It needs a tool per language and runs far longer than running a test twice.
+- **Catching judged per test case** — rejected. Telling one case's failure apart from another's means parsing each runner's output, the same per-runner cost open question 2 rejects. The check judges per test file, which any runner reports through its exit code.
+- **Running the base side in place, by checking base source into the working tree** — rejected. It is the clobbering risk the intent names.
+- **A base worktree in the system temp directory** — rejected. This repo's linked worktrees hold no `node_modules` and resolve packages by walking up to the main checkout (checked in `.claude/worktrees/epic-prism-650`), so a checkout under `/tmp` can't load its packages. A worktree under the git common dir walks up to the main checkout instead. A scratch-repo run confirmed that `git worktree add` under `.git/` works and leaves `git status` clean.
+- **Reusing `commands.test` for the per-file run** — rejected. A slot's command runs the whole suite, and PRISM's own `run-tests.ts` globs its file list and ignores arguments. A new key holds the per-file command.
+- **Putting that per-file command under `commands`** — rejected. Verify runs every key under `commands` as a check, so the slot would run as one with no file list.
+- **`riskPaths` as a new `stopPaths` kind** — rejected, per open question 3. Any `stopPaths` match sends the plan to a person, which brings back the human tier.
+- **Running only a shared utility's consumers' tests, found through an import graph** — rejected. It needs an import reader per language, and verify already runs the whole `commands.test` suite on every source change, which covers every consumer.
+- **Reading a bug fix from the tracker's `bug` label** — rejected. Verify would need `gh`, a network call, and a label reader per tracker, and a folder plan records no ticket type. The `proof fails on main: yes` marker carries it instead.
+- **Checking Evidence kinds when the intent is approved** — rejected. The intent puts no new check on the approval step. A criterion with no kind already surfaces at verify as a `missing` record, which review grades unmet and sends to its owner per `.prism/review/intent-scope.md`.
+- **Existing code the children reuse**, found by search: `parseTasks` in `plan/tasks.mjs` already reads `proof fails on main` into `proofFailsOnMain`; `resolveTestGlobs` gives the commit gate's test-file list; `compileMatcher` and the middle-globstar expansion in `plan/stop-paths.mjs` match stop paths; `verify/record.mjs` and `check-report.mjs` already write and check `## Verification` with a carry rule for re-runs; `sectionBody` in `plan/frontmatter.mjs` reads a plan's sections. No helper parses criterion IDs or Evidence lines today, so B2b writes that reader.
+
+## Design
+
+### Data flow
+
+```text
+intent.md criteria (B2a format) --> verify (B3) --+--> catching.mjs (B1): base and head runs
+                                                  +--> record.mjs --> evidence.mjs (B2b) --> evidence.md
+evidence.md --> review (B4) grades each criterion --> the session's PR body opens with the evidence table (B4)
+riskPaths (B5) --> catching.mjs enforcement and verify's test row
+```
+
+The criteria come from `intent.md`, or from `plan.md`'s `## Acceptance Criteria` on an epic child, the same sources the Grading a criterion section of `.prism/review/intent-scope.md` names.
+
+### The Evidence line (B2a)
+
+The Gradeability Bar section of `.prism/templates/acceptance-criteria.md` changes the tag to `Evidence (<machine|human>, <kind>)`. A kind is one of four tokens:
+
+- `test`: a catching test. The named test file fails on base and passes at head.
+- `measurement`: a number taken before and after the change.
+- `capture`: a screenshot or video, saved to a path the Evidence line names.
+- `log`: output a command prints, with the expected line.
+
+A `human` line takes `capture` only, so a person grades an artifact and never the code. The template stays the one home of the format, per the Shared Templates section of `.prism/architect/_toolkit/plan-authoring.md`. `.prism/templates/intent.md` and `prism-intent` cite it unchanged.
+
+### The evidence record (B2b)
+
+`evidence.md` sits beside `plan.md`. Only `scripts/ai-skills/hooks/verify/evidence.mjs` writes it, and the same module reads it and parses the criterion IDs and Evidence lines. Its header comment holds the format, and every other file cites it. The file holds a `head:` line, the head of the verify run that last wrote it, and one table row per machine criterion: `criterion`, `kind`, `artifact`, `head` (the commit the proof ran at), `result`, and an optional `note`.
+
+- **`result`** is `pass`, `fail`, `weak`, or `missing`. `weak` means the proof ran and passed at head but missed the proof bar, such as a `test` file that also passes on base.
+- **Missing.** A machine criterion the report doesn't cover, or one whose Evidence line names no kind, gets a `missing` row with `artifact` set to `none`.
+- **Rows are keyed by criterion ID.** A write replaces a criterion's row, so a second run at one head leaves one row per criterion.
+- **Artifacts and notes.** An artifact is a repo path, a path inside the plan folder, or an `https` URL, never a temp-directory log that is gone after the run. A `note` is one line of at most 200 characters with no `|`, which keeps a log excerpt short.
+
+### The catching-test check (B1)
+
+`scripts/ai-skills/hooks/verify/catching.mjs <plan.md> [--base <ref>]` is a zero-dependency module with a `.d.mts` sidecar, like the other verify scripts.
+
+1. **Find the test files.** It takes the merge base of `--base` (default `origin/<defaultBranch>`) and `HEAD`, and lists the test files added or changed since, using `resolveTestGlobs`.
+2. **Decide which are enforced.** A test file is enforced when a task marked `proof fails on main: yes` lists it, read through `parseTasks`. On a small ticket's `plan.md`, which has no `## Tasks`, a `proof fails on main: yes` line above `## Verification` enforces every new or changed test file. B5 adds risk-path enforcement later.
+3. **Run the base side.** It adds a detached worktree at the merge base under `<git common dir>/prism-catching/`, copies in each test file's head version, and runs `testFileCommand` from `.ai-skills/config.json` with the files as arguments.
+4. **Prove the base checkout works.** First it runs one control test file that is unchanged between base and head. A control that fails, or no control file at all, makes the result `blocked`, because a base checkout that can't run tests would otherwise make every test read as catching. This guard makes open question 2's default safe.
+5. **Run the head side** in the current tree, then remove the base worktree and prune it, on success and on failure alike.
+
+**Output.** It prints JSON with one entry per file: `catches` (fails on base, passes at head), `passes-on-base`, `fails-at-head`, or `blocked`, each with whether it was enforced.
+
+**Exit codes.** 0 when every enforced file catches, or none is enforced. 1 when an enforced file doesn't catch or fails at head. 2 on a usage or config error, or a blocked run while a file is enforced. With no `testFileCommand` set and nothing enforced, the result is `n/a: not configured`.
+
+**Constraints.** A file that fails on base for any reason, a missing import included, counts as catching (open question 2). The tests pin `git status --porcelain` and the index's tree hash as unchanged across a run. `review-runtime.md` documents the script, beside `verify/record.mjs` and `check-report.mjs`, because the manifest already routes `scripts/ai-skills/hooks/verify/**` there.
+
+### Verify (B3)
+
+- **One report, two files.** Verify runs `catching.mjs` once per head and records it as a `catching` row in `## Verification`. It runs each machine criterion's Evidence procedure and hands the results in the same report it gives `verify/record.mjs`, which writes `## Verification` and, through `evidence.mjs`, `evidence.md`. Because one call writes both files, a verify run can't skip the evidence.
+- **Records for `test` kinds** come from the catching output: `catches` is `pass`, `passes-on-base` is `weak`, and `fails-at-head` is `fail`.
+- **Re-runs** use the existing carry rule: any source change reaches `catching` and every record, and a plan-only commit reaches none.
+- **The commit** stages `plan.md` and `evidence.md` together.
+- **Delivery and PRISM's config.** B3 adds `verify/catching.mjs` and `verify/evidence.mjs` to `HOOK_RUNTIME_FILES` in `scripts/ai-skills/update.ts`, documents `evidence.mjs` in `review-runtime.md`, and sets PRISM's own `testFileCommand`.
+- **The markers' producers.** `prism-plan`'s existing line on a bug's failing-test task gains the marker. `prism-implement`'s small-ticket line writes the marker line on a bug ticket, and `plan-small.md` documents it beside `behavior change:`.
+
+### Review and the PR body (B4)
+
+- **Where grading changes.** The Grading a criterion section of `.prism/review/intent-scope.md` changes only when the plan folder holds `evidence.md`.
+- **Met and unmet.** A machine criterion is met only when its row reads `pass`. `missing`, `fail`, and `weak` are unmet.
+- **Stale evidence.** A file whose `head:` differs from the `head:` under `## Verification` is stale, and every criterion it covers grades unmet with that reason.
+- **Human criteria** stay ungraded and go on the PR body's list awaiting a person, each with its `capture` artifact.
+- **A folder without `evidence.md`** was verified before B3 and is graded the way it is today.
+- **The PR body.** `.prism/templates/pr-description.md` gains an `## Evidence` section, the first after the divider. Its placeholder tells the writer to delete the section on a branch with no plan folder, so `reconcile.mjs` doesn't require it there. `.prism/references/shipping-flow.md` builds the table from `evidence.md` on every body sync. The AC lives in the ticket tracker section of `.prism/rules/pr-description.md` narrows to criterion text, because the table carries IDs, kinds, artifacts, and results and not the criteria's words.
+
+### Risk paths (B5)
+
+- **The key.** `riskPaths` is a top-level array of globs in the manifest route syntax. A set list replaces the built-in default, which names generic shared-code and hook directories at the root and at any depth. B5's spec fixes the list.
+- **Code and matching.** `resolveRiskPaths` and `matchRiskPath` live in `plan/stop-paths.mjs`, beside the stop-path matcher whose expansion and checks they reuse: a brace, a non-string entry, or a list that isn't an array is a config error.
+- **The risk set** is `riskPaths` plus `stopPaths.contract`, so a repo that opts into contract paths gets the stronger checks on them too.
+- **Enforcement.** A task that lists a risk-path file has its test files enforced by `catching.mjs`. On a small ticket whose diff touches a risk path, every new or changed test file is enforced.
+- **The full suite.** On a risk-path change, verify's `test` row can't read `n/a: not configured`. It is `blocked`, because the stronger check can't run. The suite itself already runs on every source change.
+- **A risk-path change with no new test** is reported in the catching output and doesn't fail. Failing it would add scope the intent doesn't carry.
+- **Docs and config.** B5 adds `riskPaths` and `testFileCommand` to `.ai-skills/config.schema.json`, documents both in `docs/parameterization.md`, and sets PRISM's own `riskPaths` only if the default misses PRISM's hook runtime and libraries.
+
+### The Q18 sweep (B5)
+
+Each copy, and what changes in it:
+
+- **`.prism/rules/core-principles.md`:** the stop-and-explain bullet keeps only "adding a dependency".
+- **`.prism/rules/autonomous-bug-fixing.md`:** the "One exception" sentence goes. `core-principles.md` still holds the dependency proposal.
+- **The General section of `.prism/rules/code-standards.md`:** the stop-and-explain bullet goes. "Do not introduce new dependencies without approval" stays.
+- **The When a review pauses section of `REVIEW.md`:** the shared-type and public-API bullet goes, along with its citation of the General section of `code-standards.md`. The dependency and destructive-git pauses stay.
+- **`prism-implement`:** "a change to a public API or shared type" leaves the `needs-replan` list, and the sentence that stops for `prism-architect` goes. A contract change outside the plan is still an unlisted file and still returns `needs-replan`.
+- **`prism-architect`:** the "stop and tell the person first" clause goes. In the dispatched intent-level test, a shared type or public API counts only when the approved intent doesn't call for the change, which matches `prism-spec`'s existing line.
+- **The Stop paths section of `plan-chain-scripts.md`:** the last paragraph names the control as `prism-spec`'s exact-line rule, the review's dependency pause, and verify's risk-path checks over `stopPaths.contract`.
+- **`docs/workflow.md`:** the review-pause bullet drops "change a shared type or public API". The intent's list leaves out this copy, but `core-principles.md` asks a removal to sweep every reference.
+- **Left alone:** `CHANGELOG.md` history, the ADRs, the shell-command fixture in `scripts/ai-skills/approve-guard.test.ts`, and the review pass files that use the same words for other checks.
+
+### Budgets
+
+**The always-on rules.** They measure 4,993 of 5,000 words at this branch's base, counted with `measureAlwaysOnRules`' rule, and #641 takes them to 4,998. The Q18 text B5 removes is 11 words in `core-principles.md` and 28 in `autonomous-bug-fixing.md`, so B5 frees about 39 words and adds none. `code-standards.md` is `load: paths`, and `acceptance-criteria.md` and `pr-description.md` aren't always-on either. Every child's verify `build` row runs the ceiling check.
+
+**Skill lines**, measured with `measureSkillLoad`:
+
+| Skill | Loaded lines | Room under 120 |
+| --- | --- | --- |
+| `prism-verify` | 70 | 50 |
+| `prism-review` | 52 | 68 |
+| `prism-implement` | 73 | 47 |
+| `prism-architect` | 99 | 21 |
+| `prism-plan`, with `.prism/templates/plan.md` | 118 | 2 |
+| `prism-intent`, with `.prism/templates/intent.md` | 118 | 2 |
+
+So B3 extends `prism-plan`'s existing bug line instead of adding one, and B2a leaves `intent.md` and `prism-intent` alone.
+
+## Affected systems
+
+```text
+scripts/ai-skills/hooks/verify/catching.mjs
+scripts/ai-skills/hooks/verify/catching.d.mts
+scripts/ai-skills/verify-catching.test.ts
+scripts/ai-skills/__fixtures__/catching/**
+scripts/ai-skills/hooks/verify/evidence.mjs
+scripts/ai-skills/hooks/verify/evidence.d.mts
+scripts/ai-skills/verify-evidence.test.ts
+scripts/ai-skills/__fixtures__/evidence/**
+scripts/ai-skills/plan-folder-citations.ts
+scripts/ai-skills/plan-folder-citations.test.ts
+scripts/ai-skills/hooks/verify/record.mjs
+scripts/ai-skills/hooks/verify/record.d.mts
+scripts/ai-skills/verify-record.test.ts
+scripts/ai-skills/update.ts
+scripts/ai-skills/update.test.ts
+scripts/ai-skills/plan-runtime-delivery.test.ts
+scripts/ai-skills/plan-templates.test.ts
+scripts/ai-skills/hooks/plan/stop-paths.mjs
+scripts/ai-skills/hooks/plan/stop-paths.d.mts
+scripts/ai-skills/plan-stop-paths.test.ts
+scripts/ai-skills/review-reconcile.test.ts
+scripts/ai-skills/review-reconcile.fixtures.json
+scripts/ai-skills/config-*.test.ts
+.ai-skills/config.json
+.ai-skills/config.schema.json
+.prism/architect/_toolkit/review-runtime.md
+.claude/architect/_toolkit/review-runtime.md
+.codex/architect/_toolkit/review-runtime.md
+.cursor/architect/_toolkit/review-runtime.md
+templates/install/.prism/architect/_toolkit/review-runtime.md
+.prism/architect/_toolkit/plan-authoring.md
+.claude/architect/_toolkit/plan-authoring.md
+.codex/architect/_toolkit/plan-authoring.md
+.cursor/architect/_toolkit/plan-authoring.md
+templates/install/.prism/architect/_toolkit/plan-authoring.md
+.prism/architect/_toolkit/plan-chain-scripts.md
+.claude/architect/_toolkit/plan-chain-scripts.md
+.codex/architect/_toolkit/plan-chain-scripts.md
+.cursor/architect/_toolkit/plan-chain-scripts.md
+templates/install/.prism/architect/_toolkit/plan-chain-scripts.md
+.prism/templates/acceptance-criteria.md
+.claude/templates/acceptance-criteria.md
+.codex/templates/acceptance-criteria.md
+.cursor/templates/acceptance-criteria.md
+templates/install/.prism/templates/acceptance-criteria.md
+.prism/templates/plan-small.md
+.claude/templates/plan-small.md
+.codex/templates/plan-small.md
+.cursor/templates/plan-small.md
+templates/install/.prism/templates/plan-small.md
+.prism/templates/pr-description.md
+.claude/templates/pr-description.md
+.codex/templates/pr-description.md
+.cursor/templates/pr-description.md
+templates/install/.prism/templates/pr-description.md
+.prism/rules/acceptance-criteria.md
+.claude/rules/acceptance-criteria.md
+.codex/rules/acceptance-criteria.md
+.cursor/rules/acceptance-criteria.mdc
+templates/install/.prism/rules/acceptance-criteria.md
+.prism/rules/pr-description.md
+templates/install/.prism/rules/pr-description.md
+.prism/rules/core-principles.md
+.claude/rules/core-principles.md
+.codex/rules/core-principles.md
+.cursor/rules/core-principles.mdc
+templates/install/.prism/rules/core-principles.md
+.prism/rules/autonomous-bug-fixing.md
+.claude/rules/autonomous-bug-fixing.md
+.codex/rules/autonomous-bug-fixing.md
+.cursor/rules/autonomous-bug-fixing.mdc
+templates/install/.prism/rules/autonomous-bug-fixing.md
+.prism/rules/code-standards.md
+.claude/rules/code-standards.md
+.codex/rules/code-standards.md
+.cursor/rules/code-standards.mdc
+templates/install/.prism/rules/code-standards.md
+AGENTS.md
+REVIEW.md
+templates/install/REVIEW.md
+.prism/review/intent-scope.md
+.claude/review/intent-scope.md
+.codex/review/intent-scope.md
+.cursor/review/intent-scope.md
+templates/install/.prism/review/intent-scope.md
+.prism/references/shipping-flow.md
+.claude/references/shipping-flow.md
+.codex/references/shipping-flow.md
+.cursor/references/shipping-flow.md
+templates/install/.prism/references/shipping-flow.md
+.ai-skills/skills/prism-verify/**
+.claude/skills/prism-verify/**
+.cursor/skills/prism-verify/**
+.claude/agents/prism-verify.md
+.codex/agents/prism-verify.toml
+.ai-skills/skills/prism-review/**
+.claude/skills/prism-review/**
+.cursor/skills/prism-review/**
+.claude/agents/prism-review.md
+.codex/agents/prism-review.toml
+.ai-skills/skills/prism-plan/shared.md
+.claude/skills/prism-plan/**
+.cursor/skills/prism-plan/**
+.ai-skills/skills/prism-implement/shared.md
+.claude/skills/prism-implement/**
+.cursor/skills/prism-implement/**
+.claude/agents/prism-implement.md
+.codex/agents/prism-implement.toml
+.ai-skills/skills/prism-architect/shared.md
+.claude/skills/prism-architect/**
+.cursor/skills/prism-architect/**
+.claude/agents/prism-architect.md
+.codex/agents/prism-architect.toml
+docs/what-prism-writes.md
+docs/workflow.md
+docs/parameterization.md
+```
+
+## Children
+
+Each child is a standard ticket with its own GitHub issue under #650. Its plan folder is `.prism/plans/prism-<issue>/`, named for that issue, and its spec's `child:` line is the ID in the first column. A child can't share the epic's number, because a `prism-650-*` branch resolves to this folder.
+
+| ID | Issue | Delivers | Group | Depends on |
+| --- | --- | --- | --- | --- |
+| B1 | #658 | `verify/catching.mjs` and its sidecar: base and head runs in a worktree under the git common dir, the control run, `testFileCommand`, enforcement from task markers and the small-plan line, JSON output and exit codes, tests that pin the tree and index, and its section in `review-runtime.md` | 1 | none |
+| B2a | #659 | The `Evidence (<machine\|human>, <kind>)` tag and the four kinds in `acceptance-criteria.md`'s Gradeability Bar, a `human` line limited to `capture`, and the matching lines in `plan-authoring.md` | 1 | none |
+| B2b | #660 | `verify/evidence.mjs` and its sidecar: the format in its header, the criterion and Evidence-line reader, the one writer keyed by criterion ID with `missing` rows, and tests for no duplicates at one head and for missing never reading as met | 1 | none |
+| B3 | #661 | Verify runs `catching.mjs` and writes `evidence.md` through `record.mjs` in one report, the carry rule for records, the two `HOOK_RUNTIME_FILES` lines, `evidence.mjs`'s section in `review-runtime.md`, the marker lines in `prism-plan`, `prism-implement`, and `plan-small.md`, PRISM's `testFileCommand`, `docs/what-prism-writes.md`, and an unmarked fixture plan that still passes | 2 | B1, B2b |
+| B4 | #662 | Review grades from `evidence.md` (met only on `pass`, a stale file unmet, a folder without the file graded the old way), the `## Evidence` section that opens the PR body, the shipping-flow sync, the narrowed AC section in `pr-description.md`, and `docs/workflow.md` | 2 | B2b |
+| B5 | #663 | `riskPaths` in `stop-paths.mjs` and in the schema with `testFileCommand`, risk-path enforcement in `catching.mjs` and verify's `test` row, `docs/parameterization.md`, and the Q18 sweep of every copy in the Design list | 3 | B1, B3, B4, and I1's A2 merged |
+
+## Merge order
+
+B1, B2a, and B2b run in parallel. Then B3 and B4 run in parallel, then B5.
+
+- **Group 1 owns disjoint files.** B1 alone writes `review-runtime.md` in this group, and B2b's format lives in its module's header until B3 adds the doc section.
+- **B3 waits for B1 and B2b**, because it wires both modules into verify.
+- **B4 waits for B2b only.** It grades from the format B2b writes and the kinds this spec fixes, so it doesn't wait for B2a.
+- **B3 and B4 own disjoint files.** B3 holds the verify side and `docs/what-prism-writes.md`. B4 holds the review side, the PR template and its rule, `shipping-flow.md`, and `docs/workflow.md`.
+- **B5 waits for B1 and B3**, whose scripts it extends. It also waits for B4, which holds `REVIEW.md` and `docs/workflow.md` before B5's sweep edits them.
+- **B5 is one PR, or the last part of a stack.** The Q18 sweep lands with the risk checks, so no merge on main leaves neither in place.
+
+**Files shared with the I1 epic (#649).** These follow the rule both epic specs use: for any file both epics need, the child that starts second waits for the other's merge.
+
+- B5 starts its `.ai-skills/config.schema.json` and `config-*.test.ts` edits after I1's A2 merges, as both specs fix.
+- B3 and I1's A1 both list `scripts/ai-skills/update.ts` and `update.test.ts`.
+- B3, B5, and I1's A4 all list `.ai-skills/config.json`.
+- B3 and I1's A3 both list `docs/what-prism-writes.md`, and B4, B5, and A3 all list `docs/workflow.md`.
+- No I2 child edits `hook-runtime.md`, so B1 never waits on A2. B1 documents its script in `review-runtime.md`, which no I1 child lists.
+
+## Decisions
+
+- **Open question 1 is settled on its default: `evidence.md` in the plan folder, written only by `verify/evidence.mjs`.** `plan.md` stays short, and verify has no Edit or Write tool, so a script is already how it records results. `record.mjs` calls the writer from the same report that writes `## Verification`, so a verify run can't write one file without the other.
+- **Open question 2 is settled on its default: any base failure counts as catching, a missing import included.** Telling an import error from a failed assertion needs per-runner parsing. A control run of one unchanged test file on the base checkout comes first, and the run is `blocked` when the control fails. Without the control, a base checkout that can't load its packages would make every test read as catching.
+- **Open question 3 is settled on its default: a top-level `riskPaths` key, not a `stopPaths` kind.** A stop-path match sends the plan to a person, which brings back the human tier Hunter ruled out. The risk set also takes in `stopPaths.contract`, so the Stop paths exemption's contract half has a check behind it once the review's pause on shared types is gone.
+- **Open question 4 is settled on its default: the Q18 sweep reaches every copy, `docs/workflow.md` included.** That copy was missing from the intent's list, and a search for the phrases found it. The dependency proposal and the destructive-git pause stay. A contract change the approved intent doesn't call for still goes to the person, as an intent change, which is the line `prism-spec` already holds.
+- **Q19's "bug fixes" means a bug ticket's test carries the `proof fails on main: yes` marker.** A folder plan records no ticket type, and reading the tracker's label would put `gh` and the network into verify. The plan stage marks a bug's failing-test task, and the session writes the marker line into a small bug ticket's `plan.md`. The miss is a bug ticket whose producer forgets the marker. Its test is still reported, and a `test` criterion whose file doesn't catch still grades unmet in review.
+- **Verify enforces only Q19's set, and review grades every `test` criterion on whether it caught.** A `test` criterion whose file passes on base gets a `weak` record and grades unmet. Verify doesn't fail it, so unmarked plans keep passing verify, as Q19 asks.
+- **The catching check judges each test file, not each test case.** Any runner reports a file's result through its exit code, and a case-level verdict needs per-runner parsing. The cost is that a file holding one catching case and one useless new case reads as catching.
+- **The base checkout is a detached worktree under the git common dir.** A worktree in the system temp directory can't reach the repo's installed packages, and one inside the working tree shows up as untracked. A scratch run confirmed git accepts the location and `git status` stays clean. Whether `testFileCommand` can load its packages from there on PRISM itself has not been checked, and B1's tests and B3's first run settle it.
+- **The per-file test command is a top-level `testFileCommand` key, with the test file paths appended as arguments.** Verify runs every `commands` key as a check, and `commands.test` runs the whole suite. Appending the paths fits the runners named in the intent's Unknown without a placeholder syntax.
+- **The schema entries for `testFileCommand` and `riskPaths` land in B5.** I1's A2 holds `config.schema.json` in its group 2, and B5 is the one I2 child that runs after A2's merge. Until then the validator accepts the key unlisted, because it doesn't enforce `additionalProperties`.
+- **B3 adds both new modules to `HOOK_RUNTIME_FILES`.** It is the child that makes the delivered verify skill call them, so no merge on main delivers a skill that names an undelivered script. That keeps `update.ts` out of group 1, where B1 and B2b would both need it.
+- **B1 documents `catching.mjs` in `review-runtime.md`, and `evidence.mjs`'s section waits for B3.** The manifest routes `scripts/ai-skills/hooks/verify/**` to `review-runtime.md`, and `hook-runtime.md` would make B1 wait on I1's A2. Only one group-1 child can hold `review-runtime.md`, so B2b's format lives in its module's header until B3 documents the module.
+- **A plan folder with no `evidence.md` is graded the old way.** That plan was verified before B3, and its next verify run writes the file. A plan verified after B3 always has one, because one `record.mjs` call writes both files.
+- **The full-suite requirement reuses `commands.test`.** Verify already runs the whole suite on every source change. B5 makes an unset `test` command `blocked`, not `n/a`, on a risk-path change.
+- **The always-on rule set shrinks by about 39 words.** It measures 4,993 at this branch's base and 4,998 after #641. B5 removes 11 words from `core-principles.md` and 28 from `autonomous-bug-fixing.md`, and no I2 child adds always-on text. B2a's and B4's rule edits stay in `acceptance-criteria.md`, which is `load: paths`, and `pr-description.md`, which is `load: skill`.
+- **`prism-plan` and `prism-intent` each load 118 of their 120 lines, and both counts include their template.** So B3 extends `prism-plan`'s existing bug-task line instead of adding one, and B2a leaves `intent.md` and `prism-intent` alone. An `OVER_CAP_ALLOWLIST` entry with its reason is the fallback.
