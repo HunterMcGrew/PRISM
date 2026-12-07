@@ -217,6 +217,18 @@ test("every script that writes or reads a small plan runs on the copied template
 		git("commit", "-q", "-m", "plan: add the small plan");
 		const head = git("rev-parse", "HEAD");
 
+		const catching = path.join(root, "catching.json");
+		await fs.writeFile(
+			catching,
+			JSON.stringify({
+				base: head,
+				head,
+				result: "n/a: no new or changed test files",
+				why: null,
+				control: null,
+				files: [],
+			})
+		);
 		const verifyReport = path.join(root, "verify.json");
 		await fs.writeFile(
 			verifyReport,
@@ -227,6 +239,8 @@ test("every script that writes or reads a small plan runs on the copied template
 				blocked: [],
 				rows: [{ check: "test", result: "pass", evidence: "test.log" }],
 				failures: [],
+				records: [],
+				catching,
 			})
 		);
 		const verified = run("verify/record.mjs", planPath, verifyReport);
