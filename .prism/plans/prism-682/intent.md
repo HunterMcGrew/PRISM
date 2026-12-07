@@ -3,7 +3,7 @@ title: Write gate keeps the session checkout's docs when a later step can go bac
 ticket: PRISM-682
 stage: intent
 status: draft
-size: small
+size: standard
 ---
 
 ## Problem
@@ -62,13 +62,13 @@ not needed — no UI. The change is hook logic, its tests, and the doc that desc
 
 ## Open questions
 
-1. **The commit gate will deny the build commit while this branch sits on #679.** The gate's size check (`checkSize` in `scripts/ai-skills/hooks/commit-gate/checks.mjs`) measures from the merge base with `origin/main`, with no way to name another base. `size.mjs` reads this patch as `small` against #679's head, but `standard` against `origin/main` (163 added product lines, limit 100), because #679's own lines count. Two ways through, and they conflict with each other:
-   - **`size: standard` (recommended).** The gate's size check then never runs, and the stack merges back to back as ruled. The cost is the spec, fit review, plan, and two challenge rounds over a patch that already exists, which the session runs without stopping; only this intent needs your approval.
-   - **Keep `size: small` and commit after #679 merges.** Rebased onto `main`, the diff is this patch alone and reads small. But `main` then carries #679 without the guards for this PR's whole verify and review cycle, which the ruling ruled out.
+1. **Sized standard because of the stack, not the diff.** The diff alone is small: `size.mjs` against #679's head prints `small` and exits 0. It reads `standard` against `origin/main` (163 added product lines, limit 100) only because #679's own lines count, and the commit gate's size check (`checkSize` in `scripts/ai-skills/hooks/commit-gate/checks.mjs`) always measures from the merge base with `origin/main`. `plan-chain-scripts.md` § Size says a branch stacked on another feature branch reads standard, and its Outgrowing paragraph routes such a ticket through `size: standard`. Winston ruled for `size: standard` on 2026-12-06, so the ticket runs the spec, fit review, plan, and challenge stages over the existing patch.
+   - Rejected: keep `size: small` and commit after #679 merges. `main` would then carry #679 without these guards for this PR's whole verify and review cycle, which breaks Hunter's ruling to merge the two back to back.
+   - Rejected: make `checkSize` measure from a stack parent. That is a new design that would land too late for this stack.
 2. **PR base.** The PR targets `huntermcgrew/prism-671-write-gate-resolves-docs-in-target-worktree`, not `main`. When #679 squash-merges, GitHub retargets it to `main`, and the branch is rebased onto `main` per `git-conventions.md` § Keeping a Branch Current, so the squash doesn't replay #679's commits.
 
 <!--
-Size: small by this ticket's own diff. `size.mjs origin/huntermcgrew/prism-671-write-gate-resolves-docs-in-target-worktree --tree <patched tree>` printed `small` on 2026-12-06: the patch adds about 65 product lines, all in `scripts/ai-skills/hooks/hook.mjs`, one area, no new product file, no stop path. Tests and the architect docs don't count toward the limits. See Open question 1 for why the commit gate measures it differently.
+Size: standard because of the stack (Open question 1). By its own diff the ticket is small: `size.mjs origin/huntermcgrew/prism-671-write-gate-resolves-docs-in-target-worktree --tree <patched tree>` printed `small` on 2026-12-06. The patch adds about 65 product lines, all in `scripts/ai-skills/hooks/hook.mjs`, one area, no new product file, no stop path. Tests and the architect docs don't count toward the limits. Against `origin/main`, which the commit gate measures from, the same tree printed `standard` (163 added product lines).
 
 REQ-1 is the ticket's outcome: a later step that can reach the session checkout keeps the cwd reading. REQ-2 is #679's outcome, which stays for a step that can't. REQ-3 is PRISM-598's content-hash read credit, which stays as it is.
 -->
