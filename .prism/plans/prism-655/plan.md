@@ -82,6 +82,8 @@ round 2: resolved 2
   - → no promotion needed (a citation to retarget, not a rule for the system; it stays open until A2 (#652) merges, and the retro's second action item carries the follow-up)
 - **Scope change: T2 adds `.prism/patterns.json` and `.prism/patterns-baseline.json` to `crossref-lint`'s lazy-target list in `scripts/ai-skills/crossref-lint.ts`, with a test.** T2's proof needs the roster row to name `.prism/patterns.json` as a code span and `pnpm run prism:crossref-lint` to exit 0, and the lint reads a code-span path to a missing file as a dangling reference; neither file exists until a team writes its first entry. A1 (#651) recorded this follow-up for whichever of A2 or A6 names the paths in full. Naming the files by basename was rejected because the row and the lane section are where a reader looks for the full path.
   - → no promotion needed (the lazy-target list is code beside its test, and no architect doc enumerates it, so a doc would only restate it)
+- **Hunter ordered a confirming review round past the two-round cap: "Record and merge (Recommended)".** Round 2's Major was fixed in 4c29a0a9 after the last allowed round, so no review had read the fix and the merge bar failed. The architect checked both changed sentences against the `prism-audit` skill source first. A fresh review then read fed74304..6151b883, the fix, the plan and retro commits, and the merge of `origin/main`, and found nothing. `review/record.mjs` refuses a round past 2, so the round 3 line is written by hand, as on PR 680.
+  - → no promotion needed (a one-time ruling on this PR; PRISM-683 adds the general rule for what review leaves open)
 
 ## Verification
 
@@ -106,6 +108,7 @@ head: 4c29a0a9
 
 - review round 1 at ced25ca6: 0 critical, 1 major, 0 minor, 0 nit
 - review round 2 at fed74304: 0 critical, 1 major, 0 minor, 0 nit
+- review round 3 at 6151b883: clean
 
 ## PR Readiness
 
