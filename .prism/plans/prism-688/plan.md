@@ -89,7 +89,23 @@ round 2: resolved 4
 
 ## Verification
 
-<!-- What was run to prove the work, and what it showed. -->
+verdict: done
+base: 234c970b
+head: 379d065d
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.Zo4y5w31jP/typecheck.log |
+| lint | pass | /tmp/tmp.Zo4y5w31jP/lint.log |
+| test | pass | /tmp/tmp.Zo4y5w31jP/test.log |
+| build | pass | /tmp/tmp.Zo4y5w31jP/build.log |
+| format | n/a: not configured | none |
+| patterns | pass | /tmp/tmp.Zo4y5w31jP/patterns.log |
+| spec | pass | /tmp/tmp.Zo4y5w31jP/spec.log |
+
+### Failures
+
+- none
 
 ## Review
 
