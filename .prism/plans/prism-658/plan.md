@@ -1,0 +1,103 @@
+---
+title: Catching-test check (fails on base, passes at head)
+ticket: https://github.com/HunterMcGrew/PRISM/issues/658
+stage: plan
+status: draft
+---
+
+## Tasks
+
+Group 1: T1
+Group 2: T2, T3
+Group 3: T4
+
+### T1: Read the `preserves behavior` task field in `parseTasks`
+
+- files: scripts/ai-skills/hooks/plan/tasks.mjs, scripts/ai-skills/hooks/plan/tasks.d.mts, scripts/ai-skills/plan-tasks.test.ts, scripts/ai-skills/plan-bundles.test.ts
+- proof: pnpm exec tsx --test scripts/ai-skills/plan-tasks.test.ts scripts/ai-skills/plan-bundles.test.ts && pnpm run prism:check-types
+- proof fails on main: yes
+- depends on: none
+
+Write the both-marks throw test and a `preserves behavior: yes, partly` case (reads false) before the parser change; `preservesBehavior` is required in the sidecar, and the `task()` factory in `plan-bundles.test.ts` sets it to `false`.
+
+### T2: Count `preserves behavior` as a field in the plan-folder prose lint
+
+- files: scripts/ai-skills/plan-folder-citations.ts, scripts/ai-skills/plan-folder-citations.test.ts
+- proof: pnpm exec tsx --test scripts/ai-skills/plan-folder-citations.test.ts
+- proof fails on main: yes
+- depends on: none
+
+The failing test is a task carrying `preserves behavior: yes` plus two gotcha lines, which the lint fails today because it reads the field as a third prose line.
+
+### T3: Add `verify/catching.mjs`, the catching-test check
+
+- files: scripts/ai-skills/hooks/verify/catching.mjs, scripts/ai-skills/hooks/verify/catching.d.mts, scripts/ai-skills/verify-catching.test.ts
+- proof: pnpm exec tsx --test scripts/ai-skills/verify-catching.test.ts && pnpm run prism:check-types
+- proof fails on main: yes
+- depends on: T1
+
+Scratch repos live in the system temp directory and run `.test.mjs` files with `node --test`; only the PRISM-repo case (spec requirement 12) adds a worktree to the real repo, and it removes it in a `finally`.
+Carry the `@prism-hook-runtime` marker and the realpath entry guard the other runtime commands use, and add nothing to `HOOK_RUNTIME_FILES` or `.ai-skills/config.json` (B3 owns both).
+
+### T4: Document `catching.mjs` and the new task field
+
+- files: .prism/architect/_toolkit/review-runtime.md, .claude/architect/_toolkit/review-runtime.md, .codex/architect/_toolkit/review-runtime.md, .cursor/architect/_toolkit/review-runtime.md, templates/install/.prism/architect/_toolkit/review-runtime.md, .prism/architect/_toolkit/plan-chain-scripts.md, .claude/architect/_toolkit/plan-chain-scripts.md, .codex/architect/_toolkit/plan-chain-scripts.md, .cursor/architect/_toolkit/plan-chain-scripts.md, templates/install/.prism/architect/_toolkit/plan-chain-scripts.md
+- proof: grep -q "## verify/catching.mjs" .prism/architect/_toolkit/review-runtime.md && grep -q "preserves behavior" .prism/architect/_toolkit/plan-chain-scripts.md && grep -q "## verify/catching.mjs" templates/install/.prism/architect/_toolkit/review-runtime.md && pnpm exec tsx scripts/ai-skills/build.ts --check
+- proof fails on main: yes
+- depends on: T1, T3
+
+Check every claim against the landed `catching.mjs` and `tasks.mjs`, per `.prism/rules/architect-doc-verification.md`, and name the script by its PRISM-tree path only, since delivery to a consumer arrives with B3.
+
+## Challenge
+
+<!-- One line per challenge round: "round <n>: clean", "round <n>: resolved <count>", "round <n>: blocking <count>", or, from a confirm round only, "round <n>: carried <count>". -->
+
+## Decisions
+
+- **`scripts/ai-skills/plan-bundles.test.ts` joins the change (`prism-architect`, 2026-12-06).** Its `task()` factory builds full `Task` literals, so a required `preservesBehavior` fails its typecheck until the factory sets the field. It follows from epic requirement 17, so the spec's Affected systems lists it; making the field optional lost because the parser always sets it, and every reader in B3 and B5 would get `boolean | undefined`.
+
+## Acceptance Criteria
+
+### Behavioral
+
+- [ ] **AC-1** Given a branch whose new test file fails on the base commit and passes at head, When the catching check runs, Then that file reads `catches`, and a new test that passes on both reads `passes-on-base`, and one that fails at head reads `fails-at-head` (REQ-6)
+  - Evidence (machine): `pnpm exec tsx --test scripts/ai-skills/verify-catching.test.ts` → the three outcome cases pass, plus a case whose import is missing on base reading `catches` · UNMET looks like: an outcome case fails or is absent
+- [ ] **AC-2** Given a task marked `proof fails on main: yes` or `preserves behavior: yes`, When its listed test file misses that mode, Then the check exits 1 with result `fail`, and an unmarked file never fails it (REQ-2, REQ-8)
+  - Evidence (machine): the same test file → enforced `catch` and `preserve` cases each meeting and missing their mode assert exit 0 and 1, the small-plan line cases pass, and a file both modes reach exits 2 · UNMET looks like: an unenforced file changes the exit code, or a missed mode exits 0
+- [ ] **AC-3** Given no per-file test command is configured, When a file is enforced, Then the run is `blocked`, exits 2, and its reason names `testFileCommand` and `.ai-skills/config.json`, and with nothing enforced the result is `n/a: not configured` (REQ-9)
+  - Evidence (machine): the same test file → both unset-command cases pass with those results and that reason · UNMET looks like: the enforced case exits 0, or the reason omits the key
+- [ ] **AC-4** Given a base checkout whose control test fails or is missing, When a file is enforced, Then the run is `blocked`, and with nothing enforced it reads `pass` with `why` naming the control problem (REQ-5)
+  - Evidence (machine): the same test file → the four control cases pass · UNMET looks like: a failing control lets a file read `catches`, or an unenforced run reads `blocked`
+- [ ] **AC-5** Given a tree holding a staged and an unstaged change, When the check runs, Then `git status --porcelain` and the index's tree hash are unchanged afterwards, and no worktree stays registered (REQ-4, REQ-10)
+  - Evidence (machine): the same test file → the tree-and-index case passes, comparing both values before and after · UNMET looks like: either value differs or `git worktree list` shows a leftover
+- [ ] **AC-6** Given a repo whose `post-checkout` hook writes a marker, When a plain `git worktree add` runs, Then the marker appears, and When the check adds its base worktree, Then it doesn't (REQ-11)
+  - Evidence (machine): the same test file → the hook case passes with both assertions · UNMET looks like: the plain add writes no marker (a broken control) or the check's add writes one
+- [ ] **AC-7** Given PRISM's own repo, When a detached worktree at `HEAD` under the git common dir runs a TypeScript test file through `node --import tsx --test`, Then it exits 0, and afterwards no worktree is registered and `git status` is unchanged (REQ-12)
+  - Evidence (machine): the same test file → the PRISM-repo case passes · UNMET looks like: a non-zero exit, a leftover worktree, or a changed status
+- [ ] **AC-8** Given two runs started at once, or a test file that never exits, When the check runs, Then both runs finish without removing each other's directory, and the hung file is killed, reads `blocked` naming the file, and its worktree is removed (REQ-13, REQ-14)
+  - Evidence (machine): the same test file → the parallel case and the short-timeout hang case pass · UNMET looks like: a run fails on a missing directory, or the hang case leaves a registered worktree
+- [ ] **AC-9** Given a task carrying `preserves behavior: yes`, When the plan is parsed, Then the task reads `preservesBehavior: true`, a task with both marks throws, and the prose lint counts the field as a field (REQ-15)
+  - Evidence (machine): `pnpm exec tsx --test scripts/ai-skills/plan-tasks.test.ts scripts/ai-skills/plan-folder-citations.test.ts` → the field, both-marks, and lint cases pass · UNMET looks like: the field reads false, the both-marks task parses, or the lint fails a task with the field and two gotchas
+
+### Non-behavioral
+
+- [ ] **AC-10** `review-runtime.md` documents `verify/catching.mjs` by its PRISM-tree path, and the Tasks and subjects section of `plan-chain-scripts.md` lists `preserves behavior` and its throw, with every generated copy current (REQ-16)
+  - Evidence (machine): `grep -c "verify/catching.mjs" .prism/architect/_toolkit/review-runtime.md` is at least 1, `grep -c "preserves behavior" .prism/architect/_toolkit/plan-chain-scripts.md` is at least 1, and `pnpm exec tsx scripts/ai-skills/build.ts --check` exits 0 · UNMET looks like: a zero count or a drift failure
+- [ ] **AC-11** The change adds no package and edits no `load: always` rule, `HOOK_RUNTIME_FILES`, `.ai-skills/config.json`, `.ai-skills/config.schema.json`, or `hook-runtime.md` (REQ-17)
+  - Evidence (machine): `git diff --name-only origin/main...HEAD` lists none of `package.json`, `pnpm-lock.yaml`, `scripts/ai-skills/update.ts`, `.ai-skills/config.json`, `.ai-skills/config.schema.json`, `.prism/architect/_toolkit/hook-runtime.md`, or a `.prism/rules/` file, while it does list `scripts/ai-skills/hooks/verify/catching.mjs` (the positive control) · UNMET looks like: any listed path appears, or the control path is missing
+- [ ] **AC-12** `pnpm prism:check` passes on the committed head (REQ-17)
+  - Evidence (machine): `pnpm prism:check` → exit 0 · UNMET looks like: any non-zero step
+
+## Verification
+
+<!-- What was run to prove the work, and what it showed. -->
+
+## Review
+
+<!-- One line per review round, "- review round <n> at <sha>[ (part <k> of <m>)]: <verdict>", written by review/record.mjs per REVIEW.md. -->
+
+## PR Readiness
+
+<!-- The retro's close step always runs and fills the Retro line with the report's path, or with `none — no trigger` when retro-trigger.mjs finds no trigger and no report runs. -->
+
+Retro:
