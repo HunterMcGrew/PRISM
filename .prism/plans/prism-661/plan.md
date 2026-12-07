@@ -1,0 +1,169 @@
+---
+title: Verify collects evidence and runs the catching-test check
+ticket: https://github.com/HunterMcGrew/PRISM/issues/661
+stage: plan
+status: draft
+---
+
+## Acceptance Criteria
+
+Child B3 of the I2 epic (#650), from its `## Children` B3 row and `spec.md`. Each criterion cites the spec requirement it grades as `(REQ-n)`.
+
+- [ ] **AC-1** Given a catching file in which an enforced file misses its mode, When `record.mjs` writes the report, Then the `catching` row reads `fail` with one Failures line per missed file, a `blocked` catching file or an exit-2 error file makes the row `n/a: blocked` with a `blocked: catching: <why>` line, and a catching file whose `head` differs from the report's head is refused with exit 2 and neither file written (REQ-1, REQ-2)
+  - Evidence (machine, test): `pnpm exec tsx --test scripts/ai-skills/verify-record.test.ts` passes, with one case per outcome named here, each asserting the row text, the Failures or `blocked:` line, and for the head mismatch that `plan.md` and `evidence.md` keep their bytes · UNMET looks like: a missed enforced file with a `pass` row, or a stale catching file that fills the row.
+- [ ] **AC-2** Given a report with `records`, When `record.mjs` runs once, Then it writes `## Verification` and `evidence.md` together, every row it fills and the file's `head:` line carry the report's head, a second run at the same head leaves one row per criterion, and a report either file refuses writes neither (REQ-3, REQ-4)
+  - Evidence (machine, test): `scripts/ai-skills/verify-record.test.ts` holds a case for each clause, including a refused record that leaves both files byte-identical, and passes · UNMET looks like: `plan.md` written while `evidence.md` was refused, or two rows for one criterion.
+- [ ] **AC-3** Given a `test`-kind record whose artifact the catching output lists with an outcome, When `record.mjs` composes it, Then its result follows the spec's Test records table for `catch`, `preserve`, and unenforced files, a `result` given for it is refused, and a `test` record with no outcome is refused when it says `pass` (REQ-5)
+  - Evidence (machine, test): `scripts/ai-skills/verify-record.test.ts` covers every cell of the table and both refusals, and passes · UNMET looks like: a `passes-on-base` file on an unenforced task recorded `pass`.
+- [ ] **AC-4** Given an old `evidence.md`, When the change since its `head:` touches only the plan folder, Then rows of unchanged kind carry with note `carried` and their own head, and When any path outside the plan folder changed, or a row's kind changed, Then nothing carries, and When the plan's enforcement markers changed, Then a report without a `catching` file is refused and no `test`-kind row carries, and a report with a `catching` file never carries a `test`-kind row (REQ-6)
+  - Evidence (machine, test): `scripts/ai-skills/verify-record.test.ts` builds a temp git repo per case, commits the changes named here, and passes, including a case where a verify-style commit changes `plan.md` outside the markers and every row still carries · UNMET looks like: a carried row after a source change, or a refused report after a plan-only commit that left the markers alone.
+- [ ] **AC-5** Given `catching.mjs`, When `readMarkers(planText)` runs, Then it returns the sorted `catch <file>` and `preserve <file>` entries from each task's `files` and `amended` paths, or `catch *` and `preserve *` for a small plan's lines outside HTML comments, and `readEnforcement` builds its map from that list, filtering to listed files before the both-modes check (REQ-6; fit review round 2)
+  - Evidence (machine, test): `pnpm exec tsx --test scripts/ai-skills/verify-catching.test.ts` passes, with `readMarkers` cases for tasks, amended paths, and small-plan lines, and the existing case where a file marked both ways that the diff doesn't touch is not a usage error · UNMET looks like: that file raising the both-modes error.
+- [ ] **AC-6** Given a plan with no markers in its tasks or small-plan lines, When `catching.mjs` runs and `record.mjs` writes its output, Then `catching.mjs` exits 0 and the section reads `done` and passes `checkReport` (REQ-8)
+  - Evidence (machine, test): an unmarked-fixture case in `scripts/ai-skills/verify-record.test.ts` runs both scripts on a temp repo and passes · UNMET looks like: a non-zero exit or a `checkReport` problem.
+- [ ] **AC-7** Given a folder with `## Verification` and no `evidence.md`, When verify records, Then `evidence.md` is written, and a legacy kind-`none` record reads `pass` or `fail`, never `missing` (REQ-9)
+  - Evidence (machine, test): a case in `scripts/ai-skills/verify-record.test.ts` passes · UNMET looks like: a legacy criterion recorded `missing`.
+- [ ] **AC-8** Given `prism update`, When it delivers the hook runtime, Then `verify/catching.mjs` and `verify/evidence.mjs` land in `.claude/hooks/verify/` (REQ-10)
+  - Evidence (machine, test): `pnpm exec tsx --test scripts/ai-skills/update.test.ts scripts/ai-skills/plan-runtime-delivery.test.ts` passes, and both files name both paths · UNMET looks like: either path missing from `HOOK_RUNTIME_FILES`.
+- [ ] **AC-9** Given an artifact path with a `.git` segment at any depth, in any case, or a symlink into `.git`, When `composeEvidence` checks it, Then it is refused, artifact `.` no longer reads as escaping the root, a machine criterion with a null kind or evidence is refused naming its ID, and each `parseEvidence` refusal, a CRLF file, a numbered item ending a scope, and an `http://` artifact have a test matching the writer's own message (REQ-17, REQ-18, REQ-19)
+  - Evidence (machine, test): `pnpm exec tsx --test scripts/ai-skills/verify-evidence.test.ts` passes, and on the base commit the same file fails · UNMET looks like: `vendor/lib/.git/config` accepted as an artifact.
+- [ ] **AC-10** `prism-verify` runs `catching.mjs` once per head with no time cap, runs each machine criterion's Evidence procedure, hands `record.mjs` one report with `records` and `catching`, follows the spec's re-run rules, and commits `plan.md`, `evidence.md`, and the plan-folder artifacts it created or changed in one `plan: record verification` commit, and its Definition of Done names that file set (REQ-1, REQ-3, REQ-6, REQ-7)
+  - Evidence (machine, log): `grep` over `.ai-skills/skills/prism-verify/shared.md` finds `verify/catching.mjs`, `"records"`, `"catching"`, `evidence.md` in the commit step and the Definition of Done, and the marker-change re-run line, and no longer finds "The only file this run commits is `plan.md`"; `pnpm exec tsx --test scripts/ai-skills/skill-loaded-lines.test.ts` passes · UNMET looks like: a commit line naming `plan.md` alone.
+- [ ] **AC-11** `review-runtime.md` has an `evidence.mjs` section that cites the module header for the format, documents `record.mjs`'s `records` and `catching` fields, the carry, and its local git read, and no longer says `catching.mjs` runs from PRISM's tree only (REQ-11)
+  - Evidence (machine, log): `grep -c "PRISM's tree only" .prism/architect/_toolkit/review-runtime.md` prints 0 where it prints at least 1 on the base commit, `grep -q '^## verify/evidence.mjs'` holds, and every mirror matches the source · UNMET looks like: a restated column list for `evidence.md`.
+- [ ] **AC-12** `.ai-skills/config.json` gains a top-level `testFileCommand` of `node --import tsx --test` and nothing else (REQ-12)
+  - Evidence (machine, log): `git diff --numstat` against the merge base prints `1	0	.ai-skills/config.json` and the parsed key equals the value · UNMET looks like: any removed or second added line.
+- [ ] **AC-13** `docs/parameterization.md` documents `testFileCommand`, saying that unset it leaves every `test` criterion `weak` or `fail` and unmet under review and blocks a run that enforces a file, and `docs/what-prism-writes.md` lists `verify/catching.mjs`, `verify/evidence.mjs`, `evidence.md`, the `.prism-catching/` run directory, and the `/.prism-catching/` line in `.git/info/exclude` (REQ-13)
+  - Evidence (machine, log): `grep` finds each named item in its file, and `pnpm prism:crossref-lint` exits 0 · UNMET looks like: a `testFileCommand` row with no unset behavior.
+- [ ] **AC-14** `prism-onboard` proposes `testFileCommand` beside `commands.test` for the person to confirm, says that without it every `test` criterion grades unmet, and merges it into the config after the write as it does `retroEvidence` (REQ-14)
+  - Evidence (machine, log): `grep` over `.ai-skills/skills/prism-onboard/shared.md` finds `testFileCommand` in the Commands question and in the Write step beside `retroEvidence` · UNMET looks like: `testFileCommand` added to the answers file.
+- [ ] **AC-15** `prism-plan`'s bug-task line carries `proof fails on main: yes` and the `preserves behavior: yes` condition, `.prism/templates/plan.md`'s sentence names `preserves behavior` with the same condition, `prism-implement`'s small-ticket line writes either marker above `## Verification`, `plan-small.md` documents both inside its comment beside `behavior change:`, and `prism-plan` still loads at most 118 lines (REQ-15, REQ-16)
+  - Evidence (machine, measurement): `measureSkillLoad(repoRoot, "prism-plan").totalLines` is at most 118 before and after, `grep -c ''` on `.ai-skills/skills/prism-plan/shared.md` and `.prism/templates/plan.md` matches the base commit, and `pnpm exec tsx --test scripts/ai-skills/plan-templates.test.ts` passes · UNMET looks like: a new line in either file, or a live marker line outside the `plan-small.md` comment.
+- [ ] **AC-16** The change adds no package, edits no `load: always` rule, and adds no bare copy of the phrase the `load-bearing-metaphor` registry entry counts (REQ-20)
+  - Evidence (machine, log): `git diff --name-only` against the merge base lists no `package.json`, lockfile, or `.prism/rules/` file, and `pnpm prism:patterns` exits 0 · UNMET looks like: a pattern ratchet failure.
+
+## Tasks
+
+Group 1: T1, T2
+Group 2: T4
+Group 3: T5
+Group 4: T6
+Group 5: T7
+Group 6: T8
+Group 7: T3, after T1 and T2
+Group 8: T9, T10, T11, after T3
+
+### T1: Refuse `.git` at any depth, null-kind machine criteria, and test every parser refusal in `evidence.mjs`
+
+- files: scripts/ai-skills/hooks/verify/evidence.mjs, scripts/ai-skills/verify-evidence.test.ts
+- proof: pnpm exec tsx --test scripts/ai-skills/verify-evidence.test.ts && pnpm run prism:check-types
+- proof fails on main: yes
+- depends on: none
+
+The `.git` test walks the relative path from the realpath of the repo root to the artifact's realpath, so containment and the segment check share one path; skip only the symlink case where the platform can't make one.
+
+### T2: Export `readMarkers` from `catching.mjs` and build `readEnforcement` from it
+
+- files: scripts/ai-skills/hooks/verify/catching.mjs, scripts/ai-skills/hooks/verify/catching.d.mts, scripts/ai-skills/verify-catching.test.ts
+- proof: pnpm exec tsx --test scripts/ai-skills/verify-catching.test.ts && pnpm run prism:check-types
+- proof fails on main: yes
+- depends on: none
+
+`readMarkers` lists every marked path, listed or not; `readEnforcement` keeps filtering to listed files before its both-modes check (fit review round 2), so the existing out-of-diff both-ways case keeps passing.
+
+### T3: Write `evidence.md` and the `catching` row from `record.mjs`, with the carry and the marker check
+
+- files: scripts/ai-skills/hooks/verify/record.mjs, scripts/ai-skills/hooks/verify/record.d.mts, scripts/ai-skills/verify-record.test.ts
+- proof: pnpm exec tsx --test scripts/ai-skills/verify-record.test.ts && pnpm run prism:check-types
+- proof fails on main: yes
+- depends on: T1, T2
+
+`catching.mjs` prints the full `git rev-parse HEAD`, while a report head may be 7 to 40 characters, so the head check passes only when the catching head starts with the trimmed report head.
+Compose and check both files before writing either; the old plan for the marker check is `git show <old head>:<plan path>` through `runGit`, and a failed read or a `parseTasks` throw counts as changed.
+
+### T4: Deliver `verify/catching.mjs` and `verify/evidence.mjs` with the hook runtime
+
+- files: scripts/ai-skills/update.ts, scripts/ai-skills/update.test.ts, scripts/ai-skills/plan-runtime-delivery.test.ts
+- proof: pnpm exec tsx --test scripts/ai-skills/update.test.ts scripts/ai-skills/plan-runtime-delivery.test.ts
+- proof fails on main: yes
+- depends on: none
+
+### T5: Set PRISM's `testFileCommand`
+
+- files: .ai-skills/config.json
+- proof: node -e 'if (require("./.ai-skills/config.json").testFileCommand !== "node --import tsx --test") process.exit(1)' && test "$(git diff --numstat "$(git merge-base origin/main HEAD)" -- .ai-skills/config.json)" = "$(printf '1\t0\t.ai-skills/config.json')"
+- depends on: none
+
+Add it as its own line with a trailing comma above an existing key, so the diff is one added line and no comma moves.
+
+### T6: Add both markers to `prism-plan`'s bug line and the plan templates
+
+- files: .ai-skills/skills/prism-plan/shared.md, .claude/skills/prism-plan/SKILL.md, .cursor/skills/prism-plan/SKILL.md, .prism/templates/plan.md, .claude/templates/plan.md, .codex/templates/plan.md, .cursor/templates/plan.md, templates/install/.prism/templates/plan.md, .prism/templates/plan-small.md, .claude/templates/plan-small.md, .codex/templates/plan-small.md, .cursor/templates/plan-small.md, templates/install/.prism/templates/plan-small.md, scripts/ai-skills/plan-templates.test.ts
+- proof: pnpm exec tsx --test scripts/ai-skills/plan-templates.test.ts scripts/ai-skills/skill-loaded-lines.test.ts && pnpm exec tsx -e 'import("./scripts/ai-skills/lib/skill-loaded-lines.ts").then((m) => { if (m.measureSkillLoad(process.cwd(), "prism-plan").totalLines > 118) process.exit(1) })' && b="$(git merge-base origin/main HEAD)" && for f in .ai-skills/skills/prism-plan/shared.md .prism/templates/plan.md; do test "$(grep -c '' "$f")" = "$(git show "$b:$f" | grep -c '')" || exit 1; done && grep -q 'proof fails on main: yes' .ai-skills/skills/prism-plan/shared.md && grep -q 'preserves behavior' .ai-skills/skills/prism-plan/shared.md .prism/templates/plan.md
+- proof fails on main: yes
+- depends on: none
+
+Extend the existing lines only: `prism-plan` with its template loads 118 of 120. In `plan-small.md` both marker lines go inside the opening HTML comment, because `catching.mjs` enforces any such line outside a comment on every small plan.
+
+### T7: Write the small-ticket marker lines from `prism-implement`
+
+- files: .ai-skills/skills/prism-implement/shared.md, .claude/skills/prism-implement/SKILL.md, .cursor/skills/prism-implement/SKILL.md, .claude/agents/prism-implement.md, .codex/agents/prism-implement.toml
+- proof: grep -q 'proof fails on main: yes' .ai-skills/skills/prism-implement/shared.md && grep -q 'preserves behavior: yes' .ai-skills/skills/prism-implement/shared.md && grep -q 'preserves behavior: yes' .claude/skills/prism-implement/SKILL.md .cursor/skills/prism-implement/SKILL.md .claude/agents/prism-implement.md .codex/agents/prism-implement.toml && pnpm exec tsx --test scripts/ai-skills/skill-loaded-lines.test.ts
+- depends on: none
+
+The line goes above `## Verification` in its own command before the commit, because `record.mjs` rewrites that section.
+
+### T8: Propose `testFileCommand` in onboarding
+
+- files: .ai-skills/skills/prism-onboard/shared.md, .claude/skills/prism-onboard/SKILL.md, .cursor/skills/prism-onboard/SKILL.md, .claude/agents/prism-onboard.md, .codex/agents/prism-onboard.toml
+- proof: test "$(grep -c 'testFileCommand' .ai-skills/skills/prism-onboard/shared.md)" -ge 2 && grep 'retroEvidence' .ai-skills/skills/prism-onboard/shared.md | grep -q 'testFileCommand' && grep -q 'testFileCommand' .claude/skills/prism-onboard/SKILL.md .cursor/skills/prism-onboard/SKILL.md .claude/agents/prism-onboard.md .codex/agents/prism-onboard.toml && pnpm exec tsx --test scripts/ai-skills/skill-loaded-lines.test.ts
+- depends on: none
+
+The answers file has no `testFileCommand` field, so the key is merged after the write beside `retroEvidence`, never added to the answers.
+
+### T9: Run the catching check and record evidence in `prism-verify`
+
+- files: .ai-skills/skills/prism-verify/shared.md, .claude/skills/prism-verify/SKILL.md, .cursor/skills/prism-verify/SKILL.md, .claude/agents/prism-verify.md, .codex/agents/prism-verify.toml
+- proof: f=.ai-skills/skills/prism-verify/shared.md && grep -q 'verify/catching.mjs' "$f" && grep -q '"records"' "$f" && grep -q '"catching"' "$f" && grep -q 'preserves behavior' "$f" && grep 'plan: record verification' "$f" | grep -q 'evidence.md' && grep '^- \[ \]' "$f" | grep -q 'evidence.md' && ! grep -q 'The only file this run commits is' "$f" && grep -q 'verify/catching.mjs' .claude/skills/prism-verify/SKILL.md .cursor/skills/prism-verify/SKILL.md .claude/agents/prism-verify.md .codex/agents/prism-verify.toml && pnpm exec tsx --test scripts/ai-skills/skill-loaded-lines.test.ts
+- depends on: T3
+
+The report's `head` is the full `git rev-parse HEAD`, and the catching run is backgrounded or uncapped, because its worst case is (1 + 2 × files) × 10 minutes.
+
+### T10: Document `evidence.mjs` and `record.mjs`'s new fields in `review-runtime.md`
+
+- files: .prism/architect/_toolkit/review-runtime.md, .claude/architect/_toolkit/review-runtime.md, .codex/architect/_toolkit/review-runtime.md, .cursor/architect/_toolkit/review-runtime.md, templates/install/.prism/architect/_toolkit/review-runtime.md
+- proof: f=.prism/architect/_toolkit/review-runtime.md && test "$(grep -c "PRISM's tree only" "$f")" -eq 0 && grep -q '^## verify/evidence.mjs' "$f" && grep -q '"records"' "$f" && grep -q '"catching"' "$f" && grep -q 'carried' "$f" && ! grep -q '| criterion | kind | artifact' "$f" && cmp "$f" templates/install/.prism/architect/_toolkit/review-runtime.md && pnpm prism:crossref-lint
+- depends on: T2, T3, T4
+
+Walk every claim against the source per `.prism/rules/architect-doc-verification.md`; the format stays cited to the `evidence.mjs` header, not restated.
+
+### T11: Document `testFileCommand` and the new runtime files in `docs/`
+
+- files: docs/parameterization.md, docs/what-prism-writes.md
+- proof: grep 'testFileCommand' docs/parameterization.md | grep -q 'weak' && grep 'testFileCommand' docs/parameterization.md | grep -q 'blocked' && for s in verify/catching.mjs verify/evidence.mjs evidence.md .prism-catching info/exclude; do grep -q "$s" docs/what-prism-writes.md || exit 1; done && pnpm prism:crossref-lint
+- depends on: T3, T4, T5
+
+## Challenge
+
+<!-- One line per challenge round: "round <n>: clean", "round <n>: resolved <count>", "round <n>: blocking <count>", or, from a confirm round only, "round <n>: carried <count>". -->
+
+## Decisions
+
+- **B3 ships as one PR.** It crosses the 10-file and 500-line lines, but `record.mjs`, the verify skill, and the `HOOK_RUNTIME_FILES` lines have no value apart: the epic's Decision on `HOOK_RUNTIME_FILES` keeps any merge on main from delivering a skill that names an undelivered script. A stack lost because no part works without the others.
+- **The build merges `origin/main` before T1.** This branch starts at 9ac61296, before B2a (#659, e1473ed3) added the Evidence kinds to the acceptance-criteria template; these criteria use those kinds, which `evidence.mjs` already reads. Building on the older base lost because verify on this branch would record against a template that doesn't define the kinds.
+- **`docs/what-prism-writes.md` is shared with I1's A3 (#656), which hasn't merged.** Per the epic's Files shared with I1 rule, whichever child starts second waits for the other's merge. Default path: B3 builds now, and the coordinator merges A3 or B3 first and the other merges `origin/main` before its PR leaves draft.
+- **The catching head check matches by prefix.** `catching.mjs` prints a full sha and `record.mjs` accepts 7 to 40 characters, so an exact comparison would refuse every short report head. Requiring a full report head in `record.mjs` lost because it would break existing reports that pass short shas.
+
+## Verification
+
+<!-- What was run to prove the work, and what it showed. -->
+
+## Review
+
+<!-- One line per review round, "- review round <n> at <sha>[ (part <k> of <m>)]: <verdict>", written by review/record.mjs per REVIEW.md. -->
+
+## PR Readiness
+
+<!-- The retro's close step always runs and fills the Retro line with the report's path, or with `none — no trigger` when retro-trigger.mjs finds no trigger and no report runs. -->
+
+Retro:
