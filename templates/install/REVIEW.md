@@ -88,13 +88,15 @@ Filtering by severity is a separate, later pass over what the sweep collected, n
 
 The exit rule is zero Critical and zero Major findings apart from decision items, with every pass reading `swept` or `n/a`.
 
-**A decision item is a finding only the person can settle,** such as a design tradeoff, a change to one of their rulings, or a Decision marked as a proposed AC adjustment, whose criterion is graded as a decision item rather than unmet. Record it with its options and a recommendation, and let the run continue to the PR, where the session posts it as an inline comment through `review/post.mjs`. It goes under "Still open". Stopping mid-run for it stalls the whole workflow on a call the person can make just as well on the draft PR.
+**A decision item is a finding that needs a ruling rather than a fix,** such as a design tradeoff or a reversal of a call the person recorded. `prism-architect` settles it before the merge, and the person settles it only when he escalates. He escalates a change to one of their rulings, and any item that changes the approved intent's outcome or the foundation it builds on, because those are the person's calls. A proposed AC adjustment he accepted is graded against its Proposed text, and one he escalated is graded as a decision item rather than unmet. Record each decision item with its options and a recommendation, and let the run continue to the PR, where the session posts it as an inline comment through `review/post.mjs`. It goes under "Still open". Stopping mid-run for it stalls the whole workflow on a call the architect makes just as well on the draft PR.
+
+**The ruling's brief** is the failing `merge-bar.mjs` output, the last review line, the open Critical and Major findings and decision items with their recommendations, and the diff of just the commits the failing bar names. He rules on that brief alone, because the ruling answers the failing bar and nothing else.
 
 **An observation outside the ticket is not a finding.** It goes on one line under "Out of scope", with no severity and no ask, because nothing in this PR acts on it.
 
 A declined nit carries its reason on one line.
 
-**What is left after round 2.** Minors, decision items, and any Critical or Major still open are listed in the PR body. A Critical or Major is also posted inline through `review/post.mjs`, and the run goes on.
+**What is left after round 2.** Minors, decision items, and any Critical or Major still open are listed in the PR body. A Critical or Major is also posted inline through `review/post.mjs`, and the run goes on. `prism-architect` rules on what is left before the merge, per the Record bullet under Rounds and range.
 
 **Verdict cap.** While any pass is unfinished — `not reached`, or a bare `swept` — the review reports no unqualified ready label. The best available verdict names the pass and the check still owed. This caps the label, not the review: a round that reached eight passes still reports its eight passes' findings.
 
@@ -105,7 +107,14 @@ A declined nit carries its reason on one line.
 - **Rounds.** At most two rounds. What is left after round 2 goes to the PR body, per the exit rule.
 - **Subagents.** The parent splits files and passes across subagents within the limits in the workflow rule, `.prism/rules/workflow.md`. It removes duplicate findings, and it confirms every subagent finding against the file before reporting it.
 - **Subagent briefs don't steer.** Each brief carries a one-line TL;DR, such as "review PR #N" or "review the commits since `<sha>`", plus the pinned range, the subagent's files or passes, and hard limits. It never says which angles to check, what to conclude, or what to skip. Grouping files or passes per subagent is fine, because the grouping is the brief. **Why:** a subagent handed a hypothesis tends to return it confirmed, and one told what to skip never reports what sits there.
-- **Record.** The review records each of its rounds with `review/record.mjs <plan.md> <report.json>`, which writes `- review round <n> at <short sha>[ (part <k> of <m>)]: <verdict>` under `## Review` and nothing else. `<verdict>` is `clean`, `clean, <d> decision(s)` when the round is clean and `<d>` decision items wait on the person, or `<crit> critical, <maj> major, <min> minor, <nit> nit`. Only a bare `clean` meets the merge bar, so a call only the person can make never lets the session merge. A legacy flat plan records under `## Review Issues` instead. Older `self-review` and `pr-review` lines stay valid wherever a script reads them.
+- **Record.** The review records each of its rounds with `review/record.mjs <plan.md> <report.json>`, which writes `- review round <n> at <short sha>[ (part <k> of <m>)]: <verdict>` under `## Review` and nothing else. `<verdict>` is `clean`, `clean, <d> decision(s)` when the round is clean and `<d>` decision items wait on a ruling, or `<crit> critical, <maj> major, <min> minor, <nit> nit`. A bare `clean` meets the merge bar on its own. Any other final line meets it only through the architect's merge ruling, which the session writes after that record line:
+
+  ```markdown
+  - architect ruling at <sha>: merge
+    - prism-architect: "<his verdict, quoted>"
+  ```
+
+  The verdict is `merge` or `escalate`, and `<sha>` is the lower-case hex head he read, the `--head` the failing bar was given, cut to 8 characters. The bar requires the indented quote line with non-empty text, because the session writes the ruling line and the quote is what lets the person check it against what he said. The order is: record the ruling, commit it as `plan: record architect ruling`, push, then run `merge-bar.mjs` with `--head` set to the new PR head, because a bar run on a local ruling would pass while the PR head GitHub squash-merges holds no ruling line. The bar reads only rulings after the last record line, so a new round voids an older ruling. An `escalate` there holds until a new round, even with a `merge` written after it, because the call is the person's by then. A ruling after a non-clean round 1 doesn't count, because round 2 is still owed, and a source commit after the ruling's sha fails the bar again. On a stack, a ruling belongs to the part of the record line it follows. A legacy flat plan records under `## Review Issues` instead. Older `self-review` and `pr-review` lines stay valid wherever a script reads them.
 
   On a stacked ticket, every PR shares one plan folder, so a line written on a PR that is not the last carries ` (part <k> of <m>)` after the sha, where `<k>` is that PR's place in the stack and `<m>` is the stack's size, and a line whose `<k>` is less than `<m>` is final for its part, never for the ticket.
 

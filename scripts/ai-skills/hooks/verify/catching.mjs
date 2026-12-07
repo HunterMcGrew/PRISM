@@ -158,12 +158,12 @@ export function runCatching(planPath, options = {}) {
 	let config;
 	/** @type {string[]} */
 	let testGlobs;
-	/** @type {import("../plan/tasks.mjs").Task[]} */
-	let tasks;
+	/** @type {string[]} */
+	let markers;
 	try {
 		config = readPlanConfig(root);
 		testGlobs = resolveTestGlobs(config);
-		tasks = parseTasks(planText);
+		markers = readMarkers(planText);
 	} catch (error) {
 		return usage(messageOf(error));
 	}
@@ -202,7 +202,7 @@ export function runCatching(planPath, options = {}) {
 		return usage(`git failed reading the diff: ${firstLine(messageOf(error))}`);
 	}
 
-	const enforcement = readEnforcement(planText, tasks, listed);
+	const enforcement = readEnforcement(markers, listed);
 	if (typeof enforcement === "string") return usage(enforcement);
 
 	/** @type {CatchingFile[]} */
@@ -305,41 +305,62 @@ export function runCatching(planPath, options = {}) {
 	);
 }
 
+/**
+ * Returns a plan's enforcement inputs as a sorted list of `catch <file>` and
+ * `preserve <file>` entries: each marked task's `files` and amended paths, or
+ * on a plan with no tasks, `catch *` and `preserve *` for each marker line
+ * outside HTML comments. Every marked path is listed, whether or not the diff
+ * touches it, so a caller comparing two plans sees any change to what this
+ * check enforces. It throws when `parseTasks` does.
+ *
+ * @param {string} planText
+ * @returns {string[]}
+ */
+export function readMarkers(planText) {
+	const tasks = parseTasks(planText);
+	/** @type {Set<string>} */
+	const entries = new Set();
+
+	if (tasks.length === 0) {
+		const text = planText.replace(/<!--[\s\S]*?-->/g, "");
+		if (SMALL_CATCH_LINE.test(text)) entries.add("catch *");
+		if (SMALL_PRESERVE_LINE.test(text)) entries.add("preserve *");
+	}
+
+	for (const task of tasks) {
+		for (const file of [...task.files, ...task.amended.map((entry) => entry.path)]) {
+			if (task.proofFailsOnMain) entries.add(`catch ${file}`);
+			if (task.preservesBehavior) entries.add(`preserve ${file}`);
+		}
+	}
+
+	return [...entries].sort();
+}
+
 // --- Private utilities ---
 
 /**
  * Maps each listed test file to the mode a plan enforces on it, or returns a
- * usage message for a file both modes reach.
+ * usage message for a file both modes reach. Entries are filtered to listed
+ * files before that check, so a file marked both ways that the diff doesn't
+ * touch is no error.
  *
- * @param {string} planText
- * @param {import("../plan/tasks.mjs").Task[]} tasks
+ * @param {string[]} markers
  * @param {string[]} listed
  * @returns {Map<string, Enforce> | string}
  */
-function readEnforcement(planText, tasks, listed) {
+function readEnforcement(markers, listed) {
 	/** @type {Map<string, Set<Enforce>>} */
 	const modes = new Map();
-	const add = (/** @type {string} */ file, /** @type {Enforce} */ mode) => {
-		if (!listed.includes(file)) return;
-		if (!modes.has(file)) modes.set(file, new Set());
-		modes.get(file)?.add(mode);
-	};
 
-	if (tasks.length === 0) {
-		const text = planText.replace(/<!--[\s\S]*?-->/g, "");
-		const catchAll = SMALL_CATCH_LINE.test(text);
-		const preserveAll = SMALL_PRESERVE_LINE.test(text);
-		for (const file of listed) {
-			if (catchAll) add(file, "catch");
-			if (preserveAll) add(file, "preserve");
-		}
-	}
+	for (const marker of markers) {
+		const separator = marker.indexOf(" ");
+		const mode = /** @type {Enforce} */ (marker.slice(0, separator));
+		const target = marker.slice(separator + 1);
 
-	for (const task of tasks) {
-		const taskFiles = [...task.files, ...task.amended.map((entry) => entry.path)];
-		for (const file of taskFiles) {
-			if (task.proofFailsOnMain) add(file, "catch");
-			if (task.preservesBehavior) add(file, "preserve");
+		for (const file of target === "*" ? listed : listed.filter((entry) => entry === target)) {
+			if (!modes.has(file)) modes.set(file, new Set());
+			modes.get(file)?.add(mode);
 		}
 	}
 

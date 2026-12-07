@@ -27,6 +27,7 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { runCatching, withBaseWorktree } from "./hooks/verify/catching.mjs";
+import { readMarkers } from "./hooks/verify/catching.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./hooks/verify/catching.mjs", import.meta.url));
 const PRISM_ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -529,6 +530,63 @@ describe("enforcement", () => {
 		const plan = writePlan(repo, "# Plan\n\nproof fails on main: yes\npreserves behavior: yes\n");
 
 		assert.equal(runCatching(plan, { base: "main", command: COMMAND }).code, 2);
+	});
+
+	test("a file marked both ways that the diff doesn't touch is not a usage error", () => {
+		const repo = createRepo(CONTROL, { "tests/pass.test.mjs": PASS });
+		const plan = writePlan(
+			repo,
+			taskPlan([
+				{ files: ["tests/untouched.test.mjs"], mark: "proof fails on main: yes" },
+				{ files: ["tests/untouched.test.mjs"], mark: "preserves behavior: yes" },
+			])
+		);
+		const { code, output } = check(plan);
+
+		assert.equal(code, 0);
+		assert.deepEqual(output.files, [{ file: "tests/pass.test.mjs", enforce: null, outcome: "passes-on-base" }]);
+	});
+});
+
+describe("readMarkers", () => {
+	test("lists each marked task's files and amended paths as sorted catch and preserve entries, unmarked tasks adding none", () => {
+		const text = taskPlan([
+			{ files: ["tests/b.test.mjs", "src/value.mjs"], mark: "proof fails on main: yes", amended: ["tests/a.test.mjs"] },
+			{ files: ["tests/c.test.mjs"], mark: "preserves behavior: yes" },
+			{ files: ["tests/d.test.mjs"] },
+		]);
+
+		assert.deepEqual(readMarkers(text), [
+			"catch src/value.mjs",
+			"catch tests/a.test.mjs",
+			"catch tests/b.test.mjs",
+			"preserve tests/c.test.mjs",
+		]);
+	});
+
+	test("a plan with no tasks lists catch * and preserve * for its marker lines outside HTML comments", () => {
+		assert.deepEqual(readMarkers("# Plan\n\n- proof fails on main: yes\n"), ["catch *"]);
+		assert.deepEqual(readMarkers("# Plan\n\npreserves behavior: yes\n"), ["preserve *"]);
+		assert.deepEqual(readMarkers("# Plan\n\nproof fails on main: yes\npreserves behavior: yes\n"), [
+			"catch *",
+			"preserve *",
+		]);
+		assert.deepEqual(readMarkers("# Plan\n\n<!--\nproof fails on main: yes\n-->\npreserves behavior: yes, mostly\n"), []);
+	});
+
+	test("a plan with tasks ignores the small-plan marker lines", () => {
+		const text = `${taskPlan([{ files: ["tests/a.test.mjs"] }])}\nproof fails on main: yes\n`;
+
+		assert.deepEqual(readMarkers(text), []);
+	});
+
+	test("a plan whose tasks don't parse throws", () => {
+		const text = taskPlan([{ files: ["tests/a.test.mjs"], mark: "proof fails on main: yes" }]).replace(
+			"- depends on: none",
+			"- preserves behavior: yes\n- depends on: none"
+		);
+
+		assert.throws(() => readMarkers(text));
 	});
 });
 

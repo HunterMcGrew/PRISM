@@ -6,6 +6,18 @@ PRISM uses semantic versioning; this file tracks evolution by phase and epic, mo
 
 ## [Unreleased]
 
+### Found work goes ahead or becomes a proposal, without asking
+
+- **After `prism update`, a session files out-of-scope work it finds as a `proposal`-labeled tracker issue, with no yes from you.** The issue body holds a draft intent, the PR body lists it with its link, and the run never stops for it. Nothing is built from it until you approve its intent, and `prism-intent` removes the label then. Filing one creates only that issue: it edits, closes, assigns, or links no other issue, and never creates the label.
+- **A repo without the `proposal` label gets the proposal in the plan instead.** The session records it as a `PROPOSAL` entry in the plan's `## Decisions`, holding the draft intent, and the PR body lists it and says how to add the label. On GitHub, add it once with `gh label create proposal`, and later proposals are filed as issues. A repo with no reachable tracker works the same way.
+- Found work that serves the approved outcome and stays close to the ticket's scope folds into the open PR, or after merge goes in a follow-up PR with no new ticket, without asking, and the PR body lists each one. Work that only improves nearby code counts as out of scope however small, and becomes a proposal or a `## Cleanup Items` entry. See [`followup-scope.md`](https://github.com/HunterMcGrew/PRISM/blob/main/templates/install/.prism/rules/followup-scope.md).
+
+### The architect's ruling closes calls that used to wait on a person
+
+- **After `prism update`, the main session can merge on a recorded architect ruling.** When review leaves a Critical or Major open after round 2, leaves a decision item, or a commit lands after the reviewed sha, `prism-architect` rules on it. A ruling that the PR is safe to merge goes under the plan's `## Review`, and `review/merge-bar.mjs` passes on it. A ruling covers commits up to its own sha only, so a source commit after it still fails the bar, and with no ruling the bar fails as before.
+- **A fit review past round 3 closes on the architect's ruling.** `round 4: proceed by architect` now passes `auto-approve.mjs`, beside `proceed by person`, and a bare `proceed` past round 3 still fails. The person is asked only when the architect escalates.
+- The architect also accepts or rejects a `proposed` AC adjustment. Every ruling is listed in the PR body with the scope changes, so you can veto it, and every intent still needs your approval.
+
 ### The pattern ratchet holds a known bad pattern at its count
 
 - **The next `prism update` adds `commands.patterns` to `.ai-skills/config.json` and delivers the ratchet, and neither checks anything until you write a registry.** When the key is absent, `prism init`, `prism onboard write-config`, `prism adopt`, and `prism update` set it to `node .claude/hooks/patterns/ratchet.mjs`, and adopt and update print a line saying so. A value you set is kept, so set it to `""` before updating to keep the scan off. Deleting the key doesn't keep it off, because the next update adds it back. The verify stage runs the slot like every other set slot, and with no registry the scan prints one line and exits 0. `prism doctor`'s warning that the verify stage will check nothing ignores this slot. `prism eject` leaves the key in your config, so delete it after an eject.

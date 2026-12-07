@@ -1673,6 +1673,8 @@ export const HOOK_RUNTIME_FILES = [
 	"review/merge-bar.mjs",
 	"verify/check-report.mjs",
 	"verify/record.mjs",
+	"verify/catching.mjs",
+	"verify/evidence.mjs",
 ];
 
 /** Entry-point files under the copied hook runtime that need the executable bit. */

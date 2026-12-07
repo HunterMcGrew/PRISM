@@ -24,12 +24,6 @@ This file is for the **PRISM toolkit's own evolution** — patterns about how th
 
 PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The original `lessons.md` carried 200+ lines of Thrive-specific corrections that don't apply outside Thrive. Phase 1 prune cleared them out. New lessons accumulate from PRISM development going forward.
 
-## Under `shell: true`, a missing command is never `ENOENT` — the shell reports it as its own exit status
-
-**Why:** 2026-09-07 (issue #488) — the push gate's fail-open path was specified on `result.error` carrying `ENOENT`, and the test row for a nonexistent lint command expected an allow. Under `spawnSync(cmd, { shell: true })` the shell starts fine and the miss is the shell's own exit: `127` on every POSIX shell, `1` plus `is not recognized as an internal or external command` on `cmd.exe` — not `9009`, which is only what `%ERRORLEVEL%` shows interactively. The first smoke run denied instead of allowing.
-
-**How to apply:** when a spec says "spawn error" for a `shell: true` command, read it as "the shell's not-found report" and detect that on `status` and `stderr`; keep the `result.error` branch for `ETIMEDOUT`, which `spawnSync` does report.
-
 ## `git merge -X ours origin/main` on a stacked branch can silently revert the lower PR's late review fixes
 
 **Why:** 2026-10-17 — PR 3 of the PRISM-499 stack had absorbed PR 2 at an earlier head. PR 2 then took three more review fixes and squash-merged. Absorbing that squash with `-X ours` kept PR 3's older copies of four PR 2 files, which reverted the fixes. `prism:check` stayed green, because the old code and the old tests agreed. Self-review caught it by diffing the squash's files against `main`.
@@ -62,7 +56,7 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 
 ## Compare paths only when both sides come from the same source
 
-**Why:** 2026-11-18 (PRISM-516) — `otherWorktreeHasShim` compared Node's `realpathSync(repoRoot)` with the paths in `git worktree list --porcelain`. Windows spells the same directory differently in Node and in git, so the current worktree counted as a sibling and `removeGitHooksPath` kept the value. Linux CI passed, and Windows CI failed on the unset test. Again 2026-12-06 (PRISM-658): `catching.mjs`'s test prefix-checked a temp-dir path through `realpathSync`, which keeps the 8.3 name `RUNNER~1` the Windows runner uses, against git's long `runneradmin` form.
+**Why:** 2026-11-18 (PRISM-516) — `otherWorktreeHasShim` compared Node's `realpathSync(repoRoot)` with the paths in `git worktree list --porcelain`. Windows spells the same directory differently in Node and in git, so the current worktree counted as a sibling and `removeGitHooksPath` kept the value. Linux CI passed, and Windows CI failed on the unset test. Again 2026-12-06 (PRISM-658): `catching.mjs`'s test prefix-checked a temp-dir path through `realpathSync`, which keeps the 8.3 name `RUNNER~1` the Windows runner uses, against git's long `runneradmin` form. Again 2026-12-07 (PRISM-661, after review round 2): `record.mjs`'s carry took the plan-folder prefix from `realpathSync` while git printed the changed paths, so 7 Windows tests read every path as outside the folder; the retro proposes moving this rule into `hook-runtime.md`.
 
 **How to apply:** Compare paths only when both sides come from one source, both from git or both from Node, and normalize both the same way. For "is this the current worktree", take self from `git rev-parse --show-toplevel`, as the list entries are, the way `classifyHooksPath` uses `resolveCommonDir`. Where Node supplies a path that will be compared with git's, resolve it with `realpathSync.native`, which expands 8.3 names that `realpathSync` keeps.
 

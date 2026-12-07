@@ -80,6 +80,7 @@ Recap every section in a few lines, the three Approach lines included, and get t
 ## After approval
 
 - Offer to sync the acceptance criteria to the ticket, except on a DX ticket, whose tracker field stays "None for this ticket." It is a tracker write, so it waits for a yes.
+- When the ticket carries the `proposal` label, remove it (on GitHub, `gh issue edit <n> --remove-label proposal`), because an approved intent is no longer a proposal. The person's `approve` is the yes this tracker write needs.
 - Start the next stage from the resume table in the workflow rule, with no further prompt.
 
 ## Done when
