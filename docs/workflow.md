@@ -26,7 +26,7 @@ A few things add a touch:
 - A stage that stays `blocked` after its re-dispatches, or a second re-plan of the same task.
 - A review that would add a dependency, change a shared type or public API, or need destructive git. A file outside the plan goes to the architect as a scope change instead.
 
-Anything else a stage can't settle lands on the draft PR as a comment and in the closing summary, so you can still veto it there.
+Anything else a stage can't settle lands on the draft PR as a comment and in the closing summary, so you can still veto it there. Work a run finds outside the ticket's scope becomes a proposal: a tracker issue labeled `proposal` that holds a draft intent, listed on the PR. Nothing is built from it until you approve that intent, and approving it removes the label. Found work that serves the approved outcome and stays close to the ticket goes ahead instead, and the PR lists it too, per [`.prism/rules/followup-scope.md`](../.prism/rules/followup-scope.md).
 
 ## The stages
 
