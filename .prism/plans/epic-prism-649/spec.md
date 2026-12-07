@@ -213,3 +213,14 @@ After the last child merges, the npm package is published by hand, per `docs/pub
 - **I1 goes first on the files it shares with I2.** A2 merges before I2's B5 edits `.ai-skills/config.schema.json`. If B1 hasn't merged when A2 starts, B1 waits for A2's merge before it edits `hook-runtime.md`. B1 avoids that wait by documenting its verify script in `review-runtime.md`, which already documents `verify/record.mjs` and `check-report.mjs`. A2 goes first because I1's intent is approved, I2's is still a draft, and B5 is I2's last group anyway. Any other file an I1 child lists here and an I2 child also needs, `CHANGELOG.md` included, follows the same rule: the child that starts second waits for the first one's merge.
 - **Each consumer gets `commands.patterns` through the config fill, whether or not it has a registry.** With no registry the slot is a passing row, and the scan starts with the team's first entry with no second config step. Writing the slot only when the first entry lands was rejected, because nothing runs at that moment to write it.
 - **Ren's burn-down runs each cleanup PR as a small ticket whose intent is the proposal the person approves.** That follows the trust model: one approval per PR, and the ratchet and CI do the rest. A7's spec confirms or replaces this default.
+
+## Fit review
+
+round 1: proceed with changes
+  - Design § Commit gate: guard registry loosening; a detector change or removed entry needs a named task listing .prism/patterns.json, or rides alone with no plan
+  - Design § Commit gate (fall bullet) and Requirement 6: the gate has no verified non-deny channel; it passes silently and the full scan's looser-baseline failure is the note
+  - Design § Commit gate (rename bullet): readChangedPaths uses --no-renames, so A2 adds its own rename-aware diff; the deny names "commit the pure rename first"
+  - Decisions (prism-retro 117 lines): the 117 already counts retro-report.md, which A5 also edits
+  - Decisions (I1 goes first): replace "I2's is still a draft" (approved at e5a02a5b); list each file shared with I2 as I2's spec does
+  - Options considered (schema library): config-schema-validate.ts is hand-written, not a library; reword the rejection
+  - Requirement 14: cover exemplar paths and skip symlink blobs
