@@ -11,9 +11,6 @@
 	},
 	"defaultBranch": "main",
 	"hookRuntimeDir": "scripts/ai-skills/hooks",
-	"features": {
-		"mainSessionMayMerge": true
-	},
 	"hooks": {
 		"commitCleanupPass": true,
 		"pushVerification": true
@@ -30,6 +27,7 @@
 		".prism/lessons.md",
 		".prism/retros/**",
 		".prism/audits/**",
+		".prism/refactor/reports/**",
 		".prism/metrics/**",
 		".claude/rules/**",
 		".claude/architect/**",

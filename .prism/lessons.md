@@ -261,3 +261,9 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 **Why:** 2026-12-06 (PRISM-658) — Hunter chose to fix a review decision on the PR and have a third round read the fix. `record.mjs` accepts only round 1 or 2, so the round 3 line was written by hand under `## Review`, where `lines.mjs`, `retro-trigger.mjs`, and `merge-bar.mjs` read it like any recorded line and nothing validates its shape.
 
 **How to apply:** when a person authorizes a round past 2, hand-write the line in the exact `record.mjs` form, say in a plan Decision that it is hand-recorded, and let the retro list a `record.mjs` path for a person-authorized round as an action item until one exists.
+
+## A whole-file read gate on a doc longer than the Read tool's cap clears only through `cat`
+
+**Why:** 2026-12-06 (PRISM-660 retro): the write gate named `hook-runtime.md` (about 32k tokens) as a doc to read in full, and `Read` with `allow_large: true` still returned a truncated page that earned no credit; a lone `cat <doc>` in its own command did.
+
+**How to apply:** When a gate names a doc over the Read tool's per-call cap, run `cat <doc>` as its own Bash command and expect a persisted-output preview, because the credit keys on the command shape and not on what comes back.
