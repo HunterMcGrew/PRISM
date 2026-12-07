@@ -61,6 +61,12 @@ import {
 	readChangedFiles,
 	resolveSizeOptions,
 } from "../plan/size.mjs";
+import {
+	BASELINE_PATH,
+	parseBaseline,
+	parseRegistry,
+	REGISTRY_PATH,
+} from "../patterns/ratchet.mjs";
 import { matchStopPath } from "../plan/stop-paths.mjs";
 import { parseSubject, parseTasks, readPlanConfig } from "../plan/tasks.mjs";
 import {
@@ -177,9 +183,16 @@ const DENY_TEXT = {
 				},
 };
 
+/** The whole ratchet check's time budget, its git reads included. */
+export const RATCHET_BUDGET_MS = 5_000;
+/** The least time a ratchet git read or count call gets, which leaves `node` room to start. */
+export const RATCHET_MIN_SHARE_MS = 200;
+const RATCHET_FIELDS = "regex, flags, or globs";
+
 export const CONFIG_CHECK = { name: "config", run: checkConfig };
 export const SIZE_CHECK = { name: "size", run: checkSize };
 export const STOPS_CHECK = { name: "stops", run: checkStops };
+export const RATCHET_CHECK = { name: "ratchet", run: checkRatchet };
 
 /**
  * Gathers what the checks read for one commit.
@@ -425,6 +438,307 @@ function sortKeys(value) {
 	return Object.fromEntries(
 		Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
 	);
+}
+
+// --- Ratchet ---
+
+/**
+ * Thrown when a ratchet git read would get less than `RATCHET_MIN_SHARE_MS`,
+ * so the check passes with its stderr line.
+ */
+class RatchetOutOfTime extends Error {}
+
+/**
+ * Judges the commit against the pattern ratchet, with HEAD's registry, under
+ * one `RATCHET_BUDGET_MS` budget from its start.
+ *
+ * Any error, a git call Node killed at its timeout included, passes with one
+ * `commit gate: ratchet` stderr line and never leaves the check. A throw that
+ * reached the entry point would land in its own catch, which skips the
+ * worktree copy's gate, so one ratchet fault would cancel that whole gate.
+ *
+ * @param {Context} ctx
+ * @returns {CheckResult | null}
+ */
+function checkRatchet(ctx) {
+	const deadline = performance.now() + RATCHET_BUDGET_MS;
+	try {
+		return judgeRatchet(ctx, deadline);
+	} catch (error) {
+		const timedOut =
+			error instanceof RatchetOutOfTime ||
+			/** @type {{ code?: string }} */ (error)?.code === "ETIMEDOUT";
+		warnRatchet(
+			timedOut
+				? `ran out of its ${RATCHET_BUDGET_MS} ms budget`
+				: `failed (${error instanceof Error ? error.message : String(error)})`
+		);
+
+		return null;
+	}
+}
+
+/**
+ * The ratchet check's steps: read both files on both sides, validate what the
+ * commit changes, then the loosening and baseline guards on HEAD's registry.
+ *
+ * @param {Context} ctx
+ * @param {number} deadline
+ * @returns {CheckResult | null}
+ */
+function judgeRatchet(ctx, deadline) {
+	const { repoRoot, index, paths } = ctx;
+	const [headRegistryText, nextRegistryText, headBaselineText, nextBaselineText] =
+		readBlobs(
+			repoRoot,
+			[
+				`HEAD:${REGISTRY_PATH}`,
+				`${index.treeHash}:${REGISTRY_PATH}`,
+				`HEAD:${BASELINE_PATH}`,
+				`${index.treeHash}:${BASELINE_PATH}`,
+			],
+			deadline
+		);
+	if (headRegistryText === null && nextRegistryText === null) return null;
+
+	const malformed = [
+		...(paths.includes(REGISTRY_PATH) && nextRegistryText !== null
+			? parseRegistry(nextRegistryText).problems
+			: []),
+		...(paths.includes(BASELINE_PATH) && nextBaselineText !== null
+			? parseBaseline(nextBaselineText).problems
+			: []),
+	];
+	if (malformed.length > 0) {
+		return {
+			reason: `The commit writes a ${REGISTRY_PATH} or ${BASELINE_PATH} that doesn't validate: ${malformed.map(formatProblem).join("; ")}`,
+			remedy: "Fix each problem, then commit again.",
+		};
+	}
+
+	// A registry added in this commit judges nothing, because HEAD has none.
+	if (headRegistryText === null) return null;
+
+	const head = parseRegistry(headRegistryText);
+	if (!head.registry) {
+		warnRatchet(
+			`skipped, because ${REGISTRY_PATH} at HEAD doesn't validate (${head.problems.map(formatProblem).join("; ")})`
+		);
+
+		return null;
+	}
+
+	const next =
+		nextRegistryText === null ? null : parseRegistry(nextRegistryText).registry;
+	const loosened = findLoosenedEntries(head.registry, next);
+	const looseningDeny = loosened.length > 0 ? judgeLoosening(ctx, loosened) : null;
+	if (looseningDeny) return looseningDeny;
+
+	const raised = findRaisedCounts(
+		headBaselineText,
+		nextBaselineText,
+		head.registry,
+		next
+	);
+	if (raised.length > 0) {
+		return {
+			reason: `The commit raises baseline counts by hand (${raised.join(", ")}), and neither adds those entries nor changes their ${RATCHET_FIELDS}.`,
+			remedy: `Put the counts back, since a count only falls. A detector change that finds more matches raises its entry's count in the commit that changes its ${RATCHET_FIELDS}.`,
+		};
+	}
+
+	return null;
+}
+
+/**
+ * The ids of HEAD entries the would-be registry removes or whose regex,
+ * flags, or globs it changes. A would-be registry that is absent removes
+ * every entry.
+ *
+ * @param {import("../patterns/ratchet.mjs").Registry} head
+ * @param {import("../patterns/ratchet.mjs").Registry | null} next
+ * @returns {string[]}
+ */
+function findLoosenedEntries(head, next) {
+	const nextById = new Map((next?.entries ?? []).map((entry) => [entry.id, entry]));
+
+	return head.entries
+		.filter((entry) => {
+			const after = nextById.get(entry.id);
+
+			return !after || changesDetector(entry, after);
+		})
+		.map((entry) => entry.id);
+}
+
+/**
+ * True when two entries count different things: a different `regex`, a
+ * different `flags` with an absent value read as `""`, or a different set of
+ * `globs`, so a reordered glob list is the same detector.
+ *
+ * @param {import("../patterns/ratchet.mjs").PatternEntry} before
+ * @param {import("../patterns/ratchet.mjs").PatternEntry} after
+ */
+function changesDetector(before, after) {
+	const globs = new Set(before.globs);
+
+	return (
+		before.regex !== after.regex ||
+		(before.flags ?? "") !== (after.flags ?? "") ||
+		globs.size !== new Set(after.globs).size ||
+		!after.globs.every((glob) => globs.has(glob))
+	);
+}
+
+/**
+ * Denies a loosening the branch doesn't allow. On a branch whose plan holds
+ * tasks, a named task has to list the registry, the question `checkStops` asks
+ * of a contract path. Anywhere else the commit holds only the registry and the
+ * baseline, so the loosening is a commit of its own.
+ *
+ * @param {Context} ctx
+ * @param {string[]} ids
+ * @returns {CheckResult | null}
+ */
+function judgeLoosening(ctx, ids) {
+	const loosens = `The commit loosens the pattern ratchet: it removes ${ids.join(", ")} from ${REGISTRY_PATH} or changes ${ids.length === 1 ? "its" : "their"} ${RATCHET_FIELDS}`;
+	if ((ctx.tasks?.length ?? 0) > 0) {
+		if (ctx.namedTasks.some((task) => claimsFile(task, REGISTRY_PATH))) return null;
+
+		return {
+			reason: `${loosens}, and ${
+				ctx.noTaskNamed ? NO_TASK_REASON : `no named task lists ${REGISTRY_PATH}`
+			}.`,
+			remedy: ctx.noTaskNamed
+				? NO_TASK_REMEDY
+				: `Commit the change under the task that lists ${REGISTRY_PATH}, or stop and ask about loosening the ratchet.`,
+		};
+	}
+
+	const others = ctx.paths.filter(
+		(p) => p !== REGISTRY_PATH && p !== BASELINE_PATH
+	);
+	if (others.length === 0) return null;
+
+	return {
+		reason: `${loosens}, beside other changes (${others.join(", ")}).`,
+		remedy: `Commit ${REGISTRY_PATH} and ${BASELINE_PATH} alone, so the loosening is a commit of its own, then commit the rest.`,
+	};
+}
+
+/**
+ * Each baseline count the commit raises by hand, as `<id> <head> -> <next>`.
+ * A raise is allowed when the would-be registry holds the entry and HEAD's
+ * doesn't, or the entry's regex, flags, or globs changed. A count absent at
+ * HEAD is not an existing count, and a baseline missing or malformed on
+ * either side leaves nothing to compare.
+ *
+ * @param {string | null} headText
+ * @param {string | null} nextText
+ * @param {import("../patterns/ratchet.mjs").Registry} headRegistry
+ * @param {import("../patterns/ratchet.mjs").Registry | null} nextRegistry
+ * @returns {string[]}
+ */
+function findRaisedCounts(headText, nextText, headRegistry, nextRegistry) {
+	const head = headText === null ? null : parseBaseline(headText).baseline;
+	const next = nextText === null ? null : parseBaseline(nextText).baseline;
+	if (!head || !next) return [];
+
+	const before = new Map(headRegistry.entries.map((entry) => [entry.id, entry]));
+	const after = new Map((nextRegistry?.entries ?? []).map((entry) => [entry.id, entry]));
+	/** @type {string[]} */
+	const raised = [];
+	for (const [id, count] of Object.entries(next.counts)) {
+		if (!Object.hasOwn(head.counts, id) || count <= head.counts[id]) continue;
+
+		const nextEntry = after.get(id);
+		const headEntry = before.get(id);
+		if (nextEntry && (!headEntry || changesDetector(headEntry, nextEntry))) continue;
+
+		raised.push(`${id} ${head.counts[id]} -> ${count}`);
+	}
+
+	return raised;
+}
+
+/**
+ * Reads each `<rev>:<path>` or object name through one `git cat-file --batch`
+ * call, returning its UTF-8 text, or null when git prints it as missing or it
+ * is not a blob.
+ *
+ * The output is read as `latin1`, one character per byte, because each header
+ * gives its object's size in bytes, and decoding UTF-8 first would change the
+ * length of any text with an invalid byte.
+ *
+ * @param {string} repoRoot
+ * @param {string[]} names
+ * @param {number} deadline
+ * @returns {(string | null)[]}
+ */
+function readBlobs(repoRoot, names, deadline) {
+	const output = runGit(repoRoot, ["cat-file", "--batch"], {
+		input: `${names.join("\n")}\n`,
+		encoding: "latin1",
+		trim: false,
+		timeoutMs: ratchetGitTimeout(deadline),
+	});
+	/** @type {(string | null)[]} */
+	const texts = [];
+	let at = 0;
+	for (const name of names) {
+		const lineEnd = output.indexOf("\n", at);
+		if (lineEnd === -1) throw new Error(`git cat-file --batch printed nothing for ${name}`);
+
+		const header = /^[0-9a-f]+ (\S+) (\d+)$/.exec(output.slice(at, lineEnd));
+		at = lineEnd + 1;
+		if (!header) {
+			texts.push(null);
+			continue;
+		}
+
+		const size = Number(header[2]);
+		const body = output.slice(at, at + size);
+		at += size + 1;
+		texts.push(header[1] === "blob" ? Buffer.from(body, "latin1").toString("utf8") : null);
+	}
+
+	return texts;
+}
+
+/**
+ * The time left before `deadline`, in whole milliseconds, for one git call.
+ *
+ * @param {number} deadline
+ */
+function ratchetGitTimeout(deadline) {
+	const left = Math.floor(deadline - performance.now());
+	if (left < RATCHET_MIN_SHARE_MS) throw new RatchetOutOfTime();
+
+	return left;
+}
+
+/**
+ * One validation problem as `<entry> <field>: <message>`, leaving out a null
+ * entry or field, and the entry when the message already starts with it.
+ *
+ * @param {import("../patterns/ratchet.mjs").Problem} problem
+ */
+function formatProblem({ entry, field, message }) {
+	let label = entry;
+	let text = message;
+	if (entry && message.startsWith(`${entry}: `)) {
+		text = message.slice(entry.length + 2);
+	} else if (entry && message.startsWith(entry)) {
+		label = null;
+	}
+	const prefix = [label, field].filter(Boolean).join(" ");
+
+	return prefix ? `${prefix}: ${text}` : text;
+}
+
+/** @param {string} text */
+function warnRatchet(text) {
+	process.stderr.write(`commit gate: ratchet ${text}, so the commit passes unchecked.\n`);
 }
 
 // --- Context readers ---
