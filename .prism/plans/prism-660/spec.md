@@ -95,3 +95,16 @@ scripts/ai-skills/hooks/verify/evidence.d.mts
 scripts/ai-skills/verify-evidence.test.ts
 scripts/ai-skills/__fixtures__/evidence/**
 ```
+
+## Fit review
+
+round 1: proceed with changes
+  - Open question 1 (invalid-kind rows instead of throwing), Design, Unreadable criteria section and the report paragraph under Exports: accept the default, with one change. A record naming an unreadable criterion makes the writer refuse the whole report, and B3 sends a record for every machine criterion, so verify would come back `blocked`; the writer ignores a record for a criterion with a `problem`, so the `invalid` / `none` / `missing` row stands. The header comment says kind `invalid` marks a defect in the criterion itself, so B4 grades it ungradeable, owned by `prism-intent`, as the intent-scope review pass treats criterion defects
+  - Open question 2 (kind from the Evidence line, not the report): accept. `parseEvidence` returns each row's kind, so B3 can drop a carried record whose old kind differs from the criterion's current Evidence line; add that sentence to the Exports bullet for `parseEvidence`
+  - Open question 3 (criteria with no class get no row), Design, Reading a criterion section ("No class" bullet): accept only for a criterion with no Evidence line at all. A tag present with no class token, such as `Evidence (test)`, is malformed like an unknown token: set `problem` and give it the `invalid` / `missing` row
+  - Open question 4 (issue #660's body is out of date): agree. The epic's B2b row and its Merge order group-1 bullet supersede the issue; the plan stage writes this child's `## Acceptance Criteria` from the epic row, not the issue's starting criteria, and the PR body says the issue's Done-when is superseded. No tracker edit
+  - Design, Exports section (`composeEvidence` and `writeEvidence`): move the read-back through `parseEvidence` into `composeEvidence`, so composing validates and `writeEvidence` is read, compose, write. B3 has `record.mjs` write both files from one report and must validate `evidence.md` before writing either
+  - Design, The file section (the `head:` bullet and the example): write `head:` and each row's `head` as the trimmed value given, never shortened, because `verify/record.mjs` writes the full trimmed head under `## Verification` and B4 calls the file stale when the two differ; the example's short shas invite a cut
+  - Requirement 9 and the Artifacts and notes bullet: a path artifact is always repo-relative, and a plan-folder file is written `.prism/plans/<folder>/<file>`. Refuse a path artifact on a `pass`, `fail`, or `weak` row that names no file at write time, with the repo root found by walking up to `.git` as `review/record.mjs` does; URLs stay unchecked
+  - Design, The file section (last bullet): match `see Decision:` case-insensitively, as `DECISION_MARKER_REGEX` in `plan-folder-citations.ts` does, and refuse a section sign anywhere in a cell
+  - Design, Reading a criterion section (The Evidence line bullet) and Tests and fixtures section: end a criterion's scope at any top-level list item, not only the next criterion line, because the prism-598 intent has a withdrawn AC-6 item with no checkbox. Pin down the file with no machine criteria: the `head:` line plus a header-only table, and test that `parseEvidence` reads it back
