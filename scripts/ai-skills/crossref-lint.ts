@@ -331,6 +331,13 @@ export function isLazyOrHistoricalTarget(cleaned: string): boolean {
 		return true;
 	}
 
+	// A repo opts into the pattern ratchet by writing the registry, and
+	// `ratchet.mjs --update` creates the baseline, so neither exists in this
+	// repo's tree.
+	if (cleaned === ".prism/patterns.json" || cleaned === ".prism/patterns-baseline.json") {
+		return true;
+	}
+
 	// A consumer team's doc-convention rows go here instead of the
 	// PRISM-owned _toolkit/documentation.md, which `prism update` replaces.
 	// Eli creates it on first write, so it never exists in this repo.
