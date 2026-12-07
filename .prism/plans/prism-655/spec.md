@@ -33,7 +33,7 @@ child: A6
 
 ## Design
 
-**Skill, `.ai-skills/skills/prism-audit/shared.md`.** Three edits, each in a section that already exists, so the body grows by about two lines from its current 61 loaded lines:
+**Skill, `.ai-skills/skills/prism-audit/shared.md`.** Four edits, each in a section that already exists, so the body grows by about two lines from its current 61 loaded lines:
 
 - Startup, Pick the mode: add `patterns` to the list, and count the lane in the full default.
 - Other surfaces: one bullet for the pattern registry. It gives the command, the row fields, the three flags, the zero-count call, the no-registry and empty-registry lines, the stderr rule for a non-zero exit, and that Zoe edits neither registry file. The bullet sits beside the other read-only surfaces because the lane only reports, like ADRs and architect docs.
