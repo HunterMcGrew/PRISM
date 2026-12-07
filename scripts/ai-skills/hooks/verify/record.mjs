@@ -21,7 +21,10 @@
  * the last run, accepted only when every path changed since the old
  * `evidence.md`'s `head:` sits in the plan folder, the plan's enforcement
  * markers are unchanged, and its result matches the `catching` row the plan's
- * current `## Verification` holds. The carry reads local git.
+ * current `## Verification` holds. The carry reads local git, and compares
+ * the markers with the risk set and `testGlobs` of the repo's config, as
+ * `catching.mjs` does. A catching file listing risk-path changes needs a
+ * `test` row that ran or reads `n/a: blocked`.
  *
  * Both files are composed and checked before either is written, then
  * `evidence.md` is written first. Exits 0 when written, and 2 on a usage
@@ -35,7 +38,10 @@ import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from 
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { resolveTestGlobs } from "../commit-gate/test-guard.mjs";
 import { runGit } from "../commit-gate/tree.mjs";
+import { resolveRiskPaths } from "../plan/stop-paths.mjs";
+import { readPlanConfig } from "../plan/tasks.mjs";
 import { readMarkers } from "./catching.mjs";
 import {
 	checkReport,
@@ -61,6 +67,8 @@ const HEADING = "## Verification";
 const BLOCKED_PROBLEM_PREFIX = "verdict is blocked:";
 
 const CATCHING_CHECK = "catching";
+
+const TEST_CHECK = "test";
 
 /**
  * A listed `test` record's result by its catching outcome, for a file
@@ -91,7 +99,7 @@ const TEST_RESULTS = {
  *   catching?: string,
  * }} VerifyReport
  * @typedef {{ file: string, enforce: string | null, outcome: string | null }} CatchingFile
- * @typedef {{ head: string, result?: unknown, why?: unknown, files?: unknown, error?: unknown }} CatchingFileOutput
+ * @typedef {{ head: string, result?: unknown, why?: unknown, files?: unknown, error?: unknown, risk?: unknown }} CatchingFileOutput
  */
 
 /** Raised for a report that does not hold the shape `prism-verify` writes. */
@@ -288,9 +296,12 @@ function addCatchingRow(report, output, catchingPath) {
 		result = "fail";
 
 		for (const file of readCatchingFiles(output)) {
+			// A blocked or unrun file never failed, so it is no miss, matching catching.mjs's own misses.
+			const ran = file.outcome !== null && file.outcome !== "blocked";
 			const missed =
-				(file.enforce === "catch" && file.outcome !== "catches") ||
-				(file.enforce === "preserve" && file.outcome !== "passes-on-base");
+				ran &&
+				((file.enforce === "catch" && file.outcome !== "catches") ||
+					(file.enforce === "preserve" && file.outcome !== "passes-on-base"));
 
 			if (!missed) continue;
 
@@ -450,7 +461,10 @@ function readCarry(planPath, planText, criteria, report) {
 		fallback: null,
 		trim: false,
 	});
-	const markersChanged = oldPlan === null || !matchMarkers(oldPlan, planText);
+	// Both reads judge risk paths by today's config, as catching.mjs does, so only the plan's edit can change them.
+	const config = readPlanConfig(root);
+	const markersChanged =
+		oldPlan === null || !matchMarkers(oldPlan, planText, resolveRiskPaths(config), resolveTestGlobs(config));
 	const carryTests = !markersChanged && report.catching === undefined;
 	/** @type {Map<string, string>} */
 	const kinds = new Map(
@@ -498,6 +512,9 @@ function composeRecord(planPath, planText, value) {
 		catchingPath === undefined
 			? null
 			: readCatchingFile(readFileSync(catchingPath, "utf8"), catchingPath, shaped.head);
+
+	if (output !== null) refuseUnrunTestRow(shaped, output);
+
 	const carry = readCarry(planPath, planText, criteria, shaped);
 
 	if (catchingPath === undefined) {
@@ -523,6 +540,31 @@ function composeRecord(planPath, planText, value) {
 		newText: replaceVerificationSection(planText, composeVerificationSection(report)),
 		evidenceText: composeEvidence(planFolder, criteria, { head: report.head, records }),
 	};
+}
+
+/**
+ * Refuses a report whose `test` row is absent or reads `n/a: not configured`
+ * while the catching output lists risk-path changes.
+ *
+ * A risk-path change is checked by the whole suite, so a run that never ran
+ * it can't read as done. A catching file with no `risk`, an older one or an
+ * `error` file, reads as an empty list.
+ *
+ * @param {VerifyReport} report
+ * @param {CatchingFileOutput} output
+ */
+function refuseUnrunTestRow(report, output) {
+	const risk = Array.isArray(output.risk) ? output.risk : [];
+
+	if (risk.length === 0) return;
+
+	const row = report.rows.find((entry) => entry.check === TEST_CHECK);
+
+	if (row !== undefined && row.result !== "n/a: not configured") return;
+
+	throw new ReportShapeError(
+		`the catching file lists risk-path changes (${risk.join(", ")}), and the report ${row === undefined ? "has no test row" : "reads the test row n/a: not configured"}; record the test row n/a: blocked with a blocked: test: entry naming commands.test, and set the verdict to blocked.`
+	);
 }
 
 /**
@@ -679,10 +721,15 @@ function readCatchingFiles(output) {
 /**
  * @param {string} oldPlan
  * @param {string} planText
+ * @param {string[]} riskSet
+ * @param {string[]} testGlobs
  */
-function matchMarkers(oldPlan, planText) {
+function matchMarkers(oldPlan, planText, riskSet, testGlobs) {
 	try {
-		return JSON.stringify(readMarkers(oldPlan)) === JSON.stringify(readMarkers(planText));
+		return (
+			JSON.stringify(readMarkers(oldPlan, riskSet, testGlobs)) ===
+			JSON.stringify(readMarkers(planText, riskSet, testGlobs))
+		);
 	} catch {
 		return false;
 	}
