@@ -91,6 +91,7 @@
 		"spec/adrs/_toolkit/0087-one-review-replaces-the-pr-reviewer-and-labels.md",
 		"spec/adrs/_toolkit/0088-folder-plan-tasks-carry-fields-and-two-gotcha-lines.md",
 		"spec/adrs/_toolkit/0089-the-close-step-always-runs-and-the-retro-report-runs-on-a-trigger.md",
+		"spec/adrs/_toolkit/0090-the-refactor-scout-returns-as-prism-refactor-scout.md",
 		"architect/_toolkit/npm-packaging.md",
 		"architect/_toolkit/token-substitution.md"
 	],

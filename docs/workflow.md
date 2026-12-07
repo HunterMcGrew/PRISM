@@ -67,6 +67,7 @@ These personas work outside the stage chain, and you can call them at any point.
 | **Sage** (`prism-changelog`)    | You need a changelog between releases                                      |
 | **Lilac** (`prism-standup`)     | You need a standup summary                                                 |
 | **Zoe** (`prism-audit`)         | You want a cadence audit of stale decisions and open plans                 |
+| **Ren** (`prism-refactor-scout`) | You want logic repeated across the codebase found and tracked in a ledger |
 
 See [personas.md](./personas.md) for what each persona owns, what it needs, and what it hands off.
 
