@@ -21,11 +21,7 @@ Above the first task, record the parallel groups the bundle check (plan/bundles.
 On a ticket shipped as a stack of PRs, put one line per part above the groups, such as "Part 1 of 2: T1-T4", listing every task in exactly one part, so the build offers one part at a time.
 -->
 
-Group 1: T1
-Group 2: T2
-Group 3: T3
-Group 4: T7
-Group 5: T8
+Group 1: T11
 
 ### T1: Ignore Ren's reports in the review and keep his candidates reviewable
 
@@ -116,11 +112,21 @@ ADR-0090's Consequences carry the spec's four negatives: concept grouping sample
 ### T10: Run the fixture recipe against the built skill and record each step
 
 - files: scripts/ai-skills/__fixtures__/refactor-scout/run-record.md
-- proof: test "$(grep -c '| pass |' scripts/ai-skills/__fixtures__/refactor-scout/run-record.md)" -eq "$(grep -c '^### Step' scripts/ai-skills/__fixtures__/refactor-scout/expected.md)" && ! grep -q '| fail |' scripts/ai-skills/__fixtures__/refactor-scout/run-record.md && ! grep -qE '\| pass \|[[:space:]]*\|[[:space:]]*$' scripts/ai-skills/__fixtures__/refactor-scout/run-record.md && sha=$(sed -n 's/^Skill sha: *\([0-9a-f]\{7,40\}\).*/\1/p' scripts/ai-skills/__fixtures__/refactor-scout/run-record.md | head -1) && test -n "$sha" && git cat-file -e "$sha^{commit}"
-- depends on: T3, T5
+- proof: test "$(grep -c '| pass |' scripts/ai-skills/__fixtures__/refactor-scout/run-record.md)" -eq "$(grep -c '^### Step' scripts/ai-skills/__fixtures__/refactor-scout/expected.md)" && ! grep -q '| fail |' scripts/ai-skills/__fixtures__/refactor-scout/run-record.md && ! grep -qE '\| pass \|[[:space:]]*\|[[:space:]]*$' scripts/ai-skills/__fixtures__/refactor-scout/run-record.md && sha=$(sed -n 's/^Skill sha: *\([0-9a-f]\{7,40\}\).*/\1/p' scripts/ai-skills/__fixtures__/refactor-scout/run-record.md | head -1) && test -n "$sha" && git cat-file -e "$sha^{commit}" && git merge-base --is-ancestor "$(git log -1 --format=%H -- .prism/architect/_toolkit/refactor-workflow.md)" "$sha"
+- depends on: T3, T5, T11
+- amended: scripts/ai-skills/__fixtures__/refactor-scout/run-record.md: the first run (skill c811fdd7) failed Steps 1, 2, 5, and 6 because every full-scan report wrote ``full at `<S8>` `` with the sha in backticks, so the recipe's literal grep missed it; the record is rewritten after T11 with a new `Skill sha:`
 
 Build the scratch repo outside this worktree per `expected.md` and run each step in a fresh Ren session whose cwd is the scratch repo (headless `claude -p` or a subagent), declining for AC-3 by editing the candidate file as a person would; record a `Skill sha: <sha>` line for the commit the copied skill came from and one `| <step> | <AC> | pass | <evidence> |` row per step.
 A failing step is recorded as `fail` with what Ren did, and its fix goes to a new task through `needs-replan`, never into this record or the expected ledger.
+
+### T11: Write the report's range as plain text in `refactor-workflow.md`
+
+- files: .prism/architect/_toolkit/refactor-workflow.md, .claude/architect/_toolkit/refactor-workflow.md, .codex/architect/_toolkit/refactor-workflow.md, .cursor/architect/_toolkit/refactor-workflow.md, templates/install/.prism/architect/_toolkit/refactor-workflow.md
+- proof: ! grep -qF '`full at <S 8>`' .prism/architect/_toolkit/refactor-workflow.md && ! grep -qF '`<last 8>..<S 8>`' .prism/architect/_toolkit/refactor-workflow.md && ! grep -qE '`<S 8>`|`<last 8>`' .prism/architect/_toolkit/refactor-workflow.md && grep -F 'full at <S 8>' .prism/architect/_toolkit/refactor-workflow.md | grep -F '<last 8>..<S 8>' | grep -qiF 'no backticks' && grep -qF '"schemaVersion": 1' .prism/architect/_toolkit/refactor-workflow.md && grep -q '## Why one shared piece' .prism/architect/_toolkit/refactor-workflow.md && pnpm exec tsx --test scripts/ai-skills/skill-loaded-lines.test.ts && pnpm exec tsx scripts/ai-skills/build.ts --check
+- proof fails on main: yes
+- depends on: T6
+
+Reword the one Report sentence in place, adding no line, because T6's `OVER_CAP_ALLOWLIST` entry holds Ren at exactly 144 loaded lines and the ratchet fails a change either way.
 
 ## Challenge
 
@@ -139,6 +145,11 @@ round 2: resolved 1
   - T5 (non-blocking): a `${UPPER}` literal in the skill body or either `skills-ecosystem.md` twin throws in `substituteTokens`, and the curated twin must drop any ADR-0090 citation
   - T9 (non-blocking): the ADR-0085 row in `.prism/spec/adrs/_toolkit/README.md` still says Ren stays retired, so give it a pointer to ADR-0090
   - T10 (non-blocking): the record is still self-attested, carried from round 1
+
+round 3: blocking 1
+  - T11 (blocking): the task text states a measured result, Ren held at exactly 144 loaded lines by the cap-test entry T6 records from T5's measurement, but `depends on` is none; add `depends on: T6`, which is already built so it changes no bundle
+  - T10 (non-blocking): the proof's sha check only needs a commit that exists, so the stale `c811fdd7` sha, or the old record with its fail rows flipped to pass, still passes; also require the sha to descend from the last commit touching `.prism/architect/_toolkit/refactor-workflow.md` with `git merge-base --is-ancestor`
+  - T11 (non-blocking): the proof's two negative greps forbid only a whole-span backtick, so a reword that leaves the sha alone in backticks, the shape T10's first run produced, still passes; add a check that the doc holds no backticked sha placeholder
 
 ## Decisions
 
@@ -167,6 +178,7 @@ At close, add a verdict line under each entry: "→ promoted to <path>" or "→ 
 - **One PR, no stack.** No part has value alone: the ignore default without Ren ignores a folder nothing writes.
 - **The human criteria's evidence is committed as `run-record.md` beside the fixture.** T10 records each recipe step's result in `scripts/ai-skills/__fixtures__/refactor-scout/run-record.md`, inside the spec's fixture glob, so the review grades AC-1 to AC-5 and AC-7 against a committed record and the task's commit marks it done. Reporting only in the PR body lost because a run with nothing to commit can never complete its task.
 - **The cap entry is planned before the measurement.** T6 adds the `OVER_CAP_ALLOWLIST` entry because Ren's body plus `refactor-workflow.md` is expected to pass 120 lines. If T5 measures 120 or fewer, T6 returns `needs-replan` instead, because the ratchet fails an entry for a skill under the cap; leaving T6 out lost because an overage would then fail the build with no task to absorb it.
+- **The report's range is plain text, with no backticks.** T10's first run found Ren copying the doc's code span around the sha, so the recipe's literal `full at <S8>` grep missed every full scan; fixing the doc won over loosening the recipe, because any reader or check that matches the phrase hits the same miss, and the skill stays unchanged because it reads the shapes from the doc.
 - **T10's run record is self-attested.** The proof checks its shape, non-empty evidence and a `Skill sha:` that resolves, not that a run happened, and the review grades the evidence against `expected.md`. A mechanical check lost because it would need a recorded transcript format nothing else uses.
 
 ## Verification
