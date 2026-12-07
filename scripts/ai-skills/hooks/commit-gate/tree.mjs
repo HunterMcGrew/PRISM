@@ -93,22 +93,36 @@ export function buildWouldBeIndex(repoRoot, paths, { literal = false } = {}) {
 /**
  * Runs git in `cwd` with an argument array and returns its stdout, trimmed
  * unless `trim` is false. `env` adds to the process environment. A call that
- * fails or runs past 5 s throws, or returns `fallback` when one is given, so
- * a hung git can't hold a commit past the hook's own timeout.
+ * fails or runs past `timeoutMs` (5 s by default) throws, or returns
+ * `fallback` when one is given, so a hung git can't hold a commit past the
+ * hook's own timeout.
+ *
+ * `input` is written to git's stdin, which is otherwise closed. `encoding`
+ * defaults to `utf8`; `latin1` keeps one character per byte, so a caller can
+ * slice `cat-file --batch` output by the byte sizes its headers give.
  *
  * @param {string} cwd
  * @param {string[]} args
- * @param {{ env?: Record<string, string>, trim?: boolean, fallback?: unknown }} [options]
+ * @param {{ env?: Record<string, string>, trim?: boolean, input?: string, timeoutMs?: number, encoding?: BufferEncoding, fallback?: unknown }} [options]
  */
 export function runGit(cwd, args, options = {}) {
-	const { env = {}, trim = true } = options;
+	const {
+		env = {},
+		trim = true,
+		input,
+		timeoutMs = GIT_TIMEOUT_MS,
+		encoding = "utf8",
+	} = options;
 	try {
 		const stdout = execFileSync("git", args, {
 			cwd,
 			env: { ...process.env, ...env },
-			encoding: "utf8",
-			stdio: ["ignore", "pipe", "pipe"],
-			timeout: GIT_TIMEOUT_MS,
+			encoding,
+			// Node drops `input` when stdin is "ignore", so a batch read would get
+			// no names and print nothing.
+			stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
+			input,
+			timeout: timeoutMs,
 			maxBuffer: 256 * 1024 * 1024,
 		});
 

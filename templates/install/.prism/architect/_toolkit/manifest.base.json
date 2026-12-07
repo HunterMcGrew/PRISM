@@ -45,6 +45,8 @@
 		"_toolkit/closing-messages.md"
 	],
 	".ai-skills/skills/prism-audit/**": "_toolkit/worktree-hygiene.md",
+	".ai-skills/skills/prism-refactor-scout/**": "_toolkit/refactor-workflow.md",
+	".ai-skills/skills/prism-retro/**": "_toolkit/lesson-promotion.md",
 	"scripts/ai-skills/**": [
 		"_toolkit/spec-editing.md",
 		"_toolkit/skills-ecosystem.md"
@@ -60,6 +62,7 @@
 		"_toolkit/worktree-hygiene.md"
 	],
 	".prism/audits/**": "_toolkit/audit-workflow.md",
+	".prism/refactor/**": "_toolkit/refactor-workflow.md",
 	".prism/custom/**": "_toolkit/install-layout.md",
 	".prism/.sync-manifest.json": "_toolkit/consumer-sync-flow.md",
 	"scripts/ai-skills/build.ts": "_toolkit/install-layout.md",
@@ -84,6 +87,9 @@
 	],
 	"scripts/ai-skills/hooks/review/**": "_toolkit/review-runtime.md",
 	"scripts/ai-skills/hooks/verify/**": "_toolkit/review-runtime.md",
+	"scripts/ai-skills/hooks/patterns/**": "_toolkit/pattern-ratchet.md",
+	".prism/patterns.json": "_toolkit/pattern-ratchet.md",
+	".prism/patterns-baseline.json": "_toolkit/pattern-ratchet.md",
 	"scripts/ai-skills/plan-retro-line.ts": "_toolkit/review-runtime.md",
 	".ai-skills/definitions/**": "_toolkit/install-layout.md",
 	".ai-skills/docs/**": "_toolkit/install-layout.md",

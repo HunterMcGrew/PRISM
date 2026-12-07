@@ -1,6 +1,6 @@
 # Review Runtime
 
-The review rulebook an install carries and the scripts a review or verify run calls: how [`REVIEW.md`](../../../REVIEW.md) and its pass files reach a repo and who owns them, and what `reconcile.mjs`, `ignore.mjs`, `record.mjs`, `lines.mjs`, `merge-bar.mjs`, `post.mjs`, `check-report.mjs`, `verify/record.mjs`, and the retro-line check promise. How the hook runtime reaches an install is [`hook-runtime.md`](./hook-runtime.md). The plan-folder scripts, `watch-ci.mjs` and `retro-trigger.mjs` among them, are [`plan-chain-scripts.md`](./plan-chain-scripts.md).
+The review rulebook an install carries and the scripts a review or verify run calls: how [`REVIEW.md`](../../../REVIEW.md) and its pass files reach a repo and who owns them, and what `reconcile.mjs`, `ignore.mjs`, `record.mjs`, `lines.mjs`, `merge-bar.mjs`, `post.mjs`, `check-report.mjs`, `verify/record.mjs`, `scripts/ai-skills/hooks/verify/catching.mjs`, and the retro-line check promise. How the hook runtime reaches an install is [`hook-runtime.md`](./hook-runtime.md). The plan-folder scripts, `watch-ci.mjs` and `retro-trigger.mjs` among them, are [`plan-chain-scripts.md`](./plan-chain-scripts.md).
 
 ---
 
@@ -71,7 +71,7 @@ The session runs `reconcile.mjs <pr> --json` after each push and logs each unlog
 
 **Path normalization.** `normalizeReviewPath(file, repoRoot)` turns backslashes into slashes, makes an absolute path relative to `repoRoot`, applies `posix.normalize`, and strips a leading `./`. `record.mjs` runs each finding's `file` through it and `post.mjs` runs its `<file>` through it, so `./src/a.ts`, `src\a.ts`, and an absolute path all match the patterns the same way in both scripts.
 
-**The default lists.** With `reviewIgnore` unset in `.ai-skills/config.json`, the ignore list names the operational records (`.prism/plans/**`, `.prism/lessons.md`, `.prism/retros/**`, `.prism/audits/**`, `.prism/metrics/**`), `REVIEW.md`, `.githooks/**`, `.claude/hooks/**`, the PRISM-owned `.prism/` trees, their host copies under `.claude/`, `.codex/`, and `.cursor/`, PRISM's own skills under each skill root, and the generated `prism-*` agent files. A keep list carves the consumer's own files back out of those trees: `.prism/architect/*.md`, `.prism/spec/adrs/*.md`, `.prism/architect/manifest.json`, `.prism/custom/**`, and `.prism/review/stack/**`. A path is never reviewed when it matches an ignore pattern and no keep pattern.
+**The default lists.** With `reviewIgnore` unset in `.ai-skills/config.json`, the ignore list names the operational records (`.prism/plans/**`, `.prism/lessons.md`, `.prism/retros/**`, `.prism/audits/**`, `.prism/refactor/reports/**`, `.prism/metrics/**`), `REVIEW.md`, `.githooks/**`, `.claude/hooks/**`, the PRISM-owned `.prism/` trees, their host copies under `.claude/`, `.codex/`, and `.cursor/`, PRISM's own skills under each skill root, and the generated `prism-*` agent files. A keep list carves the consumer's own files back out of those trees: `.prism/architect/*.md`, `.prism/spec/adrs/*.md`, `.prism/architect/manifest.json`, `.prism/custom/**`, and `.prism/review/stack/**`. A path is never reviewed when it matches an ignore pattern and no keep pattern.
 
 **Why the `.prism/` trees are spelled out.** They mirror `PRISM_OWNED_GLOBS` and `CONSUMER_OWNED_GLOBS` in `ownership.ts`, which the runtime cannot import because it ships no TypeScript. `review-ignore.test.ts` holds the copies equal.
 
@@ -113,9 +113,11 @@ The session runs `reconcile.mjs <pr> --json` after each push and logs each unlog
 - **The sha resolves to a commit that is the head or an ancestor of it.** A sha that names no commit, or one the head can't reach, such as after a rebase dropped it, is printed and the check stops there.
 - **Every commit after the sha is exempt.** It walks every commit in `<sha>..<head>`, commits a merge brought in included, and names each one that is not exempt.
 
-**What is exempt.** A commit whose subject begins `retro:`, a commit whose every changed file sits under the plan's own folder, and a commit that changes no files. The plan folder is the plan's directory relative to the repo root, with `\` turned to `/` and a trailing `/`, so a sibling folder that shares the name as a prefix doesn't count as inside it. The `retro:` exemption exists because the retro commits its promotions into rules and architect docs after the final review, and the review never reads those writes as code. The plan-folder exemption covers `plan:` commits and verify re-runs. The subject is a convention and not a wall, since the commit gate does not judge subjects.
+**What is exempt.** A commit already on `origin/<defaultBranch>`, a clean merge of that ref (below), a commit whose subject begins `retro:`, a commit whose every changed file sits under the plan's own folder, and a commit that changes no files. A commit already on that ref reached the default branch through its own PR, so it is skipped and not judged. That covers the other PRs' commits a merge of the default branch brings in. The plan folder is the plan's directory relative to the repo root, with `\` turned to `/` and a trailing `/`, so a sibling folder that shares the name as a prefix doesn't count as inside it. The `retro:` exemption exists because the retro commits its promotions into rules and architect docs after the final review, and the review never reads those writes as code. The plan-folder exemption covers `plan:` commits and verify re-runs. The subject is a convention and not a wall, since the commit gate does not judge subjects.
 
-**A merge commit after the sha always fails**, whatever its subject or files. A clean refresh from `main` and a conflict resolution that changed code look the same to this check, so a merge after the review costs another review round. Each failing reason names the commit by its first 8 characters and subject and says to run another round.
+**The default branch.** `defaultBranch` comes from `.ai-skills/config.json` as it stood at the reviewed sha (`git show <sha>:.ai-skills/config.json`), and is `main` when the file is absent there or the key is not a non-empty string. The working tree is not read, because the branch controls it: a later commit could set `defaultBranch` to the branch itself and, with `origin/<that branch>` present, have every commit after the review skipped. A config that exists but does not parse exits 2, as `review/record.mjs` does, where the pre-push git hook would quietly read `main`, so a broken config shows as an error instead of silently changing which branch the exemptions key on. The remote is always `origin`. The config is read only when at least one commit follows the reviewed sha, so a plan with nothing after its review never reads it. The ref is local. A stale or missing `origin/<defaultBranch>` exempts fewer commits, never more, and with no such ref no commit is skipped and no merge is exempt. Moving the ref by hand widens the skip, which is the same trust the commit gate's closed-plan read places in that ref ([`hook-runtime.md`](./hook-runtime.md) § Commit gate).
+
+**A merge commit after the sha passes only as a clean merge of the default branch.** It must have exactly two parents, the second must be on `origin/<defaultBranch>`, and `git show --remerge-diff --format= <merge>` must print nothing. Remerge-diff compares the recorded merge with git's own automatic merge of the same parents, so a conflict resolved by hand, an edit made during the merge, or an `-s ours` result prints a diff. A merge of any other branch fails, and so does a merge of the default branch whose remerge-diff is not empty, each with a reason saying which. An octopus merge, one with more than two parents, fails without the remerge-diff call, because git remerges only two-parent merges and its output for an octopus says nothing about hand edits. Merging the default branch into a reviewed branch is how CI runs on the combined code, and with many PRs open the default branch moves often, so failing every merge sent nearly every reviewed PR to a person. Comparing the merge's changed files against the default branch's tree was rejected, because it cannot tell a hand-resolved conflict from git's automatic result, and catching that is why a merge was failed at all. On a git that lacks `--remerge-diff`, the call fails and the script exits 2, so an old git shows as an error and never as a pass. Each failing reason names the commit by its first 8 characters and subject and says to run another round.
 
 **The part marker skips only the `Retro:` test.** A ` (part <k> of <m>)` line with `k` below `m` skips it, because the retro runs only on a stack's last part, so checking an earlier part would block every stack merge. Every other test runs on a part line like any other, because each part of a stack merges as its own PR. The skip keys on the review line, so a non-last part reviewed without its marker is held for a `Retro:` line it never gets.
 
@@ -123,9 +125,9 @@ The session runs `reconcile.mjs <pr> --json` after each push and logs each unlog
 
 **Why a script and not a lint.** The lint runs in CI and sees no PR head, because the plan is committed on the branch and the head moves with every push. The answer is needed at merge time, with the head in hand. The check came from a review that recorded `clean` at one sha while three commits that changed source landed after it, and the merge rule then only asked that the last line read `clean`.
 
-**Repo and git.** It finds the repo root by walking up from the plan's real directory to `.git`, and runs `git` as argument arrays with no shell. It reads only local git and the plan.
+**Repo and git.** It finds the repo root by walking up from the plan's real directory to `.git`, and runs `git` as argument arrays with no shell. It reads local git, the plan, and `.ai-skills/config.json` at the reviewed sha, and nothing over the network.
 
-**Exit codes.** 0 when the bar holds, with nothing printed. 1 with one reason per failure on stdout, a reviewed sha that names no commit included. 2 on a usage error, an unreadable plan, a plan in no repo, a `--head` that names no commit, a `git` it cannot run, and a `git log` over the range or a `git diff-tree` on a commit that fails.
+**Exit codes.** 0 when the bar holds, with nothing printed. 1 with one reason per failure on stdout, a reviewed sha that names no commit included. 2 on a usage error, an unreadable plan, a plan in no repo, a `--head` that names no commit, a `.ai-skills/config.json` at the reviewed sha that does not parse, a `git` it cannot run, and a `git log` over the range, a `git show` of that config, or a `git diff-tree` or `git show --remerge-diff` on a commit, that fails.
 
 ## `review/post.mjs`
 
@@ -178,6 +180,89 @@ It exits 0 when clean, 1 with one line per problem, and 2 on a usage error or an
 
 **Exit codes.** 0 when the section is written. 2 on a missing argument, an unreadable plan or report, invalid JSON, a shape error, a `checkReport` problem, or a plan it cannot write, whose path the message names. There is no exit 1: a `blocked` report is written, and `check-report.mjs` is what fails it. On a re-run, `prism-verify` carries the unchanged rows into the report, so the script never merges.
 
+## verify/catching.mjs
+
+`scripts/ai-skills/hooks/verify/catching.mjs <plan.md> [--base <ref>]` says whether each new or changed test file fails on the base commit and passes at head, so a test a task says catches a bug is shown to catch it. It runs from PRISM's tree only. `HOOK_RUNTIME_FILES` doesn't list it, so it reaches an install once verify's wiring adds it.
+
+**What it lists.** The test files `testGlobs` matches, read through `resolveTestGlobs`, that were added, changed, or renamed between the merge base of `--base` and `HEAD`. A file is a test only when its name also matches `/\.(test|spec)\.[^./]+$/`, because the default globs match helpers and fixtures under `__tests__/`, `test/`, and `tests/` too, which would be enforced to fail or picked as a control that blocks every run. The narrowing limits only what is listed, run, enforced, and picked as the control, since § The base side copies every changed match. It is local to this script, and `resolveTestGlobs` is unchanged because the commit gate shares it. A test named another way, such as `test_*.py` or `*_test.go`, is never listed or picked as the control, so a branch whose only tests are named that way reads `n/a: no new or changed test files`. A rename counts under its new path, and a deleted file is dropped. `--base` defaults to `origin/<defaultBranch>`, or `origin/main` when the config sets no `defaultBranch`. Only committed changes count, so a test file not yet committed is not listed.
+
+**Which files are enforced.**
+
+- A task marked `proof fails on main: yes` enforces `catch` on the listed files among its `files` and `amended` paths, and one marked `preserves behavior: yes` enforces `preserve`.
+- Paths match the diff exactly, so a marked task whose test file the diff doesn't touch enforces nothing.
+- On a plan whose `parseTasks` returns no task, a `proof fails on main: yes` or `preserves behavior: yes` line outside HTML comments enforces every listed file. The line may open with `- `, and `yes` must be the whole value, as `parseTasks` reads it.
+- A file both modes reach is a usage error, because one file can't both fail and pass on base.
+- Every other file is reported and never enforced, so a plan with no marks never fails this check.
+
+**The command.** Each file runs through `testFileCommand` from `.ai-skills/config.json` in a shell, with the file's path quoted by `quoteForShell` and appended after one space. An empty string counts as unset, and a value that isn't a string is a config error. The exported `runCatching(planPath, { base, command, timeoutMs })` takes a command and a timeout that replace the config's and the fixed one, which is how the tests run it. Each run's output is dropped with `stdio: "ignore"`, so only the JSON reaches stdout and a chatty suite has no pipe to fill. `NODE_TEST_CONTEXT` is deleted from each run's environment, because an inherited `child-v8` value makes a nested `node --test` exit 0 on a failing file.
+
+**The base side.** A detached worktree at the merge base, in a directory unique to the run, made with `mkdtemp` under `<toplevel>/.prism-catching/`, where `<toplevel>` is the `git rev-parse --show-toplevel` of the plan's repo. It sits inside the checkout and not in the system temp directory, so package resolution from the worktree walks up through the checkout to the same `node_modules` its own tests resolve. It doesn't sit under the git common dir, because jest-haste-map ignores every path containing `/.git/`, so a Jest repo would find no test there and every enforced run would read `blocked`.
+
+Before the `mkdtemp`, the run appends `/.prism-catching/` to the file `git rev-parse --git-path info/exclude` names, creating it when absent, unless a line already holds it. That keeps the directory out of `git status` while the committed `.gitignore` stays untouched. Jest reads neither file, so a Jest run in the same checkout while a run is live, or beside a leftover run directory, collects the copies under `.prism-catching/` as tests too.
+
+The `git worktree add` runs with `-c core.hooksPath=<run dir>/no-hooks`, an empty directory the run owns, so no checkout hook fires. `/dev/null` lost because how git on Windows reads it as a hooks path is unverified. Every `testGlobs` match the diff adds, changes, or renames, not only the listed test files, is checked out into the worktree at its committed `HEAD` version by one `git checkout <head> --pathspec-from-file=-` run in the worktree, with literal pathspecs and the same empty hooks directory, and nothing else from head is copied. Helpers and fixtures in a test folder go with the tests, because a new test that imports one would otherwise fail on base for a missing or stale helper rather than for the code it tests. A checkout, not a raw blob write, keeps what git keeps on checkout: the executable bit, a symlink, a submodule entry, and checkout filters such as `eol` conversion. Every file is checked out before any of them runs, so a listed file that imports another finds it.
+
+**The control.** Before any listed file runs on base, one control file runs there: the first test file, in sorted path order, that the merge base holds and the diff doesn't touch. The old path of a rename counts as touched. Without it, a base checkout that can't run tests at all would read every file as `catches`. A slow or broken file that sorts first slows or blocks every run.
+
+**Outcomes.** The head side runs each file from the repo root, in the working tree, after the base worktree is removed. Each file's outcome is the first of these that holds:
+
+1. The head run has no exit code: `blocked`.
+2. The head run fails: `fails-at-head`.
+3. The base run has no exit code: `blocked`.
+4. The base run fails, for any reason including an import the base lacks: `catches`. Otherwise `passes-on-base`.
+
+A run has no exit code when a signal ended it, it could not start, or it ran past the timeout.
+
+**What copying only `testGlobs` matches costs.**
+
+- A test that reads a fixture or helper outside `testGlobs` that the diff adds or changes finds the base version, or nothing, on base. It can fail there and read `catches` even when its assertions would pass against the base code, or pass there against a stale fixture and read `passes-on-base` when it should catch.
+- On a dirty tree, the head side runs the working-tree files, which the `head` sha may not hold, while the base side got the committed version.
+
+**The timeout.** Each run is killed with `SIGKILL` after 10 minutes (`RUN_TIMEOUT_MS`), and the file reads `blocked` with `why` naming it. The timeout is fixed rather than a setting, because its only job is to keep one hung file from holding verify and the worktree. The kill reaches only the process `spawnSync` started: the shell, or the command itself when the shell replaces itself with a single command, as bash does. Any process that one started, such as the per-file test process `node --test` spawns, can keep running. The worst case is (1 + 2 × files) × 10 minutes: the control, each file on base, and each file at head. So a caller runs the script in the background or through a shell call with no time cap. A capped call is killed mid-run and leaves its run directory behind.
+
+**Cleanup.** A `finally` runs whether the base side returned or threw:
+
+1. `git worktree remove --force <run dir>/tree`.
+2. Delete the run directory, which also holds `no-hooks/`.
+3. `git worktree prune`, only when the remove failed. Prune clears every stale worktree registration in the repo, not only this run's, so it runs only when this run left one.
+
+A cleanup that still fails prints one stderr line naming the leftover run directory and the steps that clear it: `git worktree remove --force <run dir>/tree`, delete the run directory, and `git worktree prune` only if the remove failed. It keeps the JSON and the exit code, because the report is still true. The shared `.prism-catching/` directory stays, because a parallel run may be using it. Two runs at once each work in their own run directory and never remove the other's.
+
+**A run killed from outside**, such as a cancelled verify or a capped shell call, never reaches the `finally`. It leaves its run directory and a registered worktree. Clear each leftover `<toplevel>/.prism-catching/run-*` in the same order: `git worktree remove --force <run dir>/tree`, delete the run directory, and `git worktree prune` only when the remove failed. Clear only runs that are no longer running, because a live run's directory looks the same as a leftover, and removing it breaks that run.
+
+**The output.** One JSON object on stdout:
+
+```json
+{
+  "base": "<merge-base sha>",
+  "head": "<HEAD sha>",
+  "result": "pass | fail | blocked | n/a: <reason>",
+  "why": "<one line, or null>",
+  "control": "<path, or null>",
+  "files": [{ "file": "<path>", "enforce": "catch | preserve | null", "outcome": "catches | passes-on-base | fails-at-head | blocked | null" }]
+}
+```
+
+`result` is the first of these that holds:
+
+- **`n/a: no new or changed test files`** when nothing is listed. It is checked before the command, so it wins over an unset one.
+- **`n/a: not configured`** when `testFileCommand` is unset and nothing is enforced. Nothing runs.
+- **`fail`** when an enforced file misses its mode: a `catch` file that isn't `catches`, or a `preserve` file that isn't `passes-on-base`. `why` names each miss. It outranks `blocked`, because a definite miss is the more useful answer.
+- **`blocked`** when a file is enforced and the proof can't run: `testFileCommand` is unset, with `why` naming it and `.ai-skills/config.json`; the control fails or is missing; the base worktree fails, a failed `git worktree add` or head checkout included; or an enforced file is `blocked`.
+- **`pass`** otherwise. With nothing enforced, the problems that would block read `pass` with `why` naming them, so an unmarked plan never fails verify.
+
+`outcome` is null for a file that never ran, as when the command is unset or the control or the base worktree stopped the run. `control` is null when nothing is listed, the command is unset, or no control file exists.
+
+**Exit codes.** 0 for `pass` and either `n/a`. 1 for `fail`. 2 for `blocked`, which still prints the JSON. 2 on a usage or config error, which prints `catching: <message>` on stderr and no JSON:
+
+- a missing, extra, or unknown argument, or `--base` with no ref
+- an unreadable plan, or a plan in no git repo
+- a config that doesn't parse, a rejected `testGlobs`, or a `testFileCommand` that isn't a string
+- a `parseTasks` throw, the both-marks task included
+- a `--base` with no merge base with `HEAD`
+- a `git` call that fails or times out while reading `HEAD`, the diff, or the merge base's files for the control
+- a file both modes reach
+
 ## The retro-line check
 
 `plan-retro-line.ts` fails a closed live folder plan whose `Retro:` line under `## PR Readiness` is empty, absent, or names no file. The retro writes the `> Closed:` line and the `Retro:` line together, so a closed plan whose `Retro:` line says nothing usable was left unfinished.
@@ -198,4 +283,4 @@ It exits 0 when clean, 1 with one line per problem, and 2 on a usage error or an
 
 ## Invocation
 
-In a consumer, the commands are `node .claude/hooks/review/reconcile.mjs`, `node .claude/hooks/review/record.mjs`, `node .claude/hooks/review/merge-bar.mjs`, `node .claude/hooks/review/post.mjs`, `node .claude/hooks/verify/check-report.mjs`, and `node .claude/hooks/verify/record.mjs`. `review/ignore.mjs` is imported by `review/record.mjs` and `post.mjs`, not run. `review/lines.mjs` is imported by `merge-bar.mjs` and `plan/retro-trigger.mjs`, not run. `verify/record.mjs` imports `check-report.mjs`. In PRISM's own tree the same files sit under `scripts/ai-skills/hooks/` in place of `.claude/hooks/`. All of these are zero-dependency `.mjs` files with a `.d.mts` sidecar, they carry the runtime ownership marker, and `HOOK_RUNTIME_FILES` delivers them with the rest of the runtime ([`hook-runtime.md`](./hook-runtime.md)). None needs the executable bit. `reconcile.mjs` and `post.mjs` need `gh` signed in, `review/record.mjs`, `verify/record.mjs`, and `check-report.mjs` read only local files, and `merge-bar.mjs` reads only the plan and local git.
+In a consumer, the commands are `node .claude/hooks/review/reconcile.mjs`, `node .claude/hooks/review/record.mjs`, `node .claude/hooks/review/merge-bar.mjs`, `node .claude/hooks/review/post.mjs`, `node .claude/hooks/verify/check-report.mjs`, and `node .claude/hooks/verify/record.mjs`. `review/ignore.mjs` is imported by `review/record.mjs` and `post.mjs`, not run. `review/lines.mjs` is imported by `merge-bar.mjs` and `plan/retro-trigger.mjs`, not run. `verify/record.mjs` imports `check-report.mjs`. `scripts/ai-skills/hooks/verify/catching.mjs` has no consumer command yet: it runs from PRISM's tree only, because `HOOK_RUNTIME_FILES` doesn't deliver it (§ verify/catching.mjs). In PRISM's own tree the same files sit under `scripts/ai-skills/hooks/` in place of `.claude/hooks/`. All of these are zero-dependency `.mjs` files with a `.d.mts` sidecar, they carry the runtime ownership marker, and `HOOK_RUNTIME_FILES` delivers them with the rest of the runtime ([`hook-runtime.md`](./hook-runtime.md)). None needs the executable bit. `reconcile.mjs` and `post.mjs` need `gh` signed in, `review/record.mjs`, `verify/record.mjs`, and `check-report.mjs` read only local files, and `merge-bar.mjs` reads the plan, local git, and `.ai-skills/config.json` as committed at the reviewed sha.

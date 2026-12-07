@@ -452,3 +452,233 @@ test("exits 2 for a plan outside any repo", () => {
 test("exits 2 with no plan argument", () => {
 	assert.equal(runBar([]).status, 2);
 });
+
+/** Builds a base commit on `main`, then a reviewed commit on a `feature` branch. */
+function startReviewedFeature({ git, commit }: Repo, baseFiles: Record<string, string> = {}): string {
+	commit("Base", { "src/base.ts": "base\n", ...baseFiles });
+	git("checkout", "-q", "-b", "feature");
+
+	return commit("T1: Add a", { "src/a.ts": "a\n" });
+}
+
+/** Commits on `branch` as another PR would, points `origin/<branch>` at it, and returns to `feature`. */
+function landOnRemoteBranch({ git, commit }: Repo, branch: string, files: Record<string, string>): string {
+	git("checkout", "-q", branch);
+	const landed = commit("Other PR (#9)", files);
+	git("update-ref", `refs/remotes/origin/${branch}`, landed);
+	git("checkout", "-q", "feature");
+
+	return landed;
+}
+
+test("passes a clean merge of the default branch and skips the commits it brought in", () => {
+	withRepo((repo) => {
+		const reviewed = startReviewedFeature(repo);
+		landOnRemoteBranch(repo, "main", { "src/other.ts": "o\n" });
+		repo.git("merge", "-q", "--no-ff", "--no-edit", "main");
+		const plan = repo.writePlan([`- review round 1 at ${short(reviewed)}: clean`]);
+
+		const result = runBar([plan]);
+
+		assert.equal(result.status, 0, result.stdout + result.stderr);
+		assert.equal(result.stdout, "");
+	});
+});
+
+test("fails a merge of the default branch whose conflict was resolved by hand", () => {
+	withRepo((repo) => {
+		const reviewed = startReviewedFeature(repo, { "src/shared.ts": "base\n" });
+		repo.commit("T2: Change shared", { "src/shared.ts": "feature\n" });
+		const reviewedHead = repo.git("rev-parse", "HEAD");
+		landOnRemoteBranch(repo, "main", { "src/shared.ts": "main\n" });
+		assert.throws(() => repo.git("merge", "-q", "--no-ff", "--no-edit", "main"));
+		const merge = repo.commit("Merge main", { "src/shared.ts": "resolved by hand\n" });
+		const plan = repo.writePlan([`- review round 1 at ${short(reviewedHead)}: clean`]);
+
+		assert.notEqual(repo.git("show", "--remerge-diff", "--format=", merge), "");
+		assert.notEqual(reviewed, reviewedHead);
+
+		const result = runBar([plan]);
+
+		assert.equal(result.status, 1);
+		assert.match(result.stdout, new RegExp(`merge commit ${short(merge)}`));
+		assert.match(result.stdout, /another review round/);
+	});
+});
+
+test("fails only a source commit that follows a clean merge of the default branch", () => {
+	withRepo((repo) => {
+		const reviewed = startReviewedFeature(repo);
+		const landed = landOnRemoteBranch(repo, "main", { "src/other.ts": "o\n" });
+		repo.git("merge", "-q", "--no-ff", "--no-edit", "main");
+		const merge = repo.git("rev-parse", "HEAD");
+		const later = repo.commit("T2: Add b", { "src/b.ts": "b\n" });
+		const plan = repo.writePlan([`- review round 1 at ${short(reviewed)}: clean`]);
+
+		const result = runBar([plan]);
+
+		assert.equal(result.status, 1);
+		assert.match(result.stdout, new RegExp(`commit ${short(later)}`));
+		assert.doesNotMatch(result.stdout, new RegExp(short(merge)));
+		assert.doesNotMatch(result.stdout, new RegExp(short(landed)));
+	});
+});
+
+test("fails a clean merge of main when the repo has no origin/main ref", () => {
+	withRepo((repo) => {
+		const reviewed = startReviewedFeature(repo);
+		repo.git("checkout", "-q", "main");
+		repo.commit("Other PR (#9)", { "src/other.ts": "o\n" });
+		repo.git("checkout", "-q", "feature");
+		repo.git("merge", "-q", "--no-ff", "--no-edit", "main");
+		const merge = repo.git("rev-parse", "HEAD");
+		const plan = repo.writePlan([`- review round 1 at ${short(reviewed)}: clean`]);
+
+		const result = runBar([plan]);
+
+		assert.equal(result.status, 1);
+		assert.match(result.stdout, new RegExp(`merge commit ${short(merge)}`));
+	});
+});
+
+const TRUNK_CONFIG = { ".ai-skills/config.json": '{ "defaultBranch": "trunk" }\n' };
+
+test("moves the exemption to the config's defaultBranch", () => {
+	withRepo((repo) => {
+		const reviewed = startReviewedFeature(repo, TRUNK_CONFIG);
+		repo.git("branch", "trunk", "main");
+		landOnRemoteBranch(repo, "trunk", { "src/other.ts": "o\n" });
+		repo.git("merge", "-q", "--no-ff", "--no-edit", "trunk");
+		const plan = repo.writePlan([`- review round 1 at ${short(reviewed)}: clean`]);
+
+		const result = runBar([plan]);
+
+		assert.equal(result.status, 0, result.stdout + result.stderr);
+	});
+});
+
+test("fails a clean merge of origin/main when the config names another defaultBranch", () => {
+	withRepo((repo) => {
+		const reviewed = startReviewedFeature(repo, TRUNK_CONFIG);
+		landOnRemoteBranch(repo, "main", { "src/other.ts": "o\n" });
+		repo.git("merge", "-q", "--no-ff", "--no-edit", "main");
+		const merge = repo.git("rev-parse", "HEAD");
+		const plan = repo.writePlan([`- review round 1 at ${short(reviewed)}: clean`]);
+
+		const result = runBar([plan]);
+
+		assert.equal(result.status, 1);
+		assert.match(result.stdout, new RegExp(`merge commit ${short(merge)}`));
+	});
+});
+
+test("exits 2 when a later commit exists and the config does not parse", () => {
+	withRepo((repo) => {
+		const reviewed = startReviewedFeature(repo, { ".ai-skills/config.json": "{ not json\n" });
+		repo.commit("T2: Add b", { "src/b.ts": "b\n" });
+		const plan = repo.writePlan([`- review round 1 at ${short(reviewed)}: clean`]);
+
+		const result = runBar([plan]);
+
+		assert.equal(result.status, 2);
+		assert.match(result.stderr, /config\.json/);
+	});
+});
+
+test("reads defaultBranch as it stood at the reviewed sha, so a later commit cannot widen the skip", () => {
+	withRepo((repo) => {
+		const reviewed = startReviewedFeature(repo);
+		const later = repo.commit("T2: Point the default branch at this branch", {
+			".ai-skills/config.json": '{ "defaultBranch": "feature" }\n',
+			"src/b.ts": "b\n",
+		});
+		repo.git("update-ref", "refs/remotes/origin/feature", later);
+		const plan = repo.writePlan([`- review round 1 at ${short(reviewed)}: clean`]);
+
+		const result = runBar([plan]);
+
+		assert.equal(result.status, 1, result.stdout + result.stderr);
+		assert.match(result.stdout, new RegExp(`commit ${short(later)}`));
+	});
+});
+
+test("fails an octopus merge even when every merged-in parent is on the default branch", () => {
+	withRepo((repo) => {
+		const reviewed = startReviewedFeature(repo);
+		for (const [branch, file] of [["one", "src/one.ts"], ["two", "src/two.ts"]] as const) {
+			repo.git("checkout", "-q", "-b", branch, "main");
+			repo.commit(`Other PR ${branch}`, { [file]: `${branch}\n` });
+		}
+		repo.git("checkout", "-q", "main");
+		repo.git("merge", "-q", "--no-edit", "one", "two");
+		repo.git("update-ref", "refs/remotes/origin/main", "main");
+		repo.git("checkout", "-q", "feature");
+		repo.git("merge", "-q", "--no-edit", "one", "two");
+		const octopus = repo.git("rev-parse", "HEAD");
+		const plan = repo.writePlan([`- review round 1 at ${short(reviewed)}: clean`]);
+
+		assert.equal(repo.git("log", "-1", "--format=%P", octopus).split(" ").length, 3);
+
+		const result = runBar([plan]);
+
+		assert.equal(result.status, 1, result.stdout + result.stderr);
+		assert.match(result.stdout, new RegExp(`merge commit ${short(octopus)}`));
+		assert.match(result.stdout, /two-parent merge/);
+	});
+});
+
+test("passes with an unparseable config when no commit follows the reviewed sha", () => {
+	withRepo((repo) => {
+		const reviewed = startReviewedFeature(repo, { ".ai-skills/config.json": "{ not json\n" });
+		const plan = repo.writePlan([`- review round 1 at ${short(reviewed)}: clean`]);
+
+		const result = runBar([plan]);
+
+		assert.equal(result.status, 0, result.stdout + result.stderr);
+		assert.equal(result.stdout, "");
+	});
+});
+
+test("exits 2 when git show --remerge-diff fails on a merge", { skip: process.platform === "win32" }, () => {
+	withRepo((repo) => {
+		const reviewed = startReviewedFeature(repo);
+		landOnRemoteBranch(repo, "main", { "src/other.ts": "o\n" });
+		repo.git("merge", "-q", "--no-ff", "--no-edit", "main");
+		const merge = repo.git("rev-parse", "HEAD");
+		const plan = repo.writePlan([`- review round 1 at ${short(reviewed)}: clean`]);
+
+		const realGit = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+		const binDir = mkdtempSync(path.join(os.tmpdir(), "merge-bar-bin-"));
+		try {
+			const wrapper = path.join(binDir, "git");
+			writeFileSync(
+				wrapper,
+				`#!/bin/sh\ncase " $* " in *" --remerge-diff "*) exit 1;; esac\nexec "${realGit}" "$@"\n`,
+				{ mode: 0o755 }
+			);
+
+			const result = spawnSync(process.execPath, [SCRIPT, plan], {
+				encoding: "utf8",
+				env: { ...process.env, PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}` },
+			});
+
+			assert.equal(result.status, 2, result.stdout + result.stderr);
+			assert.match(result.stderr, new RegExp(`remerge-diff.*${short(merge)}`));
+		} finally {
+			rmSync(binDir, { recursive: true, force: true });
+		}
+	});
+});
+
+test("reads an empty defaultBranch as main", () => {
+	withRepo((repo) => {
+		const reviewed = startReviewedFeature(repo, { ".ai-skills/config.json": '{ "defaultBranch": "" }\n' });
+		landOnRemoteBranch(repo, "main", { "src/other.ts": "o\n" });
+		repo.git("merge", "-q", "--no-ff", "--no-edit", "main");
+		const plan = repo.writePlan([`- review round 1 at ${short(reviewed)}: clean`]);
+
+		const result = runBar([plan]);
+
+		assert.equal(result.status, 0, result.stdout + result.stderr);
+	});
+});

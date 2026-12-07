@@ -117,7 +117,7 @@ A declined nit carries its reason on one line.
 
 Fixes are new code, so every fix commit is verified and reviewed before the run moves on. One sequence covers it, on whichever round the fix lands:
 
-1. **Re-verify before the next push.** When a commit made after `## Verification` changes a file a verify check covers, verify runs again before the push. That means source, tests, and any spec-surface file. The verify stage decides which checks re-run, and it writes the new head into `## Verification`.
+1. **Re-verify before the re-review and the next push.** When a commit made after `## Verification` changes a file a verify check covers, verify runs again before the push. That means source, tests, and any spec-surface file. When the plan folder holds `evidence.md`, verify also runs again whenever the stale test in the Grading a criterion section of `.prism/review/intent-scope.md` fails at HEAD, before the re-review as well as before the push, because the re-review grades from the proof verify last recorded. The verify stage decides which checks re-run, and it writes the new head into `## Verification`.
 2. **Re-review the fix commits.** The review runs again with the commits since its last round as the new-commit diff. Under the cap, that run is the next finding round.
 
 **The last round is the final pass over the final diff.** It pins the head the PR ships, and its full-range passes read the whole PR there. The retro runs after it.

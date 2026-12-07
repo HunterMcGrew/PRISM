@@ -6,6 +6,12 @@ PRISM uses semantic versioning; this file tracks evolution by phase and epic, mo
 
 ## [Unreleased]
 
+### The merge bar passes a clean merge of the default branch
+
+- **Merging `origin/<defaultBranch>` into a reviewed branch no longer sends the PR to a person.** `review/merge-bar.mjs` passes a two-parent merge after the reviewed sha when its second parent is on `origin/<defaultBranch>` and `git show --remerge-diff` prints nothing, meaning git's automatic merge was committed with no hand edits. The commits that merge brings in are skipped, because each reached the default branch through its own PR.
+- A merge with a conflict resolved by hand, an edit made during the merge, or a merge of any other branch still fails and asks for another review round. So does a merge when the local `origin/<defaultBranch>` ref is missing.
+- The script now reads `defaultBranch` from `.ai-skills/config.json` as committed at the reviewed sha, falling back to `main`, once a commit follows that sha, so a later commit cannot point it at the branch itself. A config that does not parse makes it exit 2. A git without `--remerge-diff` also exits 2 on such a merge instead of passing it.
+
 ### Adopt and eject leave a repo with its own AI tooling intact
 
 - `prism adopt` writes `.prism/.install-record.json`: the files it created, the files it replaced and their `.bak` backups, every edit to a shared file, and your `core.hooksPath` before adopt. `prism update` keeps the record current.
@@ -27,6 +33,12 @@ PRISM uses semantic versioning; this file tracks evolution by phase and epic, mo
 - A glob that starts with `!` excludes the files it matches. Detected entries end with excludes for the files PRISM writes, such as `!.claude/**`, `!.prism/**`, `!REVIEW.md`, and `!AGENTS.md`, and the formatter entry also excludes `pnpm-lock.yaml`, `package-lock.json`, and `npm-shrinkwrap.json`.
 - A hook with no command, no globs, or only `!` globs skips with a notice and exits 0. The hooks still match their globs when a commit runs with `GIT_LITERAL_PATHSPECS=1` set, as PRISM's own commit script does.
 - The agent's push gate skips `commands.lint` or `commands.format` only when PRISM's pre-push hook runs that same lint command, or its pre-commit hook that same format command, so a broader lint command still runs at push.
+
+### The main session merges on the review bar, with no flag
+
+- **`features.mainSessionMayMerge` is removed, and the main session now merges in your repo too.** After `prism update`, the main session may flip a PR ready and squash-merge it once the merge bar holds at the PR head and CI is green on that head, whether or not your config ever set the flag. Before, a config without the flag left every merge to a person. The rule is "Who merges" in `.prism/rules/git-conventions.md`, and ADR-0091 records why.
+- A person still merges when the bar fails: a source commit after the last review round, or a Critical or Major still open after review round 2. A reviewer or subagent never merges, and approving a PR stays yours. Branch protection you set on GitHub is untouched.
+- A `features.mainSessionMayMerge` key left in `.ai-skills/config.json` still validates, and nothing reads it, so you can delete it or leave it.
 
 ---
 

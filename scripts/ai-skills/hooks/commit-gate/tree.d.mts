@@ -18,6 +18,12 @@ export function buildWouldBeIndex(
 interface RunGitOptions {
 	env?: Record<string, string>;
 	trim?: boolean;
+	/** Written to git's stdin, which is otherwise closed. */
+	input?: string;
+	/** Kills the call after this many milliseconds; 5000 by default. */
+	timeoutMs?: number;
+	/** `utf8` by default; `latin1` keeps one character per byte. */
+	encoding?: BufferEncoding;
 }
 
 /** With a `fallback` option, a failed call returns it in place of throwing. */

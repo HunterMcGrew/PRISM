@@ -40,8 +40,8 @@ import type { OnboardingConfig } from "./onboarding-types";
  * shape — keep the two in sync when fields are added.
  *
  * The write path preserves any fields present in the existing file that are
- * not in this type (e.g. `features.mainSessionMayMerge` set manually after
- * install) — a reconfigure run never silently drops unknown fields.
+ * not in this type (e.g. a field a team added by hand after install) — a
+ * reconfigure run never silently drops unknown fields.
  */
 export interface PrismOnDiskConfig {
 	org: string;
@@ -387,8 +387,8 @@ export function validateOnDiskConfig(config: PrismOnDiskConfig): void {
  * list), so a second invocation with the same `OnboardingConfig` produces a
  * byte-identical file. Idempotency is part of the contract; tests assert it.
  *
- * Unknown fields in the existing `config.json` (e.g. `features.mainSessionMayMerge`
- * set manually after install) are read and re-emitted after the known fields,
+ * Unknown fields in the existing `config.json` (e.g. a field a team added by
+ * hand after install) are read and re-emitted after the known fields,
  * so a reconfigure run never silently drops them.
  */
 export async function writeOnboardingConfig(
@@ -481,9 +481,8 @@ async function readExistingConfig(targetPath: string): Promise<Record<string, un
 
 /**
  * Returns the existing config's top-level keys not present in
- * `ORDERED_TOP_LEVEL_KEYS`. These are fields set manually after install (e.g.
- * `features.mainSessionMayMerge`) that the write path should preserve across
- * reconfigure runs.
+ * `ORDERED_TOP_LEVEL_KEYS`. These are fields a team added by hand after
+ * install, which the write path should preserve across reconfigure runs.
  */
 function pickUnknownFields(existing: Record<string, unknown> | null): Record<string, unknown> {
 	const knownKeys = new Set<string>(ORDERED_TOP_LEVEL_KEYS);
@@ -506,7 +505,7 @@ function pickUnknownFields(existing: Record<string, unknown> | null): Record<str
  *
  * Unknown fields (fields absent from `ORDERED_TOP_LEVEL_KEYS`) are appended
  * after all known fields in sorted key order, so a reconfigure run preserves
- * manually-set fields like `features.mainSessionMayMerge`.
+ * fields a team added by hand.
  */
 function serializeConfig(config: PrismOnDiskConfig, unknownFields: Record<string, unknown> = {}): string {
 	const orderedTopLevel = ORDERED_TOP_LEVEL_KEYS;
