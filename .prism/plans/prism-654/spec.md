@@ -97,3 +97,4 @@ round 1: proceed with changes
   - Requirement 1 and Design, lesson-promotion.md section (when the rung fits): count distinct PRs after normalizing `pr` (`N`, `#N`, and a `/pull/N` URL all read as N), and group rows by class the way `openClasses` does (trimmed, lower-cased), because nothing normalizes `pr` when the session logs a row
   - Requirement 9 and Design, lesson-promotion.md section: the build starts only after A1 merges and origin/main is merged into the branch, because the seed copy's `./pattern-ratchet.md` link is checked by crossref-lint's install relative-link pass and resolves only once A1's seed copy exists; cite it by relative link, as the doc's other cross-references are
   - Decisions (registry path and crossref-lint): A1's plan left the lazy-target exemption to A2 or A6, so reword the condition to "if a merged child exempts both registry files, or A4's registry exists on the branch"
+round 2: proceed
