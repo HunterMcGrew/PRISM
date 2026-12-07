@@ -42,4 +42,4 @@ Sol's merge authority becomes a `config.json` field, `features.conductorMayMerge
 - ADR-0064 — Consumer/internal boundary (why ADR-0061 doesn't ship)
 - `config.schema.json` — `features.conductorMayMerge`
 - `scripts/ai-skills/lib/onboarding-config.ts` — the preserve-unknown-fields config write
-- `docs/parameterization.md` § Feature flags — the consumer-facing documentation of the flag
+- `docs/parameterization.md` § Feature flags — the consumer-facing documentation of the flag (removed by ADR-0091)

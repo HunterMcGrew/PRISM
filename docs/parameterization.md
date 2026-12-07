@@ -141,35 +141,6 @@ Some things look tokenizable but aren't:
 
 If you're tempted to tokenize one of these, write an ADR first. The fewer tokens, the easier the substitution layer is to reason about.
 
-## Feature flags
-
-The `features` object in `.ai-skills/config.json` holds capability flags that are off by default. They are not surfaced during `npx @huntermcgrew/prism adopt` or onboarding — you set them manually after install when you want to enable the capability.
-
-### `features.mainSessionMayMerge`
-
-When set to `true`, the main session — the agent session you are working in — may squash-merge a PR once the merge bar holds at the PR head and CI is green on that head. When absent or `false`, merge is always a human responsibility.
-
-**This flag is off by default.** Most teams should leave it off. It is appropriate for solo maintainers or automated pipelines where a human is on-the-loop rather than in-the-loop for each merge.
-
-**How to enable it** (in `.ai-skills/config.json`):
-
-```json
-{
-  "features": {
-    "mainSessionMayMerge": true
-  }
-}
-```
-
-Set it once; it survives reconfiguration runs (the reconfigure flow preserves unknown and feature-flag fields without re-prompting for them).
-
-**What the main session checks before merging:** even when this flag is `true`, the merge bar has to hold — the flag gates the _capability_, not the judgment about readiness. On a folder plan the bar is `node .claude/hooks/review/merge-bar.mjs <plan.md> --head <PR head sha>` exiting 0: the plan's last review line is a bare `clean` (a `clean, 1 decision` line waits on you), its sha is the PR head or an ancestor of it, and every commit after it is a `retro:` commit, a commit inside the plan folder, or a commit that changes no files. The plan's `Retro:` line under `## PR Readiness` also has to be filled, so the retro's close step runs before the merge rather than as a follow-up PR. A review line marking a stack part before the last, such as `(part 1 of 2)`, skips that check, because the retro runs only on the last part. A merge commit after the reviewed sha always fails the bar, even a clean refresh from `main`, so a merge after the review costs another review round. On a flat plan the bar is the last review line under `## Review` reading `clean`. A reviewer persona or a subagent never merges, whatever the flag says.
-
-> [!NOTE]
-> The flag is never mentioned during init or onboarding. You set it by hand.
-
----
-
 ## Model overrides
 
 The optional `modelTiers.overrides` object in `.ai-skills/config.json` pins a persona to a concrete model, keyed by lowercase persona name. Only the `briar` entry is read, as `modelTiers.overrides.briar`: when it is set, the session dispatches `prism-review` on that model, per the review row of the resume table in `.prism/rules/workflow.md`. A value for any other persona has no effect, and each other skill keeps the model its generated agent definition or frontmatter pins.
