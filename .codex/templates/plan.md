@@ -26,7 +26,7 @@ On a ticket shipped as a stack of PRs, put one line per part above the groups, s
 - depends on: <task IDs, or none>
 - behavior change: <only when an existing test changes, say what and why>
 
-"proof fails on main" is optional. Add it when the proof is a test that fails before this task lands.
+"proof fails on main" is optional. Add it when the proof is a test that fails before this task lands, or add `preserves behavior: yes` to a task that changes no behavior, only when its tests call names that exist on base.
 Below the fields, write at most two lines of gotchas: what the builder would otherwise get wrong.
 -->
 

@@ -189,6 +189,18 @@ test("the small plan copies into a plan folder with no citation and no tracker w
 	}
 });
 
+test("the small plan documents both enforcement markers inside its comment and sets neither", async () => {
+	const text = await readTemplate("plan-small.md");
+	const comments = [...text.matchAll(/<!--[\s\S]*?-->/g)].map((match) => match[0]).join("\n");
+	const live = text.replace(/<!--[\s\S]*?-->/g, "");
+
+	for (const marker of ["proof fails on main: yes", "preserves behavior: yes"]) {
+		assert.ok(comments.includes(marker), `the comment names ${marker}`);
+	}
+
+	assert.doesNotMatch(live, /^(- )?(proof fails on main|preserves behavior):/m);
+});
+
 test("the small plan's template parses to no tasks", async () => {
 	assert.deepEqual(parseTasks(await readTemplate("plan-small.md")), []);
 });
