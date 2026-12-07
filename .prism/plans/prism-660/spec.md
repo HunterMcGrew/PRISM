@@ -10,17 +10,19 @@ child: B2b
 ## Requirements
 
 1. `scripts/ai-skills/hooks/verify/evidence.mjs` is a zero-dependency module, importing only `node:` builtins and sibling hook modules, with the `@prism-hook-runtime` marker and an `evidence.d.mts` sidecar. It is imported, not run, and has no CLI. (B2b row; the epic's evidence record design)
-2. The module's header comment is the one home of the `evidence.md` format: the `head:` line, the table's columns, the values `kind` and `result` take, and the rules for artifacts and notes. (B2b row: "the format in its header")
-3. A criteria reader returns each acceptance criterion of a plan folder in file order, with its ID, its class (`machine`, `human`, or unread), its kind, and its Evidence text. It reads `intent.md`'s `## Acceptance criteria`, or `plan.md`'s `## Acceptance Criteria` when the folder holds no `intent.md`, as an epic child's doesn't. (B2b row: "the criterion and Evidence-line reader"; the epic's data flow)
-4. A machine Evidence line that names no kind reads as kind `none`, so a criterion written before B2a's tag is still recorded and never reads as `missing` while a record covers it. A tag spelled with backticks reads the same as one without. (The epic's Legacy lines bullet; epic requirement 13)
-5. One writer composes `evidence.md` in the plan folder: a `head:` line holding the verify run's head, then one table row per machine criterion, keyed by criterion ID, in the criteria's file order. A human criterion gets no row. (B2b row: "the one writer keyed by criterion ID"; epic requirement 2)
+2. The module's header comment is the one home of the `evidence.md` format: the `head:` line, the table's columns, the values `kind` and `result` take, the rules for artifacts and cells, and what kind `invalid` means. An `invalid` row marks a defect in the criterion itself, so B4 grades it ungradeable and `prism-intent` owns the fix. (B2b row: "the format in its header"; fit review round 1)
+3. A criteria reader returns each acceptance criterion of a plan folder in file order, with its ID, its class (`machine`, `human`, or unread), its kind, its Evidence text, and any problem. It reads `intent.md`'s `## Acceptance criteria`, or `plan.md`'s `## Acceptance Criteria` when the folder holds no `intent.md`, as an epic child's doesn't. (B2b row: "the criterion and Evidence-line reader"; the epic's data flow)
+4. The reader matches the Evidence tag exactly as B2a's template spells it: `Evidence (machine, <kind>):`, where the kind is `test`, `measurement`, `capture`, or `log`, or `Evidence (human, capture):`. A bare `Evidence (machine):` or `Evidence (human):` is a legacy line written before B2a and reads as kind `none`, so a legacy machine criterion is still recorded and never reads as `missing` while a record covers it. Any other text inside the parentheses is malformed. (The epic's Legacy lines bullet; epic requirement 13; B2a's spec, requirement 1)
+5. One writer composes `evidence.md` in the plan folder: a `head:` line holding the verify run's head, then one table row per machine criterion and per criterion with a problem, keyed by criterion ID, in the criteria's file order. A well-formed human criterion and a criterion with no Evidence line get no row. When no criterion gets a row, the file still holds the `head:` line and a header-only table, because B4 grades a folder without `evidence.md` the old way. (B2b row: "the one writer keyed by criterion ID"; epic requirement 2; the epic's Decision on folders with no `evidence.md`)
 6. A machine criterion the report doesn't cover gets a `missing` row with artifact `none`. A row reads `missing` exactly when its artifact is `none`, and the writer and the reader both refuse a row that breaks this, so a criterion with no proof never reads as met. (B2b row: "tests for missing never reading as met"; the epic's Missing bullet)
-7. `result` is `pass`, `fail`, `weak`, or `missing`, and a kind-`none` row is never `weak`. (The epic's result and Legacy lines bullets)
-8. Writing the same report twice leaves the same bytes, with one row per criterion, and a report that names one criterion twice is refused. (B2b row: "tests for no duplicates at one head"; epic requirement 2)
-9. An artifact is a repo-relative path, a path inside the plan folder, an `https` URL, or `none`. An absolute path or a path with a `..` segment is refused, so a temp-directory log can't be recorded. A note is one line of at most 200 characters with no `|`. (The epic's Artifacts and notes bullet; epic requirement 14)
-10. The writer composes the file, reads it back through the module's own reader, and writes only when the two agree. A refused report writes nothing and throws an error naming the problem. (The epic's "only `evidence.mjs` writes it, and the same module reads it")
-11. `scripts/ai-skills/verify-evidence.test.ts` proves requirements 3 to 10 on fixture folders, including an epic child's `plan.md`, a legacy Evidence line, a human criterion, and a refused report that leaves an existing `evidence.md` unchanged. (B2b row)
-12. This child changes no file outside its four Affected systems lines. `verify/record.mjs`, `HOOK_RUNTIME_FILES` in `scripts/ai-skills/update.ts`, and `review-runtime.md` wait for B3. (Epic Merge order, group 1; Decisions on `HOOK_RUNTIME_FILES` and on `review-runtime.md`)
+7. `result` is `pass`, `fail`, `weak`, or `missing`. A kind-`none` row is never `weak`, and an `invalid` row is always `missing`. (The epic's result and Legacy lines bullets)
+8. A criterion with a malformed tag, or an ID that more than one criterion carries, gets one `invalid` row with artifact `none` and result `missing`. A record naming that ID is ignored, so the row stands and the verify run isn't stopped. (Fit review round 1, open questions 1 and 3)
+9. Writing the same report twice leaves the same bytes, with one row per criterion, and a report that names one criterion twice is refused. (B2b row: "tests for no duplicates at one head"; epic requirement 2)
+10. An artifact is a repo-relative path, an `https` URL, or `none`, and a file in the plan folder is written `.prism/plans/<folder>/<file>`. An absolute path or a path with a `..` segment is refused, so a temp-directory log can't be recorded. A path artifact on a `pass`, `fail`, or `weak` row must name a regular file at write time, under the repo root. The root is the first directory above the plan folder that holds `.git`. A URL is not checked. (The epic's Artifacts and notes bullet; epic requirement 14; fit review round 1)
+11. A note is one line of at most 200 characters. No cell holds `|`, a line break, a section sign, or `see Decision:` in any case. (The epic's Artifacts and notes bullet; fit review round 1)
+12. Composing validates. The composer builds the file text, reads it back through the module's own reader, and throws when the two disagree. A refused report writes nothing and throws an error naming the problem. (The epic's "only `evidence.mjs` writes it, and the same module reads it"; fit review round 1)
+13. `scripts/ai-skills/verify-evidence.test.ts` proves requirements 3 to 12 on fixture folders, including an epic child's `plan.md`, a legacy Evidence line, a human criterion, each malformed tag shape, and a refused report that leaves an existing `evidence.md` unchanged. (B2b row)
+14. This child changes no file outside its four Affected systems lines. `verify/record.mjs`, `HOOK_RUNTIME_FILES` in `scripts/ai-skills/update.ts`, and `review-runtime.md` wait for B3. (Epic Merge order, group 1; the epic's Decisions on `HOOK_RUNTIME_FILES` and on `review-runtime.md`)
 
 ## Options considered
 
@@ -30,8 +32,10 @@ child: B2b
 - **A CLI mode** — rejected. B3's `verify/record.mjs` imports the writer, and review reads the markdown table itself. No caller would run it as a command.
 - **The format documented in `review-runtime.md` now** — rejected by the epic. B1 holds that doc in group 1, so the format lives in the module header until B3 adds the doc section.
 - **Frontmatter for `evidence.md`** — rejected. A bare `head:` line matches the `head:` line in `## Verification`, which B4 compares against to call evidence stale.
-- **Throwing on an unreadable tag or a repeated criterion ID** — rejected. Verify would come back `blocked` on an approved intent, which stops the run for a defect review can report. Those criteria get a `missing` row instead (Design, Unreadable criteria).
-- **Existing code**, found by search: `sectionBody` in `plan/frontmatter.mjs` reads a section with HTML comments removed and stops at the next `#` or `##` heading outside a fence, so it covers the `### Behavioral` subsections. `review/lines.mjs` already imports it from `../plan/`, so the cross-directory import has a precedent. `verify/record.mjs` holds the sha pattern and the cell checks this writer repeats. Its helpers are private, and B2b doesn't own that file, so the module keeps its own small copies. No helper parses criterion IDs or Evidence lines today. The only match for `AC-` patterns under `scripts/ai-skills/` is a challenge fixture.
+- **Throwing on an unreadable tag or a repeated criterion ID** — rejected. Verify would come back `blocked` on an approved intent, which stops the run for a defect review can report. Refusing a record that names such a criterion is rejected for the same reason, because B3 sends a record for every machine criterion. The writer ignores those records, and the criterion keeps its `invalid` row (Design, Unreadable criteria).
+- **A tolerant tag reader, accepting backticks, any case, and `machine + human`** — rejected. A search of every live and archived plan folder found 420 Evidence lines in 57 files, and every one is a bare `Evidence (machine):` or `Evidence (human):`. The backticked and `machine + human` spellings appear only in flat plans, which this module never reads. B2a pins one spelling, so a near-miss gets an `invalid` row that names the defect instead of a guess at what the author meant.
+- **No row for a malformed line that looks human** — rejected (Decisions).
+- **Existing code**, found by search: `sectionBody` in `plan/frontmatter.mjs` reads a section with HTML comments removed and stops at the next `#` or `##` heading outside a fence, so it covers the `### Behavioral` subsections. `review/lines.mjs` already imports it from `../plan/`, so the cross-directory import has a precedent. `verify/record.mjs` holds the sha pattern and the cell checks this writer repeats, and `review/record.mjs` holds `findRepoRoot`, the walk up to `.git`. All three helpers are private, and B2b owns none of those files, so the module keeps its own small copies. No helper parses criterion IDs or Evidence lines today. The only match for `AC-` patterns under `scripts/ai-skills/` is a challenge fixture.
 
 ## Design
 
@@ -39,53 +43,73 @@ child: B2b
 
 ```text
 <!-- Written by verify/evidence.mjs. Its header comment holds this format. -->
-head: 1a2b3c4d
+head: 1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d
 
 | criterion | kind | artifact | head | result | note |
 | --- | --- | --- | --- | --- | --- |
-| AC-1 | test | scripts/ai-skills/verify-evidence.test.ts | 1a2b3c4d | pass |  |
-| AC-2 | none | scripts/ai-skills/verify-record.test.ts | 0f9e8d7c | pass | carried |
-| AC-3 | log | none | 1a2b3c4d | missing |  |
+| AC-1 | test | scripts/ai-skills/verify-evidence.test.ts | 1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d | pass |  |
+| AC-2 | none | .prism/plans/prism-660/ac-2.log | 0f9e8d7c6b5a49382716f5e4d3c2b1a098765432 | pass | carried |
+| AC-3 | log | none | 1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d | missing |  |
+| AC-4 | invalid | none | 1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d | missing | malformed Evidence tag |
 ```
 
-- `head:` is the verify run's head. A row's `head` is the commit its proof ran at, which differs for a record B3 carried from an earlier run.
-- `kind` is `test`, `measurement`, `capture`, `log`, or `none`, plus `invalid` on a row the writer filled for an unreadable criterion.
-- Shas match `^[0-9a-f]{7,40}$` once trimmed, as in `verify/record.mjs`.
-- No cell holds a line break or `|`. No cell holds `§` or `see Decision:` either, because `plan-folder-citations.ts` reads every `.md` file in a plan folder and would fail the build on a note quoting either.
+- **`head:`** is the verify run's head. A row's `head` is the commit its proof ran at, which differs for a record B3 carried from an earlier run. A row the writer fills, `missing` or `invalid`, takes the report's head.
+- **Shas** match `^[0-9a-f]{7,40}$` once trimmed, as in `verify/record.mjs`, and are written as the trimmed value given, never shortened. `verify/record.mjs` writes the full trimmed head under `## Verification`, and B4 calls the file stale when the two differ, so a cut sha would make every file read stale.
+- **`kind`** is `test`, `measurement`, `capture`, `log`, or `none`, plus `invalid` on a row the writer filled for an unreadable criterion.
+- **Cells.** No cell holds `|` or a line break, which would break the row. No cell holds a section sign anywhere, backtick spans included, or `see Decision:` in any case. `plan-folder-citations.ts` reads every `.md` file in a plan folder and fails the build on either, and its `DECISION_MARKER_REGEX` ignores case. The lint skips backtick spans, but refusing the section sign everywhere keeps the writer's check to one test with no span parsing.
+- **No rows.** A folder with no machine criterion and no unreadable one gets the comment, the `head:` line, and the header and separator rows, and `parseEvidence` reads it back as no rows.
 
 ### Exports
 
-- **`parseCriteria(text)`** reads a criteria section's text and returns `{ id, evidenceClass, kind, evidence, problem }` per criterion.
+- **`parseCriteria(text)`** reads a criteria section's text and returns `{ id, evidenceClass, kind, evidence, problem }` per criterion. `problem` is null, or a fixed one-line reason.
 - **`readCriteria(planFolder)`** picks the file and heading per requirement 3, through `sectionBody`. A missing section reads as no criteria.
-- **`composeEvidence(criteria, report)`** validates the report and returns the file text. It throws `EvidenceShapeError`.
-- **`parseEvidence(text)`** returns `{ head, rows }` and throws `EvidenceShapeError` on a malformed table row, a bad `result`, `kind`, or sha, a `missing` row whose artifact isn't `none` or the reverse, or a repeated criterion. The header and separator rows, the comment, and blank lines are skipped. B3 reads the old file through it to carry records.
-- **`writeEvidence(planFolder, report)`** runs `readCriteria`, `composeEvidence`, and `parseEvidence` on the result, then writes `<planFolder>/evidence.md`.
+- **`composeEvidence(planFolder, criteria, report)`** validates the report, builds the file text, reads it back through `parseEvidence`, and returns the text only when the two agree. It throws `EvidenceShapeError`. It reads `planFolder` only to find the repo root for the artifact check. Validation lives here, not in the writer, because B3's `record.mjs` writes `## Verification` and `evidence.md` from one report and has to know `evidence.md` is valid before it writes either file.
+- **`parseEvidence(text)`** returns `{ head, rows }`, each row carrying its kind. It throws `EvidenceShapeError` on a malformed table row, a bad `result`, `kind`, or sha, a `missing` row whose artifact isn't `none` or the reverse, an `invalid` row that isn't `missing`, or a repeated criterion. The header and separator rows, the comment, and blank lines are skipped. B3 reads the old file through it to carry records. B3 can drop a carried record whose kind differs from the criterion's current Evidence line, so a criterion whose Evidence line was edited never keeps a proof of the old kind.
+- **`writeEvidence(planFolder, report)`** reads, composes, and writes: `readCriteria`, then `composeEvidence`, then `<planFolder>/evidence.md`.
 
-The report is `{ head, records }`, where each record is `{ criterion, artifact, head, result, note? }`. Other fields are ignored, as `verify/record.mjs` ignores them. A record that names no machine criterion, names a criterion twice, or names an unreadable criterion is refused.
+The report is `{ head, records }`, where each record is `{ criterion, artifact, head, result, note? }`. Other fields are ignored, as `verify/record.mjs` ignores them. A record naming a criterion with a `problem` is dropped first. Of the rest, a record that names no well-formed machine criterion, or names one twice, is refused. B3 can skip every criterion whose `problem` is set.
 
 ### Reading a criterion
 
 - **The criterion line** is a list item opening `- [ ]`, `- [x]`, or `- [X]`, then `**AC-<id>`, where `<id>` is letters and digits joined by single hyphens. So `**AC-3**`, `**AC-3.**`, `**AC-3 — text**`, and `**AC-RC-5**` all read, and those are the shapes PRISM's existing plans use.
-- **The Evidence line** is the first indented `- Evidence (<tag>)` sub-bullet before the next criterion line. Lines inside a code fence are skipped.
-- **The tag** splits on `,` and `+`, with backticks stripped and case ignored. A token is a class (`machine`, `human`) or a kind (`test`, `measurement`, `capture`, `log`). `machine` anywhere makes the criterion machine, which covers the one existing `machine` + `human` line. No kind token reads as `none`.
-- **No class**, because the criterion has no Evidence line or its tag has no class token, leaves the class unread, and the criterion gets no row. Review grades it ungradeable, as `.prism/review/intent-scope.md` already does for a criterion that carries no evidence.
+- **A criterion's scope** runs to the next top-level list item or heading, whether or not that item is a criterion. The prism-598 intent holds a withdrawn `**AC-6**` item with no checkbox, and ending the scope there keeps AC-5 from claiming its lines. Lines inside a code fence are skipped.
+- **The Evidence line** is the first indented sub-bullet in the scope whose text opens with `Evidence`.
+- **The tag** is the text between `Evidence (` and the `):` after it, compared exactly, case and spacing included:
+
+| Tag | Class | Kind | Row |
+| --- | --- | --- | --- |
+| `machine, test`, `machine, measurement`, `machine, capture`, or `machine, log` | machine | that kind | yes |
+| `human, capture` | human | `capture` | no |
+| `machine` | machine | `none` | yes |
+| `human` | human | `none` | no |
+| anything else, or no `):` | unread | no kind | yes, `invalid` |
+
+- **No Evidence line** leaves the class unread with no problem, and the criterion gets no row. Review grades it ungradeable, as `.prism/review/intent-scope.md` already does for a criterion that carries no evidence.
 
 ### Unreadable criteria
 
-A machine tag with an unknown token or two kinds, and an ID that appears on more than one criterion, sets `problem`. The writer gives that ID one row: kind `invalid`, artifact `none`, result `missing`, and the problem as its note, such as `unknown Evidence token: tset`. Review then grades it unmet and the PR body shows why, and the run is never stopped for it. A repeated ID gets the row when any criterion carrying it is machine.
+A malformed tag sets `problem` to `malformed Evidence tag`, and an ID that appears on more than one criterion sets it to `repeated criterion ID` on each of them. The writer gives that ID one row: kind `invalid`, artifact `none`, result `missing`, the report's head, and the problem as its note. The note is fixed text and never quotes the line, so an author's `|` or section sign can't make the writer refuse its own row. A repeated ID gets the row whatever its classes.
+
+The header comment says kind `invalid` marks a defect in the criterion itself, so B4 grades it ungradeable, owned by `prism-intent`, as the intent-scope review pass treats criterion defects. The PR body's evidence table then shows the row, and the run never stops for it.
 
 ### Tests and fixtures
 
-`scripts/ai-skills/verify-evidence.test.ts` imports the module, writes into temp copies of folders under `scripts/ai-skills/__fixtures__/evidence/`, and covers:
+`scripts/ai-skills/verify-evidence.test.ts` imports the module. Each case copies a folder from `scripts/ai-skills/__fixtures__/evidence/` to `<temp>/.prism/plans/<folder>/` and makes `<temp>/.git`, so the repo-root walk stops inside the temp directory and plan-folder artifacts read as `.prism/plans/<folder>/<file>`. The cases:
 
 - one row per machine criterion in file order, and byte-identical output from a second write of the same report
+- a full 40-character head written and read back unshortened
 - a criterion absent from the report reading `missing` with artifact `none`
 - a `pass` record with artifact `none` refused, and a hand-edited `missing` row turned to `pass` refused by `parseEvidence`
-- a legacy `(machine)` line and a backticked tag reading as kind `none`, and a kind-`none` `weak` record refused
-- a human criterion getting no row, and a record naming it refused
+- a legacy `(machine)` line reading as kind `none`, and a kind-`none` `weak` record refused
+- a well-formed human criterion getting no row, and a record naming it refused
+- each malformed tag getting an `invalid` `missing` row: `(test)`, `(machine, tset)`, `(machine,test)`, `(Machine, test)`, a backticked `(machine)`, `(human, log)`, and `(machine + human)`, with a record naming one ignored and the row unchanged
+- a repeated ID producing one `invalid` row, with records naming it ignored
+- a withdrawn item with no checkbox ending the criterion above it, in the prism-598 shape
 - an epic child folder read from `plan.md`'s `## Acceptance Criteria`
-- an unknown kind token and a repeated ID producing an `invalid` `missing` row
-- absolute, `..`, and `/tmp` artifacts, an over-long note, a `|`, a `§`, and a bad sha each refused, with an existing `evidence.md` left unchanged
+- a folder with no machine criterion writing the header-only table, which `parseEvidence` reads back as no rows
+- an `https` URL accepted unchecked, and an existing plan-folder file accepted
+- absolute, `..`, and `/tmp` artifacts, a repo path that names no file, and a directory on a `pass` row each refused
+- an over-long note, a `|`, a section sign inside and outside backticks, a mixed-case `See decision:`, and a bad sha each refused, with an existing `evidence.md` left unchanged
 
 ## Affected systems
 
@@ -95,6 +119,11 @@ scripts/ai-skills/hooks/verify/evidence.d.mts
 scripts/ai-skills/verify-evidence.test.ts
 scripts/ai-skills/__fixtures__/evidence/**
 ```
+
+## Decisions
+
+- **The Evidence tag is matched exactly, and a malformed tag gets an `invalid` row whatever class it seems to claim.** B2a's fit review fixed the tag as `Evidence (<machine|human>, <kind>):`, with a `human` line taking `capture` only. Anything else inside the parentheses is malformed, and only a bare `(machine)` or `(human)` is a legacy line with kind `none`. A malformed line that looks human, such as `(human, log)`, gets the same `invalid` / `none` / `missing` row as a malformed machine line. Review reads `evidence.md`'s table and the PR body is built from it, so a row is the one place a defect verify finds reaches a person. With no row, a broken human line would look exactly like a well-formed one. The cost is that `evidence.md` can hold a row for a criterion meant for a person, and its `invalid` kind says why. Throwing was rejected because it stops the run on an approved intent for a defect review can report.
+- **Issue #660's body is superseded by the epic's B2b row and its Merge order group-1 bullet.** The plan stage writes this child's `## Acceptance Criteria` from the epic row, not from the issue's starting criteria, and the PR body says the issue's Done-when is superseded. The tracker isn't edited. (Fit review round 1, open question 4)
 
 ## Fit review
 
