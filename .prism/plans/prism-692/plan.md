@@ -2,7 +2,9 @@
 title: Write gate reads literal cd forms and git -C values it skips today
 ticket: https://github.com/HunterMcGrew/PRISM/issues/692
 stage: plan
-status: draft
+status: approved
+approved_by: auto
+approved_at: 2026-12-07
 ---
 
 ## Tasks
