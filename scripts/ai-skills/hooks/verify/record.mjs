@@ -439,7 +439,9 @@ function readCarry(planPath, planText, criteria, report) {
 
 	if (changed === null) return carryNothing(`git diff ${old.head} ${report.head} failed`, true);
 
-	const folder = `${path.relative(realpathSync(root), realpathSync(planFolder)).split(path.sep).join("/")}/`;
+	// The native realpath expands a Windows 8.3 short name such as `RUNNER~1`. Git prints the
+	// long name, so the JS realpath of a plan path spelled short would sit outside `root`.
+	const folder = `${path.relative(realpathSync.native(root), realpathSync.native(planFolder)).split(path.sep).join("/")}/`;
 	const outside = changed.split("\0").filter((file) => file !== "" && !file.startsWith(folder));
 
 	if (outside.length > 0) return carryNothing(`${outside[0]} changed since ${old.head}`);
