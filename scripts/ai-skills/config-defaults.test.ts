@@ -13,6 +13,7 @@ import {
 	applyAbsentDefaults,
 	fillConfigDefaults,
 	formatConfigFillLines,
+	PATTERNS_COMMAND,
 	type ConfigDefaults,
 } from "./lib/config-defaults";
 
@@ -62,12 +63,44 @@ test("an empty config gets every default key, in a fixed order", () => {
 		"hooks.pushVerification",
 		"gitHooks.preCommit",
 		"gitHooks.prePush",
+		"commands.patterns",
 	]);
 	assert.deepEqual(config, {
 		project: "acme",
 		hooks: { commitCleanupPass: true, pushVerification: true },
 		gitHooks: { preCommit: PRE_COMMIT, prePush: PRE_PUSH },
+		commands: { patterns: "node .claude/hooks/patterns/ratchet.mjs" },
 	});
+});
+
+test("an absent commands.patterns is added to a present commands block, listed last", () => {
+	const config: Record<string, unknown> = {
+		hooks: { commitCleanupPass: true, pushVerification: true },
+		commands: { test: "pnpm test" },
+	};
+
+	const added = applyAbsentDefaults(config, BARE_DEFAULTS);
+
+	assert.deepEqual(added, ["commands.patterns"]);
+	assert.deepEqual(config.commands, {
+		test: "pnpm test",
+		patterns: "node .claude/hooks/patterns/ratchet.mjs",
+	});
+	assert.equal(PATTERNS_COMMAND, "node .claude/hooks/patterns/ratchet.mjs");
+});
+
+test("a present commands.patterns is kept, an empty off switch included", () => {
+	for (const present of ["", "make ratchet"]) {
+		const config: Record<string, unknown> = {
+			hooks: { commitCleanupPass: true, pushVerification: true },
+			commands: { patterns: present },
+		};
+
+		const added = applyAbsentDefaults(config, BARE_DEFAULTS);
+
+		assert.deepEqual(added, [], `value ${JSON.stringify(present)}`);
+		assert.deepEqual(config.commands, { patterns: present });
+	}
 });
 
 test("a present false keeps its value and the sibling key is still added", () => {
@@ -75,7 +108,7 @@ test("a present false keeps its value and the sibling key is still added", () =>
 
 	const added = applyAbsentDefaults(config, BARE_DEFAULTS);
 
-	assert.deepEqual(added, ["hooks.commitCleanupPass"]);
+	assert.deepEqual(added, ["hooks.commitCleanupPass", "commands.patterns"]);
 	assert.deepEqual(config.hooks, { pushVerification: false, commitCleanupPass: true });
 });
 
@@ -87,7 +120,7 @@ test("an entry with an empty command is kept, and the other entry is still added
 
 	const added = applyAbsentDefaults(config, FULL_DEFAULTS);
 
-	assert.deepEqual(added, ["hooks.commitCleanupPass", "hooks.pushVerification"]);
+	assert.deepEqual(added, ["hooks.commitCleanupPass", "hooks.pushVerification", "commands.patterns"]);
 	assert.deepEqual(config.gitHooks, { preCommit: { command: "" }, prePush: customPrePush });
 });
 
@@ -101,14 +134,14 @@ test("an absent gitHooks entry is added beside a present one", () => {
 	assert.deepEqual(config.gitHooks, { preCommit: { command: "" }, prePush: PRE_PUSH });
 });
 
-test("a hooks or gitHooks value that is not a plain object is left alone", () => {
+test("a hooks, gitHooks, or commands value that is not a plain object is left alone", () => {
 	for (const odd of [true, "on", [], null, 3]) {
-		const config: Record<string, unknown> = { hooks: odd, gitHooks: odd };
+		const config: Record<string, unknown> = { hooks: odd, gitHooks: odd, commands: odd };
 
 		const added = applyAbsentDefaults(config, FULL_DEFAULTS);
 
 		assert.deepEqual(added, [], `value ${JSON.stringify(odd)}`);
-		assert.deepEqual(config, { hooks: odd, gitHooks: odd });
+		assert.deepEqual(config, { hooks: odd, gitHooks: odd, commands: odd });
 	}
 });
 
@@ -117,7 +150,7 @@ test("no detected entry writes no empty gitHooks object", () => {
 
 	const added = applyAbsentDefaults(config, BARE_DEFAULTS);
 
-	assert.deepEqual(added, ["hooks.commitCleanupPass", "hooks.pushVerification"]);
+	assert.deepEqual(added, ["hooks.commitCleanupPass", "hooks.pushVerification", "commands.patterns"]);
 	assert.equal("gitHooks" in config, false);
 });
 
@@ -136,10 +169,10 @@ test("a tab-indented file is rewritten with tabs and keeps its final newline", a
 	await withConfig('{\n\t"project": "acme",\n\t"commands": {\n\t\t"lint": "x"\n\t}\n}\n', async (repoRoot, configPath) => {
 		const result = await fillConfigDefaults(repoRoot, BARE_DEFAULTS, { dryRun: false });
 
-		assert.deepEqual(result.added, ["hooks.commitCleanupPass", "hooks.pushVerification"]);
+		assert.deepEqual(result.added, ["hooks.commitCleanupPass", "hooks.pushVerification", "commands.patterns"]);
 		assert.equal(
 			await fs.readFile(configPath, "utf8"),
-			'{\n\t"project": "acme",\n\t"commands": {\n\t\t"lint": "x"\n\t},\n\t"hooks": {\n\t\t"commitCleanupPass": true,\n\t\t"pushVerification": true\n\t}\n}\n'
+			'{\n\t"project": "acme",\n\t"commands": {\n\t\t"lint": "x",\n\t\t"patterns": "node .claude/hooks/patterns/ratchet.mjs"\n\t},\n\t"hooks": {\n\t\t"commitCleanupPass": true,\n\t\t"pushVerification": true\n\t}\n}\n'
 		);
 	});
 });
@@ -150,7 +183,7 @@ test("a two-space file is rewritten with two spaces and no final newline when it
 
 		assert.equal(
 			await fs.readFile(configPath, "utf8"),
-			'{\n  "project": "acme",\n  "hooks": {\n    "commitCleanupPass": true,\n    "pushVerification": true\n  }\n}'
+			'{\n  "project": "acme",\n  "hooks": {\n    "commitCleanupPass": true,\n    "pushVerification": true\n  },\n  "commands": {\n    "patterns": "node .claude/hooks/patterns/ratchet.mjs"\n  }\n}'
 		);
 	});
 });
@@ -163,19 +196,20 @@ test("a symlink at the temp path is replaced, never written through", async () =
 
 		const result = await fillConfigDefaults(repoRoot, BARE_DEFAULTS, { dryRun: false });
 
-		assert.deepEqual(result.added, ["hooks.commitCleanupPass", "hooks.pushVerification"]);
+		assert.deepEqual(result.added, ["hooks.commitCleanupPass", "hooks.pushVerification", "commands.patterns"]);
 		assert.equal(await fs.readFile(outside, "utf8"), "untouched\n");
 		assert.equal((await fs.lstat(configPath)).isSymbolicLink(), false);
 		assert.deepEqual(JSON.parse(await fs.readFile(configPath, "utf8")), {
 			project: "acme",
 			hooks: { commitCleanupPass: true, pushVerification: true },
+			commands: { patterns: "node .claude/hooks/patterns/ratchet.mjs" },
 		});
 	});
 });
 
 test("a config that already holds every key is not written", async () => {
 	const handFormatted =
-		'{ "project": "acme", "list": [1, 2],\n  "hooks": { "commitCleanupPass": false, "pushVerification": true },\n  "gitHooks": { "preCommit": { "command": "" }, "prePush": { "command": "" } } }\n';
+		'{ "project": "acme", "list": [1, 2],\n  "hooks": { "commitCleanupPass": false, "pushVerification": true },\n  "gitHooks": { "preCommit": { "command": "" }, "prePush": { "command": "" } },\n  "commands": { "patterns": "" } }\n';
 	await withConfig(handFormatted, async (repoRoot, configPath) => {
 		const result = await fillConfigDefaults(repoRoot, FULL_DEFAULTS, { dryRun: false });
 
@@ -194,6 +228,7 @@ test("a dry run reports the keys it would add and writes nothing", async () => {
 			"hooks.pushVerification",
 			"gitHooks.preCommit",
 			"gitHooks.prePush",
+			"commands.patterns",
 		]);
 		assert.equal(await fs.readFile(configPath, "utf8"), raw);
 		assert.deepEqual(await fs.readdir(path.dirname(configPath)), ["config.json"]);
