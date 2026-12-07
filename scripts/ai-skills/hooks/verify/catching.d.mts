@@ -25,6 +25,8 @@ export function withBaseWorktree<T>(
 	run: (treeDir: string, noHooks: string) => T
 ): T;
 
+export function readMarkers(planText: string): string[];
+
 export function runCatching(
 	planPath: string,
 	options?: { base?: string; command?: string; timeoutMs?: number }

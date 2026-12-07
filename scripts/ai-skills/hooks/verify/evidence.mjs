@@ -23,11 +23,13 @@
  *   the plan folder is written `.prism/plans/<folder>/<file>`. An absolute
  *   path, a `..` segment, and any backslash are refused, so a temp-directory
  *   log can't be recorded and Windows can't resolve `..\x` outside the repo.
- *   A path whose first segment is `.git`, in any case, is refused, because
- *   git never commits that directory, so no reviewer could open the file.
  *   A path on a `pass`, `fail`, or `weak` row must name a regular file under
  *   the repo root when the file is written, with symlinks resolved, so a
- *   link in the repo can't stand in for a file outside it. The root is the
+ *   link in the repo can't stand in for a file outside it. Every segment of
+ *   the path from the real root to the file's real path is checked, and one
+ *   that reads `.git` in any case is refused, at any depth and through a
+ *   symlink, because git never commits that directory, so no reviewer could
+ *   open the file. The root is the
  *   first directory above the plan folder holding `.git`, as a file or a
  *   directory, because a worktree's `.git` is a file. With no `.git` above
  *   the plan folder, composing throws only when a path needs that check. A
@@ -257,6 +259,12 @@ export function composeEvidence(planFolder, criteria, report) {
 
 	if (!Array.isArray(report.records)) {
 		throw new EvidenceShapeError("the report's records is not an array.");
+	}
+
+	for (const criterion of criteria) {
+		if (criterion.problem === null && criterion.evidenceClass === "machine" && !isMachineCriterion(criterion)) {
+			throw new EvidenceShapeError(`${criterion.id} is a machine criterion with no kind or no Evidence text.`);
+		}
 	}
 
 	const problemIds = new Set(criteria.filter((criterion) => criterion.problem !== null).map((criterion) => criterion.id));
@@ -540,10 +548,6 @@ function checkArtifact(artifact, id, planFolder, repo) {
 		throw new EvidenceShapeError(`${id} artifact ${artifact} has a .. segment; write it relative to the repo root.`);
 	}
 
-	if (path.posix.normalize(artifact).split("/")[0]?.toLowerCase() === ".git") {
-		throw new EvidenceShapeError(`${id} artifact ${artifact} sits inside .git, which git never commits.`);
-	}
-
 	if (repo.root === undefined) repo.root = findRepoRoot(planFolder);
 
 	if (repo.root === null) {
@@ -556,8 +560,16 @@ function checkArtifact(artifact, id, planFolder, repo) {
 
 	if (!existsSync(target)) throw new EvidenceShapeError(`${id} artifact ${artifact} names no file.`);
 
-	if (!realpathSync(target).startsWith(realpathSync(repo.root) + path.sep)) {
+	// One relative path from the real root to the real target serves both
+	// checks, so a symlink can't hide a `.git` segment or an escape from either.
+	const relative = path.relative(realpathSync(repo.root), realpathSync(target));
+
+	if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
 		throw new EvidenceShapeError(`${id} artifact ${artifact} resolves outside the repo root through a symlink.`);
+	}
+
+	if (relative.split(path.sep).some((segment) => segment.toLowerCase() === ".git")) {
+		throw new EvidenceShapeError(`${id} artifact ${artifact} sits inside .git, which git never commits.`);
 	}
 
 	if (!statSync(target).isFile()) throw new EvidenceShapeError(`${id} artifact ${artifact} is not a regular file.`);
