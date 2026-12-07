@@ -1,0 +1,45 @@
+---
+title: Write gate keeps the session checkout's docs when a later step can go back there
+ticket: PRISM-682
+stage: spec
+status: draft
+---
+
+## Requirements
+
+1. **REQ-1** After a leading `cd B &&`, a later step that can run in the session checkout A, or a directory above it, by any route other than a shell `cd` the walk places, keeps the cwd reading, so a write it makes is denied while A's routed docs are unread. Every shape the intent lists under Problem is denied: a program's directory flag (`env -C`, `env --chdir=`, `git -C`, `git --work-tree=`, `tar -C`, attached `-C<dir>`, `~`-relative values), an expansion (`"$OLDPWD"`, `${X:-cd} -`), a brace command word (`{cd,-}`), a `trap`, and inline code or an interpreter heredoc that changes directory. The Write gate section of `hook-runtime.md` and its four copies describe each check and the gap that remains. (intent AC-1, AC-4, AC-5)
+2. **REQ-2** A later step with none of those routes keeps PRISM-671's behavior: the deny names only B's doc copies, and one read of each clears it. A directory flag that names B itself is such a step. The existing PRISM-671 cases in `hook-gate.test.ts` pass unchanged. (intent AC-2, AC-3)
+3. **REQ-3** The content-hash read credit (PRISM-598) and the PRISM-585 worktree controls are unchanged: `hook-gate-read-credit.test.ts`, `hook-shell-walk.test.ts`, and `hook-segments.test.ts` pass, and the ticket's test diff only adds lines. (intent AC-3)
+
+## Options considered
+
+- **Chosen: a per-segment `checkStepCanReachCwd(segment, base, cwd)` inside `resolveLeadingCdBase`.** It returns true, and the function returns null to keep the cwd reading, on any route back to A. It can only add the cwd reading back, so a false match costs one extra doc read and never lets a write through. This is the intent's Approach, and the patch built from it passed the 16 bypass commands and 253 tests on 2026-12-06.
+- **Rejected: fold the guards into PRISM-671 (#679).** Per the intent's Approach: they pushed #679 past the small limit after its last review round and would have landed in a gate unreviewed.
+- **Rejected: restore the cwd reading after every leading `cd`.** Per the intent's Approach: it brings back the double read #679 removed for the common `cd <worktree> && tee <path>` case.
+- **Chosen over the patch's own `~` handling: reuse `resolveDir` from `scripts/ai-skills/hooks/lib/segments.mjs`.** A repo search found it already resolves a directory "the way `cd` would", with `~` and `~/` read from `os.homedir()` and Windows drive paths mapped through `toHostPath`. `hook.mjs` already imports from that module, so calling it drops the patch's `node:os` import and its second copy of the `~` rule. It differs from the patch in two inputs: a `$` word returns null, which the expansion check has already caught, and `~user` returns null where the patch resolved it as a relative name under `base`.
+
+## Design
+
+`resolveLeadingCdBase` in `scripts/ai-skills/hooks/hook.mjs` computes `base = path.resolve(cwd, target)` once, and for each later segment returns null when the existing unplaced-move test or `checkStepCanReachCwd` is true. Otherwise it returns `base` as today.
+
+`checkStepCanReachCwd` reads the segment's `words`, `argv`, and `stdinTexts` (the walk's existing segment shape) and is true when:
+
+- any command word, argument, or stdin body holds `$` or a backtick;
+- a command word holds a brace or glob character, other than a bare `{`, `[`, or `[[`;
+- a command word's basename is `trap`;
+- an argument or body holds the word `cd`, `pushd`, `popd`, `chdir`, `cwd`, or `OLDPWD`, case-insensitive;
+- an argument, read through `readDirectoryValues` (the word whole, after its first `=`, and each tail of a single-dash word) and resolved against `base` with `resolveDir`, is the cwd or a directory above it.
+
+The tests are the patch's two `runPreToolUseArm` cases in `scripts/ai-skills/hook-gate.test.ts`, added with no existing line changed. The doc change is the patch's edit to the Write gate section: the leading-`cd` paragraph names the checks, and "Four gaps survive" narrows the leading-`cd` gap to a script file that changes directory. The `.claude`, `.codex`, `.cursor`, and install template copies carry the same edit as the `.prism` source, as the patch does.
+
+## Affected systems
+
+```text
+scripts/ai-skills/hooks/hook.mjs
+scripts/ai-skills/hook-gate.test.ts
+.prism/architect/_toolkit/hook-runtime.md
+.claude/architect/_toolkit/hook-runtime.md
+.codex/architect/_toolkit/hook-runtime.md
+.cursor/architect/_toolkit/hook-runtime.md
+templates/install/.prism/architect/_toolkit/hook-runtime.md
+```
