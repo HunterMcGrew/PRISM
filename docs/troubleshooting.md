@@ -3,7 +3,7 @@ title: "Troubleshooting"
 description: "Fixes for the most common prism adopt, update, eject, and build failures, and for an agent command a PRISM hook denied — start with prism doctor."
 category: "getting-started"
 audience: "developer-user"
-last_updated: "2026-12-06"
+last_updated: "2026-12-07"
 ---
 
 # Troubleshooting
@@ -111,6 +111,7 @@ On Claude Code and Codex, PRISM's agent hooks stop some agent actions before the
 | Umbrella speed bump | A new heading in a doc on the manifest's `umbrellas` list. A fresh install lists the rule files there, so a new heading in a rule file stops too | Retry the same edit, after asking whether the section belongs in its own routed doc |
 | Secrets gate | Reading a `.env` file other than `.env.example`, a `.pem` or `.key` file, or anything under a `secrets` folder | `node .claude/hooks/env-keys.mjs <file>` prints the key names without values, or read `.env.example` |
 | Commit gate | A commit with `-a`, `--no-verify`, or no paths named, or more than one commit in a command; a push with `--no-verify`; a `.ai-skills/config.json` that doesn't parse, or a rejected `stopPaths` or `testGlobs` value. On a folder-plan branch, also a removed test line, a contract-path change, or a dependency change with no task allowing it. On a branch whose intent says `size: small`, also a commit that takes the branch past the small limits | Name the paths after `--`, or commit through `node .claude/hooks/plan/commit.mjs "<subject>" <paths>`. For the task checks, list the file under a task with `behavior change:` or `new dependency:`, or under any task for a contract path, and give the commit a `T<n>:` subject, because on a standard branch a subject that names no task gets no allowance. On a small branch, which has no tasks, a removed or edited test line is allowed by a `behavior change:` line in `plan.md`, after the template comment and above `## Verification`, written in its own command before the commit, or the ticket goes on as a standard one. For the size deny, or to go on as standard, set `size: standard` in `intent.md`, ask the person for a fresh `approve` of the intent, and commit the intent. Then `rm` the small `plan.md` and commit the deletion through `commit.mjs` as a `plan:` commit, so the ticket goes on as a standard one and the plan stage writes a full `plan.md`. Fix `.ai-skills/config.json` when the gate names an unparsable file or a rejected `stopPaths` or `testGlobs` value |
+| Pattern ratchet (in the commit gate) | A commit that raises a pattern count in a file `.prism/patterns.json` covers, or that loosens or breaks the registry or baseline. It runs only once your team writes a registry | Write the entry's `replacement` instead, copying from its `exemplar`, both named in the deny. A loosening goes under a task that lists `.prism/patterns.json` on a branch whose plan has tasks, and in a commit of its own on any other branch. See [Reading a commit-gate deny](./pattern-ratchet.md#reading-a-commit-gate-deny) |
 | Approve guard | An agent running the approval script, or editing a chain file's approval lines | The person says `approve` in chat, then the agent runs exactly `node .claude/hooks/plan/approve.mjs <file>`. Or the person runs it in a terminal and presses `y` |
 | Brief gate | A subagent brief to a workflow stage over 15 non-blank lines, or with an override phrase | A short brief naming what the stage reads, the worktree, and the report shape, with longer detail moved into `plan.md`. On Codex it only logs |
 | Cleanup-pass hold and push gate | The first commit on each HEAD is held once, and a push is denied when lint or format fails. Both are on in a new install, and in an existing one after its next `prism update`, through `hooks.commitCleanupPass` and `hooks.pushVerification` in `.ai-skills/config.json` | Read `.prism/references/cleanup-pass.md` and retry the commit, and fix what lint or format reports before pushing. To turn a gate off, set its key to `false`, because a deleted key comes back at the next update |
@@ -120,10 +121,20 @@ On Claude Code and Codex, PRISM's agent hooks stop some agent actions before the
 
 Two environment switches turn gates off. `PRISM_HOOK_DENY_DISABLE=1` turns off every deny except the secrets gate's and the approve guard's, and `PRISM_HOOK_DISABLE=1` stops every hook except those two. The commit gate denies a command that sets either one, and the git hooks read neither. For the detail behind each gate, see [hook-runtime.md](../.prism/architect/_toolkit/hook-runtime.md).
 
+## The pattern ratchet's full scan fails
+
+`node .claude/hooks/patterns/ratchet.mjs`, which the verify stage runs through `commands.patterns`, exits 1 with one block per failing entry. Two failures surprise people most:
+
+- **`<id>: 12 matches, below its baseline of 14; run ... --update to lower the baseline.`** Someone fixed copies, which is good, but the baseline now allows more than the code holds. Run `node .claude/hooks/patterns/ratchet.mjs --update` and commit the lower baseline.
+- **`<id>: timed out after 10000 ms, so its count is unknown.`** The entry's regex ran past its time budget, often from heavy backtracking. Simplify the regex or narrow its globs, or raise the budget with `--timeout-ms`.
+
+Every other failure line, and exit 2, is in [Reading a full-scan failure](./pattern-ratchet.md#reading-a-full-scan-failure). To turn the scan off, set `commands.patterns` to `""` in `.ai-skills/config.json`, because a deleted key comes back at the next update.
+
 ## Related pages
 
 - [docs/what-prism-writes.md](./what-prism-writes.md) — the full inventory of paths PRISM can create or modify, and which are safe to hand-edit
 - [docs/adopting-into-existing-repos.md](./adopting-into-existing-repos.md) — coexistence rules and the full `.bak` conflict-resolution workflow
 - [docs/adopt-prism.md](./adopt-prism.md) — the full adopt/update/eject command reference, including `--dry-run`
 - [docs/publishing-prism.md](./publishing-prism.md) — packing and smoke-testing a release tarball
+- [docs/pattern-ratchet.md](./pattern-ratchet.md) — the registry, the baseline, and every ratchet failure and deny
 - [SECURITY.md](../SECURITY.md) — the trust model and how to report a security issue

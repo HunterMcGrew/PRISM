@@ -102,7 +102,7 @@ test("onboard write-config writes a config the validator accepts, under the cons
 		assert.equal(result.path, path.join(root, ".ai-skills", "config.json"));
 		const written = JSON.parse(await fs.readFile(result.path, "utf8")) as PrismOnDiskConfig;
 		assert.doesNotThrow(() => validateOnDiskConfig(written));
-		assert.deepEqual(written.commands, { test: "pnpm run test" });
+		assert.deepEqual(written.commands, { test: "pnpm run test", patterns: "node .claude/hooks/patterns/ratchet.mjs" });
 		assert.deepEqual(written.techStack, ["nextjs", "typescript"]);
 		assert.equal(written.org, "Acme Corp");
 		assert.equal(written.defaultBranch, "trunk");

@@ -1444,6 +1444,63 @@ test("runDoctor warns when every commands slot is empty or blank", async () => {
 	});
 });
 
+test("runDoctor still warns when the filled commands.patterns is the only slot set", async () => {
+	await withTempRoots(async ({ prismSourceRoot, consumerRepoRoot }) => {
+		await writeFile(
+			consumerRepoRoot,
+			".ai-skills/config.json",
+			`${JSON.stringify(
+				{
+					...CONSUMER_CONFIG_JSON,
+					hooks: { pushVerification: false },
+					commands: { patterns: "node .claude/hooks/patterns/ratchet.mjs" },
+				},
+				null,
+				"\t"
+			)}\n`
+		);
+
+		const report = await runDoctor({
+			consumerRepoRoot,
+			prismSourceRoot,
+			npmVersionFetcher: NEVER_FETCH,
+		});
+
+		assert.deepEqual(
+			commandsWarnings(report.findings).map((f) => f.message),
+			[
+				"no commands slot is set in .ai-skills/config.json — the verify stage will check nothing. Set commands.typecheck, test, lint, format, or build.",
+			]
+		);
+	});
+});
+
+test("runDoctor raises no commands warning when commands.test is set beside commands.patterns", async () => {
+	await withTempRoots(async ({ prismSourceRoot, consumerRepoRoot }) => {
+		await writeFile(
+			consumerRepoRoot,
+			".ai-skills/config.json",
+			`${JSON.stringify(
+				{
+					...CONSUMER_CONFIG_JSON,
+					hooks: { pushVerification: false },
+					commands: { test: "pnpm run test", patterns: "node .claude/hooks/patterns/ratchet.mjs" },
+				},
+				null,
+				"\t"
+			)}\n`
+		);
+
+		const report = await runDoctor({
+			consumerRepoRoot,
+			prismSourceRoot,
+			npmVersionFetcher: NEVER_FETCH,
+		});
+
+		assert.deepEqual(commandsWarnings(report.findings), []);
+	});
+});
+
 test("runDoctor raises no commands warning once one slot is set", async () => {
 	await withTempRoots(async ({ prismSourceRoot, consumerRepoRoot }) => {
 		await writeFile(

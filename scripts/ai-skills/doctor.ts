@@ -842,9 +842,13 @@ async function checkCommandsConfigured(
 		return [];
 	}
 
+	// The config fill writes `commands.patterns` into every install, and it checks
+	// nothing until the team writes a registry, so it never counts as a set slot.
 	const commands =
 		typeof config.commands === "object" && config.commands !== null
-			? Object.values(config.commands as Record<string, unknown>)
+			? Object.entries(config.commands as Record<string, unknown>)
+					.filter(([slot]) => slot !== "patterns")
+					.map(([, value]) => value)
 			: [];
 	if (commands.some((value) => typeof value === "string" && value.trim().length > 0)) {
 		return [];

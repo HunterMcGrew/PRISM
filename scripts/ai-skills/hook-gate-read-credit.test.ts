@@ -376,30 +376,23 @@ test("commit.mjs inside a nested worktree passes once the deny's remedy is read 
 		await seedNestedWorktree(repoRoot);
 		const commit = `cd ${NESTED_WORKTREE} && node scripts/ai-skills/hooks/plan/commit.mjs "T1: Fix it" src/index.ts`;
 
-		let reason = await runGate(repoRoot, commit);
+		const reason = await runGate(repoRoot, commit);
 		assert.ok(reason, "the commit is denied before the remedy");
 
-		// The operand `src/index.ts` resolves under both roots, so each root
-		// denies in turn, and each deny's remedy runs from inside the worktree.
-		const remedies: string[] = [];
-		while (reason !== null && remedies.length < 3) {
-			const remedy = readRemedy(reason);
-			remedies.push(remedy);
-			await runRead(repoRoot, `cd ${NESTED_WORKTREE} && ${remedy}`);
-			reason = await runGate(repoRoot, commit);
-		}
-
-		assert.equal(reason, null, `still denied after ${JSON.stringify(remedies)}`);
+		// The operand `src/index.ts` resolves only under the worktree the `cd`
+		// moved to, so the first deny's remedy is the only read it needs.
+		await runRead(repoRoot, `cd ${NESTED_WORKTREE} && ${readRemedy(reason)}`);
+		assert.equal(await runGate(repoRoot, commit), null);
 	});
 });
 
-test("commit.mjs inside a nested worktree stays denied when the docs were read only through a worktree-relative cat", async () => {
+test("commit.mjs inside a nested worktree passes once the docs are read through a worktree-relative cat", async () => {
 	await withGateRepo(async (repoRoot) => {
 		await seedNestedWorktree(repoRoot);
 		const commit = `cd ${NESTED_WORKTREE} && node scripts/ai-skills/hooks/plan/commit.mjs "T1: Fix it" src/index.ts`;
 
 		await runRead(repoRoot, `cd ${NESTED_WORKTREE} && cat .prism/architect/${GATE_DOC}`);
-		assert.match((await runGate(repoRoot, commit)) ?? "", /spec-editing\.md/);
+		assert.equal(await runGate(repoRoot, commit), null);
 	});
 });
 

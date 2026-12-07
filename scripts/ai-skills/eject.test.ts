@@ -1046,8 +1046,17 @@ for (const [label, options] of [
 				execFileSync("git", ["show", "HEAD:.ai-skills/config.json"], { cwd: repoRoot, encoding: "utf8" })
 			) as Record<string, unknown>;
 			assert.ok(config.hooks !== undefined && committedConfig.hooks === undefined);
+			const commands = config.commands as Record<string, unknown>;
+			const committedCommands = committedConfig.commands as Record<string, unknown> | undefined;
+			assert.equal(commands.patterns, "node .claude/hooks/patterns/ratchet.mjs");
+			assert.equal(committedCommands?.patterns, undefined);
 			delete config.hooks;
 			delete config.gitHooks;
+			if (Object.keys(commands).length === 1) {
+				delete config.commands;
+			} else {
+				delete commands.patterns;
+			}
 			assert.deepEqual(config, committedConfig);
 			assert.equal(readHooksPath(repoRoot), hooksPathBefore);
 			assert.deepEqual(report.refused, []);

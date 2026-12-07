@@ -1,6 +1,7 @@
 /**
- * The `hooks` and `gitHooks` defaults a PRISM install switches on, and the one
- * merge that adds them to `.ai-skills/config.json` only where a key is absent.
+ * The `hooks`, `gitHooks`, and `commands.patterns` defaults a PRISM install
+ * switches on, and the one merge that adds them to `.ai-skills/config.json`
+ * only where a key is absent.
  *
  * `init`, `onboard write-config`, `adopt`, and `update` all fill through this
  * merge, so a value a person set, `false` and an empty `command` included, is
@@ -45,11 +46,19 @@ export interface ConfigDefaults {
 	gitHooks: GitHooksConfig;
 }
 
-/** The two config keys the merge reads; either may hold any JSON value a person wrote. */
+/** The config keys the merge reads; each may hold any JSON value a person wrote. */
 export interface FillableConfig {
 	hooks?: unknown;
 	gitHooks?: unknown;
+	commands?: unknown;
 }
+
+/**
+ * The `commands.patterns` default: the delivered ratchet's full scan. It is
+ * the same in every repo, so nothing detects it, and the runtime files reach
+ * `.claude/hooks/` whatever `hosts` holds.
+ */
+export const PATTERNS_COMMAND = "node .claude/hooks/patterns/ratchet.mjs";
 
 const CONFIG_RELATIVE_PATH = path.join(".ai-skills", "config.json");
 
@@ -57,10 +66,10 @@ const CONFIG_RELATIVE_PATH = path.join(".ai-skills", "config.json");
  * Adds each absent default key to `config` in place and returns the dotted
  * keys it added, in a fixed order.
  *
- * Each key is judged on its own. A `hooks` or `gitHooks` value that is not a
- * plain object is left alone, and `gitHooks` is created only when there is an
- * entry to put in it, so a repo with nothing detected never gets an empty
- * block.
+ * Each key is judged on its own. A `hooks`, `gitHooks`, or `commands` value
+ * that is not a plain object is left alone, and `gitHooks` is created only
+ * when there is an entry to put in it, so a repo with nothing detected never
+ * gets an empty block. `commands.patterns` is listed last.
  */
 export function applyAbsentDefaults(config: FillableConfig, defaults: ConfigDefaults): string[] {
 	const added: string[] = [];
@@ -86,6 +95,12 @@ export function applyAbsentDefaults(config: FillableConfig, defaults: ConfigDefa
 				added.push(`gitHooks.${key}`);
 			}
 		}
+	}
+
+	const commands = readOrCreateBlock(config, "commands");
+	if (commands !== null && commands.patterns === undefined) {
+		commands.patterns = PATTERNS_COMMAND;
+		added.push("commands.patterns");
 	}
 
 	return added;
