@@ -49,6 +49,23 @@ round 2: resolved 1
 
 ## Verification
 
+verdict: done
+base: e38cbb2f
+head: a8f22ba8
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.ppOWj5i0c7/typecheck.log |
+| lint | pass | /tmp/tmp.ppOWj5i0c7/lint.log |
+| test | pass | /tmp/tmp.ppOWj5i0c7/test.log |
+| build | pass | /tmp/tmp.ppOWj5i0c7/build.log |
+| format | n/a: not configured | none |
+| spec | pass | /tmp/tmp.ppOWj5i0c7/spec.log |
+
+### Failures
+
+- none
+
 ## Review
 
 ## PR Readiness
