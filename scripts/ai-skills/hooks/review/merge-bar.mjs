@@ -181,7 +181,8 @@ function retroValue(text) {
 
 /**
  * Returns `defaultBranch` from the repo's `.ai-skills/config.json`, or `main`
- * when the file or the key is absent, as the pre-push git hook reads it.
+ * when the file or the key is absent. A config that exists but does not parse
+ * throws, as review/record.mjs does, where the pre-push hook would read `main`.
  *
  * @param {string} repoRoot
  * @returns {string}
