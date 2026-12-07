@@ -70,9 +70,9 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 
 ## Compare paths only when both sides come from the same source
 
-**Why:** 2026-11-18 (PRISM-516) — `otherWorktreeHasShim` compared Node's `realpathSync(repoRoot)` with the paths in `git worktree list --porcelain`. Windows spells the same directory differently in Node and in git, so the current worktree counted as a sibling and `removeGitHooksPath` kept the value. Linux CI passed, and Windows CI failed on the unset test.
+**Why:** 2026-11-18 (PRISM-516) — `otherWorktreeHasShim` compared Node's `realpathSync(repoRoot)` with the paths in `git worktree list --porcelain`. Windows spells the same directory differently in Node and in git, so the current worktree counted as a sibling and `removeGitHooksPath` kept the value. Linux CI passed, and Windows CI failed on the unset test. Again 2026-12-06 (PRISM-658): `catching.mjs`'s test prefix-checked a temp-dir path through `realpathSync`, which keeps the 8.3 name `RUNNER~1` the Windows runner uses, against git's long `runneradmin` form.
 
-**How to apply:** Compare paths only when both sides come from one source, both from git or both from Node, and normalize both the same way. For "is this the current worktree", take self from `git rev-parse --show-toplevel`, as the list entries are, the way `classifyHooksPath` uses `resolveCommonDir`.
+**How to apply:** Compare paths only when both sides come from one source, both from git or both from Node, and normalize both the same way. For "is this the current worktree", take self from `git rev-parse --show-toplevel`, as the list entries are, the way `classifyHooksPath` uses `resolveCommonDir`. Where Node supplies a path that will be compared with git's, resolve it with `realpathSync.native`, which expands 8.3 names that `realpathSync` keeps.
 
 ## A safety gate that reads config through a helper returning null on a parse failure fails open
 
@@ -245,3 +245,9 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 **Why:** 2026-12-06 (PRISM-634): the intent sized a new utility skill `small` because every hand-edited file was markdown or JSON, but `pnpm prism:build` also wrote an extensionless `.ai-skill-generated` marker beside each new `SKILL.md`, and `size.mjs` counted those as two new product files in two areas. #638 taught `size.mjs` to skip the marker by exact name.
 
 **How to apply:** When an intent proposes `small` for work that runs the build, run the build and `size.mjs origin/main` on a scratch copy first, because generated files the author never edits still count.
+
+## A nested `node --test` inherits `NODE_TEST_CONTEXT` and exits 0 on a failing file
+
+**Why:** 2026-12-06 (PRISM-658, challenge round 1) — a `node --test` or `node --import tsx --test` run spawned from inside a test inherits `NODE_TEST_CONTEXT=child-v8` from the outer runner, and on node v24.22.3 a failing file exited 0 until the variable was removed, so a check reading the exit code saw every failing file pass.
+
+**How to apply:** delete `NODE_TEST_CONTEXT` from the env of any child that runs a test runner from inside a test, and add one case where a failing file reads non-zero so a vacuous pass can't hide.
