@@ -37,7 +37,7 @@
  * Every safety check lives in this script, never in a host's registration
  * matcher — a matcher-less harness would otherwise silently inherit nothing.
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -2661,10 +2661,15 @@ export function readStdin() {
  * `main()` at import time, which waits on a `process.stdin` that never ends
  * in a test process — hanging the whole suite rather than failing a single
  * test.
+ *
+ * Node loads the module from its realpath, so `argv[1]` is resolved through
+ * symlinks too. Compared as spelled, a hook started through a symlinked
+ * directory, such as macOS's `/var` → `/private/var`, would skip `main()` and
+ * allow every call.
  */
 const isEntryPoint =
 	process.argv[1] !== undefined &&
-	fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
+	fileURLToPath(import.meta.url) === realpathSync(process.argv[1]);
 
 if (isEntryPoint) {
 	// The file's own contract is that every failure writes nothing and exits 0.
