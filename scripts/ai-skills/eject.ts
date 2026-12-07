@@ -131,7 +131,7 @@ export interface EjectFileOutcome {
 
 export interface EjectSkillOutcome {
 	path: string;
-	action: "removed" | "skipped-no-marker" | "skipped-not-prism";
+	action: "removed" | "skipped-no-marker" | "skipped-not-prism" | "skipped-not-recorded";
 }
 
 export interface EjectReport {
@@ -226,7 +226,7 @@ async function runFileRemovalPass(
 
 /**
  * Runs the projected-skill/agent removal pass across every platform skill and
- * agent root. Two gates must both pass before a candidate is removed:
+ * agent root. Every gate must pass before a candidate is removed:
  *
  * 1. **Ownership** — only PRISM-owned names (`checkIsPrismSkillId`: `prism-*`
  *    plus the bare IDs PRISM ships) are candidates at all. A consumer's own
@@ -237,6 +237,10 @@ async function runFileRemovalPass(
  *    agent adapter files (`removeDeletedManagedAgentFiles`). A PRISM-owned
  *    name without that signal is a consumer's hand-authored work and is never
  *    deleted.
+ * 3. **Record** — with an install record, the marker file or agent file must
+ *    also be one the record lists as created. A host's own generator can write
+ *    the same marker and header line into a skill or agent at a PRISM ID, and
+ *    adopt leaves that one alone, so only the record can say PRISM wrote it.
  *
  * Reuses `removeDeletedManagedSkills`/`removeDeletedManagedAgentFiles` with an
  * empty valid-set so every marker-confirmed PRISM-owned entry is treated as an
@@ -255,6 +259,7 @@ async function runSkillRemovalPass(
 	consumerRepoRoot: string,
 	pathDefinitions: PathDefinitions,
 	previewOnly: boolean,
+	record: InstallRecord | null,
 	unattributed: string[] | null
 ): Promise<{ outcomes: EjectSkillOutcome[]; targetRoots: string[] }> {
 	const { targetRoots, codexConfigPath } = resolveConsumerSkillTargetRoots(
@@ -263,15 +268,18 @@ async function runSkillRemovalPass(
 	);
 
 	const outcomes: EjectSkillOutcome[] = [];
+	const checkIsRecorded = (absolutePath: string): boolean =>
+		record === null || record.created[toRepoRelative(consumerRepoRoot, absolutePath)] !== undefined;
 
-	await collectSkillDirOutcomes(targetRoots.claude, previewOnly, outcomes);
-	await collectSkillDirOutcomes(targetRoots.codex, previewOnly, outcomes);
-	await collectSkillDirOutcomes(targetRoots.cursor, previewOnly, outcomes);
+	await collectSkillDirOutcomes(targetRoots.claude, previewOnly, checkIsRecorded, outcomes);
+	await collectSkillDirOutcomes(targetRoots.codex, previewOnly, checkIsRecorded, outcomes);
+	await collectSkillDirOutcomes(targetRoots.cursor, previewOnly, checkIsRecorded, outcomes);
 	await collectAgentFileOutcomes(
 		targetRoots.codexAgents,
 		".toml",
 		GENERATED_HEADER_LINE,
 		previewOnly,
+		checkIsRecorded,
 		outcomes
 	);
 	await collectAgentFileOutcomes(
@@ -279,6 +287,7 @@ async function runSkillRemovalPass(
 		".md",
 		GENERATED_MARKDOWN_HEADER_LINE,
 		previewOnly,
+		checkIsRecorded,
 		outcomes
 	);
 	if (unattributed !== null) {
@@ -337,6 +346,7 @@ async function collectCodexConfigOutcome(
 async function collectSkillDirOutcomes(
 	outputRoot: string,
 	previewOnly: boolean,
+	checkIsRecorded: (absolutePath: string) => boolean,
 	outcomes: EjectSkillOutcome[]
 ): Promise<void> {
 	if (!(await pathExists(outputRoot))) {
@@ -366,6 +376,12 @@ async function collectSkillDirOutcomes(
 			continue;
 		}
 
+		if (!checkIsRecorded(markerPath)) {
+			keepIds.add(entry.name);
+			outcomes.push({ path: entryPath, action: "skipped-not-recorded" });
+			continue;
+		}
+
 		outcomes.push({ path: entryPath, action: "removed" });
 	}
 
@@ -390,6 +406,7 @@ async function collectAgentFileOutcomes(
 	extension: string,
 	headerLine: string,
 	previewOnly: boolean,
+	checkIsRecorded: (absolutePath: string) => boolean,
 	outcomes: EjectSkillOutcome[]
 ): Promise<void> {
 	if (!(await pathExists(outputRoot))) {
@@ -417,6 +434,12 @@ async function collectAgentFileOutcomes(
 		if (!content.includes(headerLine)) {
 			keepIds.add(skillId);
 			outcomes.push({ path: entryPath, action: "skipped-no-marker" });
+			continue;
+		}
+
+		if (!checkIsRecorded(entryPath)) {
+			keepIds.add(skillId);
+			outcomes.push({ path: entryPath, action: "skipped-not-recorded" });
 			continue;
 		}
 
@@ -684,6 +707,7 @@ export async function runEject(options: RunEjectOptions): Promise<EjectReport> {
 		consumerRepoRoot,
 		pathDefinitions,
 		previewOnly,
+		record,
 		record === null ? outside.unattributed : null
 	);
 
@@ -872,8 +896,18 @@ async function reverseRecordedFiles(
 			continue;
 		}
 
-		const stillPrisms = (await pathExists(absolutePath)) && (await hashFile(absolutePath)) === hash;
-		if (!stillPrisms || !(await pathExists(backupPath))) {
+		// The manifest pass removes a replaced `.prism/` file before this loop,
+		// after backing it up if it changed, so a claimed path takes its
+		// original back. A preview leaves it on disk, so `gone` decides for both.
+		const claimed = gone.has(absolutePath);
+		const stillPrisms =
+			claimed || ((await pathExists(absolutePath)) && (await hashFile(absolutePath)) === hash);
+		const backupExists = await pathExists(backupPath);
+		if (claimed && !backupExists) {
+			report.kept.push(`${recordedPath} is removed, and ${backup}, which held the original, is gone.`);
+			continue;
+		}
+		if (!stillPrisms || !backupExists) {
 			report.kept.push(`${recordedPath} changed after adopt, so it stays and ${backup} still holds the original.`);
 			continue;
 		}
@@ -881,6 +915,7 @@ async function reverseRecordedFiles(
 		if (!previewOnly) {
 			await fs.rename(backupPath, absolutePath);
 		}
+		gone.delete(absolutePath);
 		report.restored.push(recordedPath);
 	}
 }
