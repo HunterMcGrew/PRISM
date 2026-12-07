@@ -8,6 +8,8 @@ approved_at: 2026-12-06
 approved_via: chat
 ---
 
+> Closed: 2026-12-06
+
 <!--
 The plan of a small ticket. The approval script copies this file to .prism/plans/<ticket>/plan.md when the person approves an intent that says size: small, filling the title, the ticket, and the approval lines. Don't copy it by hand.
 
@@ -24,16 +26,20 @@ behavior change: a write after a leading `cd <worktree> &&` gates only on the wo
 
 - **Root cause, confirmed.** `resolveShellCandidatePaths` in `hooks/hook.mjs` resolved every unproven token against the payload `cwd` as well as the directory a literal `cd` moved to, and `resolveDenyReason` reports the first target, which was the `cwd` twin. So `cd B && tee src/x` from checkout A named A's docs, and after B's docs were read it still denied on A's.
   - Evidence: `prism-debug` drove `runPreToolUseArm` with two temp roots. The new AC-1 case in `hook-gate.test.ts` failed before the fix with A's prefix in the deny.
+  - → promoted to .prism/architect/_toolkit/hook-runtime.md
 - **Only a leading `cd <dir> &&` drops the `cwd` reading.** The command has to open with a literal `cd`, and every later top-level operator has to be `&&`, a pipe, or a redirect (a trailing `;` or newline is ignored). Under those conditions nothing runs without the `cd`. Unplaced text (heredoc bodies and top-level substitution words) then resolves under `<dir>`. Every other shape keeps today's reading.
   - Narrower than the intent's "after a literal `cd`": `git status && cd B && tee x` still over-denies. Winston ruled this a fit and not intent-level, because it only over-denies.
   - Rejected: per-segment guarding with a set difference against the deduped scan (Sasha's shape). It hides an under-deny risk in the dedupe.
   - Rejected: resolving the whole scan under `<dir>`. Command words land in a routed directory, so `cd src && make` would gate on `src/make`.
   - Guards Winston found, each with a case: a redirect, assignment, or substitution in the `cd` segment; a `(cd B)` subshell; a `popd`; a `cd` nested inside a shell, `eval`, or substitution.
+  - → promoted to .prism/architect/_toolkit/hook-runtime.md
 - **Proposed AC adjustment (AC-4 evidence), for Hunter's veto.** `hook-gate-read-credit.test.ts` can't pass unchanged. Its PRISM-585 control, "commit.mjs inside a nested worktree stays denied when the docs were read only through a worktree-relative cat", asserted the `cwd` twin this ticket removes, so it now asserts a pass, and the comment on its sibling's remedy loop is corrected. Every content-hash case (AC-4's criterion, PRISM-598) passes unedited. The ~:351 case still proves that a worktree-relative cat does not credit the session root. Winston ruled this local, not intent-level.
+  - → no promotion needed (a test-evidence edit with no architect-doc subject; Hunter's yes or no on the AC-4 adjustment is still pending and not recorded here)
 - **OPEN — TBD, needs Hunter input. Review round 2 F4 (Major, under-deny).** After a leading `cd B &&`, a later step can return to the session checkout without a shell `cd` the walk reads, and the write then goes through with A's docs unread. Base denied all of these only because the `cwd` twin also matched a route.
   - Shapes: a program's directory flag (`env -C A`, `git -C A checkout`, `tar -C A`), an expanded command word (`${X:-cd} -`), a `trap`, and an interpreter `chdir`.
   - It was found after the second and last review round. The fix is more guards (an expansion or `trap` in a command word, or an argument that resolves to the session root), which would push the product diff past the small limit and land unreviewed in a gate.
   - **Default path (used until resolved):** ship with the gap named in `hook-runtime.md`. List F4 in the PR body and post it inline, so the merge bar holds the PR for Hunter. Hunter chooses between merging as documented, a follow-up that adds the guards, and reverting to the AC-1-only narrowing.
+  - → promoted to .prism/architect/_toolkit/hook-runtime.md (the gap is named there; the open question stays with Hunter)
 
 ## Verification
 
@@ -64,4 +70,4 @@ head: d7c85519
 
 <!-- The retro's close step always runs and fills the Retro line with the report's path, or with `none — no trigger` when retro-trigger.mjs finds no trigger and no report runs. -->
 
-Retro:
+Retro: .prism/retros/per-pr/prism-671.md
