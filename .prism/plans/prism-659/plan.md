@@ -7,6 +7,8 @@ approved_by: auto
 approved_at: 2026-12-06
 ---
 
+> Closed: 2026-12-06
+
 ## Acceptance Criteria
 
 Child B2a of the evidence-over-code epic (#650), from its `## Children` row B2a and `spec.md`. Each criterion cites the spec requirement it grades as `(REQ-n)`. Probes compare against `3c9ec681`, the last commit before this plan, where the template still holds the old tag.
@@ -75,10 +77,15 @@ round 3: resolved 1
 ## Decisions
 
 - **B1's `preserves behavior` field isn't on main yet.** #658 (B1, still open) adds the `preserves behavior: yes` task field this template describes, and B2a builds in parallel against the epic spec's spelling. If B1 merges before review, merge `origin/main` into this branch first, so review reads the template beside the live field. Waiting for B1 before building lost because the epic puts both children in group 1.
+  - → no promotion needed (a merge-order note for this PR; the field's spelling lives in the epic spec)
 - **Scope change: the template carries the proof kinds, not the intent skill.** #659's "Done when" says the intent skill asks for a proof kind on every criterion. The epic spec overrides that, because `prism-intent` loads 118 of its 120 lines with its template, and its criteria line already says an Evidence line follows the acceptance-criteria template, so the kinds reach every intent through the template. List this in the PR body so Hunter can veto it. An `OVER_CAP_ALLOWLIST` entry for `prism-intent` lost because it spends budget restating what the template holds.
+  - → no promotion needed (a one-time scope call on this ticket; the kinds' home is the template, which `plan-authoring.md` already names)
 - **The tone-or-quality branch keeps one Evidence line.** Winston's fit review round 2 asks Requirement 4's tone-or-quality branch to read that the criterion is cut to what a check can confirm and that check becomes its Evidence line, because every criterion keeps one Evidence line. The spec's "gets no Evidence line" read alone would leave a criterion with none, which the Gradeability Bar's opening sentence forbids.
+  - → promoted to .prism/templates/acceptance-criteria.md
 - **Proofs are probes, not a new test file.** No test pins the template's text, and the spec's Affected systems names no test file, so each task proves itself with the criteria's grep probes against `3c9ec681` plus the build and check runs. A test that pins template prose lost because it would fail on every wording edit and adds a file outside Affected systems. T1 keeps `pnpm prism:build` and T2 keeps `pnpm prism:check` despite challenge round 1's note that both are aggregate runs, because the build is what writes T1's copies and Requirement 8 names the check.
+  - → no promotion needed (a ticket-local choice of proofs; no rule changes)
 - **The curated install copy of `plan-authoring.md` is a hand edit.** `.ai-skills/definitions/seed-curation.json` lists it as `curated`, which the build skips on write and compare, so the spec's Copies paragraph and Requirement 8 ("never edited by hand") don't hold for that one file. T2 applies the paragraph edit to it by hand, as the curated-twin rule in `.prism/architect/_toolkit/install-layout.md` asks, and AC-8 checks the source-to-seed diff is unchanged from base. Leaving it to the build lost because the build never writes it, so the consumer copy would keep the old tag with every gate green.
+  - → no promotion needed (`install-layout.md` already assigns curated seed copies to the author)
 
 ## Verification
 
@@ -109,4 +116,4 @@ head: 1e5e4393
 
 <!-- The retro's close step always runs and fills the Retro line with the report's path, or with `none — no trigger` when retro-trigger.mjs finds no trigger and no report runs. -->
 
-Retro:
+Retro: .prism/retros/prism-650/prism-659.md
