@@ -2291,6 +2291,235 @@ test("runPreToolUseArm: a later step that keeps the session checkout's reading s
 	});
 });
 
+// --- Literal cd forms, symlinked values, and directory-value bases ---
+
+test("runPreToolUseArm: literal cd form `cd -- <dir> &&` reads the write under <dir> alone", async () => {
+	await withTempRepo(async (temporaryRoot) => {
+		const { a, b } = await seedSiblingCheckouts(temporaryRoot);
+		const command = `cd -- ${toShellPath(b)} && tee src/index.ts`;
+
+		const reason = denyReason(await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(a, command)));
+		assert.ok(reason?.includes(architectPrefix(b)), `expected B's copy, got ${reason}`);
+		assert.ok(!reason?.includes(architectPrefix(a)), `named A's copy: ${reason}`);
+	});
+});
+
+test("runPreToolUseArm: literal cd form `cd <dir> 2>/dev/null &&` or `2>&1` reads the write under <dir> alone", async () => {
+	await withTempRepo(async (temporaryRoot) => {
+		const { a, b } = await seedSiblingCheckouts(temporaryRoot);
+		const B = toShellPath(b);
+
+		for (const command of [`cd ${B} 2>/dev/null && tee src/index.ts`, `cd ${B} 2>&1 && tee src/index.ts`]) {
+			const reason = denyReason(await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(a, command)));
+			assert.ok(reason?.includes(architectPrefix(b)), `${command}: expected B's copy, got ${reason}`);
+			assert.ok(!reason?.includes(architectPrefix(a)), `${command}: named A's copy: ${reason}`);
+		}
+	});
+});
+
+test("runPreToolUseArm: literal cd form `{ cd <dir> }` places the write after it under <dir>", async () => {
+	await withTempRepo(async (temporaryRoot) => {
+		const { a, b } = await seedSiblingCheckouts(temporaryRoot);
+		await runPostToolUseArm("claude", HARNESSES.claude, shellPayload(a, `cat ${architectPrefix(a)}${GATE_DOC}`));
+		const command = `{ cd ${toShellPath(b)} } && tee src/index.ts`;
+
+		const reason = denyReason(await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(a, command)));
+		assert.ok(reason?.includes(architectPrefix(b)), `expected B's copy, got ${reason}`);
+	});
+});
+
+/**
+ * Links `link` to the directory `target`, as a junction on Windows, where a
+ * directory symlink needs a privilege a CI runner may lack. Returns false, and
+ * skips the case with the reason, when the host still refuses the link.
+ */
+async function linkDirectory(t: test.TestContext, target: string, link: string): Promise<boolean> {
+	try {
+		await fs.symlink(target, link, process.platform === "win32" ? "junction" : "dir");
+		return true;
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== "EPERM") {
+			throw error;
+		}
+
+		t.skip(`this host refuses a directory link: ${(error as Error).message}`);
+		return false;
+	}
+}
+
+test("runPreToolUseArm: symlinked directory value naming the session root after a leading cd gates under the session checkout", async (t) => {
+	await withTempRepo(async (temporaryRoot) => {
+		const { a, b } = await seedSiblingCheckouts(temporaryRoot);
+		const link = path.join(temporaryRoot, "link-to-a");
+		if (!(await linkDirectory(t, a, link))) {
+			return;
+		}
+
+		await runPostToolUseArm("claude", HARNESSES.claude, shellPayload(a, `cat ${architectPrefix(b)}${GATE_DOC}`));
+		const command = `cd ${toShellPath(b)} && git -C ${toShellPath(link)} checkout -- src/index.ts`;
+
+		const reason = denyReason(await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(a, command)));
+		assert.ok(reason?.includes(architectPrefix(a)), `expected A's copy, got ${reason}`);
+	});
+});
+
+test("runPreToolUseArm: symlinked directory value naming a session subdirectory after a leading cd gates under the session checkout", async (t) => {
+	await withTempRepo(async (temporaryRoot) => {
+		const { a, b } = await seedSiblingCheckouts(temporaryRoot);
+		await fs.mkdir(path.join(a, "src"), { recursive: true });
+		const link = path.join(temporaryRoot, "link-to-a-src");
+		if (!(await linkDirectory(t, path.join(a, "src"), link))) {
+			return;
+		}
+
+		await runPostToolUseArm("claude", HARNESSES.claude, shellPayload(a, `cat ${architectPrefix(b)}${GATE_DOC}`));
+		const command = `cd ${toShellPath(b)} && git -C ${toShellPath(link)} checkout -- index.ts`;
+
+		const reason = denyReason(await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(a, command)));
+		assert.ok(reason?.includes(architectPrefix(a)), `expected A's copy, got ${reason}`);
+	});
+});
+
+test("runPreToolUseArm: directory-value base from a git -C session subdirectory after a leading cd gates under the session checkout", async () => {
+	await withTempRepo(async (temporaryRoot) => {
+		const { a, b } = await seedSiblingCheckouts(temporaryRoot);
+		await fs.mkdir(path.join(a, "src"), { recursive: true });
+		await runPostToolUseArm("claude", HARNESSES.claude, shellPayload(a, `cat ${architectPrefix(b)}${GATE_DOC}`));
+		const command = `cd ${toShellPath(b)} && git -C ${toShellPath(a)}/src checkout -- index.ts`;
+
+		const reason = denyReason(await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(a, command)));
+		assert.ok(reason?.includes(architectPrefix(a)), `expected A's copy, got ${reason}`);
+	});
+});
+
+test("runPreToolUseArm: directory-value base from a git -C subdirectory gates with no leading cd", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedManifestAndDoc(repoRoot, { "src/index.ts": GATE_DOC }, GATE_DOC, "Index constraints.");
+		await fs.mkdir(path.join(repoRoot, "src"), { recursive: true });
+
+		const reason = denyReason(
+			await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(repoRoot, "git -C src checkout -- index.ts"))
+		);
+		assert.ok(reason?.includes("`src/index.ts`"), `expected src/index.ts to gate, got ${reason}`);
+	});
+});
+
+test("runPreToolUseArm: directory-value base inside a nested worktree gates under the worktree's copies alone", async () => {
+	await withTempRepo(async (outerRoot) => {
+		const worktreeRoot = await seedNestedWorktree(outerRoot);
+		await fs.mkdir(path.join(worktreeRoot, ".prism", "plans"), { recursive: true });
+		const command = `cd ${NESTED_WORKTREE} && git -C .prism/plans checkout -- x/plan.md`;
+
+		const reason = denyReason(await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(outerRoot, command)));
+		assert.ok(reason?.includes(architectPrefix(worktreeRoot)), `expected the worktree's copy, got ${reason}`);
+		assert.ok(!reason?.includes(architectPrefix(outerRoot)), `named the outer checkout's copy: ${reason}`);
+
+		await runPostToolUseArm(
+			"claude",
+			HARNESSES.claude,
+			shellPayload(outerRoot, `cat ${architectPrefix(worktreeRoot)}${GATE_DOC}`)
+		);
+		assert.equal(
+			await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(outerRoot, command)),
+			null,
+			"the worktree's read clears it while the outer checkout's doc stays unread"
+		);
+	});
+});
+
+test("runPreToolUseArm: directory-value base never places a command word, so `make -C src` passes with only src/make routed", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedManifestAndDoc(repoRoot, { "src/make": GATE_DOC }, GATE_DOC, "Make constraints.");
+		await fs.mkdir(path.join(repoRoot, "src"), { recursive: true });
+
+		for (const command of ["make -C src", "FOO=1 make -C src", "env make -C src"]) {
+			assert.equal(
+				await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(repoRoot, command)),
+				null,
+				`${command}: make is the command word, not a file under src`
+			);
+		}
+	});
+});
+
+test("runPreToolUseArm: directory-value base places an argument word, so `make -C src target.ts` gates on src/target.ts", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedManifestAndDoc(
+			repoRoot,
+			{ "src/make": GATE_DOC, "src/target.ts": GATE_DOC },
+			GATE_DOC,
+			"Make constraints."
+		);
+		await fs.mkdir(path.join(repoRoot, "src"), { recursive: true });
+
+		const reason = denyReason(
+			await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(repoRoot, "make -C src target.ts"))
+		);
+		assert.ok(reason?.includes("`src/target.ts`"), `expected src/target.ts to gate, got ${reason}`);
+	});
+});
+
+test("runPreToolUseArm: directory-value base set in one segment places the next segment's arguments", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedManifestAndDoc(repoRoot, { "src/index.ts": GATE_DOC }, GATE_DOC, "Index constraints.");
+		await fs.mkdir(path.join(repoRoot, "src"), { recursive: true });
+		const command = "export GIT_WORK_TREE=src; git checkout -- index.ts";
+
+		const reason = denyReason(await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(repoRoot, command)));
+		assert.ok(reason?.includes("`src/index.ts`"), `expected src/index.ts to gate, got ${reason}`);
+	});
+});
+
+test("runPreToolUseArm: directory-value base never comes from a data reader's heredoc body", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedManifestAndDoc(repoRoot, { "scripts/ai-skills/**": GATE_DOC }, GATE_DOC, "Script constraints.");
+		await fs.mkdir(path.join(repoRoot, "scripts", "ai-skills"), { recursive: true });
+		const command = "gh pr comment 12 --body-file - <<'EOF'\nThe change sits in scripts/ai-skills and nowhere else.\nEOF";
+
+		assert.equal(await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(repoRoot, command)), null);
+	});
+});
+
+test("runPreToolUseArm: directory-value base leaves an absolute operand as itself, so `rm -rf <absolute src>` passes", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+		await fs.mkdir(path.join(repoRoot, "src"), { recursive: true });
+		const command = `rm -rf ${toShellPath(path.join(repoRoot, "src"))}`;
+
+		assert.equal(await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(repoRoot, command)), null);
+	});
+});
+
+test("runPreToolUseArm: directory-value base gates `rm -rf src` with src/** routed", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+		await fs.mkdir(path.join(repoRoot, "src"), { recursive: true });
+
+		const reason = denyReason(await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(repoRoot, "rm -rf src")));
+		assert.ok(reason?.includes("`src/src`"), `expected src/src to gate, got ${reason}`);
+	});
+});
+
+test("runPreToolUseArm: directory-value base leaves `rm -rf scripts` alone with only scripts/ai-skills/** routed", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedManifestAndDoc(repoRoot, { "scripts/ai-skills/**": GATE_DOC }, GATE_DOC, "Script constraints.");
+		await fs.mkdir(path.join(repoRoot, "scripts", "ai-skills"), { recursive: true });
+
+		assert.equal(await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(repoRoot, "rm -rf scripts")), null);
+	});
+});
+
+test("runPreToolUseArm: directory-value base comes from a heredoc fed to a shell", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+		await fs.mkdir(path.join(repoRoot, "src"), { recursive: true });
+		const command = "bash <<'EOF'\ngit -C src checkout -- index.ts\nEOF";
+
+		const reason = denyReason(await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(repoRoot, command)));
+		assert.ok(reason?.includes(`${architectPrefix(repoRoot)}${GATE_DOC}`), `expected a deny under src/**, got ${reason}`);
+	});
+});
+
 test("runPreToolUseArm: a shell write named on a later line of a multi-line command does not gate the later line", async () => {
 	// The write detector once read a whole multi-line command as one command,
 	// so a leading `sed -i` claimed every later line's tokens and the deny

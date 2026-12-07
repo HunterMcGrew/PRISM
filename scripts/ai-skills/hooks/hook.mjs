@@ -37,7 +37,7 @@
  * Every safety check lives in this script, never in a host's registration
  * matcher — a matcher-less harness would otherwise silently inherit nothing.
  */
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -283,7 +283,12 @@ function checkCdTargetKnowable(target, substitutions) {
  * which the tokenizer flattens so the `$` is no longer in the word.
  *
  * `pushd` counts as a `cd`, and a leading `(`, `{`, `builtin`, or `command`
- * is looked through, because each still moves the commands after it.
+ * is looked through, because each still moves the commands after it. One
+ * `--` that ends the options is not an operand, and neither is a last `}`
+ * when the segment opened with `{`, because zsh closes `{ cd <dir> }` with no
+ * `;`. The readers that place a move pass a segment's `commandWords`, so a
+ * redirect is already gone. `checkSegmentWritesNoFile` passes its `words`,
+ * so a `cd` with a redirect, which can write, is never proven read-only.
  *
  * @param {string[]} tokens
  * @param {string[]} [substitutions] The segment's `substitutions`.
@@ -295,7 +300,15 @@ function resolveCdTarget(tokens, substitutions = []) {
 		return null;
 	}
 
-	const operands = args.filter((arg) => !CD_INERT_FLAGS.has(arg));
+	let operands = args.filter((arg) => !CD_INERT_FLAGS.has(arg));
+	if (operands[0] === "--") {
+		operands = operands.slice(1);
+	}
+
+	if (tokens[0]?.startsWith("{") && operands.at(-1) === "}") {
+		operands = operands.slice(0, -1);
+	}
+
 	if (operands.length !== 1 || !checkCdTargetKnowable(operands[0], substitutions)) {
 		return undefined;
 	}
@@ -597,7 +610,7 @@ export function parseShellReadTargets(command) {
 		}
 
 		const tokens = segment.words;
-		const cdTarget = resolveCdTarget(tokens, segment.substitutions);
+		const cdTarget = resolveCdTarget(segment.commandWords, segment.substitutions);
 		if (cdTarget !== null) {
 			/** @type {string | undefined} */
 			const next =
@@ -1236,8 +1249,8 @@ function readArgumentsAfterCd(command, cwd, dialect) {
 	/** @type {string[] | null} */
 	let current = null;
 	for (const segment of walk.segments) {
-		const { words: tokens, depth, substitutions, redirects } = segment;
-		const move = readCdMove(tokens, substitutions, dialect);
+		const { depth, substitutions } = segment;
+		const move = readCdMove(segment.commandWords, substitutions, dialect);
 		if (move !== null) {
 			if (move.targets.length > 0 && depth === 0) {
 				if (move.ambiguous || checkSegmentInPipeline(segment, walk.segments)) {
@@ -1257,17 +1270,37 @@ function readArgumentsAfterCd(command, cwd, dialect) {
 			continue;
 		}
 
-		for (const arg of [...tokens.slice(1), ...redirects.map((redirect) => redirect.target)]) {
-			const value = arg.startsWith("-") ? arg.split("=").slice(1).join("=") : arg;
-			for (const run of scanPathShapedTokens(value)) {
-				for (const directory of current) {
-					resolved.push(path.resolve(directory, run));
-				}
+		for (const run of listPlacedTokens(segment)) {
+			for (const directory of current) {
+				resolved.push(path.resolve(directory, run));
 			}
 		}
 	}
 
 	return { paths: resolved, overflow };
+}
+
+/**
+ * The path-shaped tokens of a segment's arguments and redirect targets, the
+ * ones a directory the segment runs in places under it.
+ *
+ * The command word is skipped, found by what the shell runs (`argv[0]`) and
+ * not by position, so `FOO=1 make` and `env make` don't place `make` either:
+ * resolved inside a routed directory, a command name matches a route like any
+ * path. A dash word gives only its value after `=`, because a flag name is
+ * not a file.
+ *
+ * @param {import("./lib/segments.mjs").Segment} segment
+ * @returns {string[]}
+ */
+function listPlacedTokens(segment) {
+	const { words, argv, redirects } = segment;
+	const commandIndex = Math.max(words.indexOf(argv[0]), 0);
+	const args = words.filter((_, i) => i !== commandIndex);
+
+	return [...args, ...redirects.map((redirect) => redirect.target)].flatMap((arg) =>
+		scanPathShapedTokens(arg.startsWith("-") ? arg.split("=").slice(1).join("=") : arg)
+	);
 }
 
 /**
@@ -2078,11 +2111,17 @@ async function resolveSpeedBumpPerRoot(cwdRoot, scopeId, targets, readEditText) 
  *
  * `keepCwd` is true for a later step that can run a write back in `cwd`; the
  * Write gate section of `hook-runtime.md` lists them. The text after the
- * leading `cd` still runs under `base` first, so the caller reads both.
+ * leading `cd` still runs under `base` first, so the caller reads both. It is
+ * also true when the `cd` itself redirects to a file, because the shell opens
+ * that file in `cwd` before the move. `/dev/null` and an fd duplicate
+ * (`2>&1`, `>&-`) open nothing there.
+ *
+ * `bases` is the leading target and each placed `cd` after it, the
+ * directories a value in the command resolves against.
  *
  * @param {string} command
  * @param {string} cwd
- * @returns {{ base: string, keepCwd: boolean } | null}
+ * @returns {{ base: string, bases: string[], keepCwd: boolean } | null}
  */
 function resolveLeadingCdBase(command, cwd) {
 	const walk = walkCommand(command);
@@ -2090,8 +2129,8 @@ function resolveLeadingCdBase(command, cwd) {
 		return null;
 	}
 
-	const { tokens, operators, substitutions } = tokenize(command.replace(/\r\n?/g, "\n"));
-	const end = tokens.findIndex((_, i) => operators.has(i));
+	const { tokens, operators } = tokenize(command.replace(/\r\n?/g, "\n"));
+	const end = tokens.findIndex((text, i) => operators.has(i) && !REDIRECTS.has(text));
 	if (tokens[0] !== "cd" || end < 0 || tokens[end] !== "&&") {
 		return null;
 	}
@@ -2103,12 +2142,13 @@ function resolveLeadingCdBase(command, cwd) {
 		last -= 1;
 	}
 
-	const target = resolveCdTarget(tokens.slice(0, end), substitutions);
+	const opening = walk.segments.find((segment) => segment.depth === 0);
+	const target = opening === undefined ? undefined : resolveCdTarget(opening.commandWords, opening.substitutions);
 	const chained = tokens.every(
 		(text, i) =>
 			i <= end || i > last || !operators.has(i) || REDIRECTS.has(text) || ["&&", "|", "|&"].includes(text)
 	);
-	if (typeof target !== "string" || !chained) {
+	if (opening === undefined || typeof target !== "string" || !chained) {
 		return null;
 	}
 
@@ -2116,11 +2156,13 @@ function resolveLeadingCdBase(command, cwd) {
 	// Values are tried against every placed directory, not only the last,
 	// because a false match costs one extra read and a miss lets a write by.
 	const bases = [base];
+	let keepCwd = opening.redirects.some(
+		({ op, target: file }) => file !== "/dev/null" && !(["<&", ">&"].includes(op) && /^(\d+|-)$/.test(file))
+	);
 	// `argv` is what the shell runs, so it catches moves `readCdMove` cannot
 	// place: `FOO=1 cd <dir>`, `command -p cd`, and a sourced script.
-	const opening = walk.segments.find((segment) => segment.depth === 0);
 	for (const segment of walk.segments.filter((segment) => segment !== opening)) {
-		const move = readCdMove(segment.words, segment.substitutions, "posix");
+		const move = readCdMove(segment.commandWords, segment.substitutions, "posix");
 		const head = path.basename(segment.argv[0] ?? "");
 		const changesDirectory =
 			move !== null || ["cd", "pushd", "popd", ".", "source"].includes(head) || segment.words.includes("popd");
@@ -2129,16 +2171,13 @@ function resolveLeadingCdBase(command, cwd) {
 			segment.depth === 0 &&
 			move.targets.length === 1 &&
 			!checkSegmentInPipeline(segment, walk.segments);
-		if ((changesDirectory && !placed) || checkStepCanReachCwd(segment, bases, cwd)) {
-			return { base, keepCwd: true };
-		}
-
+		keepCwd ||= (changesDirectory && !placed) || checkStepCanReachCwd(segment, bases, cwd);
 		if (placed) {
 			bases.push(path.resolve(bases[bases.length - 1], move.targets[0]));
 		}
 	}
 
-	return { base, keepCwd: false };
+	return { base, bases, keepCwd };
 }
 
 /**
@@ -2168,6 +2207,8 @@ function checkSegmentInPipeline(segment, segments) {
  * a move needs; and a directory value (`env -C`, `git -C`, `--work-tree=`,
  * `GIT_WORK_TREE=`, or a path inside inline code), found by where it resolves
  * from any of `bases`, the leading `cd` target and each placed `cd` after it.
+ * A value that exists is compared by realpath, so a symlink to `cwd` or above
+ * it counts. One that doesn't exist is compared as spelled.
  *
  * @param {{ words: string[], argv: string[], assignments: string[], stdinTexts: string[] }} segment
  * @param {string[]} bases
@@ -2187,28 +2228,112 @@ function checkStepCanReachCwd(segment, bases, cwd) {
 		return true;
 	}
 
-	// Inline code names a directory inside a string or a list, so each piece
-	// between quotes, spaces, and punctuation is read as a value too.
-	const pieces = [...segment.words, ...segment.assignments, ...segment.stdinTexts].flatMap((text) => [
-		text,
-		...text.split(/[\s"'`,;()[\]{}]+/),
-	]);
+	const realCwd = readExistingRealpath(cwd) ?? cwd;
+	const values = readValueCandidates([...segment.words, ...segment.assignments, ...segment.stdinTexts]);
 
-	return pieces.some((piece) =>
-		readDirectoryValues(piece).some((value) =>
-			bases.some((base) => {
-				// `resolveDir` reads `~user` as null, and the shell expands it to a
-				// home the gate can't place, which can hold the session checkout.
-				const resolved = resolveDir(value, base);
-				if (resolved === null) {
-					return value.startsWith("~");
-				}
+	return values.some((value) =>
+		bases.some((base) => {
+			// `resolveDir` reads `~user` as null, and the shell expands it to a
+			// home the gate can't place, which can hold the session checkout.
+			const resolved = resolveDir(value, base);
+			if (resolved === null) {
+				return value.startsWith("~");
+			}
 
-				const relative = path.relative(resolved, cwd);
-				return relative.split(path.sep)[0] !== ".." && !path.isAbsolute(relative);
-			})
-		)
+			const real = readExistingRealpath(resolved);
+			const relative = real === null ? path.relative(resolved, cwd) : path.relative(real, realCwd);
+			return relative.split(path.sep)[0] !== ".." && !path.isAbsolute(relative);
+		})
 	);
+}
+
+/**
+ * Every value a list of words or texts could name a directory by: each text,
+ * each piece of it between quotes, whitespace, and punctuation, and each
+ * reading `readDirectoryValues` gives of those. Inline code names a directory
+ * inside a string or a list, as in `execFileSync("git", ["-C", "../A"])`, so
+ * the pieces count as well as the whole.
+ *
+ * @param {string[]} texts
+ * @returns {string[]}
+ */
+function readValueCandidates(texts) {
+	return texts
+		.flatMap((text) => [text, ...text.split(/[\s"'`,;()[\]{}]+/)])
+		.flatMap((piece) => readDirectoryValues(piece));
+}
+
+/**
+ * The realpath of `target`, or `null` when nothing exists there.
+ *
+ * @param {string} target
+ * @returns {string | null}
+ */
+function readExistingRealpath(target) {
+	try {
+		return realpathSync.native(target);
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * The realpath of each existing directory a POSIX command names as a value,
+ * resolved against each of `bases`. Each is one more directory the command's
+ * arguments may land under, as `git -C src checkout -- index.ts` writes
+ * `src/index.ts` and `export GIT_WORK_TREE=src; git checkout -- index.ts`
+ * does the same from the segment after the value.
+ *
+ * Values come from the words and assignments of every walked segment, at any
+ * depth, so a `bash -c` string and a heredoc fed to a shell count. Stdin text
+ * the walk does not parse, such as a `gh` body or a `node` heredoc, adds
+ * none, because a body never moves the command's own arguments. A `cd`
+ * segment adds none, because its target is already a base and `cd src &&
+ * make` must not gate on `src/make`. `cwd` and `bases` themselves are left
+ * out, since the caller already reads under them. A command the walk cannot
+ * read gets none.
+ *
+ * @param {string} command
+ * @param {string[]} bases
+ * @param {string} cwd
+ * @returns {string[]}
+ */
+function readValueDirectories(command, bases, cwd) {
+	const walk = walkCommand(command);
+	if (walk.unreadable.length > 0) {
+		return [];
+	}
+
+	const resolved = new Set();
+	for (const segment of walk.segments) {
+		if (readCdMove(segment.commandWords, segment.substitutions, "posix") !== null) {
+			continue;
+		}
+
+		for (const value of readValueCandidates([...segment.words, ...segment.assignments])) {
+			for (const base of bases) {
+				const directory = resolveDir(value, base);
+				if (directory !== null) {
+					resolved.add(directory);
+				}
+			}
+		}
+	}
+
+	const known = new Set([cwd, ...bases].map((directory) => readExistingRealpath(directory) ?? directory));
+	const directories = new Set();
+	for (const candidate of resolved) {
+		if (!statSync(candidate, { throwIfNoEntry: false })?.isDirectory()) {
+			continue;
+		}
+
+		const real = readExistingRealpath(candidate) ?? candidate;
+		if (!known.has(real)) {
+			directories.add(real);
+		}
+	}
+
+	return [...directories];
 }
 
 /**
@@ -2268,6 +2393,10 @@ function listUnplacedTokens(command, unproven) {
  * only under `<dir>` (`resolveLeadingCdBase`), so `cd <worktree> && tee x`
  * names that worktree's doc copies, not the session checkout's.
  * A later step that can go back to `cwd` adds the `cwd` reading beside it.
+ * Each existing directory the command names as a value is one more base
+ * (`readValueDirectories`), and every segment's arguments also resolve under
+ * it, so `git -C src checkout -- index.ts` gates on `src/index.ts`, with or
+ * without a leading `cd`.
  *
  * A PowerShell command skips the proof and the heredoc cut, both of which
  * read POSIX syntax, so every path-shaped token it names is a candidate. The
@@ -2296,17 +2425,25 @@ function resolveShellCandidatePaths(cwd, call) {
 	const afterCd = readArgumentsAfterCd(normalized, cwd, call.dialect);
 	// The separator rewrite turns `\cd` into `/cd` and `c\d` into `c/d`, both
 	// of which the shell runs as `cd`, so a command holding a `\` is not placed.
-	const leading =
-		call.dialect === "posix" && !call.command.includes("\\") ? resolveLeadingCdBase(normalized, cwd) : null;
+	const placeable = call.dialect === "posix" && !call.command.includes("\\");
+	const leading = placeable ? resolveLeadingCdBase(normalized, cwd) : null;
 	const cwdPaths = leading === null || leading.keepCwd ? unproven.map((target) => path.resolve(cwd, target)) : [];
 	const basePaths =
 		leading === null
 			? []
 			: listUnplacedTokens(normalized, unproven).map((target) => path.resolve(leading.base, target));
+	const valueDirectories = placeable ? readValueDirectories(normalized, leading?.bases ?? [cwd], cwd) : [];
+	const valuePaths =
+		valueDirectories.length === 0
+			? []
+			: walkCommand(normalized)
+					.segments.filter((segment) => readCdMove(segment.commandWords, segment.substitutions, "posix") === null)
+					.flatMap((segment) => listPlacedTokens(segment))
+					.flatMap((token) => valueDirectories.map((directory) => path.resolve(directory, token)));
 	const ownPaths = [...cwdPaths, ...basePaths];
 
 	return {
-		paths: [...new Set([...ownPaths, ...afterCd.paths])],
+		paths: [...new Set([...ownPaths, ...afterCd.paths, ...valuePaths])],
 		overflow: afterCd.overflow,
 	};
 }
