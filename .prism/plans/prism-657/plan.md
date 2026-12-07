@@ -234,6 +234,8 @@ round 3: resolved 2
 - **Requirement 4 reads the registry at S (`git show S:.prism/patterns.json`), and the fixture commits and pushes it.** Ren scans S, so an entry only in a working tree is not yet on the default branch and should not stop a proposal there. Reading the working tree, the engine's tree, lost because an uncommitted local entry would hide a proposal main never gets; the burn-down pass still counts the working tree, as Requirement 5 says.
 - **Ren's engine path follows the spec: `.claude/hooks/patterns/ratchet.mjs`, else `scripts/ai-skills/hooks/patterns/ratchet.mjs`.** The `HOOK_RUNTIME_DIR` token renders one path per layout and would also work, but the spec's two-path fallback is approved and lets the fixture's scratch repo run the PRISM-layout copy.
 
+- **Ren's per-file `git grep` writes each glob as `:(glob)<glob>`.** Found while building T2: with a plain pathspec git's `*` matches across `/`, so `src/*.ts` also hits `src/x/b.ts` and over-counts against the engine's `compileMatcher`; `:(glob)` keeps `*` inside one directory. It follows from the approved outcome (counts that agree with the engine) and adds no line; `:(glob)` still lets `src/**/*.ts` match `src/a.ts`, which `compileMatcher` does not, so that case stays a mismatch cause the doc names.
+
 ## Verification
 
 ## Review
