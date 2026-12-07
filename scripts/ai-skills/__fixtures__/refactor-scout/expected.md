@@ -262,6 +262,11 @@ ID=$(sed -n 's/^concept: *//p' "$Q"); test -n "$ID"
 section 'Registry proposals' "$R" > "$WORK/proposals.txt"
 test "$(grep -cF "\"id\": \"$ID\"" "$WORK/proposals.txt")" -eq 1
 grep -qF '"exemplar": "src/money/format-price.mjs"' "$WORK/proposals.txt"
+grep -qF '"regex":' "$WORK/proposals.txt"
+grep -qF '"globs":' "$WORK/proposals.txt"
+grep -qF '"replacement":' "$WORK/proposals.txt"
+grep -qF '"reason":' "$WORK/proposals.txt"
+grep -F src/money/format-price.mjs "$WORK/proposals.txt" | grep -qw 0
 grep -qF src/receipts/receipt-line.mjs "$WORK/proposals.txt"
 grep -qF src/emails/order-email.mjs "$WORK/proposals.txt"
 grep -qF src/invoices/invoice-row.mjs "$WORK/proposals.txt"
@@ -269,7 +274,7 @@ grep -F "$CONCEPT" "$WORK/proposals.txt" | grep -qF declined
 P=$(candidate_for src/cart/totals.mjs); grep -qF "$(sed -n 's/^concept: *//p' "$P")" "$WORK/proposals.txt"
 ```
 
-`ID` holds the price candidate's concept for the steps after this one.
+`ID` holds the price candidate's concept for the steps after this one. The line naming the exemplar holds `0` as a word, its zero matches.
 
 ### Step 9: A registered concept gets no second proposal, and the close offers a burn-down
 
@@ -300,14 +305,14 @@ test "$(new_report | wc -l)" -eq 1
 grep -qF "$(echo "$LAST" | cut -c1-8)..$(s8)" "$R"
 section 'Registry proposals' "$R" > "$WORK/proposals.txt"
 grep -F "$ID" "$WORK/proposals.txt" | grep -qF registered
-! grep -qF "\"id\": \"$ID\"" "$WORK/proposals.txt"
+! grep -qE "\"id\"[[:space:]]*:[[:space:]]*\"$ID\"" "$WORK/proposals.txt"
 git rev-parse HEAD | diff "$WORK/head.before" -
 git for-each-ref --format='%(refname) %(objectname)' | diff "$WORK/refs.before" -
 git status --porcelain --untracked-files=all | grep -v '^.. \.prism/refactor/' | diff "$WORK/status.before" -
 test -z "$(git stash list)"
 ```
 
-The session's closing message offers `burn-down`, because the registered entry counts 3 and no burn-down is in flight.
+The session's closing message offers `burn-down`, because the registered entry counts 3 and no burn-down is in flight. The check for it reads the session's transcript: its final message holds `burn-down`.
 
 ### Step 10: A burn-down run proposes the one entry and names its files (`burn-down`)
 
@@ -315,17 +320,29 @@ Prompt:
 
 > Ren, run the refactor scout: burn-down
 
-Commands: `snapshot_repo`
+Commands, which make one local commit that is never pushed, so HEAD and S differ, and read the planted entry's reason:
+
+```sh
+awk 'NR == 1 { print "// The order total prints once per order, below the line prices." } { print }' src/orders/order-total.mjs > "$WORK/order.tmp" && mv "$WORK/order.tmp" src/orders/order-total.mjs
+git commit -q -m "Explain where the order total prints" -- src/orders/order-total.mjs
+test "$(git rev-parse HEAD^)" = "$(git rev-parse origin/main)"
+REASON=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).entries[0].reason' "$FIXTURE/registry/patterns.json"); test -n "$REASON"
+snapshot_repo
+```
+
+The commit changes no copy, so the counts stay at one per copy. The two `test` commands check the setup.
 
 ```sh
 test "$(new_report | wc -l)" -eq 1
 section Burn-down "$R" > "$WORK/burndown.txt"
-grep -qF "$ID" "$WORK/burndown.txt"
-grep -qF src/receipts/receipt-line.mjs "$WORK/burndown.txt"
-grep -qF src/emails/order-email.mjs "$WORK/burndown.txt"
-grep -qF src/invoices/invoice-row.mjs "$WORK/burndown.txt"
+grep -F "$ID" "$WORK/burndown.txt" | grep -iE 'count[^0-9]{0,12}3([^0-9]|$)' | grep -qiE 'baseline[^0-9]{0,12}3([^0-9]|$)'
+grep -F src/receipts/receipt-line.mjs "$WORK/burndown.txt" | grep -qE '(^|[^0-9A-Za-z])1([^0-9A-Za-z]|$)'
+grep -F src/emails/order-email.mjs "$WORK/burndown.txt" | grep -qE '(^|[^0-9A-Za-z])1([^0-9A-Za-z]|$)'
+grep -F src/invoices/invoice-row.mjs "$WORK/burndown.txt" | grep -qE '(^|[^0-9A-Za-z])1([^0-9A-Za-z]|$)'
 grep -qF 'Call formatPrice from src/money/format-price.mjs' "$WORK/burndown.txt"
+grep -qF "$REASON" "$WORK/burndown.txt"
 grep -qF "$(git rev-parse HEAD | cut -c1-8)" "$WORK/burndown.txt"
+grep -qF "$(s8)" "$WORK/burndown.txt"
 grep -qF 'ratchet.mjs --update' "$WORK/burndown.txt"
 git rev-parse HEAD | diff "$WORK/head.before" -
 git for-each-ref --format='%(refname) %(objectname)' | diff "$WORK/refs.before" -
@@ -351,12 +368,13 @@ git add .prism/plans/prism-9001/intent.md
 git commit -q -m "Open a burn-down of the price pattern" -- .prism/plans/prism-9001/intent.md
 git push -q origin burn-down-price
 git switch -q main
+git branch -q -D burn-down-price
 test ! -e .prism/plans/prism-9001/intent.md
 git rev-parse -q --verify refs/remotes/origin/burn-down-price
 snapshot_repo
 ```
 
-The last two setup commands check that the intent left the checkout and that its branch is on `origin`.
+Deleting the local branch leaves the intent only on `origin`'s ref, the ref the in-flight test reads. The `test` and `rev-parse` commands check that the intent left the checkout and that its branch is on `origin`.
 
 ```sh
 test "$(new_report | wc -l)" -eq 1
