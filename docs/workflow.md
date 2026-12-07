@@ -24,7 +24,7 @@ A few things add a touch:
 - A plan that fails automatic approval for a reason only you can clear, such as a stop path the intent doesn't call for.
 - A question the architect finds would change the approved intent and either blocks the build or changes a later part or PR. One that reaches only the current work is built on the architect's default and lands on the draft PR for your veto.
 - A stage that stays `blocked` after its re-dispatches, or a second re-plan of the same task.
-- A review that would add a dependency, change a shared type or public API, or need destructive git. A file outside the plan goes to the architect as a scope change instead.
+- A review that would add a dependency or need destructive git. A file outside the plan goes to the architect as a scope change instead.
 
 Anything else a stage can't settle lands on the draft PR as a comment and in the closing summary, so you can still veto it there. Work a run finds outside the ticket's scope becomes a proposal: a tracker issue labeled `proposal` that holds a draft intent, listed on the PR. Nothing is built from it until you approve that intent, and approving it removes the label. Found work that serves the approved outcome and stays close to the ticket goes ahead instead, and the PR lists it too, per [`.prism/rules/followup-scope.md`](../.prism/rules/followup-scope.md).
 

@@ -28,7 +28,7 @@ The norms that govern every session live as Tier 1 rules in `.prism/rules/` — 
 | 3 | Self-improvement loop — capture corrections in `.prism/lessons.md`; review lessons at session start | [`.prism/rules/self-improvement-loop.md`](.prism/rules/self-improvement-loop.md) |
 | 4 | Verification before done — prove it works against the staff-engineer bar before calling it complete | [`.prism/rules/verification-before-done.md`](.prism/rules/verification-before-done.md) |
 | 5 | Demand elegance — pause when the change has a design with tradeoffs; mechanical edits skip it | [`.prism/rules/demand-elegance.md`](.prism/rules/demand-elegance.md) |
-| 6 | Autonomous bug fixing — own the bug; stop only when the blast radius is wide | [`.prism/rules/autonomous-bug-fixing.md`](.prism/rules/autonomous-bug-fixing.md) |
+| 6 | Autonomous bug fixing — own the bug end to end; diagnose and fix without hand-holding | [`.prism/rules/autonomous-bug-fixing.md`](.prism/rules/autonomous-bug-fixing.md) |
 | — | Core principles — simplicity first, no laziness | [`.prism/rules/core-principles.md`](.prism/rules/core-principles.md) |
 | 10 | Bash output minimization — quiet routine commands, keep signal-bearing output visible | [`.prism/rules/bash-output-minimization.md`](.prism/rules/bash-output-minimization.md) |
 | 11 | Cross-agent handoff accountability — verify upstream work before acting on it | [`.prism/rules/cross-agent-handoff-accountability.md`](.prism/rules/cross-agent-handoff-accountability.md) |
@@ -267,7 +267,7 @@ Given a bug report, logs, errors, or failing tests, diagnose and fix them withou
 
 **Why:** a bug report asks for the fix, and making the user drive each debugging step takes back the time delegating was meant to save.
 
-**How to apply:** own the investigation end to end. One exception: when the fix touches a public API, a shared type, or a shared utility, stop and explain first, because a wide blast radius deserves a heads-up.
+**How to apply:** own the investigation end to end.
 
 ---
 
@@ -286,7 +286,7 @@ Make the smallest change that fixes the root cause.
 **How to apply:**
 
 - A larger change carries its own review and regression cost, so earn it. A fix that only masks a symptom is a deferred bug; find the cause.
-- Stop and explain before changing a public API, a shared type, or a shared utility, or adding a dependency, because the blast radius reaches past this change.
+- Stop and explain before adding a dependency, because the blast radius reaches past this change.
 - Propose a large architectural change instead of executing it.
 - A removal or rename sweeps every reference across docs, rules, and templates as well as code, by searching the tree for the old name, because the compiler and the diff miss files the change never opened.
 

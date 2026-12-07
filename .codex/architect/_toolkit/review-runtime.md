@@ -198,9 +198,11 @@ It exits 0 when clean, 1 with one line per problem, and 2 on a usage error or an
 
 **The `catching` row.** The file's `head`, trimmed, must start with the report's head, because `catching.mjs` prints a full sha and a report head may be short. A file from another head is refused, so output left from an earlier head can't fill the row or the test records. `record.mjs` then adds the row, with the file's path as its evidence:
 
-- `fail` adds one `### Failures` line per enforced file that missed its mode. A missed file whose path holds whitespace or a `|` is refused with a message naming `catching.mjs`, because no Failures line can hold that path.
+- `fail` adds one `### Failures` line per enforced file that ran and missed its mode. A file whose outcome is `blocked` or null never failed, so it gets no line, the same misses `catching.mjs` names in `why`. A missed file whose path holds whitespace or a `|` is refused with a message naming `catching.mjs`, because no Failures line can hold that path.
 - `blocked`, or an `error` file, makes the row `n/a: blocked` and adds a `blocked: catching: <why>` line, with each `|` in the text turned to `/` so the line stays one cell. The verdict check runs after this, so a `done` report the derived entry contradicts is refused, and the caller reads the catching output before it sets the verdict.
 - `pass` and `n/a: <reason>` are copied as given. Any other result is refused.
+
+**The `test` row beside a risk list.** When the named catching file's `risk` list is not empty, the report needs a `test` row reading `pass`, `fail`, or `n/a: blocked`, and any other result, `n/a: not configured` or any other `n/a: <reason>`, is refused. A risk-path change is checked by the whole suite, so a run that never ran it can't read as done, and one that couldn't run it says so as blocked. The refusal exits 2, writes neither file, and asks for the `test` row as `n/a: blocked` with a `blocked: test:` entry naming `commands.test`, and a `blocked` verdict. A catching file with no `risk` key, an `error` file or one an older runtime wrote, reads as an empty list, and a report that carries its `catching` row names no file, so neither is checked.
 
 **Test records.** A record for a well-formed `test`-kind criterion whose `artifact` is a file the catching output lists with an outcome gets its result from that outcome, and its note names the outcome. A `result` given for it is refused.
 
@@ -215,7 +217,7 @@ A `blocked` record's note is the catching `why`, with each `|` turned to `/`, cu
 
 **The carry.** `record.mjs` applies the carry rule in the header of `evidence.mjs`, so a re-run keeps proof that still holds without running it again. It reads the old `evidence.md` through `parseEvidence` and carries nothing unless the file exists and parses, the plan sits in a git repo, and `git diff --name-only --no-renames <old head> <report head>` lists no path outside the plan folder. Rename detection is off, because a file moved into the plan folder would otherwise list only its new path and read as a plan-only change. The plan folder is its path from the repo root with a trailing `/`, as `merge-bar.mjs` computes it. A file that doesn't parse, a plan in no repo, and a failed diff each print one stderr line naming why. When the carry holds, an old row is kept, with note `carried` and its own head, when its criterion is still a well-formed machine criterion of the same kind, its result isn't `missing`, a path artifact still names a regular file, and the report holds no record for the criterion. A record in the report always wins.
 
-`test` rows carry only when the plan's enforcement markers are unchanged and the report names no catching file, because the fresh catching output decides every test record. The markers compare through `readMarkers` (§ verify/catching.mjs), on the plan at the old head, read with `git show <old head>:<plan path>`, and the current plan. A failed read or a `parseTasks` throw counts as changed. The test is on the markers and not on `plan.md` changing, because every verify commit changes `plan.md`. A carried `catching` row is accepted only when the carry holds, the markers are unchanged, and its result matches the `catching` row in the plan's current `## Verification`, read through `check-report.mjs`'s `parseSection`. Otherwise the report is refused, naming why, so the run has to run `catching.mjs` again. The result check is what stops a carried `pass` from replacing an earlier `fail`.
+`test` rows carry only when the plan's enforcement markers are unchanged and the report names no catching file, because the fresh catching output decides every test record. The markers compare through `readMarkers` (§ verify/catching.mjs), on the plan at the old head, read with `git show <old head>:<plan path>`, and the current plan. Both reads take the risk set and `testGlobs` from the repo's current `.ai-skills/config.json`, as `catching.mjs` does, so only an edit to the plan can change the list, and a plan-only commit that moves a risk-path file into or out of an unmarked task counts as a change. A plan that gains its first task or loses its last, read through `parseTasks`, counts as a change too, even when the two lists match, because `catching.mjs` adds `catch *` to a plan with no tasks when the diff changes a risk-path file, and `readMarkers` leaves that entry out. Once the diff check passes, a config that exists but doesn't parse, or a `riskPaths`, `stopPaths`, or `testGlobs` value its resolver rejects, is a refusal. A failed read or a `parseTasks` throw counts as changed. The test is on the markers and not on `plan.md` changing, because every verify commit changes `plan.md`. A carried `catching` row is accepted only when the carry holds, the markers are unchanged, and its result matches the `catching` row in the plan's current `## Verification`, read through `check-report.mjs`'s `parseSection`. Otherwise the report is refused, naming why, so the run has to run `catching.mjs` again. The result check is what stops a carried `pass` from replacing an earlier `fail`.
 
 **One copy of the rules.** It composes the section in the shape `check-report.mjs` parses and runs `checkReport` over the plan with the new section in place, and it composes `evidence.md`, which `composeEvidence` reads back through `parseEvidence`. Both are composed and checked before either is written, so a refusal from either writes neither, and the writer cannot drift from either reader. Any `checkReport` problem other than `verdict is blocked:` is a refusal. It then writes `evidence.md` and then `plan.md`. A `plan.md` write that fails after `evidence.md` was written leaves `evidence.md` in place, because the next verify run rewrites both.
 
@@ -245,12 +247,13 @@ A `blocked` record's note is the catching `why`, with each `|` turned to `/`, cu
 **Which files are enforced.**
 
 - A task marked `proof fails on main: yes` enforces `catch` on the listed files among its `files` and `amended` paths, and one marked `preserves behavior: yes` enforces `preserve`.
+- An unmarked task that lists a risk-path file among those paths enforces `catch` as if it were marked. A risk-path file matches the risk set `resolveRiskPaths` reads ([`plan-chain-scripts.md`](./plan-chain-scripts.md) § Stop paths) and no `testGlobs` pattern, so a task that only adds tests under a risky directory changes no risky code and enforces nothing. The set names code other code calls, so a change there with a test that passes on base proves nothing about that change.
 - Paths match the diff exactly, so a marked task whose test file the diff doesn't touch enforces nothing.
-- On a plan whose `parseTasks` returns no task, a `proof fails on main: yes` or `preserves behavior: yes` line outside HTML comments enforces every listed file. The line may open with `- `, and `yes` must be the whole value, as `parseTasks` reads it.
+- On a plan whose `parseTasks` returns no task, a `proof fails on main: yes` or `preserves behavior: yes` line outside HTML comments enforces every listed file. The line may open with `- `, and `yes` must be the whole value, as `parseTasks` reads it. When the diff changes a risk-path file, every listed file is enforced `catch`, or `preserve` when the `preserves behavior: yes` line is there.
 - A listed file both modes reach is a usage error, because one file can't both fail and pass on base. A file marked both ways that the diff doesn't touch is no error.
-- Every other file is reported and never enforced, so a plan with no marks never fails this check.
+- Every other file is reported and never enforced, so a plan with no marks whose diff changes no risk-path file never fails this check.
 
-The exported `readMarkers(planText)` returns these inputs as a sorted list of `catch <file>` and `preserve <file>` entries, one per marked path in each task's `files` and `amended` paths whether or not the diff touches it, or `catch *` and `preserve *` for a plan with no tasks. The enforcement map is built from that list, filtered to the listed files before the both-modes check, so the two can't disagree. `readMarkers` throws when `parseTasks` does. `record.mjs` compares the list at two heads to decide whether a `test` record may carry.
+The exported `readMarkers(planText, riskSet)` returns these inputs as a sorted list of `catch <file>` and `preserve <file>` entries, one per marked path in each task's `files` and `amended` paths whether or not the diff touches it, plus a `catch <file>` for each path of an unmarked task that lists a risk-path file, or `catch *` and `preserve *` for a plan with no tasks. An optional third argument takes the repo's `testGlobs`, and the defaults stand in when it is left out. With no `riskSet` it adds no risk entries. A no-task plan's `catch *` from a risk-path change is added by the run, because it depends on the diff and not on the plan. The enforcement map is built from that list, filtered to the listed files before the both-modes check, so the two can't disagree. `readMarkers` throws when `parseTasks` does. `record.mjs` compares the list at two heads, and whether each plan has tasks, to decide whether a `test` record may carry.
 
 **The command.** Each file runs through `testFileCommand` from `.ai-skills/config.json` in a shell, with the file's path quoted by `quoteForShell` and appended after one space. An empty string counts as unset, and a value that isn't a string is a config error. The exported `runCatching(planPath, { base, command, timeoutMs })` takes a command and a timeout that replace the config's and the fixed one, which is how the tests run it. Each run's output is dropped with `stdio: "ignore"`, so only the JSON reaches stdout and a chatty suite has no pipe to fill. `NODE_TEST_CONTEXT` is deleted from each run's environment, because an inherited `child-v8` value makes a nested `node --test` exit 0 on a failing file.
 
@@ -297,9 +300,12 @@ A cleanup that still fails prints one stderr line naming the leftover run direct
   "result": "pass | fail | blocked | n/a: <reason>",
   "why": "<one line, or null>",
   "control": "<path, or null>",
-  "files": [{ "file": "<path>", "enforce": "catch | preserve | null", "outcome": "catches | passes-on-base | fails-at-head | blocked | null" }]
+  "files": [{ "file": "<path>", "enforce": "catch | preserve | null", "outcome": "catches | passes-on-base | fails-at-head | blocked | null" }],
+  "risk": ["<path>"]
 }
 ```
+
+`risk` is on every result that prints JSON: the sorted risk-path files, outside `testGlobs`, that the diff adds, changes, renames, or deletes, read from `git diff --name-only --no-renames` between the merge base and `HEAD`, so a rename counts under both paths and a file deleted off a risk path still counts. It feeds the `test` row check in `record.mjs` (§ verify/record.mjs), and on its own never makes the result `fail`.
 
 `result` is the first of these that holds:
 
@@ -307,7 +313,7 @@ A cleanup that still fails prints one stderr line naming the leftover run direct
 - **`n/a: not configured`** when `testFileCommand` is unset and nothing is enforced. Nothing runs.
 - **`fail`** when an enforced file misses its mode: a `catch` file that isn't `catches`, or a `preserve` file that isn't `passes-on-base`. `why` names each miss. It outranks `blocked`, because a definite miss is the more useful answer.
 - **`blocked`** when a file is enforced and the proof can't run: `testFileCommand` is unset, with `why` naming it and `.ai-skills/config.json`; the control fails or is missing; the base worktree fails, a failed `git worktree add` or head checkout included; or an enforced file is `blocked`.
-- **`pass`** otherwise. With nothing enforced, the problems that would block read `pass` with `why` naming them, so an unmarked plan never fails verify.
+- **`pass`** otherwise. With nothing enforced, the problems that would block read `pass` with `why` naming them, so a plan with nothing enforced never fails verify.
 
 `outcome` is null for a file that never ran, as when the command is unset or the control or the base worktree stopped the run. `control` is null when nothing is listed, the command is unset, or no control file exists.
 
@@ -315,7 +321,7 @@ A cleanup that still fails prints one stderr line naming the leftover run direct
 
 - a missing, extra, or unknown argument, or `--base` with no ref
 - an unreadable plan, or a plan in no git repo
-- a config that doesn't parse, a rejected `testGlobs`, or a `testFileCommand` that isn't a string
+- a config that doesn't parse, a rejected `testGlobs`, `stopPaths`, or `riskPaths`, or a `testFileCommand` that isn't a string
 - a `parseTasks` throw, the both-marks task included
 - a `--base` with no merge base with `HEAD`
 - a `git` call that fails or times out while reading `HEAD`, the diff, or the merge base's files for the control

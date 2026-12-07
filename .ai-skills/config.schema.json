@@ -270,6 +270,17 @@
 			"description": "The test files the commit gate's weakened-test check reads, and the files plan/size.mjs leaves out of a small ticket's product lines. A list that is set replaces the default, which covers common test names at the root and at any depth. Braces are not supported, and `**/` needs at least one directory, so list a root pattern beside it.",
 			"examples": [["src/*.test.ts", "src/**/*.test.ts"]]
 		},
+		"testFileCommand": {
+			"type": "string",
+			"description": "The command verify/catching.mjs runs once per test file, with that file's path appended, to see whether a new or changed test fails on the base commit and passes at head. A file is enforced when its task is marked `proof fails on main: yes` or `preserves behavior: yes`, or lists a `riskPaths` file. When this is unset and a file is enforced, the run is blocked.",
+			"examples": ["node --import tsx --test"]
+		},
+		"riskPaths": {
+			"type": "array",
+			"items": { "type": "string" },
+			"description": "Paths whose change makes verify enforce a task's new or changed tests to catch on the base commit, or to keep passing on it when the task is marked `preserves behavior: yes`. `stopPaths.contract` is always added. Unset takes the default: directories named `hooks`, `shared`, `common`, `utils`, or `util`, at the root and at any depth, so a React app's `src/hooks/` matches, plus `.githooks/**` and `.husky/**` at the root only. A list that is set replaces the default, and `[]` turns it off. Patterns use the `stopPaths` syntax: braces are a config error, and matching ignores case. A match never sends a plan to a person.",
+			"examples": [["src/lib/**", "packages/core/**"]]
+		},
 		"reviewIgnore": {
 			"type": "array",
 			"items": { "type": "string" },

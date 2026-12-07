@@ -590,6 +590,228 @@ describe("readMarkers", () => {
 	});
 });
 
+describe("risk paths", () => {
+	const UTILS_BASE = { ...CONTROL, "src/utils/a.mjs": "export const a = 1;\n" };
+	const UTILS_HEAD = { "src/utils/a.mjs": "export const a = 2;\n", "tests/a.test.mjs": PASS };
+
+	test("an unmarked task listing a risk-path file enforces its new test to catch, so one passing on base fails", () => {
+		const repo = createRepo(UTILS_BASE, UTILS_HEAD);
+		const plan = writePlan(repo, taskPlan([{ files: ["src/utils/a.mjs", "tests/a.test.mjs"] }]));
+		const { code, output } = check(plan);
+
+		assert.equal(code, 1);
+		assert.equal(output.result, "fail");
+		assert.deepEqual(output.files, [{ file: "tests/a.test.mjs", enforce: "catch", outcome: "passes-on-base" }]);
+		assert.deepEqual(output.risk, ["src/utils/a.mjs"]);
+	});
+
+	test("an unmarked task's amended risk-path file enforces its listed tests too", () => {
+		const repo = createRepo(UTILS_BASE, UTILS_HEAD);
+		const plan = writePlan(
+			repo,
+			taskPlan([{ files: ["tests/a.test.mjs"], amended: ["src/utils/a.mjs"] }])
+		);
+
+		assert.deepEqual(check(plan).output.files.map((entry) => entry.enforce), ["catch"]);
+	});
+
+	test("a task listing only a test file under a risk path enforces nothing, because a test file is never a risk-path file", () => {
+		const repo = createRepo(CONTROL, { "src/utils/a.test.mjs": PASS });
+		const plan = writePlan(repo, taskPlan([{ files: ["src/utils/a.test.mjs"] }]));
+		const { code, output } = check(plan);
+
+		assert.equal(code, 0);
+		assert.deepEqual(output.files, [{ file: "src/utils/a.test.mjs", enforce: null, outcome: "passes-on-base" }]);
+		assert.deepEqual(output.risk, []);
+	});
+
+	test("a task marked preserves behavior keeps preserve on a risk path", () => {
+		const repo = createRepo(UTILS_BASE, UTILS_HEAD);
+		const plan = writePlan(
+			repo,
+			taskPlan([{ files: ["src/utils/a.mjs", "tests/a.test.mjs"], mark: "preserves behavior: yes" }])
+		);
+		const { code, output } = check(plan);
+
+		assert.equal(code, 0);
+		assert.deepEqual(output.files.map((entry) => entry.enforce), ["preserve"]);
+	});
+
+	test("a preserve task and an unmarked risk task listing one test file is the both-modes usage error", () => {
+		const repo = createRepo(UTILS_BASE, UTILS_HEAD);
+		const plan = writePlan(
+			repo,
+			taskPlan([
+				{ files: ["tests/a.test.mjs"], mark: "preserves behavior: yes" },
+				{ files: ["src/utils/a.mjs", "tests/a.test.mjs"] },
+			])
+		);
+		const result = runCatching(plan, { base: "main", command: COMMAND });
+
+		assert.equal(result.code, 2);
+		assert.ok("message" in result && /tests\/a\.test\.mjs/.test(result.message));
+	});
+
+	test("on a plan with no tasks, a changed risk-path file enforces every listed file to catch", () => {
+		const repo = createRepo({ ...CONTROL, "hooks/x.mjs": "export {};\n" }, {
+			"hooks/x.mjs": "export const x = 1;\n",
+			"tests/a.test.mjs": PASS,
+		});
+		const { code, output } = check(writePlan(repo, "# Plan\n"));
+
+		assert.equal(code, 1);
+		assert.deepEqual(output.files.map((entry) => entry.enforce), ["catch"]);
+		assert.deepEqual(output.risk, ["hooks/x.mjs"]);
+	});
+
+	test("on a plan with no tasks, the preserves-behavior line keeps preserve over a risk-path change", () => {
+		const repo = createRepo({ ...CONTROL, "hooks/x.mjs": "export {};\n" }, {
+			"hooks/x.mjs": "export const x = 1;\n",
+			"tests/a.test.mjs": PASS,
+		});
+		const { code, output } = check(writePlan(repo, "# Plan\n\npreserves behavior: yes\n"));
+
+		assert.equal(code, 0);
+		assert.deepEqual(output.files.map((entry) => entry.enforce), ["preserve"]);
+	});
+
+	test("risk lists the added, changed, renamed, and deleted risk-path files, sorted, and leaves out test files", () => {
+		const repo = createRepo(
+			{
+				...CONTROL,
+				"lib/shared/x.mjs": "export {};\n",
+				"utils/old.mjs": "export const old = 1;\n",
+				"src/common/c.mjs": "export {};\n",
+			},
+			{
+				"lib/shared/x.mjs": null,
+				"utils/old.mjs": null,
+				"src/moved.mjs": "export const old = 1;\n",
+				"src/common/c.mjs": "export const c = 1;\n",
+				"src/Hooks/useThing.mjs": "export {};\n",
+				"src/utils/u.test.mjs": PASS,
+				"src/app.mjs": "export {};\n",
+			}
+		);
+		const { output } = check(writePlan(repo, "# Plan\n"));
+
+		assert.deepEqual(output.risk, [
+			"lib/shared/x.mjs",
+			"src/Hooks/useThing.mjs",
+			"src/common/c.mjs",
+			"utils/old.mjs",
+		]);
+	});
+
+	test("a risk-path change with no new test reads no files, exits 0, and still reports risk", () => {
+		const repo = createRepo({ ...CONTROL, "lib/shared/x.mjs": "export {};\n" }, { "lib/shared/x.mjs": null });
+		const { code, output } = check(writePlan(repo, "# Plan\n"));
+
+		assert.equal(code, 0);
+		assert.equal(output.result, "n/a: no new or changed test files");
+		assert.deepEqual(output.risk, ["lib/shared/x.mjs"]);
+	});
+
+	test("risk is on a pass, fail, blocked, and not-configured result", () => {
+		const head = { ...UTILS_HEAD, "tests/b.test.mjs": PASS };
+		const pass = check(writePlan(createRepo(UTILS_BASE, head), "# Plan\n\npreserves behavior: yes\n"));
+		const fail = check(writePlan(createRepo(UTILS_BASE, head), "# Plan\n"));
+		const blocked = runCatching(writePlan(createRepo(UTILS_BASE, head), "# Plan\n"), { base: "main" });
+		const notConfigured = runCatching(
+			writePlan(createRepo(UTILS_BASE, head, { riskPaths: [] }), "# Plan\n"),
+			{ base: "main" }
+		);
+
+		assert.equal(pass.output.result, "pass");
+		assert.deepEqual(pass.output.risk, ["src/utils/a.mjs"]);
+		assert.equal(fail.output.result, "fail");
+		assert.deepEqual(fail.output.risk, ["src/utils/a.mjs"]);
+		assert.ok(!("message" in blocked));
+		assert.equal(blocked.output.result, "blocked");
+		assert.deepEqual(blocked.output.risk, ["src/utils/a.mjs"]);
+		assert.ok(!("message" in notConfigured));
+		assert.equal(notConfigured.output.result, "n/a: not configured");
+		assert.deepEqual(notConfigured.output.risk, []);
+	});
+
+	test("a set riskPaths replaces the default, and stopPaths.contract joins it", () => {
+		const repo = createRepo(
+			{ ...UTILS_BASE, "api/schema.mjs": "export {};\n", "engine/core.mjs": "export {};\n" },
+			{
+				...UTILS_HEAD,
+				"api/schema.mjs": "export const v = 2;\n",
+				"engine/core.mjs": "export const v = 2;\n",
+			},
+			{ riskPaths: ["engine/**"], stopPaths: { contract: ["api/**"] } }
+		);
+
+		assert.deepEqual(check(writePlan(repo, "# Plan\n")).output.risk, ["api/schema.mjs", "engine/core.mjs"]);
+	});
+
+	test("a malformed riskPaths is a usage error naming the key", () => {
+		for (const riskPaths of ["hooks/**", [1], ["{a,b}/**"]]) {
+			const repo = createRepo(CONTROL, { "tests/a.test.mjs": PASS }, { riskPaths });
+			const result = runCatching(writePlan(repo, "# Plan\n"), { base: "main", command: COMMAND });
+
+			assert.equal(result.code, 2, JSON.stringify(riskPaths));
+			assert.ok("message" in result && /riskPaths/.test(result.message));
+		}
+	});
+
+	test("an unmarked plan whose diff touches no risk path enforces nothing and reports an empty risk", () => {
+		const repo = createRepo(CONTROL, { "src/app.mjs": "export {};\n", "tests/a.test.mjs": PASS });
+		const plan = writePlan(repo, taskPlan([{ files: ["src/app.mjs", "tests/a.test.mjs"] }]));
+		const { code, output } = check(plan);
+
+		assert.equal(code, 0);
+		assert.equal(output.result, "pass");
+		assert.deepEqual(output.files, [{ file: "tests/a.test.mjs", enforce: null, outcome: "passes-on-base" }]);
+		assert.deepEqual(output.risk, []);
+	});
+});
+
+describe("readMarkers with a risk set", () => {
+	const RISK_SET = ["utils/**", "**/utils/**", "hooks/**"];
+
+	test("adds catch entries for every file and amended path of an unmarked task that lists a risk-path file", () => {
+		const text = taskPlan([
+			{ files: ["src/utils/a.mjs", "tests/a.test.mjs"], amended: ["tests/b.test.mjs"] },
+			{ files: ["src/app.mjs", "tests/c.test.mjs"] },
+		]);
+
+		assert.deepEqual(readMarkers(text, RISK_SET), [
+			"catch src/utils/a.mjs",
+			"catch tests/a.test.mjs",
+			"catch tests/b.test.mjs",
+		]);
+	});
+
+	test("an amended risk-path file makes an unmarked task a risk task", () => {
+		const text = taskPlan([{ files: ["tests/a.test.mjs"], amended: ["hooks/x.mjs"] }]);
+
+		assert.deepEqual(readMarkers(text, RISK_SET), ["catch hooks/x.mjs", "catch tests/a.test.mjs"]);
+	});
+
+	test("a test file under a risk path doesn't make a task a risk task", () => {
+		const text = taskPlan([{ files: ["src/utils/a.test.mjs"] }]);
+
+		assert.deepEqual(readMarkers(text, RISK_SET), []);
+	});
+
+	test("a marked task keeps only its own mode on a risk path", () => {
+		const text = taskPlan([{ files: ["src/utils/a.mjs", "tests/a.test.mjs"], mark: "preserves behavior: yes" }]);
+
+		assert.deepEqual(readMarkers(text, RISK_SET), ["preserve src/utils/a.mjs", "preserve tests/a.test.mjs"]);
+	});
+
+	test("with no risk set an unmarked task adds nothing", () => {
+		const text = taskPlan([{ files: ["src/utils/a.mjs", "tests/a.test.mjs"] }]);
+
+		assert.deepEqual(readMarkers(text), []);
+		assert.deepEqual(readMarkers(text, []), []);
+	});
+});
+
 describe("the control", () => {
 	test("a failing control blocks a run with an enforced file and runs no file", () => {
 		const repo = createRepo({ "tests/a-control.test.mjs": FAIL }, { "tests/pass.test.mjs": PASS });
