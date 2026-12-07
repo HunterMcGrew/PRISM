@@ -1,0 +1,157 @@
+---
+title: Ship the pattern ratchet to adopting repos
+ticket: https://github.com/HunterMcGrew/PRISM/issues/656
+stage: plan
+status: draft
+---
+
+## Tasks
+
+Group 1: T1, T4
+Group 2: T6
+
+### T1: Fill `commands.patterns` through `applyAbsentDefaults`
+
+- files: scripts/ai-skills/lib/config-defaults.ts, scripts/ai-skills/config-defaults.test.ts, scripts/ai-skills/adopt.test.ts, scripts/ai-skills/update.test.ts, scripts/ai-skills/eject.test.ts
+- proof: `pnpm exec tsx --test scripts/ai-skills/config-defaults.test.ts scripts/ai-skills/adopt.test.ts scripts/ai-skills/update.test.ts scripts/ai-skills/eject.test.ts` exits 0, with new `config-defaults.test.ts` cases for an absent key (filled, listed last), a present `""` and a custom command (kept), and a `commands` value that is not a plain object (left alone, key not listed)
+- proof fails on main: yes
+- depends on: none
+- behavior change: the asserted list of filled keys gains `commands.patterns` last, in `config-defaults.test.ts` (the empty-config list and each `added` deep-equal where the fill runs), `adopt.test.ts` and `update.test.ts` (`configFill.added` and the printed fill lines), and `eject.test.ts` (the adopt-then-eject test drops `commands.patterns` before comparing with the committed config, as it drops `hooks` and `gitHooks`), because every config writer now adds the slot
+
+Starts only after A2 (#689), A5 (#685), and A6 (#686) have merged: `git fetch -q origin main && git merge origin/main` first, and report `blocked` if `.ai-skills/config.schema.json` has no `commands.properties.patterns`.
+In `eject.test.ts`, delete `commands` whole only when `patterns` was its only key; otherwise delete just `patterns`, so a committed `commands` block still has to match.
+
+### T2: Keep an on-disk `commands.patterns` that the write-config answers omit
+
+- files: scripts/ai-skills/lib/onboarding-config.ts, scripts/ai-skills/onboarding-config.test.ts, scripts/ai-skills/onboard.test.ts
+- proof: `pnpm exec tsx --test scripts/ai-skills/onboarding-config.test.ts scripts/ai-skills/onboard.test.ts` exits 0, with new cases: on-disk `patterns` of `""` and of `make ratchet`, answers carrying `commands` without `patterns`, each kept byte for byte; answers that set `patterns` write the answer
+- proof fails on main: yes
+- depends on: T1
+- behavior change: `onboard.test.ts` (the `written.commands` deep-equal near line 105) and the `{ defaults: DEFAULTS }` cases in `onboarding-config.test.ts` gain `patterns: "node .claude/hooks/patterns/ratchet.mjs"`, because write-config runs the fill
+
+The new carry-over runs after the existing whole-block carry-over and before `applyAbsentDefaults`, and only when both blocks are plain objects; every other omitted slot is still dropped, and the existing "replaces the whole on-disk commands block" test keeps asserting that for a non-`patterns` slot.
+
+### T3: Print the `commands.patterns` line from `prism init`
+
+- files: scripts/ai-skills/init.ts, scripts/ai-skills/init.test.ts
+- proof: `pnpm exec tsx --test scripts/ai-skills/init.test.ts` exits 0, with a case that captures `runInitCli` output and finds `prism init: commands.patterns = node .claude/hooks/patterns/ratchet.mjs` exactly once, both with proposed commands and with none (where it follows the "no commands proposed from package.json" line)
+- proof fails on main: yes
+- depends on: T1, T2
+- behavior change: `init.test.ts` written-config asserts gain `commands.patterns` (the five-script `parsed.commands` deep-equal), the "writes no commands key when nothing is proposed" case now expects a `commands` block holding only `patterns`, and the printed-lines case that expects no `commands.<slot>` line when none is proposed now expects only the `patterns` line, because init writes through the fill
+
+Print from the written config, not from `result.commands`, which holds only what `proposeCommands` found; `result.commands` keeps its current meaning.
+
+### T4: Doctor's "verify will check nothing" warning ignores `commands.patterns`
+
+- files: scripts/ai-skills/doctor.ts, scripts/ai-skills/doctor.test.ts
+- proof: `pnpm exec tsx --test scripts/ai-skills/doctor.test.ts` exits 0, with two cases beside "runDoctor warns when no commands slot is set": a config whose only slot is `commands.patterns` with `hooks.pushVerification` false gets exactly one warning with the existing message, and one that also sets `commands.test` gets none
+- proof fails on main: yes
+- depends on: none
+
+The message text stays byte for byte; only the list of set slots skips the `patterns` key.
+
+### T5: Prove adopt delivers a working ratchet end to end
+
+- files: scripts/ai-skills/pattern-ratchet-adopt.test.ts
+- proof: `pnpm exec tsx --test scripts/ai-skills/pattern-ratchet-adopt.test.ts` exits 0; it runs `runInit` then `runAdopt` on a git fixture with no PRISM, finds `.claude/hooks/patterns/ratchet.mjs`, a `.claude/hooks/commit-gate/checks.mjs` holding the ratchet check, `commands.patterns` in the config, and no `.prism/patterns.json` or `.prism/patterns-baseline.json`; runs the configured `commands.patterns` string in the fixture root (exit 0); commits a one-entry registry and the baseline `ratchet.mjs --update` writes; then pipes a Claude `PreToolUse` commit payload that adds a copy to a covered file into the delivered `.claude/hooks/commit-gate.mjs` and gets a deny naming the entry's replacement and exemplar
+- proof fails on main: yes
+- depends on: T1, T3
+
+Drive the gate the way A2's `commit-gate-ratchet-cli.test.ts` does, on a fixture branch with no plan folder so the plan checks skip.
+As a positive control, the same payload with the copy removed is not denied.
+
+### T6: Add the `patterns` rows to the verification-commands rule and its seed copy
+
+- files: .prism/rules/verification-commands.md, .claude/rules/verification-commands.md, .codex/rules/verification-commands.md, .cursor/rules/verification-commands.mdc, templates/install/.prism/rules/verification-commands.md
+- proof: `pnpm prism:build` exits 0 (mirrors in step, always-on budget held); `grep -c '^| patterns | `commands.patterns` | `pnpm run prism:patterns` |$' .prism/rules/verification-commands.md` prints 1 and the typecheck, test, lint, format, and build rows and the Verification Order list match `origin/main`; the seed copy's Slots table has a `patterns` row naming `node .claude/hooks/patterns/ratchet.mjs` and no `pnpm prism:` script; `measureAlwaysOnRules(".prism/rules")` reads the same as on `origin/main`; `pnpm run prism:patterns` exits 0
+- depends on: none
+
+Edit the seed copy by hand, because `seed-curation.json` lists it as curated; the platform copies come from `pnpm prism:build`.
+Both copies sit under the registry's `.prism/rules/**` glob, so `load-bearing` appears only in backticks or after a double quote.
+
+### T7: Name `commands.patterns` in the consumer-sync-flow config fill
+
+- files: .prism/architect/_toolkit/consumer-sync-flow.md, .claude/architect/_toolkit/consumer-sync-flow.md, .codex/architect/_toolkit/consumer-sync-flow.md, .cursor/architect/_toolkit/consumer-sync-flow.md, templates/install/.prism/architect/_toolkit/consumer-sync-flow.md
+- proof: `pnpm prism:build` exits 0; `grep -l 'commands.patterns' <each of the five files>` lists all five, and `grep -c 'four keys' <each>` prints 0; every claim in the edited paragraph is walked against `config-defaults.ts` as T1 left it, per `.prism/rules/architect-doc-verification.md`, with the result in the commit body; `pnpm run prism:patterns` exits 0
+- depends on: T1
+
+The paragraph goes from four keys to five, names the value, and adds that a `commands` value that is not a plain object is left alone; the eject sentence stays.
+Edit the curated seed copy by hand with the same change, and no PRISM ticket ID or `pnpm prism:*` script in it.
+
+### T8: Write `docs/pattern-ratchet.md`
+
+- files: docs/pattern-ratchet.md
+- proof: `pnpm prism:crossref-lint` exits 0; `pnpm run prism:patterns` exits 0; the page has the frontmatter `.prism/architect/_toolkit/documentation.md` names with `last_updated` set to the commit date, and one section each for the first registry entry, `--update` and committing the baseline, reading a commit-gate deny, reading a full-scan failure, adding the scan to CI, retiring an entry, changing a detector, what the retro and Zoe do with the registry, that PRISM never writes an empty registry, and removing `commands.patterns` after `prism eject`
+- depends on: T1, T2, T3, T4
+
+Re-read the merged `.prism/architect/_toolkit/pattern-ratchet.md`, `lesson-promotion.md`, `audit-workflow.md`, and `hook-runtime.md` and describe what they say, citing them rather than restating them; name only the consumer path `.claude/hooks/patterns/ratchet.mjs`, never `pnpm run prism:patterns`.
+The page sits under the registry's `docs/**` glob, so write the banned phrase only in backticks or after a double quote; if a bare copy anywhere has to go, stop with `needs-replan`, because removing one needs `.prism/patterns-baseline.json` in a task.
+
+### T9: Link the ratchet from the adopt, reference, and persona pages
+
+- files: docs/adopt-prism.md, docs/adopting-into-existing-repos.md, docs/what-prism-writes.md, docs/troubleshooting.md, docs/personas.md, docs/workflow.md, docs/parameterization.md, docs/ai-skills/iris.md
+- proof: `pnpm prism:crossref-lint` exits 0; `pnpm run prism:patterns` exits 0; `grep -l 'pattern-ratchet.md'` over the seven `docs/*.md` pages lists all seven; `grep -c 'four default keys' docs/adopt-prism.md` prints 0 and the `onboard write-config` bullet says an omitted `patterns` is kept and names five default keys; the doctor "Verification commands" line says the filled `commands.patterns` doesn't count as a set slot; `docs/parameterization.md`'s `commands.*` row names `node .claude/hooks/patterns/ratchet.mjs`, `""` to keep it off, and the three commands that add it; `docs/ai-skills/iris.md` line 15 says a registry entry's resolve row is appended by the follow-up that lands it
+- depends on: T8
+
+Each page gets a sentence or a table row and a link, per spec.md's "The pages" list; the narrative stays in `docs/pattern-ratchet.md`.
+Set `last_updated` on each page touched, and check each claim against the merged source, not the spec's summary.
+
+### T10: Add the epic's `CHANGELOG.md` section
+
+- files: CHANGELOG.md
+- proof: `grep -n '^## \[Unreleased\]' CHANGELOG.md` comes before one new `###` section that names the registry, `ratchet.mjs`, the commit-gate check, `commands.patterns` with its value and `""` to keep it off, the retro's registry rung, and Zoe's registry lane, and links `docs/pattern-ratchet.md`; `pnpm prism:crossref-lint` exits 0
+- depends on: T8
+
+Lead with what changes on a consumer's next `prism update`; A7 adds Ren's lines to this section later, so leave no Ren placeholder.
+
+## Acceptance Criteria
+
+Child A3 of the pattern ratchet epic (#649), from its `## Children` row A3 and `spec.md`. Each criterion cites the spec requirement it grades as `(REQ-n)`.
+
+- [ ] **AC-1** Given a config with no `commands.patterns`, When `prism init`, `prism onboard write-config`, `prism adopt`, or `prism update` writes it, Then it holds `commands.patterns` set to `node .claude/hooks/patterns/ratchet.mjs`; a present value, `""` included, is kept, and a `commands` value that is not an object is left alone. (REQ-1)
+  - Evidence (machine): T1's `config-defaults.test.ts` cases and the `adopt.test.ts`, `update.test.ts`, `init.test.ts`, and `onboard.test.ts` asserts pass · UNMET looks like: a missing key, an overwritten `""`, or a non-object `commands` rewritten.
+- [ ] **AC-2** `prism adopt` and `prism update` print one fill line for `commands.patterns` when they add it, and `--dry-run` lists it and writes nothing. (REQ-1)
+  - Evidence (machine): the `update.test.ts` printed-fill-line and dry-run asserts pass with `commands.patterns` · UNMET looks like: no line, or a dry run that writes the key.
+- [ ] **AC-3** `prism init` prints `prism init: commands.patterns = node .claude/hooks/patterns/ratchet.mjs` once, whether or not `package.json` proposed commands. (REQ-2)
+  - Evidence (machine): T3's `init.test.ts` output cases pass · UNMET looks like: the line missing, printed twice, or absent when nothing was proposed.
+- [ ] **AC-4** Given a fixture repo with no PRISM, When `prism init` and `prism adopt` run, Then it holds the delivered `ratchet.mjs` and a commit gate with the ratchet check, its config holds `commands.patterns`, and no registry or baseline exists; the configured command exits 0, and after a first entry and baseline land, the delivered gate denies a commit adding a copy, naming the replacement and exemplar. (REQ-3, REQ-4)
+  - Evidence (machine): `pnpm exec tsx --test scripts/ai-skills/pattern-ratchet-adopt.test.ts` exits 0, including the positive control that the gate allows the payload with no copy · UNMET looks like: a missing file, a registry written by adopt, a nonzero exit from the slot, or no deny.
+- [ ] **AC-5** Given answers to `prism onboard write-config` that carry `commands` without `patterns`, When the on-disk config holds `patterns` as `""` or a custom command, Then the written config keeps it; answers that set `patterns` write theirs. (REQ-13)
+  - Evidence (machine): T2's `onboarding-config.test.ts` cases pass · UNMET looks like: the default written over `""` or the custom command.
+- [ ] **AC-6** Given a config whose only set slot is `commands.patterns` and push verification off, When `prism doctor` runs, Then it still warns that the verify stage will check nothing, and a config that also sets `commands.test` gets no such warning. (REQ-14)
+  - Evidence (machine): T4's `doctor.test.ts` cases pass · UNMET looks like: no warning in the first case or a warning in the second.
+- [ ] **AC-7** `docs/pattern-ratchet.md` covers the first registry entry, the baseline, a gate deny, a full-scan failure, CI, retiring an entry, changing a detector, the retro and Zoe, no empty registry, and removing `commands.patterns` after `prism eject`; the adopt, adopting-into-existing-repos, what-PRISM-writes, troubleshooting, personas, workflow, and parameterization pages describe their part and link it. (REQ-5, REQ-6)
+  - Evidence (machine): T8's and T9's greps and `pnpm prism:crossref-lint` pass · UNMET looks like: a missing section, a page without the link, or a lint failure.
+  - Evidence (human): each page's claim matches the merged `pattern-ratchet.md`, `hook-runtime.md`, `lesson-promotion.md`, and `audit-workflow.md`, and `docs/adopt-prism.md`'s `onboard write-config` bullet says an omitted `patterns` is kept and names five default keys.
+- [ ] **AC-8** The config-fill section of `consumer-sync-flow.md` and its seed copy name `commands.patterns` among five defaults, and each claim matches `config-defaults.ts`. (REQ-7)
+  - Evidence (machine): T7's greps pass and `pnpm prism:build` exits 0 · UNMET looks like: "four keys" left in any copy, or a drift failure.
+  - Evidence (human): the commit body's claim walk marks every claim verified.
+- [ ] **AC-9** `.prism/rules/verification-commands.md` has a `patterns` command-map row for `pnpm run prism:patterns`, and its seed copy a `patterns` Slots row for the consumer default. (REQ-8)
+  - Evidence (machine): T6's grep prints 1 and the seed grep finds `node .claude/hooks/patterns/ratchet.mjs` · UNMET looks like: no row, or a `pnpm prism:` script in the seed copy.
+- [ ] **AC-10** `docs/ai-skills/iris.md` says a registry proposal's class is logged resolved by the follow-up that lands the entry. (REQ-9)
+  - Evidence (human): line 15 of the page says so and matches step 2 of `prism-retro` as merged · UNMET looks like: the page still says every class is logged resolved when a person approves.
+- [ ] **AC-11** `CHANGELOG.md` has the epic's section under `## [Unreleased]` covering the registry, the ratchet command, the gate check, `commands.patterns` and how a consumer gets it, the retro's rung, and Zoe's lane. (REQ-10)
+  - Evidence (machine): T10's grep finds the section after `## [Unreleased]` with each named item · UNMET looks like: a missing item or a section outside `[Unreleased]`.
+- [ ] **AC-12** The always-on rule total is unchanged, no package is added, no install writes a registry or baseline, and no new bare copy of the banned phrase lands. (REQ-11, REQ-12)
+  - Evidence (machine): `measureAlwaysOnRules(".prism/rules")` equals its `origin/main` value, `git diff origin/main...HEAD -- package.json pnpm-lock.yaml` is empty, AC-4's absence checks pass, and `pnpm run prism:patterns` exits 0 at the PR head · UNMET looks like: a changed total, a dependency diff, a registry in the fixture, or a scan failure.
+- [ ] **AC-13** `pnpm prism:check` passes at the PR head.
+  - Evidence (machine): `pnpm prism:check` exits 0 locally at the head and the `prism-check` CI job is green on the same sha · UNMET looks like: a nonzero exit or a red job.
+
+## Challenge
+
+<!-- One line per challenge round: "round <n>: clean", "round <n>: resolved <count>", "round <n>: blocking <count>", or, from a confirm round only, "round <n>: carried <count>". -->
+
+## Decisions
+
+- **Builds start only after A2 (#689), A5 (#685), and A6 (#686) merge and `origin/main` is merged into the branch.** The pages describe A2's gate and schema slot, A5's retro rung, and A6's audit lane, T5 drives A2's delivered check, and A6's `crossref-lint.ts` change lets a page name `.prism/patterns.json`. A5 has merged; A2 and A6 are open. Planning against the open PRs and building early was rejected, because a build would then describe code that can still change in review.
+- **Scope changes the spec admitted, listed for the PR body:** `scripts/ai-skills/doctor.ts` and `scripts/ai-skills/doctor.test.ts` (the warning ignores the filled slot, REQ-14), `scripts/ai-skills/lib/onboarding-config.ts` and `scripts/ai-skills/onboarding-config.test.ts` (write-config keeps an omitted `patterns`, REQ-13), `scripts/ai-skills/onboard.test.ts` (its written-`commands` assert gains the slot), `docs/parameterization.md` (the config reference names the key), and `docs/ai-skills/iris.md` (the registry-resolve clause from A5's retro, REQ-9). Each is in spec.md's Affected systems and Decisions, admitted by fit review rounds 1 and 2.
+- **OPEN — `scripts/ai-skills/eject.test.ts` is outside spec.md's Affected systems, and T1 has to change it.** Its adopt-then-eject test deletes `hooks` and `gitHooks` from the written config and deep-equals the rest against the committed config, so the filled `commands.patterns` fails it whatever the fixture's `commands` holds. The change follows from the approved outcome, since the test exists to say eject keeps the keys the fill added. **Default path (used until resolved):** T1 lists the file, `auto-approve.mjs` fails `affected systems` until `prism-spec` adds the exact path, and the orchestrator routes that through `prism-architect` per the workflow rule. Leaving the file out was rejected, because the build would then break a test no task may touch.
+- **One PR, not a stack.** The change spans about 37 files, but 11 are generated or curated mirrors of two docs and one rule, and the code tasks and the pages describe one behavior, a filled slot that the docs explain; a code-only first PR would ship a config key no page explains.
+
+## Verification
+
+## Review
+
+## PR Readiness
+
+Retro:
