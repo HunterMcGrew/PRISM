@@ -44,7 +44,9 @@ Every glob in these modules goes through `compileMatcher` in `lib/match.mjs`, th
 
 ## Tasks and subjects
 
-A task is a `### T<n>: <summary>` heading under `## Tasks`, followed by a field list: `files`, `proof`, `proof fails on main`, `depends on`, `behavior change`, `amended` (repeatable), and `new dependency`. HTML comments are stripped first, so the template's example task parses as nothing. The parser throws on a malformed heading, a duplicate ID, a malformed `files`, `depends on`, or `amended` value, a `depends on` ID that names no task, a repeated field, and a miscased or unknown key in the opening field list.
+A task is a `### T<n>: <summary>` heading under `## Tasks`, followed by a field list: `files`, `proof`, `proof fails on main`, `preserves behavior`, `depends on`, `behavior change`, `amended` (repeatable), and `new dependency`. HTML comments are stripped first, so the template's example task parses as nothing. The parser throws on a malformed heading, a duplicate ID, a malformed `files`, `depends on`, or `amended` value, a `depends on` ID that names no task, a repeated field, a miscased or unknown key in the opening field list, and a task marked both `preserves behavior: yes` and `proof fails on main: yes`, because one test file can't both fail and pass on the base commit.
+
+`proof fails on main` and `preserves behavior` read true only when the value is exactly `yes`, so `yes, partly` marks nothing. `scripts/ai-skills/hooks/verify/catching.mjs` reads them to decide which test files must catch and which must pass on base ([`review-runtime.md`](./review-runtime.md) § verify/catching.mjs).
 
 `files` is a comma-separated list of single paths. Backticks, quotes, and a leading `./` are stripped. A glob character, a space, a backslash, a trailing slash, and `.` are errors, so every file claim is a real path the other checks can test. A backslash is rejected because the stop-path and outside-the-repo checks read forward slashes, so a `src\contracts\x.ts` claim would slip past both.
 

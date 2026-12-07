@@ -491,6 +491,16 @@ test("isLazyOrHistoricalTarget: the consumer doc-conventions doc matches, other 
 	assert.equal(isLazyOrHistoricalTarget(".prism/architect/onboarding.md"), false);
 });
 
+test("isLazyOrHistoricalTarget: the refactor scout's ledger folder matches, a sibling path that only shares its prefix does not", () => {
+	assert.equal(isLazyOrHistoricalTarget(".prism/refactor/"), true);
+	assert.equal(isLazyOrHistoricalTarget(".prism/refactor/index.json"), true);
+	assert.equal(
+		isLazyOrHistoricalTarget(".prism/refactor/candidates/is-external-link.md"),
+		true
+	);
+	assert.equal(isLazyOrHistoricalTarget(".prism/refactorings/x.md"), false);
+});
+
 test("isLazyOrHistoricalTarget: prism/plans/ matches", () => {
 	assert.equal(
 		isLazyOrHistoricalTarget(".prism/plans/old-plan.md"),

@@ -316,6 +316,12 @@ export function isLazyOrHistoricalTarget(cleaned: string): boolean {
 		return true;
 	}
 
+	// The refactor scout writes its ledger, index, and reports here on its first
+	// run, so docs cite the folder before it exists in any tree.
+	if (cleaned.startsWith(".prism/refactor/")) {
+		return true;
+	}
+
 	// The misses log appears with its first appended row, and a stack check
 	// with a consumer's onboarding, so neither exists in this repo's tree.
 	if (
