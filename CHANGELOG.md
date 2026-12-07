@@ -9,7 +9,7 @@ PRISM uses semantic versioning; this file tracks evolution by phase and epic, mo
 ### The architect's ruling closes calls that used to wait on a person
 
 - **After `prism update`, the main session can merge on a recorded architect ruling.** When review leaves a Critical or Major open after round 2, leaves a decision item, or a commit lands after the reviewed sha, `prism-architect` rules on it. A ruling that the PR is safe to merge goes under the plan's `## Review`, and `review/merge-bar.mjs` passes on it. A ruling covers commits up to its own sha only, so a source commit after it still fails the bar, and with no ruling the bar fails as before.
-- **A fit review past round 3 closes on the architect's ruling.** `round 4: proceed by architect` now passes `auto-approve.mjs`, beside `proceed by person`, and a bare `proceed` past round 3 still fails. The person is asked only when the architect rates a question intent-level.
+- **A fit review past round 3 closes on the architect's ruling.** `round 4: proceed by architect` now passes `auto-approve.mjs`, beside `proceed by person`, and a bare `proceed` past round 3 still fails. The person is asked only when the architect escalates.
 - The architect also accepts or rejects a `proposed` AC adjustment. Every ruling is listed in the PR body with the scope changes, so you can veto it, and every intent still needs your approval.
 
 ### The merge bar passes a clean merge of the default branch
