@@ -164,3 +164,4 @@ round 1: proceed with changes
   - Design, Tests section: the hook positive control sets a repo-local `core.hooksPath` the test owns, and Requirement 12's test calls an exported function that takes the command as an argument, since PRISM sets no `testFileCommand` until B3
   - Options considered, the `core.hooksPath` bullet: mark the Windows `/dev/null` claim unverified
   - Options considered, the small-plan line reader bullet: accept `yes` only as the whole value, matching `parseTasks`
+round 2: proceed
