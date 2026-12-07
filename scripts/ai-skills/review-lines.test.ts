@@ -346,6 +346,22 @@ test("an escalate with trailing text reads as an escalation that voids a merge r
 	assert.equal(ruling?.line, "architect ruling at abcdef12: escalate — intent-level");
 });
 
+test("an escalate with no colon reads as an escalation that voids a merge ruling after it", () => {
+	const text = planWithReview([
+		"- review round 2 at abc12345: 1 critical, 0 major, 0 minor, 0 nit",
+		"- architect ruling at abcdef12 escalate",
+		QUOTE,
+		"- architect ruling at 12345678: merge",
+		QUOTE,
+	]);
+
+	const ruling = readMergeRuling(text);
+	assert.equal(ruling?.verdict, "escalate");
+	assert.equal(ruling?.sha, null);
+	assert.notEqual(ruling?.problem, null);
+	assert.equal(ruling?.line, "architect ruling at abcdef12 escalate");
+});
+
 test("reads a ruling behind any bullet or markup as an attempt, not as prose", () => {
 	for (const attempt of [
 		"* architect ruling at def67890: merge",

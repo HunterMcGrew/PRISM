@@ -84,7 +84,7 @@ export function readReviewLines(text) {
  *
  * A line there whose text, after any run of characters that are not letters,
  * opens with `architect ruling` in any case is a ruling attempt. The first
- * attempt naming `escalate` after its first colon wins with verdict
+ * attempt naming `escalate` anywhere in its text wins with verdict
  * `escalate`, even when its grammar fails, because an escalation hands the call
  * to the person and a later `merge` in the same position must not take it
  * back; otherwise the last attempt wins. `problem` is null for a valid ruling
@@ -123,16 +123,19 @@ export function readMergeRuling(text) {
 }
 
 /**
- * Reads any attempt naming `escalate` after its first colon as an escalation,
- * whatever the case or the text around it, so a malformed escalation still
- * hands the call to the person instead of letting a later `merge` win.
+ * Reads any attempt naming `escalate` anywhere in its text as an escalation,
+ * whatever the case or the text around it, so a malformed escalation, one with
+ * no colon included, still hands the call to the person instead of letting a
+ * later `merge` win.
+ *
+ * The whole line is searched because the `architect ruling at` prefix and a
+ * hex sha can never hold the word, so only a verdict or stray text can.
  *
  * @param {string} raw
  * @returns {boolean}
  */
 function isEscalation(raw) {
-	const colon = raw.indexOf(":");
-	return colon !== -1 && ESCALATE_WORD.test(raw.slice(colon + 1));
+	return ESCALATE_WORD.test(raw);
 }
 
 /**
