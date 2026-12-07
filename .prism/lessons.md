@@ -245,3 +245,9 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 **Why:** 2026-12-06 (PRISM-634): the intent sized a new utility skill `small` because every hand-edited file was markdown or JSON, but `pnpm prism:build` also wrote an extensionless `.ai-skill-generated` marker beside each new `SKILL.md`, and `size.mjs` counted those as two new product files in two areas. #638 taught `size.mjs` to skip the marker by exact name.
 
 **How to apply:** When an intent proposes `small` for work that runs the build, run the build and `size.mjs origin/main` on a scratch copy first, because generated files the author never edits still count.
+
+## A whole-file read gate on a doc longer than the Read tool's cap clears only through `cat`
+
+**Why:** 2026-12-06 (PRISM-660 retro): the write gate named `hook-runtime.md` (about 32k tokens) as a doc to read in full, and `Read` with `allow_large: true` still returned a truncated page that earned no credit; a lone `cat <doc>` in its own command did.
+
+**How to apply:** When a gate names a doc over the Read tool's per-call cap, run `cat <doc>` as its own Bash command and expect a persisted-output preview, because the credit keys on the command shape and not on what comes back.

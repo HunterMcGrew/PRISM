@@ -7,6 +7,8 @@ approved_by: auto
 approved_at: 2026-12-06
 ---
 
+> Closed: 2026-12-06
+
 ## Acceptance Criteria
 
 Child B2b of the I2 epic (#650), from its `## Children` B2b row and `spec.md`. Each criterion cites the spec requirement it grades as `(REQ-n)`. The issue body's starting criteria are superseded by the epic row, per the spec's Decisions.
@@ -58,8 +60,11 @@ round 2: resolved 1
 ## Decisions
 
 - **The Evidence tag is matched exactly, and a malformed tag gets an `invalid` row whatever class it seems to claim.** B2a fixed the spelling, and a row is the one place a defect verify finds reaches a person through review and the PR body; throwing lost because it stops verify on an approved intent.
+  - → no promotion needed (the rule and its precedence are stated in the header of `scripts/ai-skills/hooks/verify/evidence.mjs`, the one home of the format, and the epic spec has B3 add `evidence.mjs`'s section to `review-runtime.md`)
 - **With no `.git` above the plan folder, composing refuses only a report that needs a path checked.** A guessed root resolves every `.prism/plans/<folder>/<file>` artifact against the wrong directory, so a fallback root lost.
+  - → no promotion needed (the rule is stated in the header of `scripts/ai-skills/hooks/verify/evidence.mjs`, the one home of the format, and the epic spec has B3 add `evidence.mjs`'s section to `review-runtime.md`)
 - **Issue #660's body is superseded by the epic's B2b row.** These criteria come from the epic row and the spec, and the PR body says the issue's Done-when is superseded; editing the tracker lost because the epic spec is the record.
+  - → no promotion needed (the epic's `spec.md` records the supersession and the PR body says it; nothing here describes how the system works going forward)
 
 ## Verification
 
@@ -86,4 +91,4 @@ head: 3b783b6f
 
 ## PR Readiness
 
-Retro:
+Retro: none — no trigger
