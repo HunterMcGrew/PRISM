@@ -21,6 +21,13 @@
  * plan with no tasks enforces every listed file through either line on its
  * own, outside HTML comments. Every other file is reported, never enforced.
  *
+ * A risk-path file matches `resolveRiskPaths`'s set and no `testGlobs`
+ * pattern. An unmarked task that lists one enforces `catch` as if it were
+ * marked, and on a plan with no tasks a diff that changes one enforces `catch`
+ * unless the `preserves behavior: yes` line is there. Every JSON result lists
+ * the risk-path files the diff adds, changes, renames, or deletes as `risk`,
+ * which alone never fails the check.
+ *
  * Before any listed file runs on base, the first unchanged test file the merge
  * base holds runs there as a control, so a base checkout that can't run tests
  * at all never reads as catching.
@@ -50,6 +57,7 @@ import { runGit } from "../commit-gate/tree.mjs";
 import { quoteForShell } from "../lib/command.mjs";
 import { compileMatcher } from "../lib/match.mjs";
 import { readChangedFiles } from "../plan/size.mjs";
+import { matchRiskPath, resolveRiskPaths } from "../plan/stop-paths.mjs";
 import { parseTasks, readPlanConfig } from "../plan/tasks.mjs";
 
 /** Long enough for a slow suite, short enough that one hung file can't hold verify. */
@@ -81,6 +89,7 @@ const WANTED_OUTCOME = { catch: "catches", preserve: "passes-on-base" };
  *   why: string | null,
  *   control: string | null,
  *   files: CatchingFile[],
+ *   risk: string[],
  * }} CatchingOutput
  * @typedef {{ status: number | null, why: string | null }} SideRun
  */
@@ -159,11 +168,17 @@ export function runCatching(planPath, options = {}) {
 	/** @type {string[]} */
 	let testGlobs;
 	/** @type {string[]} */
+	let riskSet;
+	/** @type {string[]} */
 	let markers;
+	/** @type {boolean} */
+	let hasTasks;
 	try {
 		config = readPlanConfig(root);
 		testGlobs = resolveTestGlobs(config);
-		markers = readMarkers(planText);
+		riskSet = resolveRiskPaths(config);
+		markers = readMarkers(planText, riskSet, testGlobs);
+		hasTasks = parseTasks(planText).length > 0;
 	} catch (error) {
 		return usage(messageOf(error));
 	}
@@ -191,6 +206,8 @@ export function runCatching(planPath, options = {}) {
 	let copied;
 	/** @type {string[]} */
 	let listed;
+	/** @type {Set<string>} */
+	let touched;
 	try {
 		head = runGit(root, ["rev-parse", "HEAD"]);
 		copied = readChangedFiles(root, mergeBase, "HEAD")
@@ -198,9 +215,13 @@ export function runCatching(planPath, options = {}) {
 			.map((change) => change.path)
 			.sort();
 		listed = copied.filter(isTest);
+		touched = readTouchedFiles(root, mergeBase);
 	} catch (error) {
 		return usage(`git failed reading the diff: ${firstLine(messageOf(error))}`);
 	}
+
+	const risk = [...touched].filter((file) => isRiskPathFile(file, riskSet, testGlobs)).sort();
+	if (!hasTasks && risk.length > 0 && !markers.includes("preserve *")) markers.push("catch *");
 
 	const enforcement = readEnforcement(markers, listed);
 	if (typeof enforcement === "string") return usage(enforcement);
@@ -213,7 +234,7 @@ export function runCatching(planPath, options = {}) {
 	}));
 	const anyEnforced = files.some((entry) => entry.enforce !== null);
 	/** @type {Omit<CatchingOutput, "result" | "why">} */
-	const frame = { base: mergeBase, head, control: null, files };
+	const frame = { base: mergeBase, head, control: null, files, risk };
 
 	if (files.length === 0) {
 		return finish(frame, "n/a: no new or changed test files", null);
@@ -226,7 +247,7 @@ export function runCatching(planPath, options = {}) {
 	}
 
 	try {
-		frame.control = pickControl(root, mergeBase, isTest);
+		frame.control = pickControl(root, mergeBase, isTest, touched);
 	} catch (error) {
 		return usage(`git failed picking the control: ${firstLine(messageOf(error))}`);
 	}
@@ -313,10 +334,17 @@ export function runCatching(planPath, options = {}) {
  * touches it, so a caller comparing two plans sees any change to what this
  * check enforces. It throws when `parseTasks` does.
  *
+ * With a `riskSet`, an unmarked task that lists a risk-path file adds `catch`
+ * for each of its paths, so moving such a file into or out of a task changes
+ * the list. A file `testGlobs` matches is never a risk-path file; leaving it
+ * out reads the default globs, which a repo's set `testGlobs` replaces.
+ *
  * @param {string} planText
+ * @param {string[]} [riskSet]
+ * @param {string[]} [testGlobs]
  * @returns {string[]}
  */
-export function readMarkers(planText) {
+export function readMarkers(planText, riskSet = [], testGlobs = resolveTestGlobs(null)) {
 	const tasks = parseTasks(planText);
 	/** @type {Set<string>} */
 	const entries = new Set();
@@ -328,8 +356,14 @@ export function readMarkers(planText) {
 	}
 
 	for (const task of tasks) {
-		for (const file of [...task.files, ...task.amended.map((entry) => entry.path)]) {
-			if (task.proofFailsOnMain) entries.add(`catch ${file}`);
+		const paths = [...task.files, ...task.amended.map((entry) => entry.path)];
+		const riskTask =
+			!task.proofFailsOnMain &&
+			!task.preservesBehavior &&
+			paths.some((file) => isRiskPathFile(file, riskSet, testGlobs));
+
+		for (const file of paths) {
+			if (task.proofFailsOnMain || riskTask) entries.add(`catch ${file}`);
 			if (task.preservesBehavior) entries.add(`preserve ${file}`);
 		}
 	}
@@ -338,6 +372,40 @@ export function readMarkers(planText) {
 }
 
 // --- Private utilities ---
+
+/**
+ * True when `file` matches the risk set and no `testGlobs` pattern, because a
+ * task that only adds tests under a risky directory changes no risky code.
+ *
+ * @param {string} file
+ * @param {string[]} riskSet
+ * @param {string[]} testGlobs
+ * @returns {boolean}
+ */
+function isRiskPathFile(file, riskSet, testGlobs) {
+	return (
+		matchRiskPath(file, riskSet) !== null && !testGlobs.some((glob) => compileMatcher(glob)(file))
+	);
+}
+
+/**
+ * Every path the diff from the merge base to HEAD touches, with a rename read
+ * as its old path deleted and its new path added, so a file moved off a risk
+ * path still counts.
+ *
+ * @param {string} root
+ * @param {string} mergeBase
+ * @returns {Set<string>}
+ */
+function readTouchedFiles(root, mergeBase) {
+	return new Set(
+		runGit(root, ["diff", "--name-only", "--no-renames", "-z", mergeBase, "HEAD"], {
+			trim: false,
+		})
+			.split("\0")
+			.filter(Boolean)
+	);
+}
 
 /**
  * Maps each listed test file to the mode a plan enforces on it, or returns a
@@ -383,16 +451,10 @@ function readEnforcement(markers, listed) {
  * @param {string} root
  * @param {string} mergeBase
  * @param {(file: string) => boolean} isTest
+ * @param {Set<string>} touched
  * @returns {string | null}
  */
-function pickControl(root, mergeBase, isTest) {
-	const touched = new Set(
-		runGit(root, ["diff", "--name-only", "--no-renames", "-z", mergeBase, "HEAD"], {
-			trim: false,
-		})
-			.split("\0")
-			.filter(Boolean)
-	);
+function pickControl(root, mergeBase, isTest, touched) {
 	const candidates = runGit(root, ["ls-tree", "-r", "--name-only", "-z", mergeBase], {
 		trim: false,
 	})
@@ -470,6 +532,7 @@ function finish(frame, result, why) {
 			why,
 			control: frame.control,
 			files: frame.files,
+			risk: frame.risk,
 		},
 	};
 }

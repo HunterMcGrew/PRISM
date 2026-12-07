@@ -15,6 +15,7 @@ export interface CatchingOutput {
 	why: string | null;
 	control: string | null;
 	files: CatchingFile[];
+	risk: string[];
 }
 
 export const RUN_TIMEOUT_MS: number;
@@ -25,7 +26,11 @@ export function withBaseWorktree<T>(
 	run: (treeDir: string, noHooks: string) => T
 ): T;
 
-export function readMarkers(planText: string): string[];
+export function readMarkers(
+	planText: string,
+	riskSet?: string[],
+	testGlobs?: string[]
+): string[];
 
 export function runCatching(
 	planPath: string,
