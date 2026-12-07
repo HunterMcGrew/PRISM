@@ -7,6 +7,8 @@ approved_by: auto
 approved_at: 2026-12-06
 ---
 
+> Closed: 2026-12-06
+
 ## Tasks
 
 Group 1: T1
@@ -87,15 +89,25 @@ round 2: resolved 1
 ## Decisions
 
 - **A class repeats across tickets when its miss rows carry two or more distinct PR numbers.** Three rows from one PR are one ticket's habit, so the row-count threshold alone can't tell repetition across tickets. The count groups rows by trimmed, lower-cased class as `openClasses` does and reads `N`, `#N`, and a `/pull/N` URL as PR N, because the session logs `pr` in whatever form it holds. Counting every open class lost because the approved intent says "repeats across tickets".
+  - → promoted to `.prism/architect/_toolkit/lesson-promotion.md`, under Review-miss fix ladder (the two-PR test and the PR-form normalization), and to step 2 of `.ai-skills/skills/prism-retro/shared.md`
 - **The follow-up that lands an approved entry appends the resolve row, and the retro doesn't.** The class stays open until the entry exists, so a later retro still sees it if the follow-up never lands. Resolving at approval lost because it closes the class on a promise.
+  - → promoted to `.prism/architect/_toolkit/lesson-promotion.md`, under Review-miss fix ladder (the follow-up appends the resolve row, and the class stays open until then)
 - **The template names the frozen field names inline, and `lesson-promotion.md` cites `pattern-ratchet.md` for them.** A run loads the template and no architect doc, so the template is the only place a run learns the shape, and the epic freezes the names. Restating the format in the architect doc lost to the cite-don't-restate rule in `.prism/rules/implementation-task-detail.md`.
+  - → no promotion needed (the template's `## Review-miss classes` line holds the field names and `lesson-promotion.md` cites `pattern-ratchet.md` for them, and the cite-don't-restate rule already lives in `.prism/rules/implementation-task-detail.md`)
 - **No canonical file A5 edits names the registry path where crossref-lint resolves it.** A4 creates `.prism/patterns.json` in the same group, so a resolvable path in `lesson-promotion.md` or the template would fail crossref-lint if A5 merged first; the skill body isn't a scan root, so step 2 names it. If a merged child exempts both registry files in `isLazyOrHistoricalTarget`, or A4's registry exists on the branch, the builder may name the path plainly; A1 left that exemption to A2 or A6.
+  - → no promotion needed (a constraint on this merge window: the registry path appears in `lesson-promotion.md` only inside a JSON span that crossref-lint does not resolve, and `prism-check` passes on ubuntu at the head)
 - **After A4 (#653) merges, the word `load-bearing` appears in files A5 edits only directly after a backtick or a double quote.** A4's entry counts bare copies with a one-character lookbehind, so the word must open its backticked span, and a backticked phrase with the word in its middle still counts. The builder follows this from the start, because a later merge of `origin/main` would surface any bare copy.
+  - → no promotion needed (A4's counter owns the rule, and the added lines outside the plan folder hold no bare copy)
 - **The build starts only after A1 (#651) merges and `origin/main` is merged into the branch.** The seed copy of `lesson-promotion.md` links `./pattern-ratchet.md`, and crossref-lint's install relative-link pass fails it until A1's seed copy exists. A backticked path lost because the doc's other cross-references are relative links.
+  - → no promotion needed (a sequencing constraint that ended when A1 merged as `d062af51` and `origin/main` was merged into the branch)
 - **Step 2 points a registry proposal at the template's `## Review-miss classes` shape.** The close step also runs with no report when `retro-trigger.mjs` exits 1, and the template is the only place a run learns the proposal's fields, so the pointer keeps the shape on that run. The template is already the skill's one counted file, so the pointer costs no measured line; restating the fields in step 2 lost because it would copy the template.
+  - → promoted to `.ai-skills/skills/prism-retro/shared.md`, step 2 (the `## Review-miss classes` line of the template gives the proposal's shape, and a class line and its JSON go in the `retro:` commit body when no report is written)
 - **The skill-load proof runs through `tsx`, not plain `node --test`.** The test imports `lib/skill-loaded-lines` without an extension, which plain node can't resolve, and `run-tests.ts` runs tests through tsx. The spec's Measurement paragraph still names `node --test`; the plan's command is the one to run.
+  - → no promotion needed (the proof command is plan-local, and `run-tests.ts` already runs these tests through `tsx`)
 - **`docs/ai-skills/iris.md` stays as it is.** Its line that Iris logs a class resolved only when a person approves remains true, because approval is still required and the follow-up adds a second condition. Editing it here lost because the epic gives the user docs to A3 (#656), and the line isn't wrong.
+  - → no promotion needed (the Decision records a non-change, and the retro report's Action Items hands the sentence to A3 (#656))
 - **`.ai-skills/skills/prism-retro/**` routes to `_toolkit/lesson-promotion.md` in `.prism/architect/manifest.json`, `.prism/architect/_toolkit/manifest.base.json`, and `templates/install/.prism/architect/_toolkit/manifest.base.json`.** These three paths sit outside the spec's Affected systems. Skill step 2 and the doc's fix ladder state the same rungs and tests, so they drift unless an edit to the skill loads the doc, as the `prism-audit` and `prism-refactor-scout` routes already do for their workflow docs. `manifest.stub.json` stays unchanged. prism-architect fit verdict: follows from the approved outcome.
+  - → promoted to `.prism/architect/manifest.json`, `.prism/architect/_toolkit/manifest.base.json`, and `templates/install/.prism/architect/_toolkit/manifest.base.json` (the `.ai-skills/skills/prism-retro/**` route to `_toolkit/lesson-promotion.md`)
 
 ## Verification
 
@@ -123,4 +135,4 @@ head: 1f0c4d9a
 
 ## PR Readiness
 
-Retro:
+Retro: .prism/retros/prism-649/prism-654.md
