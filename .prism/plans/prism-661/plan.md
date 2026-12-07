@@ -183,6 +183,9 @@ round 3: resolved 2
 - **The catching head check matches by prefix.** `catching.mjs` prints a full sha and `record.mjs` accepts 7 to 40 characters, so an exact comparison would refuse every short report head. Requiring a full report head in `record.mjs` lost because it would break existing reports that pass short shas.
   - → promoted to `.prism/architect/_toolkit/review-runtime.md`, under verify/record.mjs's "The `catching` row" paragraph (the file's trimmed `head` must start with the report's head)
 
+- **Fixes after review round 2 merge under Hunter's ruling "Record and merge, and do the same for any later PR in this exact situation".** The Windows CI fix 6d904281 (the carry compares plan folders through `realpathSync.native`, because the runner's tmpdir is an 8.3 short path git prints long) landed after the last allowed round. The merge of `origin/main` at 3045b4b1 had no textual conflict but left two `testFileCommand` keys in `.ai-skills/config.json`, and c560eed3 drops main's so this ticket's `node --import tsx --test` holds, since this ticket owns the key. A fresh review of 6d904281 and the merge found only that duplicate, and a second review of c560eed3 was clean, so the round 3 line is written by hand because `review/record.mjs` refuses a round past 2.
+  - → no promotion needed (a ruling on this PR)
+
 ## Verification
 
 verdict: done
@@ -209,6 +212,7 @@ head: 6d9042818a3259492bb3900b126c3ab9e21a68b2
 <!-- One line per review round, "- review round <n> at <sha>[ (part <k> of <m>)]: <verdict>", written by review/record.mjs per REVIEW.md. -->
 - review round 1 at e70cd18e: clean
 - review round 2 at 5d70f358: clean
+- review round 3 at c560eed3: clean
 
 ## PR Readiness
 
