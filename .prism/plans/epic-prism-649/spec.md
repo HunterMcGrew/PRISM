@@ -234,3 +234,4 @@ round 1: proceed with changes
   - Decisions (I1 goes first): replace "I2's is still a draft" (approved at e5a02a5b); list each file shared with I2 as I2's spec does
   - Options considered (schema library): config-schema-validate.ts is hand-written, not a library; reword the rejection
   - Requirement 14: cover exemplar paths and skip symlink blobs
+round 2: proceed
