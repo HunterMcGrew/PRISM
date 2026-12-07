@@ -98,7 +98,7 @@ A `human` Evidence line takes `capture` only and names where the artifact is sav
 - [ ] **AC-2** Page loads in under 3 seconds on 3G throttle
   - Evidence (machine, measurement): `pnpm perf:load --throttle 3g /` prints the load time → under 3.0 s at head · UNMET looks like: 3.0 s or more
 - [ ] **AC-3** Color contrast meets WCAG 2.1 AA ratio (4.5:1 for text, 3:1 for large text)
-  - Evidence (machine, log): `npx pa11y --runner axe http://localhost:3000/` → no `color-contrast` issue in its output; positive control: the same run on a page with gray-on-white body text reports one · UNMET looks like: a `color-contrast` issue at head, or the control reports none
+  - Evidence (machine, log): `npx pa11y --runner axe http://localhost:3000/` → no `color-contrast` issue in its output; positive control: the same run on a fixture page with `#999` body text on `#fff` (2.85:1, under the 4.5:1 AA minimum) reports one · UNMET looks like: a `color-contrast` issue at head, or the control reports none
 - [ ] **AC-4** Given a product has no image, When the card renders, Then a placeholder image is displayed
   - Evidence (human, capture): a screenshot of a product card with no image, saved at `.prism/plans/<ticket>/captures/card-no-image.png` → the placeholder fills the image area · UNMET looks like: a broken-image icon, an empty box, or no screenshot at that path
 ```
