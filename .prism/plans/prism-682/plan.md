@@ -2,7 +2,9 @@
 title: Write gate keeps the session checkout's docs when a later step can go back there
 ticket: PRISM-682
 stage: plan
-status: draft
+status: approved
+approved_by: auto
+approved_at: 2026-12-06
 ---
 
 ## Goal
