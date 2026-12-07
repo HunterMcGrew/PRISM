@@ -127,6 +127,7 @@ A failing step is recorded as `fail` with what Ren did, and its fix goes to a ne
 - depends on: T6
 
 Reword the one Report sentence in place, adding no line, because T6's `OVER_CAP_ALLOWLIST` entry holds Ren at exactly 144 loaded lines and the ratchet fails a change either way.
+The reworded line keeps both range forms and says in the words "no backticks" that they are written as plain text, because the proof matches that one line.
 
 ## Challenge
 
@@ -150,6 +151,9 @@ round 3: blocking 1
   - T11 (blocking): the task text states a measured result, Ren held at exactly 144 loaded lines by the cap-test entry T6 records from T5's measurement, but `depends on` is none; add `depends on: T6`, which is already built so it changes no bundle
   - T10 (non-blocking): the proof's sha check only needs a commit that exists, so the stale `c811fdd7` sha, or the old record with its fail rows flipped to pass, still passes; also require the sha to descend from the last commit touching `.prism/architect/_toolkit/refactor-workflow.md` with `git merge-base --is-ancestor`
   - T11 (non-blocking): the proof's two negative greps forbid only a whole-span backtick, so a reword that leaves the sha alone in backticks, the shape T10's first run produced, still passes; add a check that the doc holds no backticked sha placeholder
+
+round 4: resolved 1
+  - T11 (non-blocking): the proof's last grep needs the words "no backticks" on the one Report line that holds both range forms, but the task text never says so; the builder would learn it only from a failing proof, so name it in the gotcha
 
 ## Decisions
 
