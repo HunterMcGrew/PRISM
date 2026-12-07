@@ -1176,7 +1176,8 @@ function removeDataHeredocBodies(command) {
  * The arguments of every segment after a literal `cd`, resolved against the
  * directory that `cd` moved to. This is the gate's second reading of a
  * command, beside the whole-command scan resolved against `cwd`. After a
- * leading `cd <dir> &&` it is the only reading (`resolveLeadingCdBase`).
+ * leading `cd <dir> &&` it replaces the `cwd` reading, unless a later step
+ * can go back to `cwd` (`resolveLeadingCdBase`).
  *
  * Only arguments, and only past the first `cd`. A command word is never the
  * file a segment writes, and resolved inside a routed directory every bare
@@ -2108,6 +2109,9 @@ function resolveLeadingCdBase(command, cwd) {
 	}
 
 	const base = path.resolve(cwd, target);
+	// A placed `cd` inside a pipe runs in a subshell, so a later value can
+	// resolve against any directory placed so far, not only the last one.
+	const bases = [base];
 	// `argv` is what the shell runs, so it catches moves `readCdMove` cannot
 	// place: `FOO=1 cd <dir>`, `command -p cd`, and a sourced script.
 	const opening = walk.segments.find((segment) => segment.depth === 0);
@@ -2117,8 +2121,12 @@ function resolveLeadingCdBase(command, cwd) {
 		const changesDirectory =
 			move !== null || ["cd", "pushd", "popd", ".", "source"].includes(head) || segment.words.includes("popd");
 		const placed = move !== null && segment.depth === 0 && move.targets.length === 1;
-		if ((changesDirectory && !placed) || checkStepCanReachCwd(segment, base, cwd)) {
+		if ((changesDirectory && !placed) || checkStepCanReachCwd(segment, bases, cwd)) {
 			return { base, keepCwd: true };
+		}
+
+		if (placed) {
+			bases.push(path.resolve(bases[bases.length - 1], move.targets[0]));
 		}
 	}
 
@@ -2135,14 +2143,15 @@ function resolveLeadingCdBase(command, cwd) {
  * in the same shell; inline code that moves itself or a child it starts
  * (`node -e`, `python -c`, an interpreter's heredoc), found by the words such
  * a move needs; and a directory value (`env -C`, `git -C`, `--work-tree=`,
- * `GIT_WORK_TREE=`, or a path inside inline code), found by where it resolves.
+ * `GIT_WORK_TREE=`, or a path inside inline code), found by where it resolves
+ * from any of `bases`, the leading `cd` target and each placed `cd` after it.
  *
  * @param {{ words: string[], argv: string[], assignments: string[], stdinTexts: string[] }} segment
- * @param {string} base
+ * @param {string[]} bases
  * @param {string} cwd
  * @returns {boolean}
  */
-function checkStepCanReachCwd(segment, base, cwd) {
+function checkStepCanReachCwd(segment, bases, cwd) {
 	const heads = [segment.words[0] ?? "", segment.argv[0] ?? ""];
 	const args = segment.words.slice(1);
 	const texts = [...args, ...segment.stdinTexts];
@@ -2163,17 +2172,19 @@ function checkStepCanReachCwd(segment, base, cwd) {
 	]);
 
 	return pieces.some((piece) =>
-		readDirectoryValues(piece).some((value) => {
-			// `resolveDir` reads `~user` as null, and the shell expands it to a
-			// home the gate can't place, which can hold the session checkout.
-			const resolved = resolveDir(value, base);
-			if (resolved === null) {
-				return value.startsWith("~");
-			}
+		readDirectoryValues(piece).some((value) =>
+			bases.some((base) => {
+				// `resolveDir` reads `~user` as null, and the shell expands it to a
+				// home the gate can't place, which can hold the session checkout.
+				const resolved = resolveDir(value, base);
+				if (resolved === null) {
+					return value.startsWith("~");
+				}
 
-			const relative = path.relative(resolved, cwd);
-			return relative.split(path.sep)[0] !== ".." && !path.isAbsolute(relative);
-		})
+				const relative = path.relative(resolved, cwd);
+				return relative.split(path.sep)[0] !== ".." && !path.isAbsolute(relative);
+			})
+		)
 	);
 }
 

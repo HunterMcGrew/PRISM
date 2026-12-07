@@ -2149,6 +2149,43 @@ test("runPreToolUseArm: a directory flag naming the leading cd's own checkout re
 	});
 });
 
+test("runPreToolUseArm: a directory value after a later placed cd resolves against every directory placed so far", async () => {
+	await withTempRepo(async (temporaryRoot) => {
+		const { a, b } = await seedSiblingCheckouts(temporaryRoot);
+		const B = toShellPath(b);
+		await runPostToolUseArm(
+			"claude",
+			HARNESSES.claude,
+			shellPayload(a, `cat ${architectPrefix(b)}${GATE_DOC}`)
+		);
+		const commands = [
+			`cd ${B} && cd src && git -C ../../A checkout -- src/index.ts`,
+			`cd ${B} && cd src && cd ../../A && tee src/x.ts`,
+			`cd ${B} && cd src | true && git -C ../A checkout -- src/index.ts`,
+		];
+
+		for (const command of commands) {
+			const reason = denyReason(
+				await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(a, command))
+			);
+			assert.ok(reason?.includes(architectPrefix(a)), `${command}: expected A's copy, got ${reason}`);
+		}
+	});
+});
+
+test("runPreToolUseArm: a directory value naming a later placed cd's own directory reads only under the leading cd", async () => {
+	await withTempRepo(async (temporaryRoot) => {
+		const { a, b } = await seedSiblingCheckouts(temporaryRoot);
+		const command = `cd ${toShellPath(b)} && cd src && git -C . checkout -- index.ts`;
+
+		const reason = denyReason(
+			await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(a, command))
+		);
+		assert.ok(reason?.includes(architectPrefix(b)), `expected B's copy, got ${reason}`);
+		assert.ok(!reason?.includes(architectPrefix(a)), `named A's copy: ${reason}`);
+	});
+});
+
 test("runPreToolUseArm: a later step that keeps the session checkout's reading still gates the leading cd's checkout", async () => {
 	await withTempRepo(async (temporaryRoot) => {
 		const { a, b } = await seedSiblingCheckouts(temporaryRoot);
