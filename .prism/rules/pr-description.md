@@ -43,7 +43,7 @@ Do not add a `## Changes` section listing files. The GitHub diff — file count,
 
 The GitHub template stays minimal on purpose. A PR body using this richer structure is a signal — the skill generated it. A PR body matching the sparse GitHub template is a signal too — the PR was opened cold without running the skill. Reviewers can use this as a tell.
 
-**Why:** the divergence is load-bearing. Future agents: do not "helpfully" sync the two files. If `.github/pull_request_template.md` grows sections to match this template, the signal disappears.
+**Why:** the tell above only works while the two files differ. Future agents: do not "helpfully" sync the two files. If `.github/pull_request_template.md` grows sections to match this template, the signal disappears.
 
 ## Writing mechanics
 

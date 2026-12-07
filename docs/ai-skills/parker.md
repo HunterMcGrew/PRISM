@@ -51,7 +51,7 @@ Findings synthesize into a triage table; user picks `fix` / `accept` / `override
 
 ## `[ASSUMPTION]` vs `[INFERRED]`
 
-Load-bearing distinction:
+Mixing these two up hides which guesses still need validation:
 
 - **`[ASSUMPTION]`** — greenfield only. Parker deferred an unknown because the brain dump didn't cover it. The user knows; the PRD didn't capture it.
 - **`[INFERRED]`** — brownfield only. Parker inferred from existing code. The truth lives in the user's head and the code; the inferred guess needs validation.

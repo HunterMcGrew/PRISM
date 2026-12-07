@@ -20,7 +20,7 @@ When an improvement beyond the artifact suggests itself mid-implementation, defe
 
 **How to apply:**
 
-- Treat the approved artifact the way [`branch-plan.md`](branch-plan.md) treats `## Decisions`: each element of the design is load-bearing until the design owner retires it.
+- Treat the approved artifact the way [`branch-plan.md`](branch-plan.md) treats `## Decisions`: each element of the design stays in the build until the design owner retires it.
 - A gap in the artifact (missing state, unspecified interaction) is a question for the design owner, not a license to invent — route it as a design-gap fill rather than improvising scope.
 
 ## Who runs this rule
