@@ -81,6 +81,7 @@ Each copy, and what changes in it, per the epic's Q18 sweep section:
 - **`prism-implement`:** "a change to a public API or shared type" leaves the `needs-replan` list, and the sentence that stops for `prism-architect` goes. A contract change outside the plan is still an unlisted file and still returns `needs-replan`.
 - **`prism-architect`:** the Premise gate's last sentence and the in-scope crack's last sentence go. In the Dispatched intent-level test, a shared type or public API counts only when the approved intent doesn't call for the change, the line `prism-spec` already holds.
 - **`AGENTS.md`:** its two copies regenerate from the rules through the build.
+- **`templates/install/AGENTS.md.tmpl`:** the "One exception" stop-and-explain sentence in its autonomous bug fixing section goes, matching `autonomous-bug-fixing.md`.
 - **The Stop paths section of `plan-chain-scripts.md`:** the last paragraph names the control as `prism-spec`'s exact-line rule, the review's dependency pause, and verify's risk-path checks over `stopPaths.contract`. A short paragraph after it covers the risk-path matcher (requirement 12).
 - **`docs/workflow.md`:** the review-pause bullet drops "change a shared type or public API".
 - **Left alone:** `CHANGELOG.md` history, the ADRs, the shell-command fixture in `approve-guard.test.ts`, the review pass files that use the same words for other checks, and the major-finding test in `prism-challenge`, which sends a fix back through the challenge loop and never pauses for the person.
@@ -134,6 +135,7 @@ templates/install/.prism/rules/autonomous-bug-fixing.md
 .cursor/rules/code-standards.mdc
 templates/install/.prism/rules/code-standards.md
 AGENTS.md
+templates/install/AGENTS.md.tmpl
 REVIEW.md
 templates/install/REVIEW.md
 .ai-skills/skills/prism-verify/**
