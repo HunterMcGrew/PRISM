@@ -192,3 +192,24 @@ round 4: resolved 3
 - **Scope changes since the intent, all from fit review round 1:** the Re-running marker-change bullet in `prism-verify` is rewritten for risk-path moves (REQ-13); `addCatchingRow` skips `blocked` and null enforced files (REQ-18); both plan-only re-run bullets run `missing` and kind-changed criteria (REQ-19); and `prism-verify`'s frontmatter description names `evidence.md` (REQ-20). The same stale description in `docs/personas.md` and `.prism/architect/_toolkit/skills-ecosystem.md`, and the missing `testFileCommand` in steps 3 and 5 of the Workflow order in `.prism/architect/_toolkit/onboarding.md`, go to a follow-up PR to PRISM-661 off `main`, because they are B3's leftovers in files B5 doesn't otherwise touch.
 - **The first runnable group has five writers, so the session sends them in batches of at most three.** T1, T2, T6, T7, and T8 have no dependencies, and `.prism/rules/workflow.md` caps writers at three at once, each on files no other writer touches; the five tasks' file lists don't overlap, so any split works. Raising the cap lost because it is a workflow rule, not this ticket's call.
 - **`CHANGELOG.md` is shared with I1's A7 (#657), which hasn't started.** Per the epic's Files shared with I1 rule, whichever child starts second waits for the other's merge. Default path: B5 builds now and A7 waits for B5's merge; if A7 merges first, B5 merges `origin/main` before T12.
+
+## Verification
+
+verdict: done
+base: 8f22394a40fb9584ecaa8a92c2f2081cb3f4236f
+head: 85a912dfca7b8d96d32022d836bd67b4eb0b96c3
+
+| check | result | evidence |
+| --- | --- | --- |
+| typecheck | pass | /tmp/tmp.cwLKfkoe30/typecheck.log |
+| lint | pass | /tmp/tmp.cwLKfkoe30/lint.log |
+| test | pass | /tmp/tmp.cwLKfkoe30/test.log |
+| build | pass | /tmp/tmp.cwLKfkoe30/build.log |
+| format | n/a: not configured | .ai-skills/config.json |
+| patterns | pass | /tmp/tmp.cwLKfkoe30/patterns.log |
+| spec | pass | /tmp/tmp.cwLKfkoe30/spec.log |
+| catching | pass | /tmp/tmp.cwLKfkoe30/catching.json |
+
+### Failures
+
+- none
