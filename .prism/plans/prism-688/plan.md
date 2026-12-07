@@ -7,6 +7,8 @@ approved_by: auto
 approved_at: 2026-12-06
 ---
 
+> Closed: 2026-12-07
+
 ## Tasks
 
 Group 1: T1
@@ -84,8 +86,11 @@ round 2: resolved 4
 ## Decisions
 
 - **The build waits for the PRISM-683 PR to merge, then merges `origin/main` first.** Both tickets edit `workflow.md`, `shipping-flow.md` step 6, `prism-implement`, `skills-ecosystem.md`, `plan-authoring.md`, `docs/workflow.md`, and `CHANGELOG.md`, and 683 changes `workflow.md`'s word count, so T1 merges and re-measures before any edit and every task depends on it; building in parallel with 683 lost because both would rewrite the same step 6 sentence and the always-on budget twice.
+  - → no promotion needed (build sequencing for this ticket only; PRISM-683 has merged and nothing waits on it now)
 - **`followup-scope.md` keeps the literal `PROPOSAL`.** AC-6 greps the rule for `PROPOSAL`, and the spec's drafted Proposals passage, which cites `branch-plan.md` for the entry's shape, no longer spells it; naming the marker costs about one word inside the 314-word cap (the architect's "Record it as a `PROPOSAL` Decision per `branch-plan.md`" sentence lands at 313), and the Proposals passage stays one line so AC-6's grep returns the no-tracker case with it, where dropping AC-6's grep would need the person to change an approved criterion.
+  - → no promotion needed (the marker already ships in the rule's Proposals passage in `.prism/rules/followup-scope.md`; the reason, AC-6's grep, matters only to this plan)
 - **One PR, no stack.** The edits span many generated copies but only one concern, and no part works alone: a rule naming proposals without Nora's exemption, the PR body list, or the plan variant leaves the run with a vehicle it cannot use.
+  - → no promotion needed (a PR-shape call for this ticket; the stack threshold already lives in the person's own instructions)
 
 ## Verification
 
@@ -116,4 +121,4 @@ head: 379d065d
 
 <!-- The retro's close step always runs and fills the Retro line with the report's path, or with `none — no trigger` when retro-trigger.mjs finds no trigger and no report runs. -->
 
-Retro:
+Retro: none — no trigger
