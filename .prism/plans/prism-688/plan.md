@@ -64,6 +64,16 @@ The `gh label list` read before `gh issue create --label proposal` lives in this
 
 <!-- One line per challenge round: "round <n>: clean", "round <n>: resolved <count>", "round <n>: blocking <count>", or, from a confirm round only, "round <n>: carried <count>". -->
 
+round 1: blocking 4
+  - T4 (blocking): the proof's `grep -n "followup-scope"` already matches line 39 of `.ai-skills/skills/prism-implement/shared.md` before the change, and that line already names `## Cleanup Items` and the report's paragraph, so the proof passes on the pre-change tree; grep the bullet for the new word instead, such as `grep -n "Stay in the local frame.*proposal"` → a match
+  - T4 (blocking): `node --test scripts/ai-skills/skill-loaded-lines.test.ts` exits 1 on the pre-change tree with `ℹ fail 1` (ERR_MODULE_NOT_FOUND on `./lib/skill-loaded-lines`), so it never prints a pass; use `pnpm exec tsx --test scripts/ai-skills/skill-loaded-lines.test.ts` → `ℹ fail 0`, which prints `ℹ pass 9` and `ℹ fail 0` today
+  - T5 (blocking): the same broken `node --test` line-cap proof; same fix
+  - T6 (blocking): the same broken `node --test` line-cap proof; same fix
+  - T1: the `grep -n "PROPOSAL"` expected output is "a match", which is weaker than AC-6's "a line naming the `## Decisions` entry and the no-tracker case"; copy AC-6's expected output into the proof
+  - T5: `grep -n "proposal"` already matches the Follow-up work paragraph at line 43 of `.ai-skills/skills/prism-start-ticket/shared.md`, and matches lines 58 and 129 of `skills-ecosystem.md`, so neither half can fail; grep for the new text, such as `file a proposal` and `` `proposal`-labeled ``
+  - T3: `pnpm prism:test` is an aggregate command and was not run; narrow it to `pnpm exec tsx --test scripts/ai-skills/one-review.test.ts`
+  - T1: PRISM-683 has not merged (no 683 commit on `origin/main` 9ac61296), and the gotcha doesn't say what a builder dispatched before then reports; say it returns `blocked` naming PRISM-683
+
 ## Decisions
 
 - **The build waits for the PRISM-683 PR to merge, then merges `origin/main` first.** Both tickets edit `workflow.md`, `shipping-flow.md` step 6, `prism-implement`, `skills-ecosystem.md`, `docs/workflow.md`, and `CHANGELOG.md`, and 683 changes `workflow.md`'s word count, so T1 merges and re-measures before any edit and every task depends on it; building in parallel with 683 lost because both would rewrite the same step 6 sentence and the always-on budget twice.
