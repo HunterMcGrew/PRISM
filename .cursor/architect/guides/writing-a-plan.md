@@ -59,9 +59,11 @@ The bar is falsifiable, not merely runnable: "the command exits 0" passes a
 command that does nothing. Name the observation that would prove the criterion
 false if the work were wrong.
 
-Agents propose criteria changes; people accept them. A criterion an agent
-silently rewrote is a moved goalpost, so adjustments are recorded as proposals
-until a human says yes.
+Agents propose criteria changes, and `prism-architect` accepts or rejects
+them. A criterion an agent silently rewrote is a moved goalpost, so an
+adjustment stays a proposal until his ruling is recorded with a quote from him.
+One that changes what the criterion promises at the intent level, or that he
+escalates, goes to the person.
 
 ## Keep it scannable
 

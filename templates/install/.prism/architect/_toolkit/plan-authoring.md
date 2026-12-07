@@ -43,7 +43,7 @@ Each plan section has designated readers and writers. This prevents conflicts an
 | `## History` (flat plans only)                | All (append-only)                                                      | All                                         |
 | `## Debugged Issues`                          | Clove (creates and marks fixed; any implementer may write it)          | Clove, Briar                                |
 | `## Verification`                             | `prism-verify`                                                         | Briar, Iris                                 |
-| `## Review`                                   | `prism-review` (one record line per round)                             | Clove, Iris                                 |
+| `## Review`                                   | `prism-review` (one record line per round), the session (the architect's merge ruling after the last record line) | Clove, Iris                                 |
 | `Retro:` under `## PR Readiness`              | `prism-retro` (folder plans)                                           | Clove                                       |
 | `> Closed:` after the frontmatter             | `prism-retro` (folder plans, in `plan.md` or an epic's `spec.md`)      | Zoe                                         |
 | `## Review Issues`                            | Briar (creates), Clove (marks fixed)                                   | Clove                                       |
@@ -58,7 +58,7 @@ Each plan section has designated readers and writers. This prevents conflicts an
 
 See `.prism/templates/acceptance-criteria.md` for the full reference.
 
-Every criterion carries a **stable ID** (`AC-1`, `AC-2`…) and a falsifiable **Evidence sub-bullet** tagged `machine` or `human` — the gradeability bar. This turns the AC into a grading instrument: the review's intent-conformance pass, `.prism/review/intent-scope.md`, walks criteria by ID and grades each against its Evidence. The bar's authoring rules (falsifiable-not-merely-runnable, positive controls on absence-evidence, behavioral evidence for behavioral criteria, the two-verifier standard) live in the template; the grade semantics (met, unmet, ungradeable) live in that pass file. On tracker sync, the ID prefix and Evidence sub-bullets are stripped — the tracker AC stays stakeholder-facing.
+Every criterion carries a **stable ID** (`AC-1`, `AC-2`…) and a falsifiable **Evidence sub-bullet** tagged `Evidence (<machine|human>, <kind>)`, naming who grades it and the kind of proof — the gradeability bar. A `human` line takes `capture` only, because a person grades an artifact and never the code. This turns the AC into a grading instrument: the review's intent-conformance pass, `.prism/review/intent-scope.md`, walks criteria by ID and grades each against its Evidence. The bar's authoring rules (the proof kinds and what each one's Evidence line names, falsifiable-not-merely-runnable, positive controls on absence-evidence, behavioral evidence for behavioral criteria, the two-verifier standard) live in the template; the grade semantics (met, unmet, ungradeable) live in that pass file. On tracker sync, the ID prefix and Evidence sub-bullets are stripped — the tracker AC stays stakeholder-facing.
 
 **Behavioral criteria** use Gherkin `Given / When / Then`:
 
@@ -72,5 +72,5 @@ Every criterion carries a **stable ID** (`AC-1`, `AC-2`…) and a falsifiable **
 - [ ] [Constraint or quality requirement]
 ```
 
-**AC Adjustments:** agents propose changes with status `proposed`. Humans accept or reject before the agent proceeds. Agents never silently modify AC.
+**AC Adjustments:** agents propose changes with status `proposed`. `prism-architect` accepts or rejects each before the affected behavior is built, and the session records his ruling with a quote from him. One that changes what the criterion promises at the intent level, or that he escalates, goes to the person. Agents never silently modify AC.
 

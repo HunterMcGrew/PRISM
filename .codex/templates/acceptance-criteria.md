@@ -56,26 +56,51 @@ Every criterion carries a stable ID and a falsifiable Evidence sub-bullet — th
 
 **Stable ID:** prefix each `- [ ]` with `**AC-N**` (AC-1, AC-2…), assigned at authoring. The ID stays fixed across reordering — targeted re-checks and disputes need a key that survives AC edits.
 
-**Evidence sub-bullet:** every criterion carries one, tagged `machine` or `human`:
+**Evidence sub-bullet:** every criterion carries one, tagged with who grades it, `machine` or `human`, and the kind of proof it names. The tag is lower-case with a comma and one space, as in `Evidence (machine, test):`, so a script can match every line the same way:
 
 ```
 - [ ] **AC-N** Given [precondition], When [action], Then [outcome]
-  - Evidence (machine|human): <procedure> → <expected observation> · UNMET looks like: <failure signature>
+  - Evidence (<machine|human>, <kind>): <procedure> → <expected observation> · UNMET looks like: <failure signature>
 ```
+
+**Proof kinds:** each kind sets what its Evidence line names, so a verifier with no author context can run it.
+
+- **`test`** names a test file by its repo path, and the plan task that writes the test lists that exact path, because the path is what ties the test's output to the criterion. The file fails on the base commit and passes at head, or, when a `preserves behavior: yes` task lists it, passes on both.
+- **`measurement`** names the command that prints the number and the bound the head value must meet. A relative bound, such as "at least 10% faster", also carries the before value and the base sha it was measured at, so the line can be graded at head without rebuilding the base.
+- **`capture`** names where the screenshot or video is saved: a path under the repo or the plan folder, or an `https` URL.
+- **`log`** names the command and the expected line it prints, and an absence probe adds a positive control per rule 2 below.
+
+A `human` Evidence line takes `capture` only and names where the artifact is saved, because a person grades an artifact and never the code. A line that asks a person to read the diff or review the code doesn't meet the bar.
 
 **Falsifiability rules:**
 
 1. **Falsifiable, not merely runnable.** Name the exact command, inspection, or behavior; the expected observation ("exit 0 and output includes `12 passed`", not "run the tests"); and the failure signature. If you can't name what UNMET looks like, the criterion isn't gradeable.
 2. **Absence-evidence needs a positive control.** "Grep for X returns nothing" pairs with a positive hit that proves the probe works — otherwise a broken grep and a passing grep look identical.
-3. **Behavioral criteria get behavioral evidence** — a run or a probe. `inspected` file-state evidence is for non-behavioral constraints only.
+3. **Behavioral criteria get behavioral evidence:** `test`, `measurement`, `capture`, or a `log` of a run. A file-state `log`, such as a grep or a file read, is for non-behavioral constraints only.
 4. **Two-verifiers standard.** Could two independent verifiers follow this with no author context and reach the same verdict? If not, rewrite it.
 5. The criterion text stays tester-facing (existing rule above); the Evidence sub-bullet is verifier-facing and may be technical.
 
-**Example:**
+**Mapping older evidence onto the kinds:**
+
+- `inspected` file-state evidence, such as a grep or a file read, is `log`.
+- A criterion that existing behavior still holds is `log`, unless a `preserves behavior: yes` task lists its test file, which makes it `test`. An intent's criteria are written before any task exists, so they default to `log`.
+- Every other `test` names a file that fails on the base commit and passes at head.
+- A `human` line where a person reads prose changes by what the person was checking:
+  - Placement or presence becomes a `machine, log` probe with a positive control.
+  - Tone or quality: cut the criterion to what a check can confirm, and that check becomes its Evidence line, so every criterion keeps one.
+  - Agent behavior shown in a transcript becomes a `machine, log` over the saved transcript, not a `capture`.
+
+**Examples**, one per kind:
 
 ```
 - [ ] **AC-1** Given a user is on the homepage, When they click the mega menu trigger, Then the mega menu panel opens with keyboard focus on the first item
-  - Evidence (machine): open the homepage, click the trigger, inspect focus → `document.activeElement` is the first menu item · UNMET looks like: focus stays on the trigger or lands elsewhere
+  - Evidence (machine, test): run `tests/e2e/mega-menu-focus.spec.ts`, which the task adding it lists, on the base commit and at head → it fails on base and passes at head · UNMET looks like: it passes on base, or fails at head with focus on the trigger
+- [ ] **AC-2** Page loads in under 3 seconds on 3G throttle
+  - Evidence (machine, measurement): `pnpm perf:load --throttle 3g /` prints the load time → under 3.0 s at head · UNMET looks like: 3.0 s or more
+- [ ] **AC-3** Color contrast meets WCAG 2.1 AA ratio (4.5:1 for text, 3:1 for large text)
+  - Evidence (machine, log): `npx pa11y --runner axe http://localhost:3000/` → no `color-contrast` issue in its output; positive control: the same run on a fixture page with `#999` body text on `#fff` (2.85:1, under the 4.5:1 AA minimum) reports one · UNMET looks like: a `color-contrast` issue at head, or the control reports none
+- [ ] **AC-4** Given a product has no image, When the card renders, Then a placeholder image is displayed
+  - Evidence (human, capture): a screenshot of a product card with no image, saved at `.prism/plans/<ticket>/captures/card-no-image.png` → the placeholder fills the image area · UNMET looks like: a broken-image icon, an empty box, or no screenshot at that path
 ```
 
 ---
@@ -107,8 +132,9 @@ When an agent discovers during implementation that an AC item can't be met as wr
 ```
 
 **Rules:**
-- Agents propose, humans accept or reject
-- Status starts as `proposed` — agent must ask the human before proceeding
+- Agents propose, and `prism-architect` accepts or rejects. The session records his ruling in Status with a sub-bullet quoting him
+- One that changes what the criterion promises at the intent level, or that he escalates, goes to the person instead
+- Status starts as `proposed`, and the affected behavior is built only after an accepted ruling, because a silently rewritten criterion moves the goalpost
 - Accepted adjustments replace the original AC item
 - Rejected adjustments are kept for audit trail with `rejected` status
 

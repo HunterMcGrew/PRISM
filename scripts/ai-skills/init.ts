@@ -316,15 +316,25 @@ export async function runInitCli(): Promise<void> {
 		const result = await runInit({ consumerRepoRoot, answers });
 		console.log(`prism init: wrote ${result.path}`);
 
-		const written = Object.entries(result.commands);
-		if (written.length === 0) {
+		const proposed = Object.entries(result.commands);
+		if (proposed.length === 0) {
 			console.log(
 				"prism init: no commands proposed from package.json — set them under commands in .ai-skills/config.json."
 			);
 		}
 
-		for (const [slot, command] of written) {
+		for (const [slot, command] of proposed) {
 			console.log(`prism init: commands.${slot} = ${command}`);
+		}
+
+		// The config fill adds `commands.patterns`, not `proposeCommands`, so the
+		// line reads the file as written rather than `result.commands`.
+		const writtenConfig = JSON.parse(await fs.readFile(result.path, "utf8")) as {
+			commands?: { patterns?: unknown };
+		};
+		const patternsCommand = writtenConfig.commands?.patterns;
+		if (typeof patternsCommand === "string") {
+			console.log(`prism init: commands.patterns = ${patternsCommand}`);
 		}
 
 		for (const [key, value] of Object.entries(result.defaults.hooks)) {

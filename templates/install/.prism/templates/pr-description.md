@@ -4,13 +4,17 @@ The agent-generated PR description. This is the spec Clove and Briar read when g
 
 This template intentionally diverges from `.github/pull_request_template.md`, which stays minimal. A PR body using this richer structure signals an agent-aware flow generated it; a PR body matching the sparse GitHub template signals the PR was opened cold. See `.prism/rules/pr-description.md` — do not sync the two files.
 
-File-level change details live in the GitHub diff, and acceptance criteria live in the ticket tracker and the branch plan. The PR body should never duplicate either.
+File-level change details live in the GitHub diff, and acceptance criteria live in the ticket tracker and the branch plan. The PR body never copies a criterion's text: on a folder-plan branch, `## Evidence` carries each criterion's ID, kind, artifact, and result, and the criteria's words stay in the tracker and the plan.
 
-**Keep this body current as scope evolves.** On squash-merge, this body becomes the merge commit description in `main` history — a stale body at merge time means a stale record forever. Agents auto-sync the agent-owned sections (Summary, What did you do?, Why did you do it?, How did you achieve it?) when the plan or branch drifts past the last body write; user-owned sections (any section the agent didn't originate) are preserved verbatim. See [.prism/rules/pr-description.md § Keeping the PR in sync with scope](../rules/pr-description.md).
+**Keep this body current as scope evolves.** On squash-merge, this body becomes the merge commit description in `main` history — a stale body at merge time means a stale record forever. Agents auto-sync the agent-owned sections (Evidence, Summary, What did you do?, Why did you do it?, How did you achieve it?) when the plan or branch drifts past the last body write; user-owned sections (any section the agent didn't originate) are preserved verbatim. See [.prism/rules/pr-description.md § Keeping the PR in sync with scope](../rules/pr-description.md).
 
 **The template body starts after the `---` divider below.** The text above is template metadata for whoever edits this file or reviews the sync logic — do not include it in the generated PR description.
 
 ---
+
+## Evidence
+
+[On a folder-plan branch, the PR stage writes this section from the plan folder's `evidence.md`. Delete this section on a branch with no plan folder.]
 
 ## Summary
 

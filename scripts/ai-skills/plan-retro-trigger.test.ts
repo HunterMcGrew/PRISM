@@ -105,6 +105,23 @@ describe("reasons", () => {
 		);
 	});
 
+	test("an architect merge ruling after a non-clean review line still reports that line", () => {
+		const folder = makeFolder(
+			buildPlan({
+				review:
+					'- review round 2 at 1a2b3c4d: 1 critical, 0 major, 0 minor, 0 nit\n- architect ruling at 5e6f7a8b: merge\n  - prism-architect: "the open item is safe to merge"\n',
+			})
+		);
+
+		const result = run(folder);
+
+		assert.equal(result.status, 0);
+		assert.equal(
+			result.stdout,
+			"review: review round 2 at 1a2b3c4d: 1 critical, 0 major, 0 minor, 0 nit\n"
+		);
+	});
+
 	test("older pr-review and part-marked lines are read too", () => {
 		const folder = makeFolder(
 			buildPlan({

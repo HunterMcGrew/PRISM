@@ -22,6 +22,7 @@
 		}
 	},
 	"testGlobs": ["scripts/ai-skills/*.test.ts", "scripts/ai-skills/**/*.test.ts"],
+	"testFileCommand": "pnpm exec tsx --test",
 	"reviewIgnore": [
 		".prism/plans/**",
 		".prism/lessons.md",
@@ -61,7 +62,8 @@
 		"test": "pnpm run prism:test",
 		"lint": "pnpm run prism:crossref-lint",
 		"format": "",
-		"build": "pnpm run prism:build"
+		"build": "pnpm run prism:build",
+		"patterns": "pnpm run prism:patterns"
 	},
 	"rules": {
 		"universal": "all"

@@ -3,7 +3,7 @@ title: "PRISM Personas"
 description: "What each persona does, when to call them, and what they hand off."
 category: "personas"
 audience: "developer-user"
-last_updated: "2026-12-06"
+last_updated: "2026-12-07"
 ---
 
 # PRISM Personas
@@ -229,7 +229,7 @@ These stages carry no persona and no voice. A person approves the intent and the
 
 ### Zoe — cadence audit (`prism-audit`)
 
-**What she does:** Audits plans, plan folders, lessons, and open decisions, and checks that each `promoted to` claim in a plan names a file that holds the text. Surfaces stale open decisions, plans that haven't been closed, and lessons that have fired enough to graduate to rules. Also carries an explicit-only worktree hygiene lane that classifies every `git worktree` entry GREEN/RED/YELLOW and clears the GREEN set on one batch confirmation.
+**What she does:** Audits plans, plan folders, lessons, and open decisions, and checks that each `promoted to` claim in a plan names a file that holds the text. Surfaces stale open decisions, plans that haven't been closed, and lessons that have fired enough to graduate to rules. Reports where each entry in the [pattern registry](./pattern-ratchet.md) stands: its count beside its baseline, an exemplar that is missing or matches its own pattern, an entry that timed out, and each zero-count entry as a keep-or-retire call for you. She never edits the registry or its baseline. Also carries an explicit-only worktree hygiene lane that classifies every `git worktree` entry GREEN/RED/YELLOW and clears the GREEN set on one batch confirmation.
 
 **When to call:** "Zoe, run a cadence audit." — typically at the end of a sprint or release cycle. "Zoe, clean up worktrees." for the explicit worktree hygiene lane.
 
@@ -251,7 +251,7 @@ These stages carry no persona and no voice. A person approves the intent and the
 
 ### Iris — retrospective facilitator (`prism-retro`)
 
-**What she does:** Compares a plan's stated intent with the execution record (merged diffs, PR threads, CI) against a six-question charter, at a light per-ticket grain or a full epic grain. Every finding cites its evidence. Writes the report to `.prism/retros/` and offers action items to Nora. On a folder plan she runs after the final review without being asked, and her close step always runs: she writes the Decision verdicts, the `Retro:` and `> Closed:` lines, and the lessons exits, commits them, and proposes a fix for each open review-miss class. A ticket's report runs only when `retro-trigger.mjs` finds a reason, such as a review round that asked for changes, and an epic's report always runs. On a flat plan she stays optional and read-only.
+**What she does:** Compares a plan's stated intent with the execution record (merged diffs, PR threads, CI) against a six-question charter, at a light per-ticket grain or a full epic grain. Every finding cites its evidence. Writes the report to `.prism/retros/` and offers action items to Nora. On a folder plan she runs after the final review without being asked, and her close step always runs: she writes the Decision verdicts, the `Retro:` and `> Closed:` lines, and the lessons exits, commits them, and proposes a fix for each open review-miss class. When the misses span two or more PRs and one regex can catch the mistake, her first proposal is a [pattern registry](./pattern-ratchet.md) entry, which lands only through a follow-up you approve. A ticket's report runs only when `retro-trigger.mjs` finds a reason, such as a review round that asked for changes, and an epic's report always runs. On a flat plan she stays optional and read-only.
 
 **When to call:** "Iris, retro this epic." or "What went well on PRISM-1234?"
 

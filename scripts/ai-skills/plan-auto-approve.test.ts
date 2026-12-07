@@ -1049,6 +1049,10 @@ describe("the spec's fit review", () => {
 			"round 1: proceed with changes\nround 2: proceed with changes\nround 3: don't proceed\nround 4: proceed by person\n  - Hunter: \"go ahead with it\"",
 		],
 		[
+			"proceed by architect at round 4, over three failing rounds",
+			"round 1: proceed with changes\nround 2: proceed with changes\nround 3: don't proceed\nround 4: proceed by architect\n  - prism-architect: \"the revised spec settles round 3's findings\"",
+		],
+		[
 			"proceed by person below round 3, over an intent-level verdict",
 			"round 1: don't proceed\n  - intent-level\nround 2: proceed by person\n  - Hunter: \"the spec's approach stands\"",
 		],
@@ -1155,7 +1159,7 @@ describe("the spec's fit review", () => {
 		[
 			"a bare proceed at round 4",
 			"round 1: proceed with changes\nround 2: proceed with changes\nround 3: don't proceed\nround 4: proceed",
-			'the last round line reads "round 4: proceed", and after round 3 only "proceed by person" passes',
+			'the last round line reads "round 4: proceed", and after round 3 only "proceed by architect" or "proceed by person" passes',
 		],
 		[
 			"prose with no round line",
