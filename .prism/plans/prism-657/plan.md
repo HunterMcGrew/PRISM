@@ -258,6 +258,8 @@ round 3: resolved 2
   - → promoted to .prism/architect/_toolkit/refactor-workflow.md
 - **Scope change: part 2 corrects A7's CHANGELOG cadence line.** Part 1's review round 2 (#697) found `CHANGELOG.md`'s Ren line offers `burn-down` for every entry above 0, while `refactor-workflow.md`'s cadence text offers it only for entries with no burn-down in flight. The line is this ticket's own, and the edit changes no behavior and touches no spec content, so it rides part 2 (T11) rather than its own follow-up PR. `prism-architect` found it follows from the approved outcome. Listed in the PR body so the person can still veto it.
   - → no promotion needed (a one-line fix to this ticket's own CHANGELOG entry)
+- **Part 3 takes `origin/main` with `-s ours` after part 2 squash-merged, under Hunter's ruling "Record and merge, and cover later hand-resolved main merges too (Recommended)".** Main's tree after PR 700 equals part 2's head b3761475, which part 3 already contains, so merge 866757eb keeps part 3's tree unchanged. A plain merge conflicts on the baseline, because part 2 wrote 39 and part 3 wrote 0 over the same line. A fresh review confirmed both trees match, the diff against main holds only part 3's changes, and the ratchet matches its baseline, so its round 2 line is written by hand.
+  - → no promotion needed (a ruling on this PR; rebasing was rejected because it would orphan the reviewed shas the review lines name)
 
 ## Verification
 
@@ -287,6 +289,7 @@ head: 3d0ba39a06a7cf5d6bb9ba616cf5373642f55a85
 - review round 1 at 920a161b (part 2 of 3): clean
 - review round 2 at 00cb2737 (part 2 of 3): clean
 - review round 1 at 1d4171a0 (part 3 of 3): clean
+- review round 2 at 866757eb (part 3 of 3): clean
 
 ## PR Readiness
 
