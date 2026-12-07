@@ -2,7 +2,9 @@
 title: Route found work by scope, and park out-of-scope work as a proposal
 ticket: https://github.com/HunterMcGrew/PRISM/issues/688
 stage: plan
-status: draft
+status: approved
+approved_by: auto
+approved_at: 2026-12-06
 ---
 
 ## Tasks
