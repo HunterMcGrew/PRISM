@@ -584,3 +584,20 @@ test("exits 2 when a later commit exists and the config does not parse", () => {
 		assert.match(result.stderr, /config\.json/);
 	});
 });
+
+test("reads defaultBranch as it stood at the reviewed sha, so a later commit cannot widen the skip", () => {
+	withRepo((repo) => {
+		const reviewed = startReviewedFeature(repo);
+		const later = repo.commit("T2: Point the default branch at this branch", {
+			".ai-skills/config.json": '{ "defaultBranch": "feature" }\n',
+			"src/b.ts": "b\n",
+		});
+		repo.git("update-ref", "refs/remotes/origin/feature", later);
+		const plan = repo.writePlan([`- review round 1 at ${short(reviewed)}: clean`]);
+
+		const result = runBar([plan]);
+
+		assert.equal(result.status, 1, result.stdout + result.stderr);
+		assert.match(result.stdout, new RegExp(`commit ${short(later)}`));
+	});
+});
