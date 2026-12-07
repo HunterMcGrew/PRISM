@@ -227,9 +227,9 @@ After the last child merges, the npm package is published by hand, per `docs/pub
 ## Fit review
 
 round 1: proceed with changes
-  - Design § Commit gate: guard registry loosening; a detector change or removed entry needs a named task listing .prism/patterns.json, or rides alone with no plan
-  - Design § Commit gate (fall bullet) and Requirement 6: the gate has no verified non-deny channel; it passes silently and the full scan's looser-baseline failure is the note
-  - Design § Commit gate (rename bullet): readChangedPaths uses --no-renames, so A2 adds its own rename-aware diff; the deny names "commit the pure rename first"
+  - Design, Commit gate section: guard registry loosening; a detector change or removed entry needs a named task listing .prism/patterns.json, or rides alone with no plan
+  - Design, Commit gate section (fall bullet) and Requirement 6: the gate has no verified non-deny channel; it passes silently and the full scan's looser-baseline failure is the note
+  - Design, Commit gate section (rename bullet): readChangedPaths uses --no-renames, so A2 adds its own rename-aware diff; the deny names "commit the pure rename first"
   - Decisions (prism-retro 117 lines): the 117 already counts retro-report.md, which A5 also edits
   - Decisions (I1 goes first): replace "I2's is still a draft" (approved at e5a02a5b); list each file shared with I2 as I2's spec does
   - Options considered (schema library): config-schema-validate.ts is hand-written, not a library; reword the rejection
