@@ -7,6 +7,8 @@ approved_by: auto
 approved_at: 2026-12-06
 ---
 
+> Closed: 2026-12-06
+
 ## Tasks
 
 Group 1: T1
@@ -89,15 +91,25 @@ round 2: resolved 2
 ## Decisions
 
 - **A4 builds only after A1 (#651) merges.** A4 can't write its baseline without `ratchet.mjs --update`, and `prism:patterns` would fail CI on a branch where the engine doesn't exist. Every task waits on it, and T1's first step merges `origin/main` and checks the engine is there. If A1 merges with a renamed flag, export, or path, A4 follows the merged `.d.mts` sidecar and usage text, because A1's spec lets its builder rename these.
+  - → no promotion needed (build-order rule for this epic's children; A1 merged and A4 built against it with no rename to follow)
 - **A4 and I2's B3 never build at the same time.** Both edit `.ai-skills/config.json`, and so does I2's B5 (the epic spec's Merge order, Files shared with the I2 epic). The coordinator starts them one after the other, and the second branch waits for the first's merge. A4's edit is one key under `commands`, so the later branch adds to it with no conflict.
+  - → no promotion needed (ordering rule for two epics' children, already recorded in the epic spec's Merge order)
 - **A4 edits no rule, skill, or other text in the globs, and fixes no existing copy.** That includes `spec-editing.md:13`. `pnpm prism:spec-scope-lint` fails a canonical rule or skill change on a ticket whose plan doesn't name it. The always-on rules sit at 4,993 of their 5,000 words. Lowering the count is A7's burn-down, one entry per PR. The baseline records today's debt as it stands.
+  - → no promotion needed (scope limit for this ticket; the burn-down belongs to A7, and the diff shows no file changed inside the globs)
 - **Text that names the entry quotes it.** After A4 merges, a bare `load-bearing` added under the globs fails CI, and fails the commit gate once A2 lands. So A1's and A2's `pattern-ratchet.md`, A3's `docs/pattern-ratchet.md` and changelog lines, A5's and A6's text, A7's skill and `refactor-workflow.md` text, and any I2 child's text in these globs write the word in backticks or right after a double quote, and the id as `` `load-bearing-metaphor` ``. The other direction fails too: a later child that rewrites or deletes an existing unquoted copy lowers the count, and the full scan fails on a looser baseline until that child runs `ratchet.mjs --update` and commits `.prism/patterns-baseline.json`, so its spec lists the baseline under Affected systems. Known overlaps today: A6 edits `.prism/architect/_toolkit/audit-workflow.md` (3 copies), and I2's spec lists `.prism/rules/pr-description.md` (1 copy) and the `prism-architect` skill (1 copy). A4 can't edit other specs, so the coordinator records both directions once as a Decision in `epic-prism-649/spec.md` and `epic-prism-650/spec.md`, which every child's spec stage reads, and adds the baseline path to the Affected systems of any in-flight child that touches a file holding a copy. A child brief is the wrong vehicle, because briefs are short, don't survive a handoff, and never reach a spec already written. A miss costs one CI round, because the failure prints the replacement and the fix.
+  - → no promotion needed (the entry's `replacement` text in `.prism/patterns.json` states the quoting rule and prints on every failure; the record in both epic specs is the coordinator's, and the two epic specs do not hold it yet)
 - **ADRs are in the globs.** The writing-voice rule covers ADRs by name, and they hold 39 of the 62 copies, the largest pile an agent reads when it writes the next ADR. The ratchet only stops a rise, so no existing ADR has to change, and the burn-down may skip ADRs. The view that ADRs are frozen records nobody rewrites doesn't match the history: 31 commits changed files under `.prism/spec/adrs/` from 2026-09-07 to 2026-12-06 (measured). The cost: the 2 quotations in ADR-0055 count, and a new ADR quoting a source that uses the word must paraphrase it or put the quote mark right before the word. The entry also can't reach zero until the ADR copies go.
+  - → no promotion needed (it is the globs in `.prism/patterns.json`, which carry the ADR path; the measured 2 false positives in 62 matched the Decision's figure)
 - **The baseline is written after the branch's last merge of `origin/main`.** A PR that merges in between and adds or removes a copy under the globs would leave the baseline wrong for main. A rise fails, and a fall fails as a looser baseline. The builder runs `git merge origin/main`, then `--update`, then commits, and CI on the PR head proves the count.
+  - → no promotion needed (`pattern-ratchet.md` § Commands already says a looser baseline fails and names `--update` as the fix, which is the general rule)
 - **If the entry proves noisy, the text changes before the entry does.** The measured rate is 2 in 62. A deny on a mention or a quotation is fixed by putting the word in backticks or right after a double quote, which the replacement text says. If real denials keep landing on quotations or on precise uses, the next steps are narrowing the globs (dropping `.prism/spec/adrs/**` first, since it holds both quotations) and then retiring the entry. Each one is a registry change, so it takes a proposal the person approves and a commit the gate's loosening guard allows (epic Design, Commit gate). If the build itself measures more than one false positive in ten matches, the builder stops with `needs-replan` instead of shipping the entry.
+  - → no promotion needed (contingency for this entry; the stop did not fire, since 2 of 62 matches were false positives, and the narrowing path stays here until a registry change needs it)
 - **A sibling that merges after A4's last CI run can leave main red.** CI on the PR head proves the baseline only at that run, and a `pull_request` run does not repeat when main moves. Right before the merge, the session checks the scan against the merge preview (`git fetch -q origin main`, `git merge --no-commit --no-ff origin/main`, `pnpm run prism:patterns`, then `git merge --abort` only when `.git/MERGE_HEAD` exists). Only when that fails does it merge for real, rerun `--update`, and commit as `T3 fix:`, which costs another review round under `merge-bar.mjs`. A miss that still reaches main fails `prism:check` there naming `--update` as the fix, the same class as the epic's Decision that two shrinking PRs can leave main red, so A4 keeps its group-2 slot instead of merging last.
+  - → no promotion needed (a pre-merge procedure for this PR; the general class is the epic spec's Decision on two shrinking PRs, and the failure on main names `--update`)
 - **A4 owns no follow-on text.** The coordinator writes the quoting Decision into both epic specs. The `commands.patterns` row in the table of `.prism/rules/verification-commands.md`, which says to update that table by hand, goes to whichever child the coordinator names, A3 by default because it owns `commands.patterns` delivery; that child's plan names the rule so `prism:spec-scope-lint` allows it. A retro promotion into a doc under the globs quotes the word like any other text.
+  - → no promotion needed (an ownership split for the epic; the `verification-commands.md` row stays owed to A3, which this retro records as a follow-up)
 - **A4 has no docs task.** Requirement 8 keeps A4 out of `docs/**`, and A3 owns the user docs and the changelog section for the whole epic.
+  - → no promotion needed (scope note for this ticket; requirement 8 and A3's ownership are in the epic spec)
 
 ## Verification
 
@@ -129,4 +141,4 @@ head: e326e0e6
 
 <!-- The retro's close step always runs and fills the Retro line with the report's path, or with `none — no trigger` when retro-trigger.mjs finds no trigger and no report runs. -->
 
-Retro:
+Retro: none — no trigger
