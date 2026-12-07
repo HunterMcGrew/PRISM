@@ -120,6 +120,8 @@ head: 32e0abe1
 
 ## Review
 
+- review round 1 at fb036abe: 0 critical, 1 major, 2 minor, 3 nit
+
 ## PR Readiness
 
 Retro:
