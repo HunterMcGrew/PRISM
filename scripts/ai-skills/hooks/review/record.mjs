@@ -131,9 +131,10 @@ export function validateReport(value) {
  * items and every pass token reads `swept — …` or `n/a: …` with text after
  * the prefix. A bare `swept`, or a prefix with nothing after it, names no
  * reach, so it reads as a sweep that did not finish. Decision items
- * wait on a person rather than a fix, so the counts leave them out. A clean
- * round still names them, because only a bare `clean` meets the merge bar
- * and a call only the person can make must not let the session merge.
+ * wait on a ruling rather than a fix, so the counts leave them out. A clean
+ * round still names them, because only a bare `clean` meets the merge bar on
+ * its own, and the session merges past one only on `prism-architect`'s
+ * recorded merge ruling, or on the person's call when he escalates.
  *
  * @param {ReviewReport} report
  * @returns {string}

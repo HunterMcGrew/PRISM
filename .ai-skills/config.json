@@ -23,6 +23,7 @@
 	},
 	"testFileCommand": "node --import tsx --test",
 	"testGlobs": ["scripts/ai-skills/*.test.ts", "scripts/ai-skills/**/*.test.ts"],
+	"testFileCommand": "pnpm exec tsx --test",
 	"reviewIgnore": [
 		".prism/plans/**",
 		".prism/lessons.md",

@@ -43,7 +43,7 @@ Each plan section has designated readers and writers. This prevents conflicts an
 | `## History` (flat plans only)                | All (append-only)                                                      | All                                         |
 | `## Debugged Issues`                          | Clove (creates and marks fixed; any implementer may write it)          | Clove, Briar                                |
 | `## Verification`                             | `prism-verify`                                                         | Briar, Iris                                 |
-| `## Review`                                   | `prism-review` (one record line per round)                             | Clove, Iris                                 |
+| `## Review`                                   | `prism-review` (one record line per round), the session (the architect's merge ruling after the last record line) | Clove, Iris                                 |
 | `Retro:` under `## PR Readiness`              | `prism-retro` (folder plans)                                           | Clove                                       |
 | `> Closed:` after the frontmatter             | `prism-retro` (folder plans, in `plan.md` or an epic's `spec.md`)      | Zoe                                         |
 | `## Review Issues`                            | Briar (creates), Clove (marks fixed)                                   | Clove                                       |
@@ -72,5 +72,5 @@ Every criterion carries a **stable ID** (`AC-1`, `AC-2`…) and a falsifiable **
 - [ ] [Constraint or quality requirement]
 ```
 
-**AC Adjustments:** agents propose changes with status `proposed`. Humans accept or reject before the agent proceeds. Agents never silently modify AC.
+**AC Adjustments:** agents propose changes with status `proposed`. `prism-architect` accepts or rejects each before the affected behavior is built, and the session records his ruling with a quote from him. One that changes what the criterion promises at the intent level, or that he escalates, goes to the person. Agents never silently modify AC.
 

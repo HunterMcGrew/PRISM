@@ -199,22 +199,27 @@ const FIVE_SCRIPT_COMMANDS = {
 	build: "pnpm run build",
 };
 
+const PATTERNS_LINE = "prism init: commands.patterns = node .claude/hooks/patterns/ratchet.mjs";
+
 test("runInit writes the proposed commands from package.json scripts and returns them", async () => {
 	await withConsumerFiles(FIVE_SCRIPT_REPO, async (root) => {
 		const result = await runInit({ consumerRepoRoot: root, answers: GITHUB_ISSUES_ANSWERS });
 
 		const parsed = JSON.parse(await fs.readFile(result.path, "utf8")) as PrismOnDiskConfig;
-		assert.deepEqual(parsed.commands, FIVE_SCRIPT_COMMANDS);
+		assert.deepEqual(parsed.commands, {
+			...FIVE_SCRIPT_COMMANDS,
+			patterns: "node .claude/hooks/patterns/ratchet.mjs",
+		});
 		assert.deepEqual(result.commands, FIVE_SCRIPT_COMMANDS);
 	});
 });
 
-test("runInit writes no commands key when nothing is proposed", async () => {
+test("runInit writes a commands block holding only patterns when nothing is proposed", async () => {
 	await withTempConsumerRepo(async (root) => {
 		const result = await runInit({ consumerRepoRoot: root, answers: GITHUB_ISSUES_ANSWERS });
 
 		const parsed = JSON.parse(await fs.readFile(result.path, "utf8")) as Record<string, unknown>;
-		assert.equal("commands" in parsed, false);
+		assert.deepEqual(parsed.commands, { patterns: "node .claude/hooks/patterns/ratchet.mjs" });
 		assert.deepEqual(result.commands, {});
 	});
 });
@@ -354,7 +359,31 @@ test("runInitCli prints each written command, or where to set them when none was
 		const noneLines = printed.filter((line) => /no commands/i.test(line));
 		assert.equal(noneLines.length, 1, printed.join(" | "));
 		assert.match(noneLines[0], /\.ai-skills\/config\.json/);
-		assert.equal(printed.some((line) => /commands\.\w+ /.test(line)), false);
+		assert.deepEqual(
+			printed.filter((line) => /commands\.\w+ /.test(line)),
+			[PATTERNS_LINE]
+		);
+	});
+});
+
+test("runInitCli prints the commands.patterns line once, right after the proposed slots or the none-proposed line", async () => {
+	await withConsumerFiles(FIVE_SCRIPT_REPO, async (root) => {
+		const printed = await runInitCliCapturing(root);
+
+		assert.equal(printed.filter((line) => line === PATTERNS_LINE).length, 1, printed.join(" | "));
+		const slotLine = /^prism init: commands\.(typecheck|test|lint|format|build) /;
+		const patternsIndex = printed.indexOf(PATTERNS_LINE);
+		assert.match(printed[patternsIndex - 1] ?? "", slotLine, printed.join(" | "));
+		assert.equal(printed.slice(patternsIndex).some((line) => slotLine.test(line)), false, printed.join(" | "));
+	});
+
+	await withTempConsumerRepo(async (root) => {
+		const printed = await runInitCliCapturing(root);
+
+		assert.equal(printed.filter((line) => line === PATTERNS_LINE).length, 1, printed.join(" | "));
+		const noneIndex = printed.findIndex((line) => /no commands proposed from package\.json/.test(line));
+		assert.notEqual(noneIndex, -1, printed.join(" | "));
+		assert.equal(printed.indexOf(PATTERNS_LINE), noneIndex + 1, printed.join(" | "));
 	});
 });
 

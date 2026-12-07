@@ -755,7 +755,56 @@ test("writeOnboardingConfig with defaults fills every absent key and writes a sc
 		const { parsed } = await readConfig(root);
 		assert.deepEqual(parsed.hooks, { commitCleanupPass: true, pushVerification: true });
 		assert.deepEqual(parsed.gitHooks, DEFAULTS.gitHooks);
+		assert.deepEqual(parsed.commands, { patterns: "node .claude/hooks/patterns/ratchet.mjs" });
 		assert.doesNotThrow(() => validateConsumerConfigAgainstSchema(root, process.cwd()));
+	});
+});
+
+for (const [label, onDisk] of [
+	["an empty off switch", ""],
+	["a custom command", "make ratchet"],
+] as const) {
+	test(`writeOnboardingConfig with defaults keeps an on-disk commands.patterns of ${label} that its input's commands omit`, async () => {
+		await withTempRepo(async (root) => {
+			await writeOnboardingConfig(
+				root,
+				{ ...SAMPLE_CONFIG, commands: { test: "pnpm run test", patterns: onDisk } },
+				{ defaults: DEFAULTS }
+			);
+			const before = await readConfig(root);
+
+			await writeOnboardingConfig(
+				root,
+				{ ...SAMPLE_CONFIG, commands: { test: "pnpm run test" } },
+				{ defaults: DEFAULTS }
+			);
+
+			const after = await readConfig(root);
+			assert.equal((after.parsed.commands as Record<string, string>).patterns, onDisk);
+			assert.equal(after.raw, before.raw);
+		});
+	});
+}
+
+test("writeOnboardingConfig with defaults writes the commands.patterns its input sets over the on-disk one", async () => {
+	await withTempRepo(async (root) => {
+		await writeOnboardingConfig(root, { ...SAMPLE_CONFIG, commands: { patterns: "make ratchet" } });
+		await writeOnboardingConfig(
+			root,
+			{ ...SAMPLE_CONFIG, commands: { test: "pnpm run test", patterns: "" } },
+			{ defaults: DEFAULTS }
+		);
+
+		assert.deepEqual((await readConfig(root)).parsed.commands, { test: "pnpm run test", patterns: "" });
+	});
+});
+
+test("writeOnboardingConfig drops an on-disk commands slot other than patterns that its input's commands omit", async () => {
+	await withTempRepo(async (root) => {
+		await writeOnboardingConfig(root, { ...SAMPLE_CONFIG, commands: { lint: "make lint", patterns: "" } });
+		await writeOnboardingConfig(root, { ...SAMPLE_CONFIG, commands: { test: "pnpm run test" } });
+
+		assert.deepEqual((await readConfig(root)).parsed.commands, { test: "pnpm run test", patterns: "" });
 	});
 });
 

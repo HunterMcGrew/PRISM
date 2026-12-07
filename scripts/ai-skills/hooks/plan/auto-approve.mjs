@@ -14,8 +14,9 @@
  *
  * The fit review is the `## Fit review` round lines in the folder's own
  * `spec.md`. A bare `proceed` passes only through round 3, because the review
- * stops there and any later line is the person's ruling, written
- * `proceed by person`. The reader fails on a `round` line it can't read
+ * stops there: a later line is the architect's one ruling, written
+ * `proceed by architect`, or the person's, written `proceed by person`, and
+ * either passes at any round. The reader fails on a `round` line it can't read
  * instead of skipping it, because a skipped failing line could leave an
  * earlier `proceed` as the highest round.
  *
@@ -78,11 +79,13 @@ export const ROUND_LINE =
 // Rounds 1 to 3 are the fix loop, so the first confirm round is round 4.
 const FIRST_CONFIRM_ROUND = 4;
 const FIT_REVIEW_LINE =
-	/^round (\d+): (proceed|proceed with changes|don't proceed|proceed by person)$/;
+	/^round (\d+): (proceed|proceed with changes|don't proceed|proceed by architect|proceed by person)$/;
 // An unindented line whose first letters are `round` and a number is meant as
 // a round line, whatever bullet, number, or markup precedes it, so one that
 // misses the grammar fails rather than leaving an earlier proceed as the last.
 const FIT_REVIEW_ATTEMPT = /^(?!\s)\P{L}*round\s*\d/iu;
+// The two rulings pass at any round, the architect's one ruling and the person's.
+const RULING_VERDICTS = ["proceed by architect", "proceed by person"];
 // The review runs at most 3 rounds, so a later bare `proceed` had no ruling.
 const LAST_FIT_REVIEW_ROUND = 3;
 const USAGE = "Usage: auto-approve.mjs <plan-folder> [--check]";
@@ -303,7 +306,8 @@ function checkApproved(intentPath) {
 
 /**
  * Passes when the highest-numbered `## Fit review` round line is
- * `proceed by person`, or `proceed` at round 3 or below.
+ * `proceed by architect` or `proceed by person`, or `proceed` at round 3 or
+ * below.
  *
  * `sectionBody` trims the section, so its first line is read with any
  * indentation removed, and every later indented line is a sub-bullet and is
@@ -348,7 +352,7 @@ function checkFitReview(specText) {
 	const last = rounds.reduce((high, round) =>
 		round.number > high.number ? round : high
 	);
-	if (last.verdict === "proceed by person") return [];
+	if (RULING_VERDICTS.includes(last.verdict)) return [];
 
 	if (last.verdict !== "proceed") {
 		return [["fit review", `the last round line reads "${last.line}"`]];
@@ -358,7 +362,7 @@ function checkFitReview(specText) {
 		return [
 			[
 				"fit review",
-				`the last round line reads "${last.line}", and after round ${LAST_FIT_REVIEW_ROUND} only "proceed by person" passes`,
+				`the last round line reads "${last.line}", and after round ${LAST_FIT_REVIEW_ROUND} only "proceed by architect" or "proceed by person" passes`,
 			],
 		];
 	}

@@ -3814,6 +3814,7 @@ test("runUpdate fills absent hooks booleans and detected gitHooks entries, keepi
 				"hooks.pushVerification",
 				"gitHooks.preCommit",
 				"gitHooks.prePush",
+				"commands.patterns",
 			]);
 			const raw = await readFile(consumerRepoRoot, ".ai-skills/config.json");
 			const config = JSON.parse(raw) as Record<string, unknown> & {
@@ -3830,6 +3831,7 @@ test("runUpdate fills absent hooks booleans and detected gitHooks entries, keepi
 			});
 			assert.equal(config.gitHooks.preCommit.command, "pnpm exec prettier --stdin-filepath {path}");
 			assert.equal(config.gitHooks.prePush.command, "pnpm exec eslint {files}");
+			assert.deepEqual(config.commands, { patterns: "node .claude/hooks/patterns/ratchet.mjs" });
 			assert.equal(raw, `${JSON.stringify(config, null, "  ")}\n`, "the file keeps its two-space indent and final newline");
 		}
 	);
@@ -3844,7 +3846,8 @@ test("runUpdate leaves a config that already holds every default key byte-for-by
 				'{\n  "org": "Acme", "project": "AcmeApp", "ticketPrefix": "ACME",\n' +
 				'  "ticketSystem": { "kind": "github-issues" },\n' +
 				'  "hooks": { "commitCleanupPass": false, "pushVerification": false },\n' +
-				'  "gitHooks": { "preCommit": { "command": "" }, "prePush": { "command": "" } }\n}\n';
+				'  "gitHooks": { "preCommit": { "command": "" }, "prePush": { "command": "" } },\n' +
+				'  "commands": { "patterns": "" }\n}\n';
 			await writeFile(consumerRepoRoot, ".ai-skills/config.json", before);
 
 			const summary = await runUpdate({
@@ -3907,6 +3910,7 @@ test("prism update keeps a set false and a custom gitHooks.prePush, adds only th
 		assert.deepEqual(fillLines, [
 			"prism:update: added hooks.commitCleanupPass to .ai-skills/config.json",
 			"prism:update: added gitHooks.preCommit to .ai-skills/config.json",
+			"prism:update: added commands.patterns to .ai-skills/config.json",
 		]);
 	});
 });
@@ -3922,6 +3926,7 @@ test("prism update --dry-run prints the config keys it would add", async () => {
 			[
 				"prism:update: would add hooks.commitCleanupPass to .ai-skills/config.json",
 				"prism:update: would add hooks.pushVerification to .ai-skills/config.json",
+				"prism:update: would add commands.patterns to .ai-skills/config.json",
 			]
 		);
 	});
@@ -3941,7 +3946,11 @@ test("runUpdate --dry-run reports the config keys it would add and writes nothin
 				dryRun: true,
 			});
 
-			assert.deepEqual(summary.configFill.added, ["hooks.commitCleanupPass", "hooks.pushVerification"]);
+			assert.deepEqual(summary.configFill.added, [
+				"hooks.commitCleanupPass",
+				"hooks.pushVerification",
+				"commands.patterns",
+			]);
 			assert.equal(await readFile(consumerRepoRoot, ".ai-skills/config.json"), before);
 		}
 	);

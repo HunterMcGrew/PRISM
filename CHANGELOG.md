@@ -6,6 +6,23 @@ PRISM uses semantic versioning; this file tracks evolution by phase and epic, mo
 
 ## [Unreleased]
 
+### The architect's ruling closes calls that used to wait on a person
+
+- **After `prism update`, the main session can merge on a recorded architect ruling.** When review leaves a Critical or Major open after round 2, leaves a decision item, or a commit lands after the reviewed sha, `prism-architect` rules on it. A ruling that the PR is safe to merge goes under the plan's `## Review`, and `review/merge-bar.mjs` passes on it. A ruling covers commits up to its own sha only, so a source commit after it still fails the bar, and with no ruling the bar fails as before.
+- **A fit review past round 3 closes on the architect's ruling.** `round 4: proceed by architect` now passes `auto-approve.mjs`, beside `proceed by person`, and a bare `proceed` past round 3 still fails. The person is asked only when the architect escalates.
+- The architect also accepts or rejects a `proposed` AC adjustment. Every ruling is listed in the PR body with the scope changes, so you can veto it, and every intent still needs your approval.
+
+### The pattern ratchet holds a known bad pattern at its count
+
+- **The next `prism update` adds `commands.patterns` to `.ai-skills/config.json` and delivers the ratchet, and neither checks anything until you write a registry.** When the key is absent, `prism init`, `prism onboard write-config`, `prism adopt`, and `prism update` set it to `node .claude/hooks/patterns/ratchet.mjs`, and adopt and update print a line saying so. A value you set is kept, so set it to `""` before updating to keep the scan off. Deleting the key doesn't keep it off, because the next update adds it back. The verify stage runs the slot like every other set slot, and with no registry the scan prints one line and exits 0. `prism doctor`'s warning that the verify stage will check nothing ignores this slot. `prism eject` leaves the key in your config, so delete it after an eject.
+- `.prism/patterns.json`, the registry, names each pattern by a regex and globs, with a replacement, an exemplar file that already shows the fix, and a reason. `.prism/patterns-baseline.json` holds the accepted count per entry. Both are yours: no install and no persona writes either one, so the ratchet starts with your first entry.
+- `node .claude/hooks/patterns/ratchet.mjs` runs the full scan, which fails when a count rises above its baseline or falls below it, and on a missing or self-matching exemplar. `--update` records a count that fell or is new and never raises one, and `--report --json` prints each entry's count for another tool to read. Every failure names the entry's replacement, exemplar, and reason. PRISM writes no CI file, so add the scan to CI yourself.
+- The commit gate on Claude Code and Codex now runs a ratchet check. It counts each changed file a registry entry covers and denies an agent's commit that raises a count, naming the fix. It also denies a registry or baseline that doesn't validate, a baseline count raised by hand, and a commit that removes an entry or changes its `regex`, `flags`, or `globs`, unless a plan task lists the registry or, on a branch with no plan tasks, the commit holds only the registry and the baseline. A repo with no registry gets the gate it had before. Cursor has no commit gate, so there only the full scan catches a new copy.
+- At plan close, the retro's fix ladder puts a registry entry first. For a review-miss class whose misses come from two or more PRs and that one regex over a set of globs can catch, the retro proposes the entry as JSON for you to approve, and never writes the registry itself.
+- Zoe's audit gains a pattern registry lane, which her `patterns` mode runs alone. It reads `ratchet.mjs --report --json`, lists each entry's count beside its baseline, flags a missing or self-matching exemplar and an entry that timed out, and names each zero-count entry as a keep-or-retire call for you. She never edits the registry or the baseline.
+
+The [pattern ratchet page](https://github.com/HunterMcGrew/PRISM/blob/main/docs/pattern-ratchet.md) walks through a first entry, the baseline, reading a deny or a scan failure, CI, and retiring an entry.
+
 ### The merge bar passes a clean merge of the default branch
 
 - **Merging `origin/<defaultBranch>` into a reviewed branch no longer sends the PR to a person.** `review/merge-bar.mjs` passes a two-parent merge after the reviewed sha when its second parent is on `origin/<defaultBranch>` and `git show --remerge-diff` prints nothing, meaning git's automatic merge was committed with no hand edits. The commits that merge brings in are skipped, because each reached the default branch through its own PR.

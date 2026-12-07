@@ -1956,6 +1956,341 @@ test("runPreToolUseArm: a two-doc deny is cleared by its own remedy pasted as on
 	});
 });
 
+// --- A shell cd into a sibling worktree ---
+
+/**
+ * Seeds two sibling checkouts, `A` (the session's) and `B` (the one a shell
+ * `cd` moves into), each routing `src/**` to its own copy of the gate doc.
+ * The copies differ, so a read of one never clears the other by hash.
+ */
+async function seedSiblingCheckouts(
+	temporaryRoot: string
+): Promise<{ a: string; b: string }> {
+	const a = path.join(temporaryRoot, "A");
+	const b = path.join(temporaryRoot, "B");
+	await seedGateRepo(a);
+	await seedGateRepo(b);
+	await fs.writeFile(path.join(b, ".prism", "architect", GATE_DOC), "B's constraints.");
+	return { a, b };
+}
+
+function shellPayload(cwd: string, command: string): string {
+	return JSON.stringify({
+		session_id: "session-1",
+		cwd,
+		tool_name: "Bash",
+		tool_input: { command },
+	});
+}
+
+test("runPreToolUseArm: a write after a leading `cd <B> &&` names only B's doc copies, and B's reads clear it", async () => {
+	await withTempRepo(async (temporaryRoot) => {
+		const { a, b } = await seedSiblingCheckouts(temporaryRoot);
+		const commands = [
+			`cd ${toShellPath(b)} && tee src/index.ts`,
+			`cd ${toShellPath(b)} && grep -n x src/index.ts | head -5`,
+			`cd ${toShellPath(b)} && node -e 'require("fs").writeFileSync("src/index.ts", "x")'`,
+			`cd ${toShellPath(b)} && node <<'EOF'\nwrite src/index.ts\nEOF`,
+		];
+
+		for (const command of commands) {
+			const reason = denyReason(
+				await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(a, command))
+			);
+			assert.ok(reason?.includes(architectPrefix(b)), `${command}: expected B's copy, got ${reason}`);
+			assert.ok(!reason?.includes(architectPrefix(a)), `${command}: named A's copy: ${reason}`);
+		}
+
+		await runPostToolUseArm(
+			"claude",
+			HARNESSES.claude,
+			shellPayload(a, `cat ${architectPrefix(b)}${GATE_DOC}`)
+		);
+		for (const command of commands) {
+			assert.equal(
+				await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(a, command)),
+				null,
+				`${command}: one read of B's copy clears it`
+			);
+		}
+	});
+});
+
+test("runPreToolUseArm: a leading cd into a routed directory does not gate on the command's own words", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+		await fs.mkdir(path.join(repoRoot, "src"), { recursive: true });
+
+		assert.equal(
+			await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(repoRoot, "cd src && make")),
+			null,
+			"`make` and `src` are not files under src/"
+		);
+	});
+});
+
+test("runPreToolUseArm: a write that can run without the leading cd still gates on the session checkout", async () => {
+	await withTempRepo(async (temporaryRoot) => {
+		const { a, b } = await seedSiblingCheckouts(temporaryRoot);
+		const B = toShellPath(b);
+		await runPostToolUseArm(
+			"claude",
+			HARNESSES.claude,
+			shellPayload(a, `cat ${architectPrefix(b)}${GATE_DOC}`)
+		);
+		const commands = [
+			`cd ${B}; tee src/index.ts`,
+			`cd ${B} || tee src/index.ts`,
+			`cd ${B}\ntee src/index.ts`,
+			`cd ${B} && true & tee src/index.ts`,
+			`(cd ${B}) && tee src/index.ts`,
+			`cd ${B} > log && tee src/index.ts`,
+			`cd ${B} && tee src/index.ts '`,
+			`cd ${B} && cd - && tee src/index.ts`,
+			`cd ${B} && popd && tee src/index.ts`,
+			`cd ${B} && bash -c 'cd ..; tee src/index.ts'`,
+			`cd ${B} && tee src/index.ts; tee src/index.ts`,
+			`cd "$D" && tee src/index.ts`,
+			`cd ${B} && FOO=1 cd ${toShellPath(a)} && tee src/index.ts`,
+			`cd ${B} && command -p cd ${toShellPath(a)} && tee src/index.ts`,
+			`cd ${B} && \\cd ${toShellPath(a)} && tee src/index.ts`,
+			`cd ${B} && c\\d ${toShellPath(a)} && tee src/index.ts`,
+			`cd ${B} && . ./go.sh && tee src/index.ts`,
+			`cd ${B} && source ./go.sh && tee src/index.ts`,
+			`cd ${toShellPath(a)} && >src/index.ts printf x`,
+			`cd ${toShellPath(a)} && $(>src/index.ts)`,
+			`cd ${toShellPath(a)} && x=$(>src/index.ts)`,
+		];
+
+		for (const command of commands) {
+			const reason = denyReason(
+				await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(a, command))
+			);
+			assert.ok(reason?.includes(architectPrefix(a)), `${command}: expected A's copy, got ${reason}`);
+		}
+	});
+});
+
+test("runPreToolUseArm: a later step that can go back to the session checkout without a shell cd still gates there", async () => {
+	await withTempRepo(async (temporaryRoot) => {
+		const { a, b } = await seedSiblingCheckouts(temporaryRoot);
+		const A = toShellPath(a);
+		const B = toShellPath(b);
+		await runPostToolUseArm(
+			"claude",
+			HARNESSES.claude,
+			shellPayload(a, `cat ${architectPrefix(b)}${GATE_DOC}`)
+		);
+		const commands = [
+			`cd ${B} && env -C ${A} tee src/index.ts`,
+			`cd ${B} && env --chdir=../A tee src/index.ts`,
+			`cd ${B} && git -C ${A} checkout -- src/index.ts`,
+			`cd ${B} && git --work-tree=${A} checkout -- src/index.ts`,
+			`cd ${B} && tar -C ${A} -xf x.tar src/index.ts`,
+			`cd ${B} && tar -xf x.tar -C${A} src/index.ts`,
+			`cd ${B} && env -C ~/A tee src/index.ts`,
+			`cd ${B} && git -C ~nobody/x checkout -- src/index.ts`,
+			`cd ${B} && git -C "$OLDPWD" checkout -- src/index.ts`,
+			`cd ${B} && \${X:-cd} - && tee src/index.ts`,
+			`cd ${B} && {cd,-} && tee src/index.ts`,
+			`cd ${B} && trap 'cd -' DEBUG && tee src/index.ts`,
+			`cd ${B} && node -e 'process.chdir(process.env.OLDPWD); require("fs").writeFileSync("src/index.ts", "x")'`,
+			`cd ${B} && python3 -c 'import os; os.chdir(os.environ["OLDPWD"]); open("src/index.ts", "w")'`,
+			`cd ${B} && node -e 'require("child_process").execSync("cd - && tee src/index.ts")'`,
+			`cd ${B} && node -e 'require("child_process").execSync("tee src/index.ts", { cwd: process.env.OLDPWD })'`,
+			`cd ${B} && node <<'EOF'\nprocess.chdir(process.env.OLDPWD)\nrequire("fs").writeFileSync("src/index.ts", "x")\nEOF`,
+			`cd ${B} && GIT_WORK_TREE=../A git checkout -- src/index.ts`,
+			`cd ${B} && node -e 'require("child_process").execFileSync("git", ["-C", "../A", "checkout", "--", "src/index.ts"])'`,
+			`cd ${B} && python3 -c 'import os; os.fchdir(int(os.environ["FD"])); open("src/index.ts", "w")'`,
+			`cd ${B} && trap 'c""d -' DEBUG && tee src/index.ts`,
+			`cd ${B} && git -C "$PREV" checkout -- src/index.ts`,
+		];
+
+		const home = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+		process.env.HOME = temporaryRoot;
+		process.env.USERPROFILE = temporaryRoot;
+		try {
+			for (const command of commands) {
+				const reason = denyReason(
+					await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(a, command))
+				);
+				assert.ok(reason?.includes(architectPrefix(a)), `${command}: expected A's copy, got ${reason}`);
+			}
+		} finally {
+			for (const [name, value] of Object.entries(home)) {
+				if (value === undefined) {
+					delete process.env[name];
+				} else {
+					process.env[name] = value;
+				}
+			}
+		}
+	});
+});
+
+test("runPreToolUseArm: a directory flag naming the leading cd's own checkout reads only there", async () => {
+	await withTempRepo(async (temporaryRoot) => {
+		const { a, b } = await seedSiblingCheckouts(temporaryRoot);
+		const B = toShellPath(b);
+		const command = `cd ${B} && git -C ${B} checkout -- src/index.ts`;
+
+		const reason = denyReason(
+			await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(a, command))
+		);
+		assert.ok(reason?.includes(architectPrefix(b)), `expected B's copy, got ${reason}`);
+		assert.ok(!reason?.includes(architectPrefix(a)), `named A's copy: ${reason}`);
+
+		await runPostToolUseArm(
+			"claude",
+			HARNESSES.claude,
+			shellPayload(a, `cat ${architectPrefix(b)}${GATE_DOC}`)
+		);
+		assert.equal(await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(a, command)), null);
+	});
+});
+
+test("runPreToolUseArm: a directory value after a later placed cd resolves against every directory placed so far", async () => {
+	await withTempRepo(async (temporaryRoot) => {
+		const { a, b } = await seedSiblingCheckouts(temporaryRoot);
+		const B = toShellPath(b);
+		await runPostToolUseArm(
+			"claude",
+			HARNESSES.claude,
+			shellPayload(a, `cat ${architectPrefix(b)}${GATE_DOC}`)
+		);
+		const commands = [
+			`cd ${B} && cd src && git -C ../../A checkout -- src/index.ts`,
+			`cd ${B} && cd src && cd ../../A && tee src/x.ts`,
+			`cd ${B} && cd src | true && git -C ../A checkout -- src/index.ts`,
+		];
+
+		for (const command of commands) {
+			const reason = denyReason(
+				await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(a, command))
+			);
+			assert.ok(reason?.includes(architectPrefix(a)), `${command}: expected A's copy, got ${reason}`);
+		}
+	});
+});
+
+test("runPreToolUseArm: a cd that is one side of a pipeline keeps the session checkout's reading", async () => {
+	await withTempRepo(async (temporaryRoot) => {
+		const { a, b } = await seedSiblingCheckouts(temporaryRoot);
+		const B = toShellPath(b);
+		await runPostToolUseArm(
+			"claude",
+			HARNESSES.claude,
+			shellPayload(a, `cat ${architectPrefix(b)}${GATE_DOC}`)
+		);
+		const commands = [
+			`cd ${B} && cd src/deep | true && cd lib && git -C ../../A checkout -- src/index.ts`,
+			`cd ${B} && cd src/deep |& true && cd lib && git -C ../../A checkout -- src/index.ts`,
+			`cd ${B} && cd nope/x | true && cd lib && git -C ../../A checkout -- src/index.ts`,
+			`cd ${B} && cd src/deep | true && cd lib && cd ../../A && tee src/x.ts`,
+		];
+		const missed = [];
+
+		for (const command of commands) {
+			const reason = denyReason(
+				await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(a, command))
+			);
+			if (!reason?.includes(architectPrefix(a))) {
+				missed.push(command);
+			}
+		}
+
+		assert.deepEqual(missed, []);
+	});
+});
+
+test("runPreToolUseArm: a cd that ends a pipeline places the arguments after it under its target", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+		const command = "true | cd src && tee index.ts";
+
+		assert.ok(
+			denyReason(await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(repoRoot, command)))?.includes(
+				GATE_DOC
+			),
+			"zsh runs the last side of a pipeline in the current shell, so tee can write src/index.ts"
+		);
+
+		await runPostToolUseArm(
+			"claude",
+			HARNESSES.claude,
+			shellPayload(repoRoot, `cat ${architectPrefix(repoRoot)}${GATE_DOC}`)
+		);
+		assert.equal(await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(repoRoot, command)), null);
+	});
+});
+
+test("runPreToolUseArm: a piped cd after a leading cd gates under the directory before it and under its target", async () => {
+	await withTempRepo(async (temporaryRoot) => {
+		const b = path.join(temporaryRoot, "B");
+		await seedManifestAndDoc(b, { "index.ts": GATE_DOC, "A/src/**": "_toolkit/piped.md" }, GATE_DOC, "Root file.");
+		await fs.writeFile(path.join(b, ".prism", "architect", "_toolkit", "piped.md"), "Piped target.");
+		const payload = shellPayload(temporaryRoot, `cd ${toShellPath(b)} && true | cd A/src && tee index.ts`);
+		const first = denyReason(await runPreToolUseArm("claude", HARNESSES.claude, payload));
+
+		assert.ok(first?.includes(GATE_DOC), `B/index.ts gates: ${first}`);
+
+		await runPostToolUseArm(
+			"claude",
+			HARNESSES.claude,
+			shellPayload(temporaryRoot, `cat ${architectPrefix(b)}${GATE_DOC}`)
+		);
+		const second = denyReason(await runPreToolUseArm("claude", HARNESSES.claude, payload));
+
+		assert.ok(second?.includes("_toolkit/piped.md"), `B/A/src/index.ts still gates: ${second}`);
+	});
+});
+
+test("runPreToolUseArm: a POSIX command whose piped cds overflow the directory limit is denied", async () => {
+	await withTempRepo(async (repoRoot) => {
+		await seedGateRepo(repoRoot);
+		const moves = ["a", "b", "c", "d", "e", "f", "g", "h", "i"].map((name) => `true | cd ${name}`).join(" && ");
+
+		assert.ok(
+			denyReason(
+				await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(repoRoot, `${moves} && tee index.ts`))
+			)?.includes("too many directory changes in one command to place its paths"),
+			"nine piped cds pass the limit"
+		);
+	});
+});
+
+test("runPreToolUseArm: a directory value naming a later placed cd's own directory reads only under the leading cd", async () => {
+	await withTempRepo(async (temporaryRoot) => {
+		const { a, b } = await seedSiblingCheckouts(temporaryRoot);
+		const command = `cd ${toShellPath(b)} && cd src && git -C . checkout -- index.ts`;
+
+		const reason = denyReason(
+			await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(a, command))
+		);
+		assert.ok(reason?.includes(architectPrefix(b)), `expected B's copy, got ${reason}`);
+		assert.ok(!reason?.includes(architectPrefix(a)), `named A's copy: ${reason}`);
+	});
+});
+
+test("runPreToolUseArm: a later step that keeps the session checkout's reading still gates the leading cd's checkout", async () => {
+	await withTempRepo(async (temporaryRoot) => {
+		const { a, b } = await seedSiblingCheckouts(temporaryRoot);
+		const B = toShellPath(b);
+		await runPostToolUseArm("claude", HARNESSES.claude, shellPayload(a, `cat ${architectPrefix(a)}${GATE_DOC}`));
+		const commands = [
+			`cd ${B} && node <<'EOF'\nconst f=\`src/index.ts\`; require('fs').writeFileSync(f,'x')\nEOF`,
+			`cd ${B} && python3 - <<'EOF'\nopen('src/index.ts','w')  # $HOME\nEOF`,
+		];
+
+		for (const command of commands) {
+			const reason = denyReason(
+				await runPreToolUseArm("claude", HARNESSES.claude, shellPayload(a, command))
+			);
+			assert.ok(reason?.includes(architectPrefix(b)), `${command}: expected B's copy, got ${reason}`);
+		}
+	});
+});
+
 test("runPreToolUseArm: a shell write named on a later line of a multi-line command does not gate the later line", async () => {
 	// The write detector once read a whole multi-line command as one command,
 	// so a leading `sed -i` claimed every later line's tokens and the deny
