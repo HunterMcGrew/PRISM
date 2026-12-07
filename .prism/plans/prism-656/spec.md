@@ -89,6 +89,7 @@ scripts/ai-skills/init.ts
 scripts/ai-skills/init.test.ts
 scripts/ai-skills/adopt.test.ts
 scripts/ai-skills/update.test.ts
+scripts/ai-skills/eject.test.ts
 scripts/ai-skills/doctor.ts
 scripts/ai-skills/doctor.test.ts
 scripts/ai-skills/pattern-ratchet*.test.ts
