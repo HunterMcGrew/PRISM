@@ -37,7 +37,7 @@
  * Every safety check lives in this script, never in a host's registration
  * matcher — a matcher-less harness would otherwise silently inherit nothing.
  */
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -283,7 +283,13 @@ function checkCdTargetKnowable(target, substitutions) {
  * which the tokenizer flattens so the `$` is no longer in the word.
  *
  * `pushd` counts as a `cd`, and a leading `(`, `{`, `builtin`, or `command`
- * is looked through, because each still moves the commands after it.
+ * is looked through, because each still moves the commands after it. One
+ * `--` that ends the options is not an operand, and neither is a last `}`
+ * when the segment opened with `{`, because zsh closes `{ cd <dir> }` with no
+ * `;`. The readers that place a move pass a segment's
+ * `wordsWithoutRedirects`, so a redirect is already gone.
+ * `checkSegmentWritesNoFile` passes its `words`, so a `cd` with a redirect,
+ * which can write, is never proven read-only.
  *
  * @param {string[]} tokens
  * @param {string[]} [substitutions] The segment's `substitutions`.
@@ -295,7 +301,15 @@ function resolveCdTarget(tokens, substitutions = []) {
 		return null;
 	}
 
-	const operands = args.filter((arg) => !CD_INERT_FLAGS.has(arg));
+	let operands = args.filter((arg) => !CD_INERT_FLAGS.has(arg));
+	if (operands[0] === "--") {
+		operands = operands.slice(1);
+	}
+
+	if (tokens[0]?.startsWith("{") && operands.at(-1) === "}") {
+		operands = operands.slice(0, -1);
+	}
+
 	if (operands.length !== 1 || !checkCdTargetKnowable(operands[0], substitutions)) {
 		return undefined;
 	}
@@ -351,14 +365,45 @@ function readPowerShellCdArguments(args, substitutions) {
 const MAX_CD_DIRECTORIES = 256;
 
 /**
- * The deny reason for a command whose moves overflow `MAX_CD_DIRECTORIES`.
- * Past the limit the hook can no longer say where the command's paths land,
- * so it denies rather than guess, the same direction the heredoc rule takes.
+ * The most paths the directory-value bases may add: each base times each
+ * placed argument. Each path costs a root lookup on disk, and 65,536 took
+ * about 0.9 s on a 2026-12-07 measurement, while 255 bases from a heredoc
+ * naming one directory per line took 1.7 s. A command past it gets the same
+ * deny as a move set past `MAX_CD_DIRECTORIES`, because dropping paths
+ * silently would let a write through.
+ *
+ * @type {number}
+ */
+const MAX_VALUE_PATHS = 65_536;
+
+/**
+ * The most directory values the walk reads: each value a segment names times
+ * each directory placed when it is read. Each segment's count is checked
+ * before its values are resolved, and every probe waits for the walk's end,
+ * because piped moves place up to `MAX_CD_DIRECTORIES` directories
+ * and a long shell-fed heredoc names thousands of values: eight piped `cd`s
+ * before a 400-line heredoc gave 1.2 million readings and 0.76 s of walking
+ * before any probe, rising with each line. A command past it gets the same overflow deny. On a 2026-12-07 measurement a reading
+ * cost about 0.7 µs to resolve and probe, so the cap spends about 0.2 s, and a
+ * shell-fed heredoc with no moves, at about 12 readings a line, reaches it
+ * only past 20,000 lines.
+ *
+ * @type {number}
+ */
+const MAX_VALUE_READINGS = 262_144;
+
+/**
+ * The deny reason for a command whose moves pass `MAX_CD_DIRECTORIES` or
+ * whose directory values pass `MAX_VALUE_READINGS` or `MAX_VALUE_PATHS`.
+ * Past a limit the hook can no longer say where the command's paths land, so
+ * it denies rather than guess, the same direction the heredoc rule takes.
+ * Splitting the command is the remedy, because it fits a command with no
+ * moves as well as one with many.
  *
  * @type {string}
  */
-const CD_OVERFLOW_DENY_REASON =
-	"too many directory changes in one command to place its paths; split the moves across calls, or name the target by a repo-relative or absolute path.";
+const OVERFLOW_DENY_REASON =
+	"too many directory changes in one command to place its paths, or too many directory values; split the command across calls with fewer of each in every call.";
 
 /**
  * The directories a shell may be in after an ambiguous move: every one it may
@@ -597,7 +642,7 @@ export function parseShellReadTargets(command) {
 		}
 
 		const tokens = segment.words;
-		const cdTarget = resolveCdTarget(tokens, segment.substitutions);
+		const cdTarget = resolveCdTarget(segment.wordsWithoutRedirects, segment.substitutions);
 		if (cdTarget !== null) {
 			/** @type {string | undefined} */
 			const next =
@@ -1220,12 +1265,28 @@ export function resolveArgumentsAfterCd(command, cwd, dialect = "posix") {
  * `overflow` is true when a command's moves pass `MAX_CD_DIRECTORIES`, and
  * its `paths` are then incomplete.
  *
+ * With `readValues`, the same walk also gathers directory-value bases: each
+ * existing directory a segment's words or assignments name, resolved against
+ * `cwd` and every directory a move has placed so far. Every segment's
+ * arguments then resolve under each base too, not only the segment holding
+ * the value, because `export GIT_WORK_TREE=src; git checkout -- index.ts`
+ * sets the value in one segment and writes in the next. Values come from
+ * segments at any depth, so a `bash -c` string and a heredoc fed to a shell
+ * count, and never from stdin text the walk does not parse or a redirect
+ * target, because neither moves the command's own arguments. A `cd` segment
+ * adds none, because its target is already placed and `cd src && make` must
+ * not gate on `src/make`. The values read against placed directories are
+ * capped at `MAX_VALUE_READINGS`, checked per segment before its values are
+ * resolved, and the paths the bases add at `MAX_VALUE_PATHS`. `overflow` is true past
+ * either.
+ *
  * @param {string} command
  * @param {string} cwd
  * @param {"posix" | "powershell"} dialect
+ * @param {boolean} [readValues]
  * @returns {{ paths: string[], overflow: boolean }}
  */
-function readArgumentsAfterCd(command, cwd, dialect) {
+function readArgumentsAfterCd(command, cwd, dialect, readValues = false) {
 	const walk = walkCommand(command);
 	if (walk.unreadable.length > 0) {
 		return resolveArgumentsUnderEveryCd(command, cwd, dialect);
@@ -1235,9 +1296,13 @@ function readArgumentsAfterCd(command, cwd, dialect) {
 	let overflow = false;
 	/** @type {string[] | null} */
 	let current = null;
+	const placed = new Set([cwd]);
+	const valueSpellings = new Set();
+	let valueReadings = 0;
+	const valueTokens = new Set();
 	for (const segment of walk.segments) {
-		const { words: tokens, depth, substitutions, redirects } = segment;
-		const move = readCdMove(tokens, substitutions, dialect);
+		const { depth, substitutions } = segment;
+		const move = readCdMove(segment.wordsWithoutRedirects, substitutions, dialect);
 		if (move !== null) {
 			if (move.targets.length > 0 && depth === 0) {
 				if (move.ambiguous || checkSegmentInPipeline(segment, walk.segments)) {
@@ -1250,24 +1315,187 @@ function readArgumentsAfterCd(command, cwd, dialect) {
 					);
 				}
 			}
+
+			for (const directory of current ?? []) {
+				placed.add(directory);
+			}
 			continue;
 		}
 
-		if (current === null) {
-			continue;
-		}
-
-		for (const arg of [...tokens.slice(1), ...redirects.map((redirect) => redirect.target)]) {
-			const value = arg.startsWith("-") ? arg.split("=").slice(1).join("=") : arg;
-			for (const run of scanPathShapedTokens(value)) {
-				for (const directory of current) {
-					resolved.push(path.resolve(directory, run));
+		const tokens = listPlacedTokens(segment);
+		if (readValues) {
+			// `FOO=1 cd <dir>` and `command -p cd <dir>` keep the `cwd` reading,
+			// but a value after them can still sit under `<dir>`.
+			const unplacedMove = depth === 0 ? readCdMove(segment.argv, substitutions, dialect) : null;
+			for (const target of unplacedMove?.targets ?? []) {
+				for (const directory of current ?? [cwd]) {
+					placed.add(path.resolve(directory, target));
 				}
+			}
+
+			const values = readValueCandidates([...segment.wordsWithoutRedirects, ...segment.assignments]);
+			valueReadings += values.length * placed.size;
+			if (valueReadings > MAX_VALUE_READINGS) {
+				return { paths: resolved, overflow: true };
+			}
+
+			for (const value of values) {
+				for (const directory of placed) {
+					const spelled = resolveDir(value, directory);
+					if (spelled !== null) {
+						valueSpellings.add(spelled);
+					}
+				}
+			}
+
+			for (const token of tokens) {
+				valueTokens.add(token);
+			}
+		}
+
+		for (const run of tokens) {
+			for (const directory of current ?? []) {
+				resolved.push(path.resolve(directory, run));
 			}
 		}
 	}
 
+	const valueDirectories = valueSpellings.size === 0 ? [] : readValueDirectories(valueSpellings, cwd);
+	if (valueDirectories.length * valueTokens.size > MAX_VALUE_PATHS) {
+		return { paths: resolved, overflow: true };
+	}
+
+	for (const directory of valueDirectories) {
+		for (const token of valueTokens) {
+			resolved.push(path.resolve(directory, token));
+		}
+	}
+
 	return { paths: resolved, overflow };
+}
+
+/**
+ * The directory-value bases among `spellings`: each one that is an existing
+ * directory and is not `cwd`, with duplicates removed.
+ *
+ * A directory a move placed still becomes a base, because a later move can
+ * leave it: in `cd src; cd ..; git -C src checkout -- index.ts` the arguments
+ * sit in `cwd`, and only the base places them under `src`.
+ *
+ * Realpaths are used only to compare and remove duplicates, so a base keeps
+ * the spelling it was written in. Under a `cwd` reached through a symlink,
+ * that is the spelling the session root has, and a realpath would land
+ * outside it. A base whose realpath differs, a symlinked value, is also
+ * spelled through the nearest ancestor of `cwd` that holds its target
+ * (`spellThroughCwd`), so a link into the session checkout gates under the
+ * session checkout's routes.
+ *
+ * @param {Set<string>} spellings
+ * @param {string} cwd
+ * @returns {string[]}
+ */
+function readValueDirectories(spellings, cwd) {
+	const seen = new Set([readExistingRealpath(cwd) ?? cwd]);
+	const ancestors = listRealAncestors(cwd);
+	const bases = [];
+	for (const spelled of spellings) {
+		if (!checkDirectoryExists(spelled)) {
+			continue;
+		}
+
+		const real = readExistingRealpath(spelled) ?? spelled;
+		if (seen.has(real)) {
+			continue;
+		}
+
+		seen.add(real);
+		bases.push(spelled);
+		const respelled = spellThroughCwd(real, ancestors);
+		if (respelled !== spelled) {
+			bases.push(respelled);
+		}
+	}
+
+	return bases;
+}
+
+/**
+ * True when a directory exists at `target`. Any error reads as false, because
+ * this runs inside the deny arm, whose catch allows the call: a word too long
+ * to stat (ENAMETOOLONG) or a symlink loop (ELOOP) would otherwise let a
+ * routed write through.
+ *
+ * @param {string} target
+ * @returns {boolean}
+ */
+function checkDirectoryExists(target) {
+	try {
+		return statSync(target, { throwIfNoEntry: false })?.isDirectory() ?? false;
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * `cwd` and each directory above it, paired with its realpath.
+ *
+ * @param {string} cwd
+ * @returns {{ spelled: string, real: string }[]}
+ */
+function listRealAncestors(cwd) {
+	const ancestors = [];
+	for (let directory = path.resolve(cwd); ; directory = path.dirname(directory)) {
+		ancestors.push({ spelled: directory, real: readExistingRealpath(directory) ?? directory });
+		if (path.dirname(directory) === directory) {
+			return ancestors;
+		}
+	}
+}
+
+/**
+ * `real` spelled through the nearest of `ancestors` whose realpath holds it,
+ * so it reads in the spelling the session's paths have.
+ *
+ * @param {string} real
+ * @param {{ spelled: string, real: string }[]} ancestors
+ * @returns {string}
+ */
+function spellThroughCwd(real, ancestors) {
+	for (const ancestor of ancestors) {
+		const relative = path.relative(ancestor.real, real);
+		if (relative.split(path.sep)[0] !== ".." && !path.isAbsolute(relative)) {
+			return path.join(ancestor.spelled, relative);
+		}
+	}
+
+	return real;
+}
+
+/**
+ * The path-shaped tokens of a segment's arguments and redirect targets, the
+ * ones a directory the segment runs in places under it.
+ *
+ * The command word is skipped, found by what the shell runs (`argv[0]`) and
+ * not by position, so `FOO=1 make` and `env make` don't place `make` either:
+ * resolved inside a routed directory, a command name matches a route like any
+ * path. A dash word gives only its value after `=`, because a flag name is
+ * not a file. An absolute value is skipped, because it resolves to itself
+ * under any directory and the command-wide scan already judges it, while its
+ * colon pieces (`C` from `C:/repo/src`) would resolve under the directory as
+ * relative names.
+ *
+ * @param {import("./lib/segments.mjs").Segment} segment
+ * @returns {string[]}
+ */
+function listPlacedTokens(segment) {
+	const { words, argv, redirects } = segment;
+	const commandIndex = Math.max(words.indexOf(argv[0]), 0);
+	const args = words.filter((_, i) => i !== commandIndex);
+
+	return [...args, ...redirects.map((redirect) => redirect.target)]
+		.map((arg) => (arg.startsWith("-") ? arg.split("=").slice(1).join("=") : arg))
+		.filter((value) => !path.win32.isAbsolute(value))
+		.flatMap((value) => scanPathShapedTokens(value));
 }
 
 /**
@@ -1852,7 +2080,7 @@ export async function runPreToolUseArm(tool, spec, rawStdin) {
 		const shellCandidates =
 			kind === "shell" ? resolveShellCandidatePaths(cwd, call) : null;
 		if (shellCandidates?.overflow) {
-			const envelope = spec.emitDeny(CD_OVERFLOW_DENY_REASON);
+			const envelope = spec.emitDeny(OVERFLOW_DENY_REASON);
 			return envelope === null ? null : JSON.stringify(envelope);
 		}
 
@@ -2078,7 +2306,10 @@ async function resolveSpeedBumpPerRoot(cwdRoot, scopeId, targets, readEditText) 
  *
  * `keepCwd` is true for a later step that can run a write back in `cwd`; the
  * Write gate section of `hook-runtime.md` lists them. The text after the
- * leading `cd` still runs under `base` first, so the caller reads both.
+ * leading `cd` still runs under `base` first, so the caller reads both. It is
+ * also true when the `cd` itself redirects to a file, because the shell opens
+ * that file in `cwd` before the move. `/dev/null` and an fd duplicate
+ * (`2>&1`, `>&-`) open nothing there.
  *
  * @param {string} command
  * @param {string} cwd
@@ -2090,8 +2321,8 @@ function resolveLeadingCdBase(command, cwd) {
 		return null;
 	}
 
-	const { tokens, operators, substitutions } = tokenize(command.replace(/\r\n?/g, "\n"));
-	const end = tokens.findIndex((_, i) => operators.has(i));
+	const { tokens, operators } = tokenize(command.replace(/\r\n?/g, "\n"));
+	const end = tokens.findIndex((text, i) => operators.has(i) && !REDIRECTS.has(text));
 	if (tokens[0] !== "cd" || end < 0 || tokens[end] !== "&&") {
 		return null;
 	}
@@ -2103,12 +2334,14 @@ function resolveLeadingCdBase(command, cwd) {
 		last -= 1;
 	}
 
-	const target = resolveCdTarget(tokens.slice(0, end), substitutions);
+	const opening = walk.segments.find((segment) => segment.depth === 0);
+	const target =
+		opening === undefined ? undefined : resolveCdTarget(opening.wordsWithoutRedirects, opening.substitutions);
 	const chained = tokens.every(
 		(text, i) =>
 			i <= end || i > last || !operators.has(i) || REDIRECTS.has(text) || ["&&", "|", "|&"].includes(text)
 	);
-	if (typeof target !== "string" || !chained) {
+	if (opening === undefined || typeof target !== "string" || !chained) {
 		return null;
 	}
 
@@ -2116,11 +2349,13 @@ function resolveLeadingCdBase(command, cwd) {
 	// Values are tried against every placed directory, not only the last,
 	// because a false match costs one extra read and a miss lets a write by.
 	const bases = [base];
+	let keepCwd = opening.redirects.some(
+		({ op, target: file }) => file !== "/dev/null" && !(["<&", ">&"].includes(op) && /^(\d+|-)$/.test(file))
+	);
 	// `argv` is what the shell runs, so it catches moves `readCdMove` cannot
 	// place: `FOO=1 cd <dir>`, `command -p cd`, and a sourced script.
-	const opening = walk.segments.find((segment) => segment.depth === 0);
 	for (const segment of walk.segments.filter((segment) => segment !== opening)) {
-		const move = readCdMove(segment.words, segment.substitutions, "posix");
+		const move = readCdMove(segment.wordsWithoutRedirects, segment.substitutions, "posix");
 		const head = path.basename(segment.argv[0] ?? "");
 		const changesDirectory =
 			move !== null || ["cd", "pushd", "popd", ".", "source"].includes(head) || segment.words.includes("popd");
@@ -2129,16 +2364,13 @@ function resolveLeadingCdBase(command, cwd) {
 			segment.depth === 0 &&
 			move.targets.length === 1 &&
 			!checkSegmentInPipeline(segment, walk.segments);
-		if ((changesDirectory && !placed) || checkStepCanReachCwd(segment, bases, cwd)) {
-			return { base, keepCwd: true };
-		}
-
+		keepCwd ||= (changesDirectory && !placed) || checkStepCanReachCwd(segment, bases, cwd);
 		if (placed) {
 			bases.push(path.resolve(bases[bases.length - 1], move.targets[0]));
 		}
 	}
 
-	return { base, keepCwd: false };
+	return { base, keepCwd };
 }
 
 /**
@@ -2168,6 +2400,8 @@ function checkSegmentInPipeline(segment, segments) {
  * a move needs; and a directory value (`env -C`, `git -C`, `--work-tree=`,
  * `GIT_WORK_TREE=`, or a path inside inline code), found by where it resolves
  * from any of `bases`, the leading `cd` target and each placed `cd` after it.
+ * A value that exists is compared by realpath, so a symlink to `cwd` or above
+ * it counts. One that doesn't exist is compared as spelled.
  *
  * @param {{ words: string[], argv: string[], assignments: string[], stdinTexts: string[] }} segment
  * @param {string[]} bases
@@ -2187,28 +2421,53 @@ function checkStepCanReachCwd(segment, bases, cwd) {
 		return true;
 	}
 
-	// Inline code names a directory inside a string or a list, so each piece
-	// between quotes, spaces, and punctuation is read as a value too.
-	const pieces = [...segment.words, ...segment.assignments, ...segment.stdinTexts].flatMap((text) => [
-		text,
-		...text.split(/[\s"'`,;()[\]{}]+/),
-	]);
+	const realCwd = readExistingRealpath(cwd) ?? cwd;
+	const values = readValueCandidates([...segment.words, ...segment.assignments, ...segment.stdinTexts]);
 
-	return pieces.some((piece) =>
-		readDirectoryValues(piece).some((value) =>
-			bases.some((base) => {
-				// `resolveDir` reads `~user` as null, and the shell expands it to a
-				// home the gate can't place, which can hold the session checkout.
-				const resolved = resolveDir(value, base);
-				if (resolved === null) {
-					return value.startsWith("~");
-				}
+	return values.some((value) =>
+		bases.some((base) => {
+			// `resolveDir` reads `~user` as null, and the shell expands it to a
+			// home the gate can't place, which can hold the session checkout.
+			const resolved = resolveDir(value, base);
+			if (resolved === null) {
+				return value.startsWith("~");
+			}
 
-				const relative = path.relative(resolved, cwd);
-				return relative.split(path.sep)[0] !== ".." && !path.isAbsolute(relative);
-			})
-		)
+			const real = readExistingRealpath(resolved);
+			const relative = real === null ? path.relative(resolved, cwd) : path.relative(real, realCwd);
+			return relative.split(path.sep)[0] !== ".." && !path.isAbsolute(relative);
+		})
 	);
+}
+
+/**
+ * Every value a list of words or texts could name a directory by: each text,
+ * each piece of it between quotes, whitespace, and punctuation, and each
+ * reading `readDirectoryValues` gives of those. Inline code names a directory
+ * inside a string or a list, as in `execFileSync("git", ["-C", "../A"])`, so
+ * the pieces count as well as the whole.
+ *
+ * @param {string[]} texts
+ * @returns {string[]}
+ */
+function readValueCandidates(texts) {
+	return texts
+		.flatMap((text) => [text, ...text.split(/[\s"'`,;()[\]{}]+/)])
+		.flatMap((piece) => readDirectoryValues(piece));
+}
+
+/**
+ * The realpath of `target`, or `null` when nothing exists there.
+ *
+ * @param {string} target
+ * @returns {string | null}
+ */
+function readExistingRealpath(target) {
+	try {
+		return realpathSync.native(target);
+	} catch {
+		return null;
+	}
 }
 
 /**
@@ -2268,12 +2527,17 @@ function listUnplacedTokens(command, unproven) {
  * only under `<dir>` (`resolveLeadingCdBase`), so `cd <worktree> && tee x`
  * names that worktree's doc copies, not the session checkout's.
  * A later step that can go back to `cwd` adds the `cwd` reading beside it.
+ * Each existing directory the command names as a value is one more base
+ * (`readValueDirectories`), and every segment's arguments also resolve under
+ * it, so `git -C src checkout -- index.ts` gates on `src/index.ts`, with or
+ * without a leading `cd`.
  *
  * A PowerShell command skips the proof and the heredoc cut, both of which
  * read POSIX syntax, so every path-shaped token it names is a candidate. The
  * `cd` additions, read in the call's dialect, only add candidates, so they
  * can never clear one. `overflow` is true when a command's moves pass
- * `MAX_CD_DIRECTORIES`, and the caller denies on it.
+ * `MAX_CD_DIRECTORIES` or its directory values pass `MAX_VALUE_READINGS` or
+ * `MAX_VALUE_PATHS`, and the caller denies on it.
  *
  * @param {string} cwd
  * @param {{ command: string, dialect: "posix" | "powershell" } | null} call
@@ -2293,11 +2557,11 @@ function resolveShellCandidatePaths(cwd, call) {
 		return { paths: [], overflow: false };
 	}
 
-	const afterCd = readArgumentsAfterCd(normalized, cwd, call.dialect);
 	// The separator rewrite turns `\cd` into `/cd` and `c\d` into `c/d`, both
 	// of which the shell runs as `cd`, so a command holding a `\` is not placed.
-	const leading =
-		call.dialect === "posix" && !call.command.includes("\\") ? resolveLeadingCdBase(normalized, cwd) : null;
+	const placeable = call.dialect === "posix" && !call.command.includes("\\");
+	const afterCd = readArgumentsAfterCd(normalized, cwd, call.dialect, placeable);
+	const leading = placeable ? resolveLeadingCdBase(normalized, cwd) : null;
 	const cwdPaths = leading === null || leading.keepCwd ? unproven.map((target) => path.resolve(cwd, target)) : [];
 	const basePaths =
 		leading === null

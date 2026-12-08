@@ -253,3 +253,29 @@ PRISM was extracted from a personal install of Thrive's `.claude/` toolkit. The 
 **Why:** 2026-12-06 (PRISM-660 retro): the write gate named `hook-runtime.md` (about 32k tokens) as a doc to read in full, and `Read` with `allow_large: true` still returned a truncated page that earned no credit; a lone `cat <doc>` in its own command did.
 
 **How to apply:** When a gate names a doc over the Read tool's per-call cap, run `cat <doc>` as its own Bash command and expect a persisted-output preview, because the credit keys on the command shape and not on what comes back.
+
+**Also:** 2026-12-07 (PRISM-692 retro): `Read` of `hook-runtime.md` came back truncated again, with and without `allow_large`, and earned no credit. A redirected or piped `cat` earned none either, and a lone `cat <doc>` in its own command cleared the gate.
+
+## A filesystem probe added to a gate that fails open has to catch every error, not only ENOENT
+
+**Why:** 2026-12-07 (PRISM-692, review round 1): `statSync(path, { throwIfNoEntry: false })` still throws ENAMETOOLONG, EACCES, and ELOOP. The write gate's deny arm allows a call that throws, so a routed word over 255 characters let a write through.
+
+**How to apply:** Send every probe in a deny path through one helper that returns false on any error, and add a case with an over-long word and one with a symlink loop.
+
+## A "skip what is already placed" set has to match where placement actually happens
+
+**Why:** 2026-12-07 (PRISM-692, review round 2): the value-base scan's `seen` set started with every directory a `cd` had placed, so a directory the shell later left (`cd src; cd ..; git -C src checkout -- index.ts`) never became a base, though the later argument resolves under it. The fix started `seen` from the working directory alone.
+
+**How to apply:** When a pass skips what an earlier pass already handled, build the skip set from the places the earlier pass really covers, and add a case that names a placed directory again after leaving it.
+
+## The review and verify skills' heredoc report steps fail under the worktree-isolation guard
+
+**Why:** 2026-12-07 (PRISM-692 run, reported by the session and not reproduced here): the report-writing steps of the review and verify skills write through a heredoc, and the worktree-isolation guard denied them.
+
+**How to apply:** In a worktree session, write those reports with `printf` or `node -e` instead of a heredoc.
+
+## Fourteen `approve-guard.test.ts` cases fail in a worktree whose path contains `+`
+
+**Why:** 2026-12-07 (PRISM-692): the test, build, and spec checks failed on `scripts/ai-skills/approve-guard.test.ts` alone, in a branch that doesn't touch the guard, and the architect ruling and PR body attribute the failures to the `+` in the worktree's path. Nobody has run the file from a path with no `+`, so the cause is unconfirmed. The retro listed it as a proposal.
+
+**How to apply:** When a worktree branch that leaves the guard alone fails `approve-guard.test.ts`, check the worktree path for a `+` and rerun the file from a path with none before diagnosing the guard.

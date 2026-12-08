@@ -160,6 +160,29 @@ test("a cat behind a cd credits the doc it reads from the new directory", async 
 	});
 });
 
+test("literal cd form `cd -- <dir>` before a cat credits the doc it reads from <dir>", async () => {
+	await withGateRepo(async (repoRoot) => {
+		const read = await runRead(
+			repoRoot,
+			`cd -- ${repoRoot.split(path.sep).join("/")} && cat .prism/architect/${GATE_DOC}`,
+			path.join(repoRoot, "src")
+		);
+		assert.deepEqual(read, [GATE_DOC]);
+	});
+});
+
+test("literal cd form with a redirect or a brace group before a cat earns no credit, because it fails the read-safe class", async () => {
+	await withGateRepo(async (repoRoot) => {
+		const root = repoRoot.split(path.sep).join("/");
+		for (const command of [
+			`cd ${root} 2>/dev/null && cat .prism/architect/${GATE_DOC}`,
+			`{ cd ${root} } && cat .prism/architect/${GATE_DOC}`,
+		]) {
+			assert.deepEqual(await runRead(repoRoot, command, path.join(repoRoot, "src")), [], command);
+		}
+	});
+});
+
 test("a cat behind a cd resolves its operand inside the cd target, not the starting directory", async () => {
 	await withGateRepo(async (repoRoot) => {
 		assert.deepEqual(await runRead(repoRoot, `cd src && cat .prism/architect/${GATE_DOC}`), []);

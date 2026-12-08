@@ -1,6 +1,7 @@
 export interface Segment {
 	argv: string[];
 	words: string[];
+	wordsWithoutRedirects: string[];
 	assignments: string[];
 	wrappers: string[];
 	redirects: { op: string; target: string }[];

@@ -51,6 +51,38 @@ test("control operators split segments and redirects stay with their command", (
 	]);
 });
 
+test("wordsWithoutRedirects drops a redirect's operator, its target, and the fd digit before it", () => {
+	const [cd, ls] = walk("cd src 2>/dev/null >&2 && ls >out.txt -la").segments;
+	assert.deepEqual(cd!.wordsWithoutRedirects, ["cd", "src"]);
+	assert.deepEqual(cd!.words, ["cd", "src", "2", "/dev/null", "2"]);
+	assert.deepEqual(ls!.wordsWithoutRedirects, ["ls", "-la"]);
+});
+
+test("wordsWithoutRedirects keeps assignments, wrappers, and braces, which argv strips", () => {
+	const [segment] = walk("FOO=1 command -p cd src > log").segments;
+	assert.deepEqual(segment!.wordsWithoutRedirects, ["FOO=1", "command", "-p", "cd", "src"]);
+	assert.deepEqual(segment!.argv, ["cd", "src"]);
+	assert.deepEqual(walk("{ cd src }").segments[0]!.wordsWithoutRedirects, [
+		"{",
+		"cd",
+		"src",
+		"}",
+	]);
+});
+
+test("wordsWithoutRedirects leaves out a heredoc's delimiter and body and a here-string's text", () => {
+	const result = walk("gh pr comment 12 --body-file - <<'EOF'\nscripts/ai-skills\nEOF\ngrep x <<< 'some text'");
+	assert.deepEqual(find(result, "gh")!.wordsWithoutRedirects, [
+		"gh",
+		"pr",
+		"comment",
+		"12",
+		"--body-file",
+		"-",
+	]);
+	assert.deepEqual(find(result, "grep")!.wordsWithoutRedirects, ["grep", "x"]);
+});
+
 test("a heredoc body and a here-string become stdin text", () => {
 	const result = walk("cat <<'EOF'\nline\nEOF\ngrep x <<< 'some text'");
 	assert.deepEqual(find(result, "cat")!.stdinTexts, ["line"]);
