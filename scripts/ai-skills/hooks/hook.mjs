@@ -1479,7 +1479,10 @@ function spellThroughCwd(real, ancestors) {
  * not by position, so `FOO=1 make` and `env make` don't place `make` either:
  * resolved inside a routed directory, a command name matches a route like any
  * path. A dash word gives only its value after `=`, because a flag name is
- * not a file.
+ * not a file. An absolute value is skipped, because it resolves to itself
+ * under any directory and the command-wide scan already judges it, while its
+ * colon pieces (`C` from `C:/repo/src`) would resolve under the directory as
+ * relative names.
  *
  * @param {import("./lib/segments.mjs").Segment} segment
  * @returns {string[]}
@@ -1489,9 +1492,10 @@ function listPlacedTokens(segment) {
 	const commandIndex = Math.max(words.indexOf(argv[0]), 0);
 	const args = words.filter((_, i) => i !== commandIndex);
 
-	return [...args, ...redirects.map((redirect) => redirect.target)].flatMap((arg) =>
-		scanPathShapedTokens(arg.startsWith("-") ? arg.split("=").slice(1).join("=") : arg)
-	);
+	return [...args, ...redirects.map((redirect) => redirect.target)]
+		.map((arg) => (arg.startsWith("-") ? arg.split("=").slice(1).join("=") : arg))
+		.filter((value) => !path.win32.isAbsolute(value))
+		.flatMap((value) => scanPathShapedTokens(value));
 }
 
 /**
